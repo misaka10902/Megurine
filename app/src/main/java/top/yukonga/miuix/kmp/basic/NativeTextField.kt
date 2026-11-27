@@ -92,16 +92,19 @@ fun NativeTextField(
                 this.maxLines = maxLines
                 setTextColor(textColor.toArgb())
                 setHintTextColor(hintColor.toArgb())
-                textSize = textStyle.fontSize.value
 
-                val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
-                typeface = Typeface.create(typeface, weight, false)
-
+                // inputType 必须先设：密码类型会让系统套上自己的字体（提示文字也会跟着变），
+                // 放在后面会把下面显式指定的字号/字重覆盖掉。
                 inputType = if (password) {
                     InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 } else {
                     InputType.TYPE_CLASS_TEXT
                 }
+
+                textSize = textStyle.fontSize.value
+
+                val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
+                typeface = Typeface.create(Typeface.SANS_SERIF, weight, false)
 
                 gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
 

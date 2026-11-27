@@ -622,6 +622,12 @@ fun HyperApp() {
         drawContent()
     }
 
+    // 搜索页覆盖在导航页之上，需要独立一层，弹层毛玻璃才不会采样到首页。
+    val searchPageBackdrop = rememberLayerBackdrop {
+        drawRect(backgroundColor)
+        drawContent()
+    }
+
     val activeBackdrop: Backdrop = navDisplayBackdrop
 
     fun contentPlayable(uri: Uri): Boolean {
@@ -688,6 +694,16 @@ fun HyperApp() {
             activePageLayer.value = playerPageLayer
         } else if (activePageLayer.value === playerPageLayer) {
             activePageLayer.value = pageLayerBeforePlayer ?: backdrop
+        }
+    }
+
+    var pageLayerBeforeSearch by remember { mutableStateOf<Backdrop?>(null) }
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            pageLayerBeforeSearch = activePageLayer.value
+            activePageLayer.value = searchPageBackdrop
+        } else if (activePageLayer.value === searchPageBackdrop) {
+            activePageLayer.value = pageLayerBeforeSearch ?: backdrop
         }
     }
 
@@ -1322,6 +1338,7 @@ fun HyperApp() {
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
+            backdrop = searchPageBackdrop,
             label = "搜索歌曲、歌手、专辑和歌单...",
             query = searchQuery,
             onQueryChange = { searchQuery = it },
