@@ -64,6 +64,7 @@ fun TrackRow(
     contentPadding: PaddingValues = PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     moreAlignEnd: Boolean = false,
     showLocalBadge: Boolean = true,
+    showCloudBadge: Boolean = true,
     showAlbum: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -116,7 +117,7 @@ fun TrackRow(
                 if (song.isBili) {
                     SourceBadge(text = "B站", container = Color(0xFFFB7299))
                     Spacer(Modifier.width(5.dp))
-                } else if (song.isCloud) {
+                } else if (song.isCloud && showCloudBadge) {
                     SourceBadge(text = "云端", container = Color(0xFF2196F3))
                     Spacer(Modifier.width(5.dp))
                 } else if (showLocalBadge && song.isLocal) {

@@ -327,6 +327,7 @@ private fun LazyListScope.libraryPage(
                 onMore = { onMore(song) },
                 selectionMode = multiSelect,
                 showLocalBadge = false,
+                showCloudBadge = false,
                 selected = song.id in selectedIds,
                 onLongPress = { onLongPress(song) },
             )
