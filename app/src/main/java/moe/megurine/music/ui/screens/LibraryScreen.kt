@@ -149,7 +149,6 @@ fun LibraryScreen(
     }
 
     val songs = if (tab == 0) localSongs else cloudSongs
-    val loading = if (tab == 0) localLoading else cloudLoading
 
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val multiSelect = selectedIds.isNotEmpty()
@@ -279,17 +278,20 @@ fun LibraryScreen(
                 },
             )
         },
-        overlay = {
-            if (songs.isEmpty() && !loading) {
-                // 空状态画在列表之上（不入 LazyColumn）：不占满屏高度，列表就不可上下滑动；
-                // 位置落在 TabRow 与底栏之间居中，不会像列表项那样被顶部占位项整体压低。
+        overlay = {},
+        pagerPageOverlay = { page ->
+            val pageSongs = if (page == 0) localSongs else cloudSongs
+            val pageLoading = if (page == 0) localLoading else cloudLoading
+            // 空状态画在本页列表之上（不入 LazyColumn）：不占满屏高度，列表就不可上下滑动；
+            // 且随页一起横移，左右切换时不会定在屏幕中间与另一页内容重叠。
+            if (pageSongs.isEmpty() && !pageLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     LibraryEmptyState(
-                        icon = if (tab == 0) MiuixIcons.FileDownloads else MiuixIcons.CloudFill,
-                        text = if (tab == 0) "没有本地歌曲" else "云端还没有歌曲",
+                        icon = if (page == 0) MiuixIcons.FileDownloads else MiuixIcons.CloudFill,
+                        text = if (page == 0) "没有本地歌曲" else "云端还没有歌曲",
                     )
                 }
             }
