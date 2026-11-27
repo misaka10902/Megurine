@@ -112,7 +112,6 @@ fun HyperSheet(
     modifier: Modifier = Modifier,
     title: String? = null,
     insideMargin: DpSize = DpSize(12.dp, 0.dp),
-    immersive: Boolean = true,
     followIme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -141,20 +140,16 @@ fun HyperSheet(
         show = visible,
         onDismissRequest = onDismiss,
         backdrop = if (advancedMaterial) hyperBackdrop else null,
-        modifier = modifier,
+        // 抬高量加在面板外层而不是内容里：内容超出一屏时会被 heightIn 上限裁掉底部内边距，
+        // 列表一滚动就贴到屏幕底边（沉浸），放到面板外后不论内容是否可滚动都能留出这段间隙。
+        modifier = modifier.padding(bottom = bottomGap),
         title = title,
         cornerRadius = 32.dp,
         insideMargin = insideMargin,
         outsideMargin = DpSize(0.dp, 0.dp),
 
         defaultWindowInsetsPadding = followIme,
-        content = {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = bottomGap),
-            ) {
-                content()
-            }
-        },
+        content = content,
     )
 }
 
@@ -401,6 +396,10 @@ fun AppPickerSheet(
                     ) {
                         onDismiss()
                         if (target != null) launchInApp(context, target, MeloxBridge.PACKAGE, "Melox")
+                    }
+                    AppEntry(painterResource(R.drawable.ic_app_halcyon), "Halcyon") {
+                        onDismiss()
+                        if (target != null) launchInApp(context, target, MeloxBridge.HALCYON_PACKAGE, "Halcyon")
                     }
                     AppEntry(painterResource(R.drawable.ic_app_megurine_music), "椒盐音乐", iconSize = 20.dp) {
                         onDismiss()

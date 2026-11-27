@@ -68,7 +68,7 @@ fun SleepTimerSheet(
     val pickerAlpha = (1f - collapse / 0.2f).coerceIn(0f, 1f)
     val countDownAlpha = 1f - pickerAlpha
 
-    HyperSheet(visible = visible, onDismiss = onDismiss, title = "睡眠定时", immersive = false) {
+    HyperSheet(visible = visible, onDismiss = onDismiss, title = "睡眠定时") {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

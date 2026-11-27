@@ -13,6 +13,7 @@ object MeloxBridge {
 
     const val PACKAGE = "com.melox.player"
     const val SALT_PACKAGE = "com.salt.music"
+    const val HALCYON_PACKAGE = "com.ella.music"
 
     private const val LOCAL_AUDIO_AUTHORITY = "moe.megurine.music.localaudio"
 

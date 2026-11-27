@@ -18,6 +18,7 @@
 
     <queries>
         <package android:name="com.melox.player" />
+        <package android:name="com.ella.music" />
         <package android:name="com.salt.music" />
         <package android:name="com.lonx.lyrico" />
         <package android:name="com.xjcheng.musictageditor" />
