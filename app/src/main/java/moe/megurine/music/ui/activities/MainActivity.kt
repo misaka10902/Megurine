@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -94,8 +95,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,6 +129,7 @@ import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.ui.components.AppPickerKind
 import moe.megurine.music.ui.components.AppPickerSheet
+import moe.megurine.music.ui.components.AppTooltip
 import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.HyperSheet
@@ -180,12 +187,10 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.RichTooltip
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TooltipBox
-import top.yukonga.miuix.kmp.basic.TooltipDefaults
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -907,26 +912,39 @@ fun HyperApp() {
 
                     3 -> {
                         val helpTooltip = rememberTooltipState()
+                        val density = LocalDensity.current
+                        val helpTooltipProvider = remember(density) {
+                            object : PopupPositionProvider {
+                                override fun calculatePosition(
+                                    anchorBounds: IntRect,
+                                    windowSize: IntSize,
+                                    layoutDirection: LayoutDirection,
+                                    popupContentSize: IntSize,
+                                ): IntOffset {
+                                    val marginPx = with(density) { 8.dp.roundToPx() }
+                                    val spacingPx = with(density) { 8.dp.roundToPx() }
+                                    val x = (windowSize.width - popupContentSize.width - marginPx)
+                                        .coerceAtLeast(marginPx)
+                                    val y = (anchorBounds.bottom + spacingPx)
+                                        .coerceAtMost(windowSize.height - popupContentSize.height - marginPx)
+                                        .coerceAtLeast(marginPx)
+                                    return IntOffset(x, y)
+                                }
+                            }
+                        }
                         TooltipBox(
-                            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
+                            positionProvider = helpTooltipProvider,
                             tooltip = {
-                                RichTooltip(
-                                    // 五条说明各自单行，容器宽度自适应最长一句。
-                                    maxWidth = 340.dp,
-                                    title = { Text("操作提示") },
-                                    text = {
-                                        Column {
-                                            listOf(
-                                                "长按播放界面的专辑图片可将图片保存到相册",
-                                                "长按更多选项顶部的歌曲信息可复制歌曲名称",
-                                                "长按播放键可进入沉浸模式",
-                                                "左右滑动播放栏中部可切换歌曲",
-                                                "长按歌单详情页的图片区域可更换歌单封面",
-                                            ).forEach { line ->
-                                                Text(line, maxLines = 1, softWrap = false)
-                                            }
-                                        }
-                                    },
+                                AppTooltip(
+                                    title = "操作提示",
+                                    lines = listOf(
+                                        "长按播放界面的专辑图片可将图片保存到相册",
+                                        "长按更多选项顶部的歌曲信息可复制歌曲名称",
+                                        "长按播放键可进入沉浸模式",
+                                        "左右滑动播放栏中部可切换歌曲",
+                                        "长按歌单详情页的图片区域可更换歌单封面",
+                                    ),
+                                    maxWidth = 336.dp,
                                 )
                             },
                             state = helpTooltip,
