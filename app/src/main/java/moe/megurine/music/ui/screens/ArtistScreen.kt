@@ -50,6 +50,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -304,7 +305,7 @@ fun ArtistScreen(
             },
             onBack = onBack,
             backdrop = backdrop,
-            scrolled = scrolled > 0.001f,
+            scrollFraction = scrolled,
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
@@ -332,20 +333,23 @@ private fun ArtistFixedHeader(
     onSelectTab: (Int) -> Unit,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
-    scrolled: Boolean,
+    scrollFraction: Float,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
     val advanced = LocalAdvancedMaterialEnabled.current
+    // 上滑时头像与名字整块收起，歌手名变成顶栏小标题；收起量与滚动距离同步。
+    val collapse = scrollFraction.coerceIn(0f, 1f)
+    val scrolled = collapse > 0.001f
     Column(modifier = modifier) {
         GlassTopAppBar(
-            title = "",
+            title = artistName,
             isContentScrolled = scrolled,
             largeTitle = "",
             expandable = false,
             backdrop = backdrop,
             bandBrush = SolidColor(Color.Transparent),
-            titleAlpha = { 0f },
+            titleAlpha = { collapse },
             navigationIcon = {
                 GlassIconButton(
                     onClick = onBack,
@@ -365,6 +369,9 @@ private fun ArtistFixedHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(ArtistAvatarSize * (1f - collapse))
+                .clipToBounds()
+                .graphicsLayer { alpha = 1f - collapse }
                 .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -388,7 +395,7 @@ private fun ArtistFixedHeader(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(14.dp * (1f - collapse)))
 
         GlassTabRow(
             tabs = listOf("歌曲", "专辑"),
@@ -513,7 +520,7 @@ private fun AlbumGridCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            corner = 12.dp,
+            corner = 22.dp,
             maxSize = CoverSize.SMALL.decode,
         )
         Spacer(Modifier.height(8.dp))

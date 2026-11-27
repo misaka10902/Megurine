@@ -27,8 +27,6 @@ import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.basic.rememberDropdownColors
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.AccessControl
@@ -102,22 +100,26 @@ fun PlaybackSettingsScreen(
                 }
 
                 SettingsSection(title = "播放") {
-                    BasicComponent(
+                    val speedOptions = MusicSettings.PLAYBACK_SPEEDS
+                    SliderPreference(
                         title = "倍速播放",
-                        bottomAction = {
-                            TabRowWithContour(
-                                tabs = MusicSettings.PLAYBACK_SPEED_LABELS,
-                                selectedTabIndex = MusicSettings.PLAYBACK_SPEEDS.indexOf(musicSettings.playbackSpeed)
-                                    .coerceAtLeast(0),
-                                onTabSelected = { index ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    val speed = MusicSettings.PLAYBACK_SPEEDS[index]
-                                    MusicLibrary.setPlaybackSpeed(speed)
-                                    PlaybackController.setPlaybackSpeed(speed)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                        value = speedOptions.indexOf(musicSettings.playbackSpeed)
+                            .coerceAtLeast(0)
+                            .toFloat(),
+                        onValueChange = { index ->
+                            val target = speedOptions[index.toInt().coerceIn(speedOptions.indices)]
+                            if (target != musicSettings.playbackSpeed) {
+                                MusicLibrary.setPlaybackSpeed(target)
+                                PlaybackController.setPlaybackSpeed(target)
+                            }
                         },
+                        valueText = MusicSettings.PLAYBACK_SPEED_LABELS[
+                            speedOptions.indexOf(musicSettings.playbackSpeed).coerceAtLeast(0)
+                        ],
+                        valueRange = 0f..speedOptions.lastIndex.toFloat(),
+                        steps = (speedOptions.size - 2).coerceAtLeast(0),
+                        keyPoints = speedOptions.indices.map { it.toFloat() },
+                        showKeyPoints = true,
                     )
                     val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
                     SliderPreference(

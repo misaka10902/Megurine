@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -278,6 +279,21 @@ fun LibraryScreen(
                 },
             )
         },
+        overlay = {
+            if (songs.isEmpty() && !loading) {
+                // 空状态画在列表之上（不入 LazyColumn）：不占满屏高度，列表就不可上下滑动；
+                // 位置落在 TabRow 与底栏之间居中，不会像列表项那样被顶部占位项整体压低。
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibraryEmptyState(
+                        icon = if (tab == 0) MiuixIcons.FileDownloads else MiuixIcons.CloudFill,
+                        text = if (tab == 0) "没有本地歌曲" else "云端还没有歌曲",
+                    )
+                }
+            }
+        },
     )
 }
 
@@ -295,24 +311,7 @@ private fun LazyListScope.libraryPage(
     item(key = "library-tabs-space-$page") {
         Box(Modifier.fillMaxWidth().padding(top = TabRowBottomGap))
     }
-    if (songs.isEmpty()) {
-        if (!loading) {
-            item(key = "library-empty-$page") {
-                // 上一项已占 TabRow 下沿 6dp，再减掉等高底部内边距让空状态落在可视区域中部。
-                Box(
-                    modifier = Modifier
-                        .fillParentMaxSize()
-                        .padding(bottom = TabRowBottomGap),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LibraryEmptyState(
-                        icon = if (page == 0) MiuixIcons.FileDownloads else MiuixIcons.CloudFill,
-                        text = if (page == 0) "没有本地歌曲" else "云端还没有歌曲",
-                    )
-                }
-            }
-        }
-    } else {
+    if (songs.isNotEmpty()) {
         itemsIndexed(songs, key = { _, song -> "$page-${song.id}" }) { index, song ->
             TrackRow(
                 modifier = Modifier.animateItem(
