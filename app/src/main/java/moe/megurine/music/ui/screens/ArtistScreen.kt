@@ -13,12 +13,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,11 +85,13 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val ArtistHeaderGap = 12.dp
-private val ArtistAvatarSize = 67.dp
+private val ArtistAvatarSize = 61.dp
+private val ArtistAlbumColumns = 3
 private val ArtistBottomReserve = 76.dp
 
 @Composable
@@ -260,6 +264,7 @@ fun ArtistScreen(
                         } else {
                             albumsContent(
                                 albums = albums,
+                                columns = ArtistAlbumColumns,
                                 alpha = { index -> itemAlpha(index) },
                                 onOpenAlbum = onOpenAlbum,
                             )
@@ -342,7 +347,11 @@ private fun ArtistFixedHeader(
             bandBrush = SolidColor(Color.Transparent),
             titleAlpha = { 0f },
             navigationIcon = {
-                GlassIconButton(onClick = onBack) {
+                GlassIconButton(
+                    onClick = onBack,
+                    // 未滚动时不带任何材质与投影，避免白底上出现一圈阴影；上滑后才浮现玻璃按钮。
+                    shadow = if (scrolled) GlassShadows.Regular else null,
+                ) {
                     Icon(
                         imageVector = MiuixIcons.Glass.ChevronBackward,
                         contentDescription = "返回",
@@ -436,6 +445,7 @@ private fun LazyListScope.songsContent(
 
 private fun LazyListScope.albumsContent(
     albums: Map<String, List<Song>>,
+    columns: Int,
     alpha: (Int) -> Float,
     onOpenAlbum: (String) -> Unit,
 ) {
@@ -450,50 +460,70 @@ private fun LazyListScope.albumsContent(
             }
         }
     }
-    albums.entries.forEachIndexed { index, entry ->
-        val album = entry.key
-        val albumSongs = entry.value
-        item(key = "album-$album") {
-            val a = alpha(index)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onOpenAlbum(album) }
-                    .padding(start = 28.dp, top = 8.dp, end = 52.dp, bottom = 8.dp)
-                    .graphicsLayer { this.alpha = a },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NetCover(
-                    url = GdApi.picUrl(
-                        albumSongs.first().picId,
-                        CoverSize.SMALL.request,
-                    ).ifBlank { null },
+    val entries = albums.entries.toList()
+    itemsIndexed(
+        entries.chunked(columns),
+        key = { index, row -> "album-row-$index-${row.first().key}" },
+    ) { rowIndex, row ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = if (rowIndex == 0) 4.dp else 18.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            row.forEachIndexed { columnIndex, entry ->
+                val index = rowIndex * columns + columnIndex
+                AlbumGridCell(
+                    album = entry.key,
+                    songs = entry.value,
+                    onClick = { onOpenAlbum(entry.key) },
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape),
-                    corner = 22.dp,
-                    maxSize = CoverSize.SMALL.decode,
+                        .weight(1f)
+                        .graphicsLayer { this.alpha = alpha(index) },
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = album,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "${albumSongs.size} 首",
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        fontSize = 12.sp,
-                    )
-                }
+            }
+            repeat(columns - row.size) {
+                Spacer(Modifier.weight(1f))
             }
         }
+    }
+}
+
+@Composable
+private fun AlbumGridCell(
+    album: String,
+    songs: List<Song>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        NetCover(
+            url = GdApi.picUrl(songs.first().picId, CoverSize.SMALL.request).ifBlank { null },
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            corner = 12.dp,
+            maxSize = CoverSize.SMALL.decode,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = album,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

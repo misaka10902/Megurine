@@ -815,11 +815,12 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
             Text(
                 text = artist.name,
                 color = scheme.onSurface,
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (artist.songCount > 0) {
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "${artist.songCount} 首歌曲",
                     color = scheme.onSurfaceSecondary,

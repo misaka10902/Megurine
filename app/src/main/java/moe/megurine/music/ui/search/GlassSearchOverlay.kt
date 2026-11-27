@@ -57,6 +57,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.rememberNativeTextFieldHandle
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Close
@@ -93,6 +95,7 @@ private val SearchModeEasing: Easing = run {
 @Composable
 internal fun GlassSearchOverlay(
     onDismissRequest: () -> Unit,
+    backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
     expanded: Boolean = false,
     label: String = "搜索歌曲、歌手和专辑...",
@@ -159,6 +162,8 @@ internal fun GlassSearchOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // 搜索内容自成一层：弹层/弹窗的毛玻璃采样这里，而不是底下的首页。
+                .layerBackdrop(backdrop)
                 .zIndex(1f)
                 .graphicsLayer { alpha = progress.value },
         ) {

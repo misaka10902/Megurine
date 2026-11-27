@@ -119,7 +119,7 @@ fun HyperSheet(
     val navBottom = WindowInsets.navigationBars
         .asPaddingValues()
         .calculateBottomPadding()
-    // 手势导航（小白条）与三键导航底部留白不同：小白条显示时抬 12dp，
+    // 手势导航（小白条）与三键导航底部留白不同：小白条显示时在导航条区域之上再留 12dp，
     // 被隐藏时（如横屏播放页）直到底边；三键导航则让开整条按键区。
     val gestureNavigation = remember(context) {
         runCatching {
@@ -128,7 +128,8 @@ fun HyperSheet(
     }
     val bottomGap = when {
         navBottom <= 0.dp -> 0.dp
-        gestureNavigation -> 12.dp
+        // 12dp 是「导航条区域之外」的呼吸位：只让 12dp 的话内容仍会被小白条压住。
+        gestureNavigation -> navBottom + 12.dp
         else -> navBottom
     }
 
@@ -140,16 +141,24 @@ fun HyperSheet(
         show = visible,
         onDismissRequest = onDismiss,
         backdrop = if (advancedMaterial) hyperBackdrop else null,
-        // 抬高量加在面板外层而不是内容里：内容超出一屏时会被 heightIn 上限裁掉底部内边距，
-        // 列表一滚动就贴到屏幕底边（沉浸），放到面板外后不论内容是否可滚动都能留出这段间隙。
-        modifier = modifier.padding(bottom = bottomGap),
+        // 面板本身仍然延伸到屏幕底边（玻璃面），但内容区在底部让出这段高度：
+        // 这样列表滚到底、或内容刚好一屏时，都不会有文字压在小白条上。
+        modifier = modifier,
         title = title,
         cornerRadius = 32.dp,
         insideMargin = insideMargin,
         outsideMargin = DpSize(0.dp, 0.dp),
 
         defaultWindowInsetsPadding = followIme,
-        content = content,
+        content = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = bottomGap),
+            ) {
+                content()
+            }
+        },
     )
 }
 
