@@ -151,7 +151,9 @@ fun HyperSheet(
 
         defaultWindowInsetsPadding = followIme,
         content = {
-            Box(
+            // 统一成纵向排列：此前 content 直接铺在弹层的 Box 里，多个子项（标题 + 卡片）
+            // 会叠在同一个位置，标题被下面的卡片整块盖住。
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = bottomGap),

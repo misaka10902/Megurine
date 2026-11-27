@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,6 +54,7 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.WebDavApi
+import moe.megurine.music.ui.components.AppTooltip
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCard
@@ -68,7 +68,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.NativeTextField
-import top.yukonga.miuix.kmp.basic.PlainTooltip
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.basic.Text
@@ -137,10 +136,7 @@ fun DataSettingsScreen(
         backdrop = backdrop,
         header = {},
         endAction = {
-            // 自定义定位：气泡右缘距屏幕 6dp；宽度解除 200dp 默认上限，
-            // 让说明文案恰好排成两行。
-            val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-            val tooltipMaxWidth = screenWidth - 26.dp
+            // 自定义定位：气泡右缘距屏幕 6dp，宽度由 AppTooltip 自己控制。
             val density = LocalDensity.current
             val tooltipProvider = remember(density) {
                 object : PopupPositionProvider {
@@ -161,9 +157,10 @@ fun DataSettingsScreen(
             TooltipBox(
                 positionProvider = tooltipProvider,
                 tooltip = {
-                    PlainTooltip(maxWidth = tooltipMaxWidth) {
-                        Text("配置服务前，建议先在服务器根目录创建 Megurine 文件夹，以正常与云端同步")
-                    }
+                    AppTooltip(
+                        lines = listOf("配置服务前，建议先在服务器根目录创建 Megurine 文件夹，以正常与云端同步"),
+                        maxWidth = 300.dp,
+                    )
                 },
                 state = infoTooltip,
             ) {
