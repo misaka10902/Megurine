@@ -38,10 +38,10 @@ fun BiliSourceSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsSection(title = "B 站音源") {
+                SettingsSection(title = "B站音源") {
                     SwitchPreference(
                         title = "启用",
                         checked = settings.biliEnabled,
@@ -51,7 +51,7 @@ fun BiliSourceSettingsScreen(
                         }
                     )
                     SwitchPreference(
-                        title = "为 B 站音源显示歌词",
+                        title = "为B站音源显示歌词",
                         summary = "可能会出现进度不一致的情况",
                         checked = settings.biliLyrics,
                         onCheckedChange = {

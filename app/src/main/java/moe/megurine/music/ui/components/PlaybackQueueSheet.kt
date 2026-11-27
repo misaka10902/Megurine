@@ -97,7 +97,7 @@ fun PlaybackQueueSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(46.dp)
-                    .padding(horizontal = QueueHeaderHorizontalPadding),
+                    .padding(start = QueueHeaderHorizontalPadding, end = QueueHeaderEndPadding),
             ) {
                 RoundIconButton(
                     icon = MiuixIcons.Close,
@@ -359,7 +359,7 @@ private fun QueueRow(
             .padding(
                 start = QueueRowStartPadding,
                 top = 8.dp,
-                end = 14.dp,
+                end = QueueRowEndPadding,
                 bottom = 8.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -427,10 +427,15 @@ private fun QueueRow(
     }
 }
 
-// 标题栏图标距屏幕边缘的内缩；行内专辑左缘为标题内缩 + 行内留白（12 + 12 = 24dp）。
+// 行首封面与行尾图标左右对称：两边可见边缘都落在 24dp。
+// 图标居中在 40dp 按钮盒里，所以内边距要从 24dp 里扣掉半个差值。
 private val QueueHeaderHorizontalPadding = 12.dp
-private val QueueHeaderIconSlot = 40.dp
-private val QueueRowStartPadding = QueueHeaderHorizontalPadding + 12.dp
+private val QueueIconSlot = 40.dp
+private val QueueRowStartPadding = 24.dp
+private val QueueTrailingIconSize = 21.dp
+private val QueueRowEndPadding = QueueRowStartPadding - (QueueIconSlot - QueueTrailingIconSize) / 2
+private val QueueHeaderIconSize = 24.dp
+private val QueueHeaderEndPadding = QueueRowStartPadding - (QueueIconSlot - QueueHeaderIconSize) / 2
 
 @Composable
 private fun RoundIconButton(
