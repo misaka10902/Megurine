@@ -45,6 +45,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,13 +73,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,9 +188,11 @@ import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.bottomContentFade
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlin.math.floor
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -321,10 +327,22 @@ fun HyperApp() {
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
-    val scrollBehavior = MiuixScrollBehavior()
     val exploreScrollBehavior = MiuixScrollBehavior()
     val historyScrollBehavior = MiuixScrollBehavior()
     val playlistScrollBehavior = MiuixScrollBehavior()
+    val settingsScrollBehavior = MiuixScrollBehavior()
+    // 各页自己的滚动状态（页内下拉回弹、滚动结束触发等仍由它们驱动）。
+    val pageScrollBehaviors = remember(
+        exploreScrollBehavior,
+        playlistScrollBehavior,
+        historyScrollBehavior,
+        settingsScrollBehavior,
+    ) {
+        listOf(exploreScrollBehavior, playlistScrollBehavior, historyScrollBehavior, settingsScrollBehavior)
+    }
+    // 顶栏单独用一份滚动状态：它的折叠量由 Pager 位置在相邻两页之间插值，
+    // 这样两个 tab 的大/小标题状态不同时，横滑换页也是连续过渡，下面的内容不会突跳。
+    val barScrollBehavior = MiuixScrollBehavior()
 
     val playerState = rememberHyperPlayerState()
     val playerCoverUrl = playerState.track.coverUrl
@@ -974,12 +992,11 @@ fun HyperApp() {
                         .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
                     containerColor = if (wallpaperActive.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
                     topBar = {
-                        val barScrollBehavior = when (selectedTab) {
-                            0 -> exploreScrollBehavior
-                            1 -> playlistScrollBehavior
-                            2 -> historyScrollBehavior
-                            else -> scrollBehavior
-                        }
+                        PagerTopBarScrollSync(
+                            bar = barScrollBehavior,
+                            pagerState = pagerState,
+                            pages = pageScrollBehaviors,
+                        )
                         GlassTopAppBar(
                             title = shownTitle,
                             largeTitle = shownTitle,
@@ -1114,7 +1131,7 @@ fun HyperApp() {
 
                             else -> SettingsScreen(
                                 topInset = contentPadding.calculateTopPadding(),
-                                scrollBehavior = scrollBehavior,
+                                scrollBehavior = settingsScrollBehavior,
                                 hyperBackdrop = wallpaperBackdrop,
                                 onOpenWallpaper = {
                                     playerState.collapse()
@@ -1992,5 +2009,68 @@ private fun QualitySheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * 把顶栏的折叠量与 Pager 位置对齐：折叠量取相邻两页各自滚动状态按页偏移插值。
+ *
+ * 各页仍持有自己的 [ScrollBehavior] 用于页内滚动，顶栏则用一份独立的 behavior。
+ * 只在横滑经过中间位置时把插值结果写回顶栏，所以换 tab 时标题栏高度连续变化，
+ * 页面内容（由 Scaffold 的顶部内边距定位）不会突然跳一下。
+ * 写入放在 SideEffect 里：顶栏在 measure 阶段读取折叠量，改写会在同一帧的布局前生效。
+ */
+@Composable
+private fun PagerTopBarScrollSync(
+    bar: ScrollBehavior,
+    pagerState: PagerState,
+    pages: List<ScrollBehavior>,
+) {
+    val collapse = remember(pagerState, pages) {
+        derivedStateOf {
+            val last = pages.lastIndex
+            if (last <= 0) return@derivedStateOf floatArrayOf(0f, 0f, 0f)
+            val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .coerceIn(0f, last.toFloat())
+            val from = floor(position).toInt().coerceIn(0, last)
+            val to = (from + 1).coerceAtMost(last)
+            val t = (position - from).coerceIn(0f, 1f)
+            val a = pages[from].state
+            val b = pages[to].state
+            floatArrayOf(
+                a.heightOffset + (b.heightOffset - a.heightOffset) * t,
+                a.contentOffset + (b.contentOffset - a.contentOffset) * t,
+                a.overscrollOffset + (b.overscrollOffset - a.overscrollOffset) * t,
+            )
+        }
+    }.value
+    LaunchedEffect(bar, pages) {
+        // 折叠上限是顶栏首帧布局时量出来的普通字段（不是快照状态，观察不到），
+        // 所以启动的头几帧里主动对齐一次；量到真实高度就结束，避免常驻逐帧循环。
+        var frames = 0
+        while (frames < 8) {
+            val limit = bar.state.heightOffsetLimit
+            // 初始值是 -Float.MAX_VALUE，量到真实高度（一个负的像素值）才算数。
+            if (limit > -Float.MAX_VALUE) {
+                pages.forEach { page ->
+                    if (page.state.heightOffsetLimit != limit) page.state.heightOffsetLimit = limit
+                }
+                break
+            }
+            withFrameNanos { }
+            frames++
+        }
+    }
+    SideEffect {
+        val state = bar.state
+        val limit = state.heightOffsetLimit
+        // 各页的折叠上限由顶栏测量后得出，需要同步过去，否则页内高度偏移会被钳在 0。
+        pages.forEach { page ->
+            if (page.state.heightOffsetLimit != limit) page.state.heightOffsetLimit = limit
+        }
+        // 值不变时不写，避免每帧都触发顶栏重新布局。
+        if (state.heightOffset != collapse[0]) state.heightOffset = collapse[0]
+        if (state.contentOffset != collapse[1]) state.contentOffset = collapse[1]
+        if (state.overscrollOffset != collapse[2]) state.overscrollOffset = collapse[2]
     }
 }

@@ -198,6 +198,8 @@ internal fun DetailPage(
     pagerState: PagerState? = null,
     pagerStates: List<LazyListState> = emptyList(),
     pagerList: (LazyListScope.(Int) -> Unit)? = null,
+    /** 画在某一页内容之上的覆盖层：随该页一起横移，不会在左右滑动时定在屏幕中间。 */
+    pagerPageOverlay: (@Composable (Int) -> Unit)? = null,
 
     hideWallpaper: Boolean = false,
     activeBackdrop: LayerBackdrop? = null,
@@ -402,23 +404,37 @@ internal fun DetailPage(
                                 userScrollEnabled = !multiSelect,
                             ) { page ->
                                 val pageState = pagerStates.getOrNull(page) ?: listState
-                                LazyColumn(
-                                    state = pageState,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
-                                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                        .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
-                                    contentPadding = PaddingValues(
-                                        bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-                                            .asPaddingValues().calculateBottomPadding() + DetailBottomReserve,
-                                    ),
-                                ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    LazyColumn(
+                                        state = pageState,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
+                                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                            .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                                        contentPadding = PaddingValues(
+                                            bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
+                                                .asPaddingValues().calculateBottomPadding() + DetailBottomReserve,
+                                        ),
+                                    ) {
 
-                                    item(key = "detail-header-space") {
-                                        Spacer(Modifier.height(topBarHeightDp + headerHeightDp))
+                                        item(key = "detail-header-space") {
+                                            Spacer(Modifier.height(topBarHeightDp + headerHeightDp))
+                                        }
+                                        pages(this, page)
                                     }
-                                    pages(this, page)
+                                    if (pagerPageOverlay != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(
+                                                    top = topBarHeightDp + headerHeightDp,
+                                                    bottom = 96.dp,
+                                                ),
+                                        ) {
+                                            pagerPageOverlay.invoke(page)
+                                        }
+                                    }
                                 }
                             }
                             Box(
