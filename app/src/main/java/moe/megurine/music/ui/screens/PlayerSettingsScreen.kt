@@ -1,7 +1,6 @@
 package moe.megurine.music.ui.screens
 
 import android.app.Activity
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -54,7 +53,14 @@ import moe.megurine.music.ui.basic.rememberDropdownColors
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
+import moe.megurine.music.ui.utils.ThemeModeDark
+import moe.megurine.music.ui.utils.ThemeModeKey
+import moe.megurine.music.ui.utils.ThemeModeLight
+import moe.megurine.music.ui.utils.ThemeModeSystem
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
+import moe.megurine.music.ui.utils.resolveDarkTheme
+import moe.megurine.music.ui.utils.savedThemeMode
+import moe.megurine.music.ui.utils.themePreferences
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -81,9 +87,9 @@ fun PlayerSettingsScreen(
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
     val cardShape = RoundedCornerShape(20.dp)
 
-    val themePrefs = remember { context.getSharedPreferences("app_theme_prefs", Context.MODE_PRIVATE) }
+    val themePrefs = remember { context.themePreferences() }
     var themeMode by remember {
-        mutableStateOf(themePrefs.getString("theme_mode", "system") ?: "system")
+        mutableStateOf(themePrefs.savedThemeMode())
     }
     var themeColor by remember {
         mutableStateOf(themePrefs.getString("theme_color", "hyperos") ?: "hyperos")
@@ -91,7 +97,7 @@ fun PlayerSettingsScreen(
     DisposableEffect(themePrefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
-                "theme_mode" -> themeMode = themePrefs.getString("theme_mode", "system") ?: "system"
+                ThemeModeKey -> themeMode = themePrefs.savedThemeMode()
                 "theme_color" -> themeColor = themePrefs.getString("theme_color", "hyperos") ?: "hyperos"
             }
         }
@@ -101,7 +107,7 @@ fun PlayerSettingsScreen(
     fun pickTheme(mode: String) {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         themeMode = mode
-        themePrefs.edit().putString("theme_mode", mode).apply()
+        themePrefs.edit().putString(ThemeModeKey, mode).apply()
         (context as? Activity)?.applyThemeAwareSystemBars()
     }
     fun pickThemeColor(color: String) {
@@ -111,11 +117,7 @@ fun PlayerSettingsScreen(
     }
 
     val systemDark = isSystemInDarkTheme()
-    val effectiveDark = when (themeMode) {
-        "system" -> systemDark
-        "dark" -> true
-        else -> false
-    }
+    val effectiveDark = resolveDarkTheme(themeMode, systemDark)
 
     DetailPage(
         title = "界面设置",
@@ -132,7 +134,7 @@ fun PlayerSettingsScreen(
             ) {
                 ThemeModeSelector(
                     darkSelected = effectiveDark,
-                    onPick = { pickTheme(if (it) "dark" else "light") },
+                    onPick = { pickTheme(if (it) ThemeModeDark else ThemeModeLight) },
                 )
                 Card(
                     cornerRadius = 20.dp,
@@ -142,9 +144,9 @@ fun PlayerSettingsScreen(
                 ) {
                     SwitchPreference(
                         title = "跟随系统",
-                        checked = themeMode == "system",
+                        checked = themeMode == ThemeModeSystem,
                         onCheckedChange = { checked ->
-                            pickTheme(if (checked) "system" else if (systemDark) "dark" else "light")
+                            pickTheme(if (checked) ThemeModeSystem else if (systemDark) ThemeModeDark else ThemeModeLight)
                         },
                     )
                 }

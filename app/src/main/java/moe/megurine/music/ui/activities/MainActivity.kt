@@ -181,7 +181,7 @@ import moe.megurine.music.ui.screens.LyricsSettingsScreen
 import moe.megurine.music.ui.screens.PlaybackSettingsScreen
 import moe.megurine.music.ui.screens.SettingsScreen
 import moe.megurine.music.ui.screens.WallpaperScreen
-import moe.megurine.music.ui.theme.CourseHyperTheme
+import moe.megurine.music.ui.theme.HyperTheme
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
@@ -266,7 +266,7 @@ class MainActivity : ComponentActivity() {
         applyThemeAwareSystemBars()
         WallpaperManager.init(this)
         setContent {
-            CourseHyperTheme {
+            HyperTheme {
                 HyperApp()
             }
         }

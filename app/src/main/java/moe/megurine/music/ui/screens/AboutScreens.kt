@@ -61,7 +61,6 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Recording
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -296,8 +295,7 @@ private fun AboutLogoIcon(
     modifier: Modifier = Modifier,
 ) {
     val advanced = LocalAdvancedMaterialEnabled.current
-    val shaderSupported = remember { isRuntimeShaderSupported() }
-    if (advanced && shaderSupported) {
+    if (advanced) {
         Image(
             imageVector = MiuixIcons.Glass.Recording,
             contentDescription = null,
@@ -326,7 +324,6 @@ private fun AboutLogoTitle(
     modifier: Modifier = Modifier,
 ) {
     val advanced = LocalAdvancedMaterialEnabled.current
-    val shaderSupported = remember { isRuntimeShaderSupported() }
     val logoBlend = rememberLogoBlend()
     Text(
         text = text,
@@ -335,7 +332,7 @@ private fun AboutLogoTitle(
         color = MiuixTheme.colorScheme.onBackground,
         textAlign = TextAlign.Center,
         modifier = modifier.then(
-            if (advanced && shaderSupported) {
+            if (advanced) {
                 Modifier.textureBlur(
                     backdrop = backdrop,
                     shape = RoundedCornerShape(16.dp),
