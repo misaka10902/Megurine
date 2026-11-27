@@ -1,6 +1,5 @@
 package moe.megurine.music.ui.theme
 
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,6 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import moe.megurine.music.ui.utils.ThemeModeKey
+import moe.megurine.music.ui.utils.resolveDarkTheme
+import moe.megurine.music.ui.utils.savedThemeMode
+import moe.megurine.music.ui.utils.themePreferences
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
@@ -129,12 +132,12 @@ private fun accentDarkColors(accent: Color): Colors = darkColorScheme(
 )
 
 @Composable
-fun CourseHyperTheme(
+fun HyperTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("app_theme_prefs", Context.MODE_PRIVATE) }
-    val themeMode = remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+    val prefs = remember(context) { context.themePreferences() }
+    val themeMode = remember { mutableStateOf(prefs.savedThemeMode()) }
     val themeColor = remember {
         mutableStateOf(prefs.getString(THEME_COLOR_KEY, THEME_COLOR_HYPEROS) ?: THEME_COLOR_HYPEROS)
     }
@@ -142,8 +145,8 @@ fun CourseHyperTheme(
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
-                "theme_mode" -> {
-                    themeMode.value = prefs.getString("theme_mode", "system") ?: "system"
+                ThemeModeKey -> {
+                    themeMode.value = prefs.savedThemeMode()
                 }
                 THEME_COLOR_KEY -> {
                     themeColor.value = prefs.getString(THEME_COLOR_KEY, THEME_COLOR_HYPEROS)
@@ -159,11 +162,7 @@ fun CourseHyperTheme(
 
     val systemDark = isSystemInDarkTheme()
     val targetColors = remember(themeMode.value, themeColor.value, systemDark) {
-        val dark = when (themeMode.value) {
-            "light" -> false
-            "dark" -> true
-            else -> systemDark
-        }
+        val dark = resolveDarkTheme(themeMode.value, systemDark)
         when (themeColor.value) {
             THEME_COLOR_MIKU -> if (dark) mikuDarkColors() else mikuLightColors()
             THEME_COLOR_LUKA -> {
