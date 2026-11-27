@@ -1,17 +1,15 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
 android {
-    namespace = "com.hyper.music"
+    namespace = "moe.megurine.music"
     compileSdk = 37
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "com.hyper.music"
+        applicationId = "moe.megurine.music"
         minSdk = 33
         targetSdk = 37
         versionCode = 20
@@ -27,18 +25,21 @@ android {
 
     signingConfigs {
         create("release") {
-
-            val props = Properties().apply {
-                val f = rootProject.file("local.properties")
-                if (f.exists()) f.inputStream().use { load(it) }
+            // 签名密钥随仓库一起维护，保证任何一次构建（包括换一台机器、换一个智能体）
+            // 产出的 APK 都是同一份证书，可以直接覆盖安装、不必先卸载。
+            val keyFile = rootProject.file("signing/megurine-release.jks")
+            if (!keyFile.exists()) {
+                throw GradleException("缺少签名密钥：${keyFile.absolutePath}")
             }
-            fun secret(key: String, fallback: String): String =
-                props.getProperty(key) ?: System.getenv(key) ?: fallback
 
-            storeFile = file(secret("HYPER_STORE_FILE", "../_local/hyper-release.jks"))
-            storePassword = secret("HYPER_STORE_PASSWORD", "hyper123")
-            keyAlias = secret("HYPER_KEY_ALIAS", "hyper")
-            keyPassword = secret("HYPER_KEY_PASSWORD", "hyper123")
+            storeFile = keyFile
+            storePassword = "hyper123"
+            keyAlias = "hyper"
+            keyPassword = "hyper123"
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = false
+            enableV4Signing = false
         }
     }
 
@@ -72,8 +73,12 @@ android {
             excludes += "DebugProbesKt.bin"
 
             excludes += "META-INF/**/*.version"
+            excludes += "META-INF/*.version"
             excludes += "META-INF/version-control-info.textproto"
             excludes += "META-INF/com/android/build/gradle/app-metadata.properties"
+
+            // 不使用 Cookie；OkHttp 的公共后缀表（41KB）只服务 Cookie 域名校验。
+            excludes += "okhttp3/internal/publicsuffix/**"
         }
     }
     compileOptions {
@@ -84,12 +89,13 @@ android {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
 
-            freeCompilerArgs.add("-nowarn")
+            allWarningsAsErrors.set(true)
+            suppressWarnings.set(false)
         }
     }
     buildFeatures {
         compose = true
-        buildConfig = true
+        buildConfig = false
     }
 }
 
@@ -102,10 +108,6 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
 
     implementation(libs.androidx.activity.compose)
-
-    implementation(libs.androidx.compose.ui)
-
-    implementation(libs.androidx.compose.ui.graphics)
 
     implementation("androidx.compose.foundation:foundation:1.12.0")
     implementation("androidx.compose.foundation:foundation-layout:1.12.0")
@@ -134,15 +136,17 @@ dependencies {
 
     implementation(libs.navigationevent.compose)
 
-    implementation("androidx.media3:media3-exoplayer:1.10.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.0.1-melox")
 
-    implementation("androidx.media3:media3-session:1.10.1")
+    implementation("androidx.media3:media3-session:1.11.0")
 
-    implementation("androidx.media3:media3-datasource:1.10.1")
+    implementation("androidx.media3:media3-datasource:1.11.0")
 
-    implementation("androidx.media3:media3-database:1.10.1")
+    implementation("androidx.media3:media3-database:1.11.0")
 
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    implementation(libs.okhttp3)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

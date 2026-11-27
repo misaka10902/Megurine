@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="寻音图标" width="96">  
-
 
 # [寻音](https://github.com/misaka10902/HyperMusic)
 
@@ -24,57 +22,6 @@
 - 本项目唯一发布渠道为 GitHub，目前无任何社交账号、群组等联系方式，请谨防上当受骗！
 - 本项目不存储任何音频资源，接口均来自互联网公开资料，仅供技术交流，请下载后24小时内删除。
 - 欢迎前往B站关注[GD Studio](https://space.bilibili.com/13715770)。
-
-## 软件界面预览
-
-### 主要页面
-
-<table>  
-  <tr>  
-    <td><img src="./assets/1.png" width="200" alt="01"></td>  
-    <td><img src="./assets/2.png" width="200" alt="02"></td>  
-    <td><img src="./assets/3.png" width="200" alt="03"></td>  
-    <td><img src="./assets/4.png" width="200" alt="04"></td>  
-  </tr>  
-  <tr>  
-    <td><img src="./assets/5.png" width="200" alt="05"></td>  
-    <td><img src="./assets/6.png" width="200" alt="06"></td>  
-    <td><img src="./assets/7.png" width="200" alt="07"></td>  
-    <td><img src="./assets/8.png" width="200" alt="08"></td>  
-  </tr>  
-  <tr>  
-    <td><img src="./assets/9.png" width="200" alt="09"></td>  
-    <td><img src="./assets/10.png" width="200" alt="10"></td>  
-    <td><img src="./assets/11.png" width="200" alt="11"></td>  
-    <td><img src="./assets/12.png" width="200" alt="12"></td>  
-  </tr>  
-</table>
-
-### 播放页与歌词
-
-<table>  
-  <tr>  
-    <td><img src="./assets/13.png" width="200" alt="01"></td>  
-    <td><img src="./assets/14.png" width="200" alt="02"></td>  
-    <td><img src="./assets/15.png" width="200" alt="03"></td>  
-    <td><img src="./assets/16.png" width="200" alt="04"></td>  
-  </tr>  
-  <tr>  
-    <td><img src="./assets/17.png" width="200" alt="05"></td>  
-    <td><img src="./assets/18.png" width="200" alt="06"></td>  
-    <td><img src="./assets/19.png" width="200" alt="07"></td>  
-    <td><img src="./assets/20.png" width="200" alt="08"></td>  
-  </tr>  
-</table>
-
-<table>  
-  <tr>  
-    <td><img src="./assets/21.jpg" width="400" alt="09"></td>  
-    <td><img src="./assets/22.jpg" width="400" alt="10"></td>  
-  </tr>  
-</table>
-
-### 大屏界面
 
 ## 特性
 

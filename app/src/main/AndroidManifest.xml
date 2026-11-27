@@ -18,6 +18,11 @@
 
     <queries>
         <package android:name="com.melox.player" />
+        <package android:name="com.salt.music" />
+        <package android:name="com.lonx.lyrico" />
+        <package android:name="com.xjcheng.musictageditor" />
+        <package android:name="com.musictag.app" />
+        <package android:name="com.xuncorp.saltaudioanalyzer" />
     </queries>
 
     <application
@@ -57,15 +62,27 @@
 
         <provider
             android:name=".music.ArtworkProvider"
-            android:authorities="com.hyper.music.artwork"
+            android:authorities="moe.megurine.music.artwork"
             android:exported="true"
             android:grantUriPermissions="true" />
 
         <provider
             android:name=".music.LocalAudioProvider"
-            android:authorities="com.hyper.music.localaudio"
+            android:authorities="moe.megurine.music.localaudio"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- 外部元数据编辑器的标准文件桥（Melox 同款）：编辑器只认 FileProvider/MediaStore 约定 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
 
         <service
             android:name=".music.PlaybackService"
