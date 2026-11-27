@@ -34,7 +34,7 @@ class NativeTextFieldHandle {
         view.requestFocus()
         view.post {
             val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+            imm?.showSoftInput(view, 0)
         }
     }
 
@@ -63,7 +63,8 @@ fun NativeTextField(
     enabled: Boolean = true,
     autoFocus: Boolean = false,
     handle: NativeTextFieldHandle? = null,
-    onDone: (() -> Unit)? = null
+    onDone: (() -> Unit)? = null,
+    password: Boolean = false,
 ) {
     val currentOnDone by rememberUpdatedState(onDone)
     val textColor = textStyle.color.takeIf { it != Color.Unspecified }
@@ -96,7 +97,11 @@ fun NativeTextField(
                 val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
                 typeface = Typeface.create(typeface, weight, false)
 
-                inputType = InputType.TYPE_CLASS_TEXT
+                inputType = if (password) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT
+                }
 
                 gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
 
