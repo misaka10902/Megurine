@@ -20,13 +20,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -458,6 +467,45 @@ private fun WallpaperLayer(bitmap: ImageBitmap, dim: Float) {
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = dim)),
             )
+        }
+    }
+}
+
+
+
+val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+
+val LocalIsWideScreen = staticCompositionLocalOf { false }
+
+
+
+val LocalRailContentInset = staticCompositionLocalOf { 0.dp }
+
+
+
+val LocalRailObstructionStart = staticCompositionLocalOf<() -> Dp?> { { null } }
+
+
+
+@Composable
+fun Modifier.fixedWallpaperRegion(backdrop: LayerBackdrop): Modifier {
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    var positionInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    return onGloballyPositioned { c ->
+        coordinates = c
+        if (c.isAttached) positionInRoot = c.positionInRoot()
+    }.drawWithCache {
+        onDrawBehind {
+            @Suppress("UNUSED_VARIABLE")
+            val motion = positionInRoot
+            val current = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind
+            clipRect {
+                with(backdrop) {
+                    drawBackdrop(density = this@onDrawBehind, coordinates = current)
+                }
+            }
         }
     }
 }

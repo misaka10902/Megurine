@@ -56,8 +56,7 @@ fun SleepTimerSheet(
     val timerState by SleepTimer.state.collectAsState()
     val active = timerState.active
 
-    // 号码轮保留浮点位置，数字随之连续滚动；收起后倒计时与号码轮共用同一套字形，
-    // 所以「开始」时数字是原地接续的，不会闪一下再出现在别处。
+
     val hourPicker = remember(visible) { TimerNumberPickerState(0, 0..23) }
     val minutePicker = remember(visible) { TimerNumberPickerState(10, 0..59) }
     val secondPicker = remember(visible) { TimerNumberPickerState(0, 0..59) }
@@ -97,7 +96,7 @@ fun SleepTimerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 横屏等竖直空间不足时整张卡片可上下滑动，底部按钮保持原高度而不被挤压。
+
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp)
                 .padding(top = 4.dp, bottom = 6.dp),

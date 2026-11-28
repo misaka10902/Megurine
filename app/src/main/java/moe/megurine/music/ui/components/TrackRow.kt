@@ -32,10 +32,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.StreamApi
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -43,6 +43,12 @@ import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val TrackCoverSize = 44.dp
+
+internal val SourceColorNetease = Color(0xFFE53935)
+internal val SourceColorJoox = Color(0xFF8CC63F)
+internal val SourceColorBili = Color(0xFFFB7299)
+internal val SourceColorCloud = Color(0xFF2196F3)
+internal val SourceColorLocal = Color(0xFF21BA6A)
 
 fun formatTime(ms: Long): String {
     if (ms <= 0) return "--:--"
@@ -65,11 +71,14 @@ fun TrackRow(
     moreAlignEnd: Boolean = false,
     showLocalBadge: Boolean = true,
     showCloudBadge: Boolean = true,
+    showSourceTag: Boolean = true,
     showAlbum: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
     val settings by MusicLibrary.settings.collectAsState()
-    val coverUrl = remember(song.id) { GdApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null } }
+    val coverUrl = remember(song.id) { StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null } }
+
+    val showDuration = !settings.hideSongDuration && !song.isJoox
 
     Row(
         modifier = modifier
@@ -100,7 +109,7 @@ fun TrackRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = if (settings.hideSongDuration) 0.dp else 32.dp),
+                .padding(end = if (showDuration) 32.dp else 0.dp),
         ) {
             Text(
                 text = song.name,
@@ -114,14 +123,20 @@ fun TrackRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Start,
             ) {
-                if (song.isBili) {
-                    SourceBadge(text = "B站", container = Color(0xFFFB7299))
+                if (song.isBili && settings.showSourceTags && showSourceTag) {
+                    SourceBadge(text = "B站", container = SourceColorBili)
+                    Spacer(Modifier.width(5.dp))
+                } else if (song.isJoox && settings.showSourceTags && showSourceTag) {
+                    SourceBadge(text = "JOOX", container = SourceColorJoox)
                     Spacer(Modifier.width(5.dp))
                 } else if (song.isCloud && showCloudBadge) {
-                    SourceBadge(text = "云端", container = Color(0xFF2196F3))
+                    SourceBadge(text = "云端", container = SourceColorCloud)
                     Spacer(Modifier.width(5.dp))
                 } else if (showLocalBadge && song.isLocal) {
-                    SourceBadge(text = "本地", container = Color(0xFF21BA6A))
+                    SourceBadge(text = "本地", container = SourceColorLocal)
+                    Spacer(Modifier.width(5.dp))
+                } else if (settings.showSourceTags && showSourceTag && !song.isCloud && !song.isLocal) {
+                    SourceBadge(text = "网易", container = SourceColorNetease)
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(
@@ -134,7 +149,7 @@ fun TrackRow(
             }
         }
 
-        if (!settings.hideSongDuration) {
+        if (showDuration) {
             Text(
                 text = formatTime(song.durationMs),
                 color = scheme.onSurfaceSecondary,

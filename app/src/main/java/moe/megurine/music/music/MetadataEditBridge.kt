@@ -11,23 +11,6 @@ import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import java.io.File
 
-/**
- * 「元数据编辑」外部应用唤起桥。
- *
- * 桥接逻辑照抄 Melox 的 ExternalTagEditorLauncher：
- * - 编辑 URI 优先用标准 androidx FileProvider（content://<pkg>.fileprovider/），
- *   兜底 MediaStore URI / 原始 content URI——外部编辑器只认 FileProvider/MediaStore
- *   这类标准约定，对陌生自定义 authority 的 URI 无法读取。
- * - extras 传真实文件路径（path/filepath）与全套 uri 别名 key，
- *   供各编辑器按自己的约定取值。
- *
- * 适配来源：
- * - Lyrico：官方文档 https://replica0110.github.io/Lyrico/guide/external-edit.html
- *   （自定义 action com.lonx.lyrico.action.EDIT_TAG）
- * - 音乐标签 / 椒盐音频分析：Melox 源码 ExternalTagEditorLauncher.kt
- * - 音签 MusicTagger：其 manifest 提供 ACTION_VIEW（audio 通配 mime，content/file scheme）
- *   与 ACTION_SEND（EXTRA_STREAM）
- */
 object MetadataEditBridge {
 
     enum class Target { LYRICO, MUSIC_TAGS, MUSIC_TAGGER, SALT_ANALYSIS }
@@ -69,8 +52,7 @@ object MetadataEditBridge {
         ) {
             return Result.NotInstalled
         }
-        // 不用 canOpen 预筛启动：包可见性规则下 queryIntentActivities 对部分
-        // filter 会误判不可启动。直接逐候选 startActivity，由真实解析判定。
+
         var notFound = false
         val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
         for (intent in candidates) {
@@ -91,7 +73,6 @@ object MetadataEditBridge {
         return if (notFound) Result.NotInstalled else Result.Failed
     }
 
-    /** Melox 同款：真实文件优先转 FileProvider URI，MediaStore/原始 content URI 兜底。 */
     private class EditorUris(
         val editUri: Uri,
         val mediaStoreUri: Uri?,
@@ -140,7 +121,6 @@ object MetadataEditBridge {
     private fun isInstalled(context: Context, packageName: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(packageName, 0) }.isSuccess
 
-    /** 参照 Melox：先解析显式 Component，再用 queryIntentActivities 兜底。 */
     private fun canOpen(context: Context, intent: Intent): Boolean {
         intent.component?.let { component ->
             if (runCatching { context.packageManager.getActivityInfo(component, 0) }.isSuccess) return true
@@ -155,7 +135,6 @@ object MetadataEditBridge {
         runCatching { context.grantUriPermission(packageName, uri, URI_GRANT_FLAGS) }
     }
 
-    /** Melox 的 putExternalEditorTrackExtras：真实路径 + 全套 uri 别名 + 标签信息。 */
     private fun Intent.putTrackExtras(
         song: Song,
         uris: EditorUris,
@@ -183,7 +162,6 @@ object MetadataEditBridge {
         uris.mediaStoreUri?.let { putExtra("mediaStoreUri", it.toString()) }
     }
 
-    /** Melox 的 putMusicTagEditorPathExtras：音乐标签专用路径/展示名 extras。 */
     private fun Intent.putMusicTagsPathExtras(song: Song, uris: EditorUris) {
         putExtra("display_name", song.name)
         uris.file?.let { file ->
@@ -197,7 +175,6 @@ object MetadataEditBridge {
         }
     }
 
-    /** Lyrico：官方文档 action，data + ClipData 双通道 + EXTRA_STREAM（Melox 同款）。 */
     private fun lyricoIntent(context: Context, uris: EditorUris, mime: String, song: Song): Intent =
         Intent(LYRICO_EDIT_ACTION).apply {
             setPackage(LYRICO_PACKAGE)
@@ -209,7 +186,6 @@ object MetadataEditBridge {
             addFlags(URI_GRANT_FLAGS)
         }
 
-    /** 音乐标签：Melox 同款候选链 ACTION_EDIT → 显式 VIEW → 包 VIEW → 包 SEND。 */
     private fun musicTagsIntents(
         context: Context,
         uris: EditorUris,
@@ -224,7 +200,7 @@ object MetadataEditBridge {
             clipData = ClipData.newUri(context.contentResolver, label, uris.editUri)
             addFlags(URI_GRANT_FLAGS)
         }
-        // Melox 同款：editByPath 先 pathExtras 再 trackExtras，最终 uri=editUri。
+
         val editByPath = Intent(Intent.ACTION_EDIT).apply {
             setComponent(component)
             putMusicTagsPathExtras(song, uris)
@@ -248,7 +224,6 @@ object MetadataEditBridge {
         return listOf(editByPath, explicitView, packageView, packageSend)
     }
 
-    /** 音签 MusicTagger：manifest 支持 ACTION_VIEW（data）与 ACTION_SEND（EXTRA_STREAM）。 */
     private fun musicTaggerIntents(
         context: Context,
         uris: EditorUris,
@@ -273,7 +248,6 @@ object MetadataEditBridge {
         },
     )
 
-    /** 椒盐音频分析：Melox 的 saltAudioIntent（VIEW 分支，文件可写时追加写授权）。 */
     private fun saltAnalysisIntent(uris: EditorUris, mime: String, song: Song): Intent =
         Intent(Intent.ACTION_VIEW).apply {
             setPackage(SALT_ANALYSIS_PACKAGE)

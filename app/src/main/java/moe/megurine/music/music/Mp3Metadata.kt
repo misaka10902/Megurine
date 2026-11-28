@@ -56,7 +56,7 @@ private const val TLYRIC_DELIMITER = "\n[TLYRIC]\n"
 
 private suspend fun fetchEmbedLyric(song: Song): String? = runCatching {
     val target = if (song.lyricId.isBlank()) song.copy(lyricId = song.id) else song
-    val result = GdApi.fullLyric(target)
+    val result = StreamApi.fullLyric(target)
     val lyric = result?.lyric.orEmpty()
     if (lyric.isBlank()) return@runCatching null
     val translation = result?.translation.orEmpty()
@@ -124,14 +124,12 @@ fun buildTaggedAudio(src: File, dst: File, format: AudioFormat, meta: DownloadMe
     }
 }
 
-/** 文件是否已带可用的标题标签（MP3 的 ID3v2 / FLAC 的 Vorbis Comment）。无法识别时返回 true（不处理）。 */
 fun hasAudioTag(file: File): Boolean = when (probeAudio(file)) {
     AudioFormat.MP3 -> sourceId3Length(file) > 0
     AudioFormat.FLAC -> flacHasVorbisComment(file)
     AudioFormat.OTHER -> true
 }
 
-/** FLAC 是否含 Vorbis Comment 块（type 4），只扫元数据块头，不读块体。 */
 private fun flacHasVorbisComment(file: File): Boolean = runCatching {
     FileInputStream(file).use { input ->
         val marker = ByteArray(4)
@@ -214,7 +212,7 @@ private fun flacBlockHeader(type: Int, size: Int, last: Boolean): ByteArray {
 
 private fun vorbisComment(meta: DownloadMeta): ByteArray {
     val out = ByteArrayOutputStream()
-    val vendor = "HyperMusic".toByteArray(Charsets.UTF_8)
+    val vendor = "Megurine".toByteArray(Charsets.UTF_8)
     le32(out, vendor.size)
     out.write(vendor)
     val fields = buildList {

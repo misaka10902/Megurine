@@ -140,19 +140,19 @@ object ListenMoeController {
             .joinToString(" ")
         if (query.isBlank()) return null
         val results = withContext(Dispatchers.IO) {
-            runCatching { MusicApi.search(query, 20, 1) }.getOrDefault(emptyList())
+            runCatching { StreamApi.searchNetease(query, 20, 1) }.getOrDefault(emptyList())
         }
         if (results.isEmpty()) return null
-        val titleKey = MusicApi.normalizeName(target.title)
-        val artistKey = MusicApi.normalizeName(target.artist)
+        val titleKey = StreamApi.normalizeName(target.title)
+        val artistKey = StreamApi.normalizeName(target.artist)
         val pick = results.maxByOrNull { song ->
-            val titleScore = MusicApi.similarity(titleKey, MusicApi.normalizeName(song.name))
+            val titleScore = StreamApi.similarity(titleKey, StreamApi.normalizeName(song.name))
             val artistScore = if (artistKey.isBlank()) 0f else {
-                MusicApi.similarity(artistKey, MusicApi.normalizeName(song.artistText))
+                StreamApi.similarity(artistKey, StreamApi.normalizeName(song.artistText))
             }
             titleScore * 2f + artistScore
         } ?: return null
-        val score = MusicApi.similarity(titleKey, MusicApi.normalizeName(pick.name))
+        val score = StreamApi.similarity(titleKey, StreamApi.normalizeName(pick.name))
         return pick.takeIf { score >= 0.55f }?.also {
             if (_state.value.song?.id == target.id) neteaseCache = target.id to it
         }
@@ -260,7 +260,7 @@ internal class ListenMoeGateway(
             append("Connection: Upgrade\r\n")
             append("Sec-WebSocket-Key: ").append(key).append("\r\n")
             append("Sec-WebSocket-Version: 13\r\n")
-            append("User-Agent: HyperMusic/1.1\r\n")
+            append("User-Agent: Megurine/1.1\r\n")
             append("\r\n")
         }
         out.write(request.toByteArray())

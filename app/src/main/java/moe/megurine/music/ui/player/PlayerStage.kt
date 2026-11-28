@@ -22,8 +22,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.Modifier
@@ -60,6 +60,7 @@ internal fun PlayerStage(
     onShowLyricsChange: (Boolean) -> Unit,
     lines: List<LyricLine>,
     currentIndex: Int,
+    lyricsLoading: Boolean = false,
     showTranslation: Boolean,
     lyricCentered: Boolean,
     lyricSwitchOnTap: Boolean,
@@ -71,7 +72,7 @@ internal fun PlayerStage(
     coverOffsetY: Dp = 0.dp,
     onPageProgress: (Float) -> Unit = {},
 ) {
-    // 切换“点击/滑动”实现时用淡变过渡，避免 pager 重建造成的闪屏。
+
     Crossfade(
         targetState = lyricSwitchOnTap,
         modifier = modifier,
@@ -90,6 +91,7 @@ internal fun PlayerStage(
                 onShowLyricsChange = onShowLyricsChange,
                 lines = lines,
                 currentIndex = currentIndex,
+                lyricsLoading = lyricsLoading,
                 showTranslation = showTranslation,
                 lyricCentered = lyricCentered,
                 allowLyricSwitch = allowLyricSwitch,
@@ -112,6 +114,7 @@ internal fun PlayerStage(
                 onShowLyricsChange = onShowLyricsChange,
                 lines = lines,
                 currentIndex = currentIndex,
+                lyricsLoading = lyricsLoading,
                 showTranslation = showTranslation,
                 lyricCentered = lyricCentered,
                 allowLyricSwitch = allowLyricSwitch,
@@ -138,6 +141,7 @@ private fun SwipeSwitchStage(
     onShowLyricsChange: (Boolean) -> Unit,
     lines: List<LyricLine>,
     currentIndex: Int,
+    lyricsLoading: Boolean = false,
     showTranslation: Boolean,
     lyricCentered: Boolean,
     allowLyricSwitch: Boolean,
@@ -183,7 +187,7 @@ private fun SwipeSwitchStage(
         key = { it },
     ) { page ->
         if (page == CoverPage) {
-            CoverLayer(
+            PlayerCoverLayer(
                 state = state,
                 track = track,
                 circular = circular,
@@ -196,10 +200,11 @@ private fun SwipeSwitchStage(
                 onTap = null,
             )
         } else {
-            LyricLayer(
+            PlayerLyricLayer(
                 state = state,
                 lines = lines,
                 currentIndex = currentIndex,
+                lyricsLoading = lyricsLoading,
                 showTranslation = showTranslation,
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
@@ -221,6 +226,7 @@ private fun TapSwitchStage(
     onShowLyricsChange: (Boolean) -> Unit,
     lines: List<LyricLine>,
     currentIndex: Int,
+    lyricsLoading: Boolean = false,
     showTranslation: Boolean,
     lyricCentered: Boolean,
     allowLyricSwitch: Boolean,
@@ -239,17 +245,18 @@ private fun TapSwitchStage(
         label = "playerStageFade",
     ) { lyrics ->
         if (lyrics) {
-            LyricLayer(
+            PlayerLyricLayer(
                 state = state,
                 lines = lines,
                 currentIndex = currentIndex,
+                lyricsLoading = lyricsLoading,
                 showTranslation = showTranslation,
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 onDismiss = { onShowLyricsChange(false) },
             )
         } else {
-            CoverLayer(
+            PlayerCoverLayer(
                 state = state,
                 track = track,
                 circular = circular,
@@ -266,7 +273,7 @@ private fun TapSwitchStage(
 }
 
 @Composable
-private fun CoverLayer(
+internal fun PlayerCoverLayer(
     state: HyperPlayerState,
     track: PlayerTrack,
     circular: Boolean,
@@ -277,13 +284,14 @@ private fun CoverLayer(
     alignment: Alignment,
     offsetY: Dp = 0.dp,
     onTap: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = alignment,
     ) {
         val contentWidth = (maxWidth - contentInset * 2).coerceAtLeast(0.dp)
-        // 允许整体下移 offsetY；同时收缩封面尺寸，保证下移后上下都不被裁切。
+
         val desiredOffset = offsetY.coerceAtLeast(0.dp)
         val maxSizeForOffset = (maxHeight - desiredOffset * 2).coerceAtLeast(0.dp)
         val coverSize = (minOf(contentWidth, maxHeight) * coverFraction)
@@ -317,24 +325,22 @@ private fun CoverLayer(
 }
 
 @Composable
-private fun LyricLayer(
+internal fun PlayerLyricLayer(
     state: HyperPlayerState,
     lines: List<LyricLine>,
     currentIndex: Int,
+    lyricsLoading: Boolean = false,
     showTranslation: Boolean,
     lyricCentered: Boolean,
     lyricInset: Dp?,
     onDismiss: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    // 切歌淡入完全交给 HyperLyricsView 内部处理（照 Melox）：alpha 门控用
-    // remember(lines) 在组合阶段即为 0，首帧定位落定后再淡入。
-    // 这里绝不能再放一层外层 Animatable + LaunchedEffect 去 snapTo(0)——
-    // LaunchedEffect 比组合慢一帧，新歌词会先以旧 alpha 闪一帧再归零，正是闪屏根因。
+
     val hasLyrics = lines.isNotEmpty()
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
         if (hasLyrics) {
-            // 歌词列表被替换时重建视图：LazyListState 从新 currentIndex 直接定位，
-            // 内部 alpha 从 0 淡入，得到"旧歌词一帧消失、新歌词在原位淡入"的效果。
+
             key(lines) {
                 HyperLyricsView(
                     lines = lines,
@@ -348,7 +354,7 @@ private fun LyricLayer(
                 )
             }
         } else {
-            NoLyricsHint(onBack = onDismiss)
+            NoLyricsHint(onBack = onDismiss, loading = lyricsLoading)
         }
     }
 }
@@ -393,7 +399,7 @@ private fun CoverArt(
 }
 
 @Composable
-private fun NoLyricsHint(onBack: (() -> Unit)? = null) {
+private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -419,7 +425,7 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null) {
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "没有歌词",
+            text = if (loading) "加载歌词中..." else "没有歌词",
             color = PlayerPagePalette.secondary,
             fontSize = 15.sp,
         )

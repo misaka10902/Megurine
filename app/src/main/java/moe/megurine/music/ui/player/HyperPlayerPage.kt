@@ -88,7 +88,6 @@ import moe.megurine.music.R
 import moe.megurine.music.music.CloudTags
 import moe.megurine.music.music.ListenMoeController
 import moe.megurine.music.music.ListenMoeStation
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.LocalLyrics
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.MusicLibrary
@@ -97,6 +96,7 @@ import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.buildLyrics
 import moe.megurine.music.music.currentLineIndex
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetHeader
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -110,7 +110,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.extended.Favorites
@@ -149,14 +148,13 @@ private object PlayerSpacing {
     val TimeToControls = 20.dp
     val ControlsToFunctions = 16.dp
     val MainControlGap = 20.dp
-    // 与 ProgressSideInset 同值：竖屏叠加外层 PageSideInset(18dp) 后为 38dp，与进度条/歌词对齐；
-    // 横屏无该外层 padding，直接为 20dp。
+
     val FunctionRowInset = 20.dp
 }
 
 private val PageSideInset = 18.dp
 
-/** 沉浸模式控件的收起/弹出时长，收起略快于弹出，手感更利落。 */
+
 private const val ChromeFadeMs = 220
 
 data class PlayerReveal(
@@ -207,38 +205,46 @@ fun HyperPlayerPageContent(
 
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
-    // 电台界面：ListenMoe 状态与播放器电台标记互为兜底，避免任一状态被重置时界面退回普通模式。
+
     val radioActive = radio.active || state.playback.radio
     val lyricSong = state.playback.song
-    // 切歌无缝衔接：composition 期间同步命中内存缓存，本帧即拿到歌词。
+
     val cachedLyrics = remember(lyricSong?.id, radioActive) {
         val song = lyricSong
         if (!radioActive && song != null && !song.isLocal && !song.isCloud) {
-            GdApi.cachedLyric(song)?.let { buildLyrics(it.lyric, it.translation, it.roman) }
+            StreamApi.cachedLyric(song)?.let { buildLyrics(it.lyric, it.translation, it.roman) }
         } else null
     }
-    // 闪屏根因之二：produceState 在 key 变化时会把 value 重置为 initialValue（空列表），
-    // 原代码以为它能"保留上一首作过渡"，实际上切歌必然先闪一次"暂无歌词"。
-    // 改为自管 state：切歌时不清空，继续显示上一首，直到新歌词加载完成后一次性替换。
+
     val loadedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
+    val loadedSongId = remember { mutableStateOf("") }
+
+    val lyricFetching = remember { mutableStateOf(false) }
     val currentSongId = lyricSong?.id.orEmpty()
     LaunchedEffect(currentSongId, radioActive) {
         if (radioActive) {
             loadedLyrics.value = emptyList()
+            loadedSongId.value = ""
+            lyricFetching.value = false
             return@LaunchedEffect
         }
         val song = lyricSong
         if (song == null) {
             loadedLyrics.value = emptyList()
+            loadedSongId.value = ""
+            lyricFetching.value = false
             return@LaunchedEffect
         }
-        // 同步路径已命中缓存时直接复用，避免重复 build 与重复网络请求。
+
         if (!song.isCloud) {
-            GdApi.cachedLyric(song)?.let {
+            StreamApi.cachedLyric(song)?.let {
                 loadedLyrics.value = buildLyrics(it.lyric, it.translation, it.roman)
+                loadedSongId.value = song.id
+                lyricFetching.value = false
                 return@LaunchedEffect
             }
         }
+        lyricFetching.value = true
         val data = when {
             song.isLocal -> runCatching {
                 withContext(Dispatchers.IO) { LocalLyrics.read(context, song) }
@@ -246,17 +252,26 @@ fun HyperPlayerPageContent(
             song.isCloud -> runCatching {
                 withContext(Dispatchers.IO) { CloudTags.lyric(context, song.remotePath) }
             }.getOrNull()
-            track.lyricId.isNotBlank() -> runCatching { GdApi.fullLyric(song) }.getOrNull()
+            track.lyricId.isNotBlank() -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
             else -> null
         }
-        // 快速连续切歌时丢弃过期结果，避免旧歌词覆盖刚显示的新歌词。
+
         if (state.playback.song?.id == song.id) {
             loadedLyrics.value = data?.let { buildLyrics(it.lyric, it.translation, it.roman) }
                 ?: emptyList()
+            loadedSongId.value = song.id
+            lyricFetching.value = false
         }
     }
-    // 缓存命中优先（同步、瞬间）；未命中用异步结果，加载期间保留上一首歌词作过渡。
-    val shownLyrics = cachedLyrics ?: loadedLyrics.value
+
+    val lyricReady = cachedLyrics != null ||
+        (currentSongId.isNotEmpty() && loadedSongId.value == currentSongId)
+    val shownLyrics = when {
+        cachedLyrics != null -> cachedLyrics
+        lyricReady -> loadedLyrics.value
+        else -> emptyList()
+    }
+    val lyricsLoading = !lyricReady || lyricFetching.value
 
     LaunchedEffect(radioActive) {
         if (radioActive) showLyrics = false
@@ -314,7 +329,7 @@ fun HyperPlayerPageContent(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val windowSize = rememberWindowSizeDp()
         val isLandscape = maxWidth > maxHeight
-        // 横屏播放时自动隐藏底部导航栏，离开横屏或退出播放页时恢复。
+
         val systemView = LocalView.current
         DisposableEffect(isLandscape) {
             val window = (systemView.context as? Activity)?.window
@@ -330,14 +345,16 @@ fun HyperPlayerPageContent(
                 if (isLandscape) controller?.show(WindowInsetsCompat.Type.navigationBars())
             }
         }
-        // 阈值放宽到 720dp：小窗/自由窗口常落在 600~720dp，之前会按全尺寸布局，导致封面被挤压。
-        val compact = !isLandscape && (maxHeight < 720.dp || isCompactWindow(windowSize))
+
+        val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
+        val compact = !isLandscape && !isTablet &&
+            (maxHeight < 720.dp || isCompactWindow(windowSize))
         val scale = if (compact) {
             minOf(maxWidth / 400.dp, maxHeight / 620.dp).coerceIn(0.68f, 1f)
         } else {
             1f
         }
-        // 播放/暂停时封面缩放呼吸；小窗幅度收窄（0.92），既保留动画又不显得过小。
+
         val coverScale by animateFloatAsState(
             targetValue = if (state.isPlaying) 1f else if (compact) 0.92f else 0.8f,
             animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
@@ -353,7 +370,34 @@ fun HyperPlayerPageContent(
             playing = state.isPlaying,
         )
 
-        if (isLandscape) {
+        if (isTablet) {
+            TabletPlayerUi(
+                state = state,
+                track = track,
+                reveal = reveal,
+                settings = settings,
+                isFavorite = isFavorite,
+                circular = circular,
+                pageCorner = pageCorner,
+                coverScale = coverScale,
+                lyrics = shownLyrics,
+                lyricIndex = shownIndex,
+                lyricsLoading = lyricsLoading,
+                onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenQueue = onOpenQueue,
+                onMore = onMore,
+                onOpenSleepTimer = onOpenSleepTimer,
+                haptic = haptic,
+                radioMode = radioActive,
+                radioStation = radio.station,
+                onSwitchStation = { ListenMoeController.switchStation() },
+                onFetchOnline = onFetchOnline,
+                fetchingOnline = fetchingOnline,
+                chromeVisible = chromeVisible,
+                onToggleImmersive = onToggleImmersive,
+                onOpenLyricsSettings = { showLyricsSheet = true },
+            )
+        } else if (isLandscape) {
             LandscapePlayerUi(
                 state = state,
                 track = track,
@@ -365,6 +409,7 @@ fun HyperPlayerPageContent(
                 coverScale = coverScale,
                 lyrics = shownLyrics,
                 lyricIndex = shownIndex,
+                lyricsLoading = lyricsLoading,
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
@@ -393,6 +438,7 @@ fun HyperPlayerPageContent(
                 coverScale = coverScale,
                 lyrics = shownLyrics,
                 lyricIndex = shownIndex,
+                lyricsLoading = lyricsLoading,
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
@@ -416,7 +462,7 @@ fun HyperPlayerPageContent(
         }
 
         HyperSheet(visible = showLyricsSheet, onDismiss = { showLyricsSheet = false }) {
-            SheetHeader("歌词设置")
+            SheetHeader("歌词设置", standardTitle = true)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -425,6 +471,125 @@ fun HyperPlayerPageContent(
             ) {
                 LyricsSettingsRows(includeTranslation = false)
             }
+        }
+    }
+}
+
+@Composable
+private fun TabletPlayerUi(
+    state: HyperPlayerState,
+    track: PlayerTrack,
+    reveal: PlayerReveal,
+    settings: MusicSettings,
+    isFavorite: Boolean,
+    circular: Boolean,
+    pageCorner: Dp,
+    coverScale: Float,
+    lyrics: List<LyricLine>,
+    lyricIndex: Int,
+    lyricsLoading: Boolean,
+    onToggleFavorite: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onMore: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    haptic: HapticFeedback,
+    radioMode: Boolean,
+    radioStation: ListenMoeStation,
+    onSwitchStation: () -> Unit,
+    onFetchOnline: () -> Unit,
+    fetchingOnline: Boolean,
+    chromeVisible: Boolean,
+    onToggleImmersive: () -> Unit,
+    onOpenLyricsSettings: () -> Unit,
+) {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 36.dp, end = 36.dp, top = statusTop, bottom = navBottom),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+
+        PlayerLyricLayer(
+            state = state,
+            lines = lyrics,
+            currentIndex = lyricIndex,
+            lyricsLoading = lyricsLoading,
+            showTranslation = settings.showLyricsTranslation,
+            lyricCentered = settings.lyricCentered,
+            lyricInset = 0.dp,
+            onDismiss = null,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
+
+        Spacer(Modifier.width(32.dp))
+
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+            ) {
+                PlayerTitle(
+                    track = track,
+                    revealHeader = reveal.header,
+                    centered = settings.titleCentered,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
+                )
+            }
+
+            PlayerCoverLayer(
+                state = state,
+                track = track,
+                circular = circular,
+                pageCorner = pageCorner,
+                coverFraction = 0.94f,
+                coverScale = coverScale,
+                contentInset = 0.dp,
+                alignment = Alignment.Center,
+                offsetY = 0.dp,
+                onTap = null,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            PlayerTransport(
+                state = state,
+                track = track,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+                onOpenQueue = onOpenQueue,
+                onMore = onMore,
+                onOpenSleepTimer = onOpenSleepTimer,
+                haptic = haptic,
+                modifier = Modifier.fillMaxWidth(),
+                scale = 0.95f,
+                chromeVisible = chromeVisible,
+                radioMode = radioMode,
+                radioStation = radioStation,
+                onSwitchStation = onSwitchStation,
+                onFetchOnline = onFetchOnline,
+                fetchingOnline = fetchingOnline,
+                onToggleImmersive = onToggleImmersive,
+                lyricSlide = 1f,
+                lyricsActionsPersistent = true,
+                onOpenLyricsSettings = onOpenLyricsSettings,
+            )
         }
     }
 }
@@ -441,6 +606,7 @@ private fun PortraitPlayerUi(
     coverScale: Float,
     lyrics: List<LyricLine>,
     lyricIndex: Int,
+    lyricsLoading: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -492,6 +658,7 @@ private fun PortraitPlayerUi(
             )
         }
 
+
         PlayerStage(
             state = state,
             track = track,
@@ -503,20 +670,19 @@ private fun PortraitPlayerUi(
             onShowLyricsChange = onShowLyricsChange,
             lines = lyrics,
             currentIndex = lyricIndex,
+            lyricsLoading = lyricsLoading,
             showTranslation = settings.showLyricsTranslation,
             lyricCentered = settings.lyricCentered,
             lyricSwitchOnTap = settings.lyricSwitchOnTap,
             allowLyricSwitch = !radioMode,
-            // 歌词区左右边距与进度条、功能按钮对齐：这三者都叠加了外层 PageSideInset(18dp)，
-            // 所以歌词也要 PageSideInset + ProgressSideInset = 38dp，才落在同一条竖线上。
-            // 文字在该宽度内按自然宽度软换行，不做焦点放大，长歌词两端不会被裁切。
+
             lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
             alignment = Alignment.Center,
             contentInset = if (compact) 4.dp else PageSideInset,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            // 专辑在“标题行—进度条”区间居中：向下补偿播放控制区高度的一半；小窗也给少量下移，避免贴住标题。
+
             coverOffsetY = if (compact) 12.dp else 36.dp * scale,
             onPageProgress = { lyricSlide = it },
         )
@@ -559,6 +725,7 @@ private fun LandscapePlayerUi(
     coverScale: Float,
     lyrics: List<LyricLine>,
     lyricIndex: Int,
+    lyricsLoading: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -596,6 +763,7 @@ private fun LandscapePlayerUi(
             onShowLyricsChange = onShowLyricsChange,
             lines = lyrics,
             currentIndex = lyricIndex,
+            lyricsLoading = lyricsLoading,
             showTranslation = settings.showLyricsTranslation,
             lyricCentered = settings.lyricCentered,
             lyricSwitchOnTap = settings.lyricSwitchOnTap,
@@ -687,7 +855,7 @@ private fun PlayerTransport(
     title: (@Composable () -> Unit)? = null,
 ) {
     val lyricsSettings by MusicLibrary.settings.collectAsState()
-    // 电台进度：listen.moe 只给出歌曲起播时间与总时长，按 500ms 采样换算进度。
+
     val radio by ListenMoeController.state.collectAsState()
     val radioSong = radio.song
     var radioPosition by remember { mutableLongStateOf(0L) }
@@ -708,6 +876,21 @@ private fun PlayerTransport(
         safeProgress(state.positionMs, track.durationMs)
     }
 
+
+    val lyricsActionsAlpha by animateFloatAsState(
+        targetValue = if (chromeVisible) 1f else 0f,
+        animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+        label = "lyricsActionsAlpha",
+    )
+    val chromeEnterTop = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
+        expandVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing))
+    val chromeExitTop = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
+        shrinkVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing))
+    val chromeEnterBottom = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
+        expandVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing), expandFrom = Alignment.Bottom)
+    val chromeExitBottom = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
+        shrinkVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Bottom)
+
     Column(
         modifier = modifier.graphicsLayer {
             val e = reveal.coerceIn(0f, 1f)
@@ -721,14 +904,13 @@ private fun PlayerTransport(
         if (topSpacer > 0.dp) Spacer(Modifier.height(topSpacer))
 
         val lyricsActions: @Composable () -> Unit = {
-            // 歌词页快捷操作：与歌词页同步平移，左右与进度条对齐。
-            // 横屏下常驻，不受沉浸模式与歌词页切换影响。
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
                         val p = if (lyricsActionsPersistent) {
-                            1f
+                            lyricsActionsAlpha
                         } else if (radioMode) {
                             0f
                         } else {
@@ -771,10 +953,8 @@ private fun PlayerTransport(
         }
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-                expandVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-                shrinkVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
+            enter = chromeEnterTop,
+            exit = chromeExitTop,
         ) {
             Column {
                 if (!lyricsActionsPersistent) {
@@ -877,16 +1057,8 @@ private fun PlayerTransport(
 
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-                expandVertically(
-                    animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Bottom,
-                ),
-            exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-                shrinkVertically(
-                    animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Bottom,
-                ),
+            enter = chromeEnterBottom,
+            exit = chromeExitBottom,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(PlayerSpacing.ControlsToFunctions))
@@ -1008,34 +1180,30 @@ private fun RadioActionsRow(
             },
         )
         Spacer(Modifier.width(14.dp))
-        TooltipBox(text = "点击在日韩歌曲间切换") {
-            PageIconButton(
-                imageVector = MiuixIcons.Refresh,
-                description = "切换到${station.other.label}",
-                iconSize = 22.dp,
-                tint = ControlTintDim,
-                boxSize = box,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onSwitchStation()
-                },
-            )
-        }
+        PageIconButton(
+            imageVector = MiuixIcons.Refresh,
+            description = "切换到${station.other.label}",
+            iconSize = 22.dp,
+            tint = ControlTintDim,
+            boxSize = box,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                onSwitchStation()
+            },
+        )
         Spacer(Modifier.width(14.dp))
-        TooltipBox(text = "点击即可切换至内置音源播放该歌曲，识别可能会出现错误") {
-            PageIconButton(
-                imageVector = MiuixIcons.Glass.OpenWithOtherApp,
-                description = "切换至内置音源",
-                iconSize = 22.dp,
-                tint = if (fetching) ControlTintDim.copy(alpha = 0.35f) else ControlTintDim,
-                boxSize = box,
-                onClick = {
-                    if (fetching) return@PageIconButton
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onFetchOnline()
-                },
-            )
-        }
+        PageIconButton(
+            imageVector = MiuixIcons.Glass.OpenWithOtherApp,
+            description = "切换至内置音源",
+            iconSize = 22.dp,
+            tint = if (fetching) ControlTintDim.copy(alpha = 0.35f) else ControlTintDim,
+            boxSize = box,
+            onClick = {
+                if (fetching) return@PageIconButton
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                onFetchOnline()
+            },
+        )
         Spacer(Modifier.width(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
@@ -1069,7 +1237,7 @@ private fun PlayerTitle(
             .graphicsLayer {
                 val e = revealHeader.coerceIn(0f, 1f)
                 alpha = e
-                // 标题不再额外上移 8dp，避免顶部被裁切；收起/弹出由外层 AnimatedVisibility 负责。
+
                 translationY = (1f - e) * -14.dp.toPx()
             },
     ) {
@@ -1314,7 +1482,7 @@ private fun PageIconButton(
     }
 }
 
-/** 进度条带过渡动画的包装：模式切换时平滑接续，动画只在叶子层重组。 */
+
 @Composable
 private fun HandoffProgressBar(
     target: Float,

@@ -43,9 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.SongComment
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.utils.verticalEdgeFade
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -72,7 +72,7 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
         if (loading || loadingMore || endReached || comments.isEmpty()) return
         loadingMore = true
         try {
-            val page = GdApi.comments(song, cursor, pageNo, COMMENT_PAGE_SIZE)
+            val page = StreamApi.comments(song, cursor, pageNo, COMMENT_PAGE_SIZE)
             comments = (comments + page.comments).distinctBy { commentKey(it) }
             if (page.cursor != 0L && page.cursor != cursor) cursor = page.cursor
             pageNo++
@@ -89,7 +89,7 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
         cursor = 0L
         pageNo = 1
         val start = System.currentTimeMillis()
-        val page = GdApi.comments(song, start, 1, COMMENT_PAGE_SIZE)
+        val page = StreamApi.comments(song, start, 1, COMMENT_PAGE_SIZE)
         comments = page.comments
         val advanced = page.cursor != 0L && page.cursor != start
         cursor = if (advanced) page.cursor else start

@@ -39,6 +39,8 @@ object MusicLibrary {
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_AUTO_RESUME = "auto_resume"
     private const val KEY_SHOW_LYRIC_ROMAN = "show_lyric_roman"
+    private const val KEY_SEARCH_SOURCE = "search_source"
+    private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_BILI_ENABLED = "bili_enabled"
     private const val KEY_BILI_KEYWORDS = "bili_keywords"
     private const val KEY_BILI_LYRICS = "bili_lyrics"
@@ -84,7 +86,6 @@ object MusicLibrary {
         _settings.value = loadSettings()
     }
 
-    /** 从 SharedPreferences 重新读取设置（供恢复备份后刷新）。 */
     private fun loadSettings(): MusicSettings = MusicSettings(
         apiBase = prefs.getString(KEY_API, MusicSettings.DEFAULT_API_BASE)
             ?.ifBlank { MusicSettings.DEFAULT_API_BASE }
@@ -116,6 +117,9 @@ object MusicLibrary {
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
+        searchSource = prefs.getString(KEY_SEARCH_SOURCE, null)
+            ?.takeIf { it in MusicSettings.SEARCH_SOURCES } ?: MusicSettings.SEARCH_SOURCE_ALL,
+        showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         biliEnabled = prefs.getBoolean(KEY_BILI_ENABLED, true),
         biliKeywords = prefs.getString(KEY_BILI_KEYWORDS, null)
             ?.takeIf { it.isNotBlank() } ?: MusicSettings.DEFAULT_BILI_KEYWORDS,
@@ -141,10 +145,6 @@ object MusicLibrary {
         webdavCacheWhileListening = prefs.getBoolean(KEY_WEBDAV_CACHE_WHILE_LISTENING, false),
     )
 
-    /**
-     * 导出全部应用设置。壁纸保存在独立的 `wallpaper_prefs` 中，天然不会被包含。
-     * 歌单/收藏/历史由备份文件单独承载，这里排除，避免重复与互相覆盖。
-     */
     fun exportSettingsJson(): org.json.JSONObject {
         val excluded = setOf(KEY_HISTORY, KEY_PLAYLISTS, KEY_FAVORITES)
         return org.json.JSONObject().also { obj ->
@@ -161,7 +161,6 @@ object MusicLibrary {
         }
     }
 
-    /** 恢复应用设置（壁纸不受影响）。 */
     fun importSettingsJson(json: org.json.JSONObject) {
         val editor = prefs.edit()
         json.keys().forEach { key ->
@@ -311,6 +310,18 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_BILI_ENABLED, enabled).apply()
     }
 
+    fun setSearchSource(source: String) {
+        val normalized = source.takeIf { it in MusicSettings.SEARCH_SOURCES }
+            ?: MusicSettings.SEARCH_SOURCE_ALL
+        _settings.value = _settings.value.copy(searchSource = normalized)
+        prefs.edit().putString(KEY_SEARCH_SOURCE, normalized).apply()
+    }
+
+    fun setShowSourceTags(show: Boolean) {
+        _settings.value = _settings.value.copy(showSourceTags = show)
+        prefs.edit().putBoolean(KEY_SHOW_SOURCE_TAGS, show).apply()
+    }
+
     fun setBiliKeywords(keywords: String) {
         val normalized = keywords.trim().ifBlank { MusicSettings.DEFAULT_BILI_KEYWORDS }
         _settings.value = _settings.value.copy(biliKeywords = normalized)
@@ -320,7 +331,7 @@ object MusicLibrary {
     fun setBiliLyrics(enabled: Boolean) {
         _settings.value = _settings.value.copy(biliLyrics = enabled)
         prefs.edit().putBoolean(KEY_BILI_LYRICS, enabled).apply()
-        BiliApi.clearCaches()
+        StreamApi.clearLyricCache()
     }
 
     fun setDownloadNamePattern(pattern: String) {
@@ -400,6 +411,50 @@ object MusicLibrary {
         val list = _history.value.filterNot { it.id == songId }
         _history.value = list
         prefs.edit().putString(KEY_HISTORY, encodeSongs(list)).apply()
+    }
+
+    fun patchSongMetadata(song: Song) {
+        val patch: (Song) -> Song = { old ->
+            if (old.id != song.id) {
+                old
+            } else {
+                old.copy(
+                    name = song.name.ifBlank { old.name },
+                    artists = song.artists.ifEmpty { old.artists },
+                    album = song.album.ifBlank { old.album },
+                    cover = song.cover.ifBlank { old.cover },
+                )
+            }
+        }
+
+        val history = _history.value
+        val patchedHistory = history.map(patch)
+        if (patchedHistory != history) {
+            _history.value = patchedHistory
+            prefs.edit().putString(KEY_HISTORY, encodeSongs(patchedHistory)).apply()
+        }
+
+        val favorites = _favorites.value
+        val patchedFavorites = favorites.map(patch)
+        if (patchedFavorites != favorites) {
+            _favorites.value = patchedFavorites
+            prefs.edit().putString(KEY_FAVORITES, encodeSongs(patchedFavorites)).apply()
+        }
+
+        var playlistsChanged = false
+        val patchedPlaylists = _playlists.value.map { playlist ->
+            val songs = playlist.songs.map(patch)
+            if (songs == playlist.songs) {
+                playlist
+            } else {
+                playlistsChanged = true
+                playlist.copy(songs = songs)
+            }
+        }
+        if (playlistsChanged) {
+            _playlists.value = patchedPlaylists
+            persistPlaylists(patchedPlaylists)
+        }
     }
 
     fun clearHistory() {

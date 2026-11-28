@@ -45,6 +45,7 @@ import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTabRow
@@ -59,8 +60,10 @@ import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** TabRow 下沿到列表内容 / 下拉刷新响应位置的间距。TabRow 挂在顶栏 bottomContent 内，随标题一起收起展开。 */
+
 private val TabRowBottomGap = 6.dp
+
+private val TopBarTitleGap = 12.dp
 
 @Composable
 fun LibraryScreen(
@@ -79,6 +82,7 @@ fun LibraryScreen(
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val advanced = LocalAdvancedMaterialEnabled.current
 
     var tab by remember { mutableIntStateOf(0) }
     var localSongs by remember { mutableStateOf(emptyList<Song>()) }
@@ -90,7 +94,7 @@ fun LibraryScreen(
     var cloudSignal by remember { mutableIntStateOf(0) }
     val localRevision by LocalSongs.revision.collectAsState()
 
-    // 左右横滑切换 Tab：与艺术家页一致，用 Pager 驱动，Tab 选中态跟随 Pager。
+
     val pagerState = rememberPagerState(pageCount = { 2 })
     val localListState = rememberLazyListState()
     val cloudListState = rememberLazyListState()
@@ -144,7 +148,7 @@ fun LibraryScreen(
         }
         cloudLoading = false
         if (tab == 1) refreshing = false
-        // 列表先按文件名占位显示，再逐首读取文件内嵌标签补正标题、专辑与封面。
+
         if (loaded != null) WebDavApi.enrichSongs(loaded) { cloudSongs = it }
     }
 
@@ -221,9 +225,7 @@ fun LibraryScreen(
         pagerStates = pageStates,
         header = {},
         topBarBottomContent = {
-            // 清掉顶栏玻璃上下文：否则顶栏会给 TabRow 挂上 actionBar underlay，
-            // 上滑时材质随收起进度变成实色。置空后与搜索结果页同走恒定模糊分支，
-            // 初始的白底与模糊保持不变；页面 backdrop 不含顶栏自身，无递归。
+
             @Suppress("UNCHECKED_CAST")
             val barContext = GlassContextBridge.localGlassTopAppBarContext()
                     as ProvidableCompositionLocal<Any?>
@@ -237,11 +239,12 @@ fun LibraryScreen(
                             scope.launch { pagerState.animateScrollToPage(index) }
                         }
                     },
-                    backdrop = backdrop,
+                    backdrop = if (advanced) backdrop else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
-                        .padding(top = 12.dp, bottom = TabRowBottomGap),
+                        .padding(top = TopBarTitleGap)
+                        .padding(bottom = TabRowBottomGap),
                     colors = GlassTabRowDefaults.primaryColors(),
                 )
             }
@@ -253,7 +256,7 @@ fun LibraryScreen(
                 refreshing = true
                 if (tab == 0) refreshKey++ else cloudSignal++
             },
-            // 刷新指示器从 TabRow 下沿 6dp 处开始响应，不再压在 TabRow 上。
+
             topInset = TabRowBottomGap,
         ),
         pagerList = { page ->
@@ -282,8 +285,7 @@ fun LibraryScreen(
         pagerPageOverlay = { page ->
             val pageSongs = if (page == 0) localSongs else cloudSongs
             val pageLoading = if (page == 0) localLoading else cloudLoading
-            // 空状态画在本页列表之上（不入 LazyColumn）：不占满屏高度，列表就不可上下滑动；
-            // 且随页一起横移，左右切换时不会定在屏幕中间与另一页内容重叠。
+
             if (pageSongs.isEmpty() && !pageLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),

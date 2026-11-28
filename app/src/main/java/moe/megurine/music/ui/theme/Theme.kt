@@ -99,7 +99,6 @@ private const val THEME_COLOR_LUKA_BASE = 0xFFFAAFBE
 
 private const val THEME_COLOR_KAGAMINE_BASE = 0xFFFFA500
 
-/** 以指定主色为基准派生浅色配色，保证各档位颜色与主色一致。 */
 private fun accentLightColors(accent: Color): Colors = lightColorScheme(
     primary = accent,
     primaryVariant = accent,
@@ -115,7 +114,6 @@ private fun accentLightColors(accent: Color): Colors = lightColorScheme(
     sliderKeyPointForeground = lerp(accent, Color.White, 0.14f),
 )
 
-/** 以指定主色为基准派生深色配色。 */
 private fun accentDarkColors(accent: Color): Colors = darkColorScheme(
     primary = accent,
     primaryVariant = lerp(accent, Color.Black, 0.16f),

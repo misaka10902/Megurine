@@ -19,7 +19,7 @@ object PlaylistCoverStore {
     }
 
     suspend fun importFromUrl(playlistId: String, url: String): String? = withContext(Dispatchers.IO) {
-        val target = GdApi.sizedCover(url, CoverSize.MEDIUM.request)
+        val target = StreamApi.sizedCover(url, CoverSize.MEDIUM.request)
         if (target.isBlank()) return@withContext null
         val bytes = runCatching {
             HttpClient.bytes(

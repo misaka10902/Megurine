@@ -14,22 +14,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,7 +35,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -60,8 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,20 +76,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
-import moe.megurine.music.music.MusicApi
 import moe.megurine.music.music.PlaylistCoverStore
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperManager
 import moe.megurine.music.music.WallpaperBackground
+import moe.megurine.music.music.LocalFixedWallpaperBackdrop
+import moe.megurine.music.music.LocalIsWideScreen
+import moe.megurine.music.music.LocalRailContentInset
+import moe.megurine.music.music.LocalRailObstructionStart
+import moe.megurine.music.music.fixedWallpaperRegion
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
 import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
-import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
@@ -130,13 +130,11 @@ import top.yukonga.miuix.kmp.icon.glass.More
 import top.yukonga.miuix.kmp.icon.glass.PasteEditPoint
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.glass.Play
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.animation.core.Animatable
@@ -152,7 +150,7 @@ internal class PullRefreshSpec(
     val isRefreshing: Boolean,
     val onRefresh: () -> Unit,
     val texts: List<String> = listOf("下拉刷新", "松手刷新", "正在刷新", "刷新成功"),
-    /** 顶栏下方额外留出的高度：刷新指示器以此为起点显示。 */
+    
     val topInset: Dp = 0.dp,
 )
 
@@ -198,7 +196,7 @@ internal fun DetailPage(
     pagerState: PagerState? = null,
     pagerStates: List<LazyListState> = emptyList(),
     pagerList: (LazyListScope.(Int) -> Unit)? = null,
-    /** 画在某一页内容之上的覆盖层：随该页一起横移，不会在左右滑动时定在屏幕中间。 */
+    
     pagerPageOverlay: (@Composable (Int) -> Unit)? = null,
 
     hideWallpaper: Boolean = false,
@@ -212,7 +210,7 @@ internal fun DetailPage(
 
     selectionCount: Int = 0,
     onExitMultiSelect: (() -> Unit)? = null,
-    /** 固定在顶栏内、标题下方的插槽（如 TabRow）：跟随顶栏收起/展开，不会被渐进模糊带切断。 */
+    
     topBarBottomContent: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     pullRefresh: PullRefreshSpec? = null,
@@ -222,6 +220,16 @@ internal fun DetailPage(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val scrollBehavior = MiuixScrollBehavior()
     val density = LocalDensity.current
+
+
+    val isWideScreen = LocalIsWideScreen.current
+    val railObstructionStart = LocalRailObstructionStart.current()
+    val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
+
+    val cutoutStart = WindowInsets.displayCutout.asPaddingValues()
+        .calculateStartPadding(LayoutDirection.Ltr)
+
+    val contentStartInset = LocalRailContentInset.current + cutoutStart
 
     val wallpaperBackdrop = rememberLayerBackdrop()
 
@@ -308,6 +316,7 @@ internal fun DetailPage(
     }
 
     Scaffold(
+
         modifier = modifier.fillMaxSize(),
         containerColor = if (WallpaperManager.state.collectAsState().value.hasImage) {
             Color.Transparent
@@ -318,12 +327,21 @@ internal fun DetailPage(
             GlassTopAppBar(
                 title = shownTitle,
                 largeTitle = shownTitle,
-                subtitle = subtitle.orEmpty(),
-                expandable = !compactTitle,
+
+                contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+
+                subtitle = if (isWideScreen) "" else subtitle.orEmpty(),
+
+                expandable = !compactTitle && !isWideScreen,
                 backdrop = backdrop,
                 progressiveBlur = advancedMaterial,
                 scrollBehavior = scrollBehavior,
-                titleAlpha = { collapsedTitleAlpha.value * titleSwap.value },
+
+                titleAlpha = {
+                    titleSwap.value * if (isWideScreen) 1f else collapsedTitleAlpha.value
+                },
+
+                centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
                 navigationIcon = {
 
                     androidx.compose.animation.AnimatedContent(
@@ -374,19 +392,28 @@ internal fun DetailPage(
                         .layerBackdrop(backdrop),
                 ) {
 
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(MiuixTheme.colorScheme.surface),
-                    )
+                    if (!hideWallpaper && fixedWallpaperBackdrop != null) {
 
-                    if (!hideWallpaper) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .layerBackdrop(wallpaperBackdrop),
-                        ) {
-                            WallpaperBackground()
+                                .layerBackdrop(wallpaperBackdrop)
+                                .fixedWallpaperRegion(fixedWallpaperBackdrop),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(MiuixTheme.colorScheme.surface),
+                        )
+                        if (!hideWallpaper) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .layerBackdrop(wallpaperBackdrop),
+                            ) {
+                                WallpaperBackground()
+                            }
                         }
                     }
                     Box(Modifier.matchParentSize()) { background() }
@@ -487,89 +514,28 @@ internal fun DetailPage(
                         onRefresh = refresh.onRefresh,
                         contentPadding = PaddingValues(top = topBarHeightDp + refresh.topInset),
                         refreshTexts = refresh.texts,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(start = contentStartInset),
                     ) {
                         Box(Modifier.fillMaxSize().then(listModifier)) {
                             listBody()
                         }
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().then(listModifier)) {
+                    Box(Modifier.fillMaxSize().padding(start = contentStartInset).then(listModifier)) {
                         listBody()
                     }
                 }
                 }
-                // 覆盖层放在页面 backdrop 之外：其中的玻璃组件若引用页面的
-                // backdrop，会捕获到自身绘制，形成模糊递归并导致栈溢出闪退。
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(start = contentStartInset)
                         .padding(top = topBarHeightDp + headerHeightDp, bottom = 96.dp),
                 ) {
                     overlay()
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun LoadMoreButton(
-    loading: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MiuixTheme.colorScheme
-    val height = 40.dp
-    val rotation by animateFloatAsState(
-        targetValue = if (loading) 360f else 0f,
-        animationSpec = if (loading) {
-            infiniteRepeatable(tween(durationMillis = 1000, easing = LinearEasing))
-        } else {
-            tween(durationMillis = 200)
-        },
-        label = "loadMoreSpin",
-    )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .squircleClip(height / 2)
-                .background(scheme.primary)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = !loading,
-                ) { if (!loading) onClick() }
-                .padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .height(height)
-                    .wrapContentWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.foundation.Image(
-                    imageVector = MiuixIcons.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .rotate(rotation),
-                    colorFilter = ColorFilter.tint(scheme.onPrimary),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (loading) "加载中…" else "加载更多",
-                color = scheme.onPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
         }
     }
 }
@@ -593,7 +559,7 @@ fun PlaylistDetailScreen(
     val pickCover = rememberPlaylistCoverPick()
     val cover = remember(playlist?.cover, songs) {
         playlist?.cover?.ifBlank { null }
-            ?: songs.firstOrNull()?.let { GdApi.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
+            ?: songs.firstOrNull()?.let { StreamApi.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
     }
 
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1128,6 +1094,8 @@ fun FavoritesScreen(
 fun AlbumScreen(
     albumName: String,
     artistName: String,
+    albumId: String = "",
+    songId: String = "",
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -1136,6 +1104,10 @@ fun AlbumScreen(
     val columns = songColumns()
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var cover by remember { mutableStateOf<String?>(null) }
+    var albumTitle by remember { mutableStateOf(albumName) }
+    var albumArtist by remember { mutableStateOf(artistName) }
+    var publishDate by remember { mutableStateOf("") }
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
@@ -1149,38 +1121,81 @@ fun AlbumScreen(
     fun itemAlpha(index: Int): Float =
         ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
 
-    LaunchedEffect(albumName, artistName) {
+
+    LaunchedEffect(albumName, artistName, albumId, songId) {
         loading = true
-        val all = GdApi.albumSongs(albumName, 30, artistName = artistName)
-        val target = MusicApi.normalizeName(albumName)
-        songs = all.filter {
-            MusicApi.similarity(target, MusicApi.normalizeName(it.album)) >= 0.6f
-        }.ifEmpty { all }
+        var id = albumId
+        var exactSong: Song? = null
+        if (id.isBlank() && songId.isNotBlank()) {
+            exactSong = runCatching { StreamApi.songDetail(songId) }.getOrNull()
+            id = exactSong?.albumId.orEmpty()
+        }
+        if (id.isBlank()) {
+            id = runCatching { StreamApi.resolveAlbumId(albumName, artistName) }
+                .getOrNull()
+                .orEmpty()
+        }
+        val info = if (id.isNotBlank()) {
+            runCatching { StreamApi.albumInfo(id) }.getOrNull()
+        } else {
+            null
+        }
+        if (info != null) {
+            songs = info.songs
+            albumTitle = info.name.ifBlank { albumName }
+            cover = StreamApi.sizedCover(info.cover, CoverSize.MEDIUM.request).ifBlank { null }
+            albumArtist = info.artist
+            publishDate = info.publishDate
+        } else if (exactSong != null && exactSong.album.isNotBlank()) {
+
+            songs = emptyList()
+            albumTitle = exactSong.album
+            cover = exactSong.cover.ifBlank { null }
+            publishDate = ""
+        } else {
+
+            val kw = listOf(albumName, artistName)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+                .trim()
+            val guess = if (kw.isBlank()) {
+                emptyList()
+            } else {
+                runCatching { StreamApi.searchNetease(kw, 50, 1) }.getOrDefault(emptyList())
+            }
+            val target = StreamApi.normalizeName(albumName)
+            val picked = if (target.isEmpty()) {
+                emptyList()
+            } else {
+                guess.filter { StreamApi.normalizeName(it.album) == target }
+            }
+            songs = picked
+            cover = picked.firstOrNull()
+                ?.let { StreamApi.coverUrl(it, CoverSize.MEDIUM.request) }
+                ?.ifBlank { null }
+            publishDate = ""
+        }
         loading = false
     }
 
-    val cover = remember(songs) {
-        songs.firstOrNull()?.picId?.let { GdApi.picUrl(it, CoverSize.MEDIUM.request).ifBlank { null } }
-    }
-    var publishDate by remember(albumName, artistName) { mutableStateOf("") }
-    LaunchedEffect(albumName, artistName) {
-        publishDate = runCatching {
-            MusicApi.albumPublishDate(albumName, artistName)
-        }.getOrDefault("")
-    }
-    val albumArtistLabel = remember(songs, artistName) {
-        val mainArtists = songs.mapNotNull {
-            it.artists.firstOrNull()?.trim()?.takeIf { n -> n.isNotEmpty() }
-        }.distinct()
+    val albumArtistLabel = remember(albumArtist, songs) {
         when {
-            mainArtists.size > 1 -> "Various Artists"
-            artistName.isNotBlank() -> artistName
-            else -> songs.firstOrNull()?.artistText?.ifBlank { null } ?: "未知专辑艺术家"
+            albumArtist.isNotBlank() -> albumArtist
+            else -> {
+                val mainArtists = songs.mapNotNull {
+                    it.artists.firstOrNull()?.trim()?.takeIf { n -> n.isNotEmpty() }
+                }.distinct()
+                when {
+                    mainArtists.size > 1 -> "Various Artists"
+                    mainArtists.size == 1 -> mainArtists.first()
+                    else -> "未知专辑艺术家"
+                }
+            }
         }
     }
 
     DetailPage(
-        title = albumName,
+        title = albumTitle,
         onBack = onBack,
         backdrop = backdrop,
         compactTitle = true,
@@ -1216,7 +1231,7 @@ fun AlbumScreen(
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    text = albumName,
+                    text = albumTitle,
                     color = scheme.onSurface,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Medium,

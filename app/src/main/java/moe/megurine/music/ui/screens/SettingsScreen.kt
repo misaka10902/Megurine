@@ -53,12 +53,12 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.NativeTextField
+import moe.megurine.music.ui.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.rememberNativeTextFieldHandle
+import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -75,7 +75,7 @@ fun SettingsScreen(
     onOpenWallpaper: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
-    onOpenBiliSourceSettings: () -> Unit = {},
+    onOpenSourceSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDataSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
@@ -97,14 +97,14 @@ fun SettingsScreen(
             top = topInset,
             bottom = WindowInsets.navigationBars.asPaddingValues()
                 .calculateBottomPadding() + MiniPlayerHeight + MiniPlayerToNavBarSpacing +
-                BottomBarAreaHeight + 30.dp
+                BottomBarAreaHeight
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             SettingsSection(title = "基础设置") {
                 ArrowPreference(title = "播放与音频", onClick = onOpenPlaybackSettings)
-                ArrowPreference(title = "音源设置", onClick = onOpenBiliSourceSettings)
+                ArrowPreference(title = "音源设置", onClick = onOpenSourceSettings)
                 ArrowPreference(title = "下载设置", onClick = onOpenDownloadSettings)
                 ArrowPreference(title = "数据管理", onClick = onOpenDataSettings)
             }

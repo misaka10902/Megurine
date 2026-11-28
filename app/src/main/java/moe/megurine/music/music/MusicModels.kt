@@ -13,11 +13,15 @@ data class Song(
     val artistIds: List<String> = emptyList(),
     val popularity: Int = 0,
 
+    
+    val albumId: String = "",
+
     val localUri: String = "",
     val remotePath: String = "",
 ) {
     val isLocal: Boolean get() = localUri.isNotBlank()
-    val isBili: Boolean get() = source == BiliApi.SOURCE
+    val isBili: Boolean get() = source == StreamApi.BILI_SOURCE
+    val isJoox: Boolean get() = source == StreamApi.JOOX
     val isCloud: Boolean get() = source == WebDavApi.SOURCE
     val artistText: String get() = artists.joinToString(" / ").ifBlank { "未知艺术家" }
     val albumText: String get() = album.ifBlank { "未知专辑" }
@@ -88,6 +92,8 @@ data class MusicSettings(
     val audioFocus: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
+    val searchSource: String = SEARCH_SOURCE_ALL,
+    val showSourceTags: Boolean = true,
     val biliEnabled: Boolean = true,
     val biliKeywords: String = "高品质 原曲",
     val biliLyrics: Boolean = false,
@@ -106,6 +112,11 @@ data class MusicSettings(
 ) {
     companion object {
         const val DEFAULT_API_BASE = "https://music-api.gdstudio.xyz/api.php"
+        const val SEARCH_SOURCE_ALL = "all"
+        const val SEARCH_SOURCE_NETEASE = "netease"
+        const val SEARCH_SOURCE_JOOX = "joox"
+        val SEARCH_SOURCES = listOf(SEARCH_SOURCE_ALL, SEARCH_SOURCE_NETEASE, SEARCH_SOURCE_JOOX)
+        val SEARCH_SOURCE_LABELS = listOf("聚合", "网易", "JOOX")
         const val DEFAULT_DOWNLOAD_PATH = "/storage/emulated/0/Music/"
         const val DEFAULT_BILI_KEYWORDS = "高品质 原曲"
         const val DOWNLOAD_NAME_SONG_ARTIST = "song_artist"
@@ -114,7 +125,7 @@ data class MusicSettings(
         const val CONTROLLER_ICON_FAVORITE = "favorite"
         const val CONTROLLER_ICON_CLOSE = "close"
         const val DEFAULT_BUFFER_WAIT_SECONDS = 30
-        /** 缓冲等待档位（秒）：超过该时长仍未起播即判定加载失败并跳到下一首。 */
+        
         val BUFFER_WAIT_OPTIONS = listOf(10, 15, 30, 45, 60)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)
         val PLAYBACK_SPEED_LABELS = listOf("0.5×", "0.75×", "1×", "1.5×", "2×")

@@ -22,14 +22,24 @@ fun rememberWindowSizeDp(): WindowSizeDp {
 fun isCompactWindow(size: WindowSizeDp): Boolean =
     size.width > size.height || size.height < 600.dp
 
+
+
 @ReadOnlyComposable
-fun isLargeScreen(size: WindowSizeDp): Boolean = false
+fun isLargeScreen(size: WindowSizeDp): Boolean {
+    if (size.width <= 0.dp) return false
+    return size.width >= 840.dp || (size.width >= 600.dp && size.height / size.width < 1.2f)
+}
+
 
 @Composable
 @ReadOnlyComposable
-fun songColumns(): Int = 1
+fun songColumns(): Int = if (isLargeScreen(rememberWindowSizeDp())) 2 else 1
 
-fun contentFraction(columns: Int): Float = 1f
+
+fun contentFraction(columns: Int): Float = if (columns >= 2) 0.9f else 1f
+
 
 @Composable
-fun horizontalContentPadding(): Dp = 16.dp
+@ReadOnlyComposable
+fun horizontalContentPadding(): Dp =
+    if (isLargeScreen(rememberWindowSizeDp())) 24.dp else 16.dp

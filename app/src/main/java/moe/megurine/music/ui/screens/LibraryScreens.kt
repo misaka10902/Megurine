@@ -65,11 +65,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.StreamApi
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.SelectionAction
@@ -565,7 +565,7 @@ private fun PlaylistCard(
     val cover = remember(playlist.cover, playlist.songs) {
         playlist.cover.ifBlank {
             playlist.songs.firstOrNull()?.let {
-                GdApi.coverUrl(it, CoverSize.MEDIUM.request)
+                StreamApi.coverUrl(it, CoverSize.MEDIUM.request)
             }.orEmpty()
         }.ifBlank { null }
     }

@@ -45,11 +45,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.music.LocalIsWideScreen
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
-import moe.megurine.music.ui.basic.rememberDropdownColors
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
@@ -82,7 +82,6 @@ fun PlayerSettingsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val settings by MusicLibrary.settings.collectAsState()
-    val dropdownColors = rememberDropdownColors()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
     val cardShape = RoundedCornerShape(20.dp)
@@ -121,6 +120,7 @@ fun PlayerSettingsScreen(
 
     DetailPage(
         title = "界面设置",
+        subtitle = "部分设置对电台模式无效",
         onBack = onBack,
         backdrop = backdrop,
         header = {},
@@ -180,9 +180,7 @@ fun PlayerSettingsScreen(
                                 ),
                             )
                         },
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                     SwitchPreference(
                         title = "播放栏歌词",
@@ -194,6 +192,7 @@ fun PlayerSettingsScreen(
                     )
                     SwitchPreference(
                         title = "歌曲列表隐藏时长数据",
+                        summary = "此设置对JOOX歌曲无效",
                         checked = settings.hideSongDuration,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -246,9 +245,7 @@ fun PlayerSettingsScreen(
                                 ),
                             )
                         },
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                 }
 
@@ -278,9 +275,7 @@ fun PlayerSettingsScreen(
                                 ),
                             )
                         },
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                     OverlayDropdownMenu(
                         title = "专辑封面形状",
@@ -306,9 +301,7 @@ fun PlayerSettingsScreen(
                                 ),
                             )
                         },
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                     OverlayDropdownMenu(
                         title = "播放页背景",
@@ -334,9 +327,7 @@ fun PlayerSettingsScreen(
                                 ),
                             )
                         },
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                     AnimatedVisibility(
                         visible = settings.playerBackground == "flow",
@@ -376,9 +367,7 @@ fun PlayerSettingsScreen(
                                     ),
                                 )
                             },
-                            collapseOnSelection = true,
-                            hyperBackdrop = dropdownBackdrop,
-                            dropdownColors = dropdownColors,
+                            backdrop = dropdownBackdrop,
                         )
                     }
                 }
@@ -460,17 +449,24 @@ private fun ThemeModeIllustration(
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // 插图跟随主题主色：顶部取主色，底部向白色过渡形成同色系渐变。
+
     val primary = MiuixTheme.colorScheme.primary
+
+    val wide = LocalIsWideScreen.current
     Canvas(
-        modifier = modifier.fillMaxWidth().aspectRatio(1f).squircleClip(20.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(if (wide) 2f else 1f)
+            .squircleClip(20.dp),
     ) {
         drawRect(
             brush = Brush.verticalGradient(
                 listOf(primary, lerp(primary, Color.White, 0.45f)),
             ),
         )
-        val unitX = size.width / 680f
+        val illustrationWidth = size.width * if (wide) 0.7f else 1f
+        val start = (size.width - illustrationWidth) / 2f
+        val unitX = illustrationWidth / 680f
         val unitY = size.height / 680f
         val cornerUnit = minOf(unitX, unitY)
         val panelColor = if (dark) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.2f)
@@ -479,14 +475,14 @@ private fun ThemeModeIllustration(
         for (top in listOf(148f, 356f)) {
             drawRoundRect(
                 color = panelColor,
-                topLeft = Offset(48f * unitX, top * unitY),
+                topLeft = Offset(start + 48f * unitX, top * unitY),
                 size = Size(584f * unitX, 176f * unitY),
                 cornerRadius = CornerRadius(44f * cornerUnit),
             )
             for ((offset, width) in listOf(52f to 460f, 100f to 312f)) {
                 drawRoundRect(
                     color = lineColor,
-                    topLeft = Offset(112f * unitX, (top + offset) * unitY),
+                    topLeft = Offset(start + 112f * unitX, (top + offset) * unitY),
                     size = Size(width * unitX, 24f * unitY),
                     cornerRadius = CornerRadius(12f * cornerUnit),
                 )

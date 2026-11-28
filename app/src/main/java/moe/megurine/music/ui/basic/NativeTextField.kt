@@ -1,4 +1,4 @@
-package top.yukonga.miuix.kmp.basic
+package moe.megurine.music.ui.basic
 
 import android.content.Context
 import android.graphics.Typeface
@@ -93,8 +93,6 @@ fun NativeTextField(
                 setTextColor(textColor.toArgb())
                 setHintTextColor(hintColor.toArgb())
 
-                // inputType 必须先设：密码类型会让系统套上自己的字体（提示文字也会跟着变），
-                // 放在后面会把下面显式指定的字号/字重覆盖掉。
                 inputType = if (password) {
                     InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 } else {

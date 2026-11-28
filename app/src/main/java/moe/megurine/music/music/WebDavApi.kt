@@ -21,7 +21,7 @@ import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
-/** WebDAV 云端音乐：仅使用 okhttp3，约定歌曲保存在服务器根目录的 Megurine 文件夹。 */
+
 object WebDavApi {
 
     const val SOURCE = "webdav"
@@ -30,14 +30,14 @@ object WebDavApi {
     private const val LEGACY_BACKUP_FILE = "Megurine-backup.json"
     private const val CACHE_DIR = "webdav_offline"
 
-    /** 云端备份文件：文件名内带时间戳，可同时保存多份。 */
+    
     data class CloudBackup(
         val name: String,
     ) {
-        /** 旧版固定文件名没有时间戳，单独标注。 */
+        
         val isLegacy: Boolean get() = !name.startsWith("Megurine-backup-")
 
-        /** yyyyMMdd-HHmmss → yyyy-MM-dd HH:mm:ss；旧版文件回退成文件名。 */
+        
         val timeLabel: String
             get() {
                 if (isLegacy) return "旧版备份"
@@ -129,7 +129,7 @@ object WebDavApi {
         }
     }
 
-    /** 用对话框里刚填的地址与凭据试连，避免「先保存再校验」导致错误配置落盘。 */
+    
     suspend fun checkConnection(
         url: String,
         username: String,
@@ -181,7 +181,7 @@ object WebDavApi {
         }
     }
 
-    /** 云端歌曲的标签在播放前补齐：先命中本地缓存，缺的再逐个读取远端文件头。 */
+    
     suspend fun enrichSongs(songs: List<Song>, onUpdate: (List<Song>) -> Unit) =
         withContext(Dispatchers.IO) {
             val ctx = appContext ?: return@withContext
@@ -201,7 +201,7 @@ object WebDavApi {
         return CloudTags.apply(base, tags)
     }
 
-    /** 取远端文件头部若干字节，用于读取内嵌标签；服务端不支持 Range 时截断整包前段。 */
+    
     internal suspend fun readHead(path: String, limit: Int): ByteArray? =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -281,10 +281,8 @@ object WebDavApi {
         }
     }
 
-    /**
-     * 上传一份新备份：文件名带时间戳，不会覆盖之前的备份；
-     * 同一秒内重复备份会以相同文件名覆盖（PUT 语义），行为可预期。
-     */
+
+
     suspend fun uploadBackup(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -306,7 +304,7 @@ object WebDavApi {
         }
     }
 
-    /** 列出云端 Megurine 文件夹中的全部备份，按时间从新到旧排序。 */
+    
     suspend fun listBackups(): Result<List<CloudBackup>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -333,7 +331,7 @@ object WebDavApi {
         }
     }
 
-    /** 下载指定名字的云端备份。 */
+    
     suspend fun downloadBackup(name: String): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -356,7 +354,7 @@ object WebDavApi {
         return File(dir, "${song.id.hashCode().toString(16)}.$extension")
     }
 
-    /** 进行中的缓存任务，避免同一首歌被并发重复下载。 */
+    
     private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     suspend fun ensureOffline(context: Context, song: Song): Result<Unit> = withContext(Dispatchers.IO) {
@@ -386,7 +384,7 @@ object WebDavApi {
         return if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
     }
 
-    /** 边听边存关闭后，卸载已缓存的云端歌曲，避免成为“清理缓存”触及不到的隐藏占用。 */
+    
     fun clearOfflineCache(context: Context) {
         val dir = File(context.applicationContext.filesDir, CACHE_DIR)
         if (!dir.exists()) return
@@ -404,7 +402,7 @@ object WebDavApi {
                 .build(),
         ).execute()
 
-    /** 云端歌曲是否可播：有离线缓存直接可播，否则探测远端文件是否存在。 */
+    
     suspend fun checkPlayable(context: Context, song: Song): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             if (!song.isCloud) return@runCatching true

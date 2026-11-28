@@ -67,12 +67,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.NativeTextField
+import moe.megurine.music.ui.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.rememberNativeTextFieldHandle
+import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -136,7 +136,7 @@ fun DataSettingsScreen(
         backdrop = backdrop,
         header = {},
         endAction = {
-            // 自定义定位：气泡右缘距屏幕 6dp，宽度由 AppTooltip 自己控制。
+
             val density = LocalDensity.current
             val tooltipProvider = remember(density) {
                 object : PopupPositionProvider {
@@ -364,7 +364,7 @@ fun DataSettingsScreen(
     ConfirmDialog(
         show = showClearCacheDialog,
         title = "清理缓存",
-        summary = "将清理流媒体、封面与图片等可再生成的缓存，不影响歌单、收藏与云端歌曲缓存",
+        summary = "是否清理本地缓存？",
         confirmText = "清理",
         onConfirm = {
             showClearCacheDialog = false
@@ -425,7 +425,7 @@ fun DataSettingsScreen(
     )
 
     HyperSheet(visible = showBackupSheet, onDismiss = { showBackupSheet = false }) {
-        SheetHeader("选择备份")
+        SheetHeader("选择备份", standardTitle = true)
         SheetCard {
             Column(
                 modifier = Modifier
@@ -524,7 +524,7 @@ private fun WebDavConfigDialog(
     var url by remember(show) { mutableStateOf(if (show) current.webdavUrl else "") }
     var username by remember(show) { mutableStateOf(if (show) current.webdavUsername else "") }
     var password by remember(show) { mutableStateOf(if (show) current.webdavPassword else "") }
-    /** 已配置服务器时多出「移除」按钮：第一次点只提示，第二次才真正清空。 */
+    
     var removeArmed by remember(show) { mutableStateOf(false) }
     var connecting by remember(show) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -640,7 +640,7 @@ private fun WebDavConfigDialog(
                                 url = ""
                                 username = ""
                                 password = ""
-                                // 连已保存的服务器一起清掉，否则下次打开又会填回来。
+
                                 onRemove()
                                 Toast.makeText(context, "已清空服务器信息", Toast.LENGTH_SHORT).show()
                             }

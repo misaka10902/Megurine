@@ -55,8 +55,9 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.NativeTextField
-import top.yukonga.miuix.kmp.basic.rememberNativeTextFieldHandle
+import top.yukonga.miuix.kmp.basic.SearchClearButton
+import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -162,7 +163,7 @@ internal fun GlassSearchOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // 搜索内容自成一层：弹层/弹窗的毛玻璃采样这里，而不是底下的首页。
+
                 .layerBackdrop(backdrop)
                 .zIndex(1f)
                 .graphicsLayer { alpha = progress.value },
@@ -215,15 +216,14 @@ internal fun GlassSearchOverlay(
                         modifier = Modifier.weight(1f),
                     )
                     if (query.isNotEmpty()) {
-                        IconButton(
+
+                        SearchClearButton(
                             onClick = {
                                 onQueryChange("")
                                 fieldHandle.requestFocus()
                             },
                             modifier = Modifier.size(24.dp),
-                        ) {
-                            Icon(MiuixIcons.Glass.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp * (7f / 6f)), tint = colors.disabledOnSurface)
-                        }
+                        )
                     }
                 }
                 Box(

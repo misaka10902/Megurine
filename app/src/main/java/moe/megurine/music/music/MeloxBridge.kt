@@ -37,9 +37,7 @@ object MeloxBridge {
             context.grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return runCatching {
-            // 优先传 file:// 真实路径：椒盐音乐只按文件路径识别歌曲，
-            // 直接传 MediaStore URI 时会把 _id 当歌名显示成数字。
-            // 目标播放器自持存储权限，这里把 file URI 暴露检查降级为日志即可。
+
             StrictMode.setVmPolicy(
                 StrictMode.VmPolicy.Builder().detectFileUriExposure().penaltyLog().build(),
             )
@@ -50,11 +48,8 @@ object MeloxBridge {
         }
     }
 
-    /**
-     * 未打标签的本地文件在跳转前补写标题/艺术家/专辑，让目标播放器（按
-     * 「标签 → MediaStore → 文件名」取名）显示歌曲名称而不是文件名。
-     * 已有标签或不可写时不动原文件。
-     */
+
+
     private fun ensureTagged(song: Song, uri: Uri): Uri {
         if (uri.scheme != "file") return uri
         val file = uri.path?.let(::File)?.takeIf { it.isFile && it.canWrite() } ?: return uri
@@ -88,11 +83,11 @@ object MeloxBridge {
         }
     }
 
-    /** 尝试把 content URI 解析成真实文件路径的 file:// URI，失败时返回 null 走原 URI。 */
+    
     private fun localFileUri(context: Context, uri: Uri): Uri? =
         resolveFile(context, uri)?.let(Uri::fromFile)
 
-    /** 解析 content URI 对应的真实本地文件；外部编辑器桥接复用。 */
+    
     internal fun resolveFile(context: Context, uri: Uri): File? {
         val path = when (uri.authority) {
             LOCAL_AUDIO_AUTHORITY -> uri.getQueryParameter("path")
@@ -118,7 +113,7 @@ object MeloxBridge {
         }
     }.getOrNull()
 
-    /** SAF 文档 URI：documentId 形如 "primary:Music/x.mp3"，解出真实路径。 */
+    
     private fun safDocumentPath(uri: Uri): String? {
         val docId = uri.lastPathSegment ?: return null
         val parts = docId.split(":", limit = 2)

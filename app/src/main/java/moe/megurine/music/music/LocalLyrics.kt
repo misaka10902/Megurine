@@ -15,7 +15,7 @@ object LocalLyrics {
         return split(raw)
     }
 
-    /** 解析音频文件头字节里的内嵌歌词；云端歌曲把远端文件头取回来后同样走这里。 */
+    
     fun parse(bytes: ByteArray): LyricResult? {
         if (bytes.size < 10) return null
         val raw = parseId3(bytes) ?: parseFlac(bytes) ?: return null

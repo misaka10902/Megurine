@@ -23,10 +23,8 @@ internal class RadioSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(p
         return runCatching { radioState(base, radio) }.getOrDefault(base)
     }
 
-    /**
-     * 单曲循环时 ExoPlayer 会把“上一首/下一首”命令从可用命令里移除，系统媒体控制因此缺少按钮。
-     * 这里补回命令，真正的跳转由 MediaSession 回调接管（切歌行为与应用内按钮一致）。
-     */
+
+
     private fun withNextPreviousCommands(base: SimpleBasePlayer.State): SimpleBasePlayer.State {
         if (base.repeatMode != Player.REPEAT_MODE_ONE) return base
         if (base.playlist.isEmpty()) return base

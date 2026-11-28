@@ -21,7 +21,6 @@ import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.SystemDirectoryPicker
 import moe.megurine.music.music.displayPathOfTreeUri
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
-import moe.megurine.music.ui.basic.rememberDropdownColors
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -37,7 +36,6 @@ fun DownloadSettingsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val settings by MusicLibrary.settings.collectAsState()
-    val dropdownColors = rememberDropdownColors()
     val dropdownBackdrop = backdrop.takeIf { LocalAdvancedMaterialEnabled.current }
 
     val folderLauncher = rememberLauncherForActivityResult(SystemDirectoryPicker()) { uri ->
@@ -76,9 +74,7 @@ fun DownloadSettingsScreen(
                         title = "下载音质",
                         summary = "实际音质以音源为准",
                         entry = qualityDropdownEntry(settings, isDownload = true),
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                     val nameEntry = remember(settings.downloadNamePattern) {
                         DropdownEntry(
@@ -97,9 +93,7 @@ fun DownloadSettingsScreen(
                     OverlayDropdownMenu(
                         title = "下载文件名称",
                         entry = nameEntry,
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                     SwitchPreference(
                         title = "下载时写入元数据",

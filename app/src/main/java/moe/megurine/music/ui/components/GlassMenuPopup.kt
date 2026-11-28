@@ -21,17 +21,12 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 
-/** 详情页“更多操作”菜单项。 */
 internal data class GlassMenuEntry(
     val label: String,
     val icon: ImageVector,
     val onClick: () -> Unit,
 )
 
-/**
- * 详情页右上角三点按钮的弹出菜单：样式、排版与动画复刻歌单页“添加歌单”的
- * GlassTransformPopup 逻辑（按钮图标形变展开为菜单项）。
- */
 @Composable
 internal fun GlassMenuPopup(
     expanded: Boolean,

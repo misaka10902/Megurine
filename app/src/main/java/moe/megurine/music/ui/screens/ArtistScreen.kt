@@ -4,14 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,13 +19,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -38,6 +37,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -51,27 +52,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
+import moe.megurine.music.music.LocalRailContentInset
+import moe.megurine.music.music.LocalRailObstructionStart
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.EmptyHint
-import moe.megurine.music.ui.components.GlassHeaderScrim
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.glass.GlassContextBridge
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
@@ -85,6 +87,8 @@ import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Album
+import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
 import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -92,6 +96,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val ArtistHeaderGap = 12.dp
 private val ArtistAvatarSize = 61.dp
+
+private val ArtistAvatarBlockExtent = ArtistAvatarSize + 14.dp
 private val ArtistAlbumColumns = 3
 private val ArtistBottomReserve = 76.dp
 
@@ -103,27 +109,41 @@ fun ArtistScreen(
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
-    onOpenAlbum: (String) -> Unit,
+    onOpenAlbum: (String, String) -> Unit,
 ) {
     val columns = songColumns()
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val advanced = LocalAdvancedMaterialEnabled.current
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var artistPic by remember { mutableStateOf("") }
     var resolvedId by remember { mutableStateOf(artistId) }
-    var page by remember { mutableIntStateOf(1) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var hasMore by remember { mutableStateOf(true) }
+    var songOffset by remember { mutableIntStateOf(0) }
+    var songTotal by remember { mutableIntStateOf(0) }
+    var loadingMoreSongs by remember { mutableStateOf(false) }
+    var hasMoreSongs by remember { mutableStateOf(true) }
 
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    var albums by remember { mutableStateOf<List<StreamApi.ArtistAlbum>>(emptyList()) }
+    var albumOffset by remember { mutableIntStateOf(0) }
+    var albumLoading by remember { mutableStateOf(true) }
+    var loadingMoreAlbums by remember { mutableStateOf(false) }
+    var hasMoreAlbums by remember { mutableStateOf(true) }
+
+
+    var albumTotal by remember { mutableIntStateOf(0) }
+    var infoBrief by remember { mutableStateOf("") }
+    var infoSections by remember { mutableStateOf<List<StreamApi.ArtistInfoSection>>(emptyList()) }
+    var infoLoading by remember { mutableStateOf(false) }
+    var infoLoaded by remember { mutableStateOf(false) }
+
+    val pagerState = rememberPagerState(pageCount = { 3 })
     val songListState = rememberLazyListState()
     val albumListState = rememberLazyListState()
-    val pageStates = remember(songListState, albumListState) {
-        listOf(songListState, albumListState)
+    val infoListState = rememberLazyListState()
+    val pageStates = remember(songListState, albumListState, infoListState) {
+        listOf(songListState, albumListState, infoListState)
     }
 
     val reveal = remember { Animatable(0f) }
@@ -136,57 +156,111 @@ fun ArtistScreen(
     fun itemAlpha(index: Int): Float =
         ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
 
+
     LaunchedEffect(artistName, artistId) {
         loading = true
-        page = 1
-        hasMore = true
-        val id = if (artistId.isNotBlank()) artistId else GdApi.resolveArtistId(artistName)
+        albumLoading = true
+        songs = emptyList()
+        albums = emptyList()
+        songOffset = 0
+        albumOffset = 0
+        hasMoreSongs = true
+        hasMoreAlbums = true
+
+        val info = runCatching { StreamApi.artistInfo(artistId, artistName) }.getOrNull()
+        val id = info?.id.orEmpty().ifBlank { artistId }
         resolvedId = id
-        launch {
-            artistPic = runCatching { GdApi.artistAvatar(artistName, id) }.getOrDefault("")
-        }
-        songs = GdApi.artistSongsById(id, artistName, 30, 1)
+        artistPic = info?.avatar.orEmpty()
+        val hot = info?.hotSongs.orEmpty()
+        songs = hot
+        songOffset = hot.size
+        songTotal = info?.songCount ?: hot.size
+        albumTotal = info?.albumCount ?: 0
+        if (infoBrief.isBlank()) infoBrief = info?.brief.orEmpty()
+
+        hasMoreSongs = if (songTotal > 0) songTotal > hot.size else hot.size >= 40
         loading = false
+
+        if (id.isBlank()) {
+            albumLoading = false
+            hasMoreAlbums = false
+            return@LaunchedEffect
+        }
+        val (firstAlbums, albumMore) = runCatching {
+            StreamApi.artistAlbums(id, 0, 30)
+        }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
+        albums = firstAlbums
+        albumOffset = firstAlbums.size
+        hasMoreAlbums = albumMore
+        albumLoading = false
     }
 
-    fun loadMore() {
-        if (loadingMore || !hasMore) return
+    fun loadMoreSongs() {
+        if (loadingMoreSongs || !hasMoreSongs || resolvedId.isBlank()) return
         scope.launch {
-            loadingMore = true
-            val next = page + 1
-            val more = runCatching { GdApi.artistSongsById(resolvedId, artistName, 30, next) }
-                .getOrDefault(emptyList())
+            loadingMoreSongs = true
+            val (more, next) = runCatching {
+                StreamApi.artistSongs(resolvedId, songOffset, 100)
+            }.getOrDefault(emptyList<Song>() to false)
             val fresh = more.filter { s -> songs.none { it.id == s.id } }
             if (fresh.isNotEmpty()) {
                 songs = songs + fresh
-                page = next
+                songOffset += more.size
             }
-            hasMore = fresh.isNotEmpty()
-            loadingMore = false
+            hasMoreSongs = next && fresh.isNotEmpty()
+            loadingMoreSongs = false
         }
     }
 
-    val albums = remember(songs) {
-        songs.groupBy { it.album }.filterKeys { it.isNotBlank() }
+    fun loadMoreAlbums() {
+        if (loadingMoreAlbums || !hasMoreAlbums || resolvedId.isBlank()) return
+        scope.launch {
+            loadingMoreAlbums = true
+            val (more, next) = runCatching {
+                StreamApi.artistAlbums(resolvedId, albumOffset, 30)
+            }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
+            val fresh = more.filter { a -> albums.none { it.id == a.id } }
+            if (fresh.isNotEmpty()) {
+                albums = albums + fresh
+                albumOffset += more.size
+            }
+            hasMoreAlbums = next && fresh.isNotEmpty()
+            loadingMoreAlbums = false
+        }
     }
-    // 上滑到底部附近自动加载下一页（与搜索页一致），不再提供底部按钮。
-    LaunchedEffect(songListState, songs.size, hasMore, loadingMore) {
+
+
+    LaunchedEffect(pagerState.currentPage, resolvedId) {
+        if (pagerState.currentPage != 2) return@LaunchedEffect
+        if (infoLoaded || resolvedId.isBlank()) return@LaunchedEffect
+        infoLoading = true
+        val intro = runCatching { StreamApi.artistIntro(resolvedId) }.getOrNull()
+        if (intro != null) {
+            if (intro.brief.isNotBlank()) infoBrief = intro.brief
+            infoSections = intro.sections
+        }
+        infoLoaded = true
+        infoLoading = false
+    }
+
+
+    LaunchedEffect(songListState, songs.size, hasMoreSongs, loadingMoreSongs) {
         snapshotFlow { songListState.layoutInfo }
             .collect { info ->
                 val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@collect
-                if (songs.isNotEmpty() && hasMore && !loadingMore &&
+                if (songs.isNotEmpty() && hasMoreSongs && !loadingMoreSongs &&
                     last >= info.totalItemsCount - 3
                 ) {
-                    loadMore()
+                    loadMoreSongs()
                 }
             }
     }
-    LaunchedEffect(albumListState, albums.size, hasMore, loadingMore) {
+    LaunchedEffect(albumListState, albums.size, hasMoreAlbums, loadingMoreAlbums) {
         snapshotFlow { albumListState.layoutInfo }
             .collect { info ->
                 val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@collect
-                if (hasMore && !loadingMore && last >= info.totalItemsCount - 3) {
-                    loadMore()
+                if (hasMoreAlbums && !loadingMoreAlbums && last >= info.totalItemsCount - 3) {
+                    loadMoreAlbums()
                 }
             }
     }
@@ -195,35 +269,30 @@ fun ArtistScreen(
         when {
             artistPic.isNotBlank() -> artistPic
             else -> songs.firstOrNull()?.picId
-                ?.let { GdApi.picUrl(it, CoverSize.MEDIUM.request) } ?: ""
+                ?.let { StreamApi.picUrl(it, CoverSize.MEDIUM.request) } ?: ""
         }.ifBlank { null }
     }
 
-    val statusBarPx = WindowInsets.statusBars.getTop(density)
-    var headerHeightPx by remember {
-        mutableIntStateOf(statusBarPx + with(density) { 188.dp.toPx() }.toInt())
-    }
-    val headerHeight = with(density) { headerHeightPx.toDp() }
-    val rampPx = with(density) { 48.dp.toPx() }
+
+    var barHeightPx by remember { mutableIntStateOf(0) }
+    val barHeight = with(density) { barHeightPx.toDp() }
+
+    val collapseDistancePx = with(density) { ArtistAvatarBlockExtent.toPx() }
 
     val scrolled by remember(pagerState, pageStates) {
         derivedStateOf {
-            val state = pageStates.getOrNull(pagerState.currentPage)
-            when {
-                state == null -> 0f
-                state.firstVisibleItemIndex > 0 -> 1f
-                else -> (state.firstVisibleItemScrollOffset / rampPx).coerceIn(0f, 1f)
-            }
+            val state = pageStates.getOrNull(pagerState.currentPage) ?: return@derivedStateOf 0f
+            val first = state.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@derivedStateOf 0f
+            (-first.offset / collapseDistancePx).coerceIn(0f, 1f)
         }
     }
-    val blurStrength by animateFloatAsState(
-        targetValue = scrolled,
-        animationSpec = tween(200),
-        label = "artistHeaderBlur",
-    )
 
     BackHandler(onBack = onBack)
 
+
+    val railInset = LocalRailContentInset.current
+    val contentStart = railInset + WindowInsets.displayCutout.asPaddingValues()
+        .calculateStartPadding(LayoutDirection.Ltr)
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -239,7 +308,7 @@ fun ArtistScreen(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().padding(start = contentStart),
                 beyondViewportPageCount = 1,
             ) { tab ->
                 LazyColumn(
@@ -248,7 +317,7 @@ fun ArtistScreen(
                         .fillMaxSize()
                         .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                     contentPadding = PaddingValues(
-                        top = headerHeight + ArtistHeaderGap,
+                        top = barHeight + ArtistHeaderGap,
                         bottom = WindowInsets.navigationBars
                             .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
                     ),
@@ -261,13 +330,24 @@ fun ArtistScreen(
                                 alpha = { index -> itemAlpha(index) },
                                 onPlay = onPlay,
                                 onMore = onMore,
+                                loadingMore = loadingMoreSongs,
                             )
-                        } else {
+                        } else if (tab == 1) {
                             albumsContent(
                                 albums = albums,
+                                loading = albumLoading,
                                 columns = ArtistAlbumColumns,
                                 alpha = { index -> itemAlpha(index) },
                                 onOpenAlbum = onOpenAlbum,
+                                loadingMore = loadingMoreAlbums,
+                            )
+                        } else {
+                            infoContent(
+                                songCount = songTotal,
+                                albumCount = albumTotal,
+                                brief = infoBrief,
+                                sections = infoSections,
+                                loading = infoLoading,
                             )
                         }
                     }
@@ -275,29 +355,9 @@ fun ArtistScreen(
             }
         }
 
-        GlassHeaderScrim(
-            backdrop = backdrop,
-            advanced = advanced,
-            strength = blurStrength,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(headerHeight + 16.dp)
-                .align(Alignment.TopCenter),
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(headerHeight)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false).consume()
-                    }
-                },
-        )
-
-        ArtistFixedHeader(
+        ArtistTopBar(
             artistName = artistName,
+            songCount = songTotal,
             cover = cover,
             selectedTab = pagerState.currentPage,
             onSelectTab = { index ->
@@ -305,11 +365,11 @@ fun ArtistScreen(
             },
             onBack = onBack,
             backdrop = backdrop,
-            scrollFraction = scrolled,
+            collapse = scrolled,
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .onSizeChanged { headerHeightPx = it.height },
+                .onSizeChanged { if (it.height > barHeightPx) barHeightPx = it.height },
         )
 
         AnimatedVisibility(
@@ -318,7 +378,7 @@ fun ArtistScreen(
             exit = fadeOut(tween(240)),
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(top = headerHeight),
+                .padding(top = barHeight),
         ) {
             RefreshIndicator(text = "正在刷新")
         }
@@ -326,88 +386,116 @@ fun ArtistScreen(
 }
 
 @Composable
-private fun ArtistFixedHeader(
+private fun ArtistTopBar(
     artistName: String,
+    songCount: Int,
     cover: String?,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
-    scrollFraction: Float,
+    collapse: Float,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
     val advanced = LocalAdvancedMaterialEnabled.current
-    // 上滑时头像与名字整块收起，歌手名变成顶栏小标题；收起量与滚动距离同步。
-    val collapse = scrollFraction.coerceIn(0f, 1f)
-    val scrolled = collapse > 0.001f
-    Column(modifier = modifier) {
-        GlassTopAppBar(
-            title = artistName,
-            isContentScrolled = scrolled,
-            largeTitle = "",
-            expandable = false,
-            backdrop = backdrop,
-            bandBrush = SolidColor(Color.Transparent),
-            titleAlpha = { collapse },
-            navigationIcon = {
-                GlassIconButton(
-                    onClick = onBack,
-                    // 未滚动时不带任何材质与投影，避免白底上出现一圈阴影；上滑后才浮现玻璃按钮。
-                    shadow = if (scrolled) GlassShadows.Regular else null,
+    val progress = collapse.coerceIn(0f, 1f)
+    val scrolled = progress > 0.001f
+
+    val avatarAlpha = (1f - progress / 0.5f).coerceIn(0f, 1f)
+
+    GlassTopAppBar(
+        title = artistName,
+        modifier = modifier,
+        contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+        isContentScrolled = scrolled,
+        largeTitle = "",
+        expandable = false,
+        progressiveBlur = advanced,
+        backdrop = backdrop,
+        titleAlpha = { progress },
+
+        centerObstructionStart = LocalRailObstructionStart.current() ?: Dp.Unspecified,
+        navigationIcon = {
+            GlassIconButton(
+                onClick = onBack,
+
+                shadow = if (scrolled) GlassShadows.Regular else null,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Glass.ChevronBackward,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(25.dp),
+                    tint = scheme.onSurface,
+                )
+            }
+        },
+        bottomContent = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ArtistAvatarBlockExtent * (1f - progress))
+                        .clipToBounds(),
                 ) {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.ChevronBackward,
-                        contentDescription = "返回",
-                        modifier = Modifier.size(25.dp),
-                        tint = scheme.onSurface,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .requiredHeight(ArtistAvatarSize)
+                            .graphicsLayer { alpha = avatarAlpha }
+                            .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NetCover(
+                            url = cover,
+                            modifier = Modifier
+                                .size(ArtistAvatarSize)
+                                .clip(CircleShape),
+                            corner = 100.dp,
+                            maxSize = CoverSize.MEDIUM.decode,
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = artistName,
+                                color = scheme.onSurface,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (songCount > 0) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${songCount}首歌曲",
+                                    color = scheme.onSurfaceSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+
+
+                @Suppress("UNCHECKED_CAST")
+                val barContext = GlassContextBridge.localGlassTopAppBarContext()
+                        as ProvidableCompositionLocal<Any?>
+                CompositionLocalProvider(barContext provides null) {
+                    GlassTabRow(
+                        tabs = listOf("歌曲", "专辑", "百科"),
+                        selectedIndex = selectedTab,
+                        onSelect = onSelectTab,
+                        backdrop = if (advanced) backdrop else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
+                        colors = GlassTabRowDefaults.primaryColors(),
                     )
                 }
-            },
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ArtistAvatarSize * (1f - collapse))
-                .clipToBounds()
-                .graphicsLayer { alpha = 1f - collapse }
-                .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NetCover(
-                url = cover,
-                modifier = Modifier
-                    .size(ArtistAvatarSize)
-                    .clip(CircleShape),
-                corner = 100.dp,
-                maxSize = CoverSize.MEDIUM.decode,
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(
-                text = artistName,
-                color = scheme.onSurface,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(14.dp * (1f - collapse)))
-
-        GlassTabRow(
-            tabs = listOf("歌曲", "专辑"),
-            selectedIndex = selectedTab,
-            onSelect = onSelectTab,
-            backdrop = if (advanced) backdrop else null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
-            colors = GlassTabRowDefaults.primaryColors(),
-        )
-    }
+            }
+        },
+    )
 }
 
 private fun LazyListScope.songsContent(
@@ -416,6 +504,7 @@ private fun LazyListScope.songsContent(
     alpha: (Int) -> Float,
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
+    loadingMore: Boolean,
 ) {
     if (songs.isEmpty()) {
         item {
@@ -439,6 +528,8 @@ private fun LazyListScope.songsContent(
                 song = song,
                 onClick = { onPlay(songs, index) },
                 onMore = { onMore(song) },
+
+                showSourceTag = false,
                 contentPadding = if (columns == 2) {
                     PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 } else {
@@ -448,29 +539,45 @@ private fun LazyListScope.songsContent(
             )
         }
     }
-}
-
-private fun LazyListScope.albumsContent(
-    albums: Map<String, List<Song>>,
-    columns: Int,
-    alpha: (Int) -> Float,
-    onOpenAlbum: (String) -> Unit,
-) {
-    if (albums.isEmpty()) {
-        item {
+    if (loadingMore) {
+        item(key = "loading-more-songs") {
             Box(
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { this.alpha = alpha(0) },
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                EmptyHint("暂无专辑")
+                RefreshIndicator(text = "正在加载", size = 20.dp, strokeWidth = 2.dp)
             }
         }
     }
-    val entries = albums.entries.toList()
+}
+
+private fun LazyListScope.albumsContent(
+    albums: List<StreamApi.ArtistAlbum>,
+    loading: Boolean,
+    columns: Int,
+    alpha: (Int) -> Float,
+    onOpenAlbum: (String, String) -> Unit,
+    loadingMore: Boolean,
+) {
+    if (albums.isEmpty()) {
+        if (!loading) {
+            item {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { this.alpha = alpha(0) },
+                ) {
+                    EmptyHint("没有专辑", icon = MiuixIcons.Album)
+                }
+            }
+        }
+        return
+    }
     itemsIndexed(
-        entries.chunked(columns),
-        key = { index, row -> "album-row-$index-${row.first().key}" },
+        albums.chunked(columns),
+        key = { _, row -> "album-row-${row.first().id}" },
     ) { rowIndex, row ->
         Row(
             modifier = Modifier
@@ -482,12 +589,11 @@ private fun LazyListScope.albumsContent(
                 ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            row.forEachIndexed { columnIndex, entry ->
+            row.forEachIndexed { columnIndex, album ->
                 val index = rowIndex * columns + columnIndex
                 AlbumGridCell(
-                    album = entry.key,
-                    songs = entry.value,
-                    onClick = { onOpenAlbum(entry.key) },
+                    album = album,
+                    onClick = { onOpenAlbum(album.name, album.id) },
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer { this.alpha = alpha(index) },
@@ -498,12 +604,116 @@ private fun LazyListScope.albumsContent(
             }
         }
     }
+    if (loadingMore) {
+        item(key = "loading-more-albums") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                RefreshIndicator(text = "正在加载", size = 20.dp, strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.infoContent(
+    songCount: Int,
+    albumCount: Int,
+    brief: String,
+    sections: List<StreamApi.ArtistInfoSection>,
+    loading: Boolean,
+) {
+
+    if (brief.isBlank() && sections.isEmpty()) {
+        if (!loading) {
+            item(key = "artist-info-empty") {
+                EmptyHint(
+                    text = "无歌手信息",
+                    icon = MiuixIcons.ContactsCircle,
+                )
+            }
+        }
+        return
+    }
+    item(key = "artist-info-stats") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            ArtistStat(label = "歌曲", value = if (songCount > 0) "$songCount" else "—")
+            ArtistStat(label = "专辑", value = if (albumCount > 0) "$albumCount" else "—")
+        }
+    }
+    if (brief.isNotBlank()) {
+        item(key = "artist-info-brief") {
+            Text(
+                text = brief,
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 18.dp),
+            )
+        }
+    }
+
+    sections.forEachIndexed { index, section ->
+        item(key = "artist-info-section-$index") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = if (index == 0 && brief.isBlank()) 18.dp else 22.dp,
+                    ),
+            ) {
+                if (section.title.isNotBlank()) {
+                    Text(
+                        text = section.title,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                Text(
+                    text = section.text,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistStat(label: String, value: String) {
+    Column {
+        Text(
+            text = value,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+            fontSize = 12.sp,
+        )
+    }
 }
 
 @Composable
 private fun AlbumGridCell(
-    album: String,
-    songs: List<Song>,
+    album: StreamApi.ArtistAlbum,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -516,7 +726,7 @@ private fun AlbumGridCell(
             ),
     ) {
         NetCover(
-            url = GdApi.picUrl(songs.first().picId, CoverSize.SMALL.request).ifBlank { null },
+            url = StreamApi.sizedCover(album.cover, CoverSize.SMALL.request).ifBlank { null },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
@@ -525,7 +735,7 @@ private fun AlbumGridCell(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = album,
+            text = album.name,
             color = MiuixTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             lineHeight = 18.sp,

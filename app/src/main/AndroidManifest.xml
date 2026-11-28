@@ -60,7 +60,7 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <!-- 外部元数据编辑器的标准文件桥（Melox 同款）：编辑器只认 FileProvider/MediaStore 约定 -->
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

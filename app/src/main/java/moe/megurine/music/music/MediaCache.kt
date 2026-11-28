@@ -1,7 +1,6 @@
 package moe.megurine.music.music
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.net.Uri
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
@@ -14,14 +13,11 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.runBlocking
 
 object MediaCache {
 
     private const val DIR_NAME = AppCache.MEDIA_DIR
-
-    private const val URL_PREFS = "hyper_stream_url_cache"
 
     private const val MAX_BYTES = AppCache.MAX_BYTES
 
@@ -34,9 +30,6 @@ object MediaCache {
     private fun ensureContext(context: Context) {
         if (appContext == null) appContext = context.applicationContext
     }
-
-    private fun urlPrefs(): SharedPreferences? =
-        appContext?.getSharedPreferences(URL_PREFS, Context.MODE_PRIVATE)
 
     @Synchronized
     private fun cache(context: Context): SimpleCache {
@@ -60,12 +53,12 @@ object MediaCache {
             .setReadTimeoutMs(15_000)
 
         val biliHttp = DefaultHttpDataSource.Factory()
-            .setUserAgent(BiliApi.UA)
+            .setUserAgent(StreamApi.BILI_UA)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(
                 mapOf(
-                    "Referer" to BiliApi.REFERER,
-                    "Cookie" to BiliApi.COOKIE,
+                    "Referer" to StreamApi.BILI_REFERER,
+                    "Cookie" to StreamApi.BILI_COOKIE,
                 ),
             )
             .setConnectTimeoutMs(10_000)
@@ -112,7 +105,14 @@ object MediaCache {
             val c = cache(context)
             c.keys.toList().forEach { key -> c.removeResource(key) }
         }
-        StreamUrlCache.invalidate()
+        StreamApi.clearStreamCache()
+    }
+
+
+
+    fun removeVirtualKey(context: Context, key: String) {
+        ensureContext(context)
+        runCatching { cache(context).removeResource(Uri.parse(key).toString()) }
     }
 
     private class GdStreamDataSource(
@@ -148,27 +148,27 @@ object MediaCache {
             }
             val id = uri.getQueryParameter("id")
             val br = uri.getQueryParameter("br")?.toIntOrNull() ?: 320
-            val source = uri.getQueryParameter("source") ?: GdApi.SOURCE
+            val source = uri.getQueryParameter("source") ?: StreamApi.NETEASE
             if (id.isNullOrBlank()) {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
 
             fun factoryFor(src: String): DataSource.Factory =
-                if (src == BiliApi.SOURCE) biliFactory else upstreamFactory
+                if (src == StreamApi.BILI_SOURCE) biliFactory else upstreamFactory
 
             fun openResolved(real: String, src: String) =
                 attach(factoryFor(src).createDataSource())
                     .open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
 
-            val real = resolveWithFallback(id, br, source)
+            val real = resolveBlocking(id, br, source)
             if (real.isNullOrBlank()) {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
             return try {
                 openResolved(real, source)
             } catch (e: Exception) {
-                StreamUrlCache.invalidateOne(id, br, source)
-                val fresh = resolveWithFallback(id, br, source)
+                StreamApi.invalidateStreamUrl(id, br, source)
+                val fresh = resolveBlocking(id, br, source)
                 if (fresh.isNullOrBlank()) throw e
                 openResolved(fresh, source)
             }
@@ -216,7 +216,7 @@ object MediaCache {
             val host = dataSpec.uri.host.orEmpty()
             val liveStream = host.equals("listen.moe", ignoreCase = true) ||
                 host.endsWith(".listen.moe", ignoreCase = true)
-            // 边听边存开启时云端歌曲已有完整离线副本，再写一份流缓存只会重复占用空间。
+
             val offlineCloud = MusicLibrary.settings.value.webdavCacheWhileListening &&
                 WebDavApi.isCloudUrl(dataSpec.uri.toString())
             val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud) {
@@ -253,68 +253,10 @@ object MediaCache {
         }
     }
 
-    private fun resolveBlocking(id: String, br: Int, source: String = GdApi.SOURCE): String? {
-        StreamUrlCache.get(id, br, source)?.let { return it }
-        val url = runBlocking {
-            runCatching { GdApi.nativeResolveUrl(id, br, source, timeoutMs = 8_000, retries = 2)?.url }
-                .getOrNull()
-        }
-        if (!url.isNullOrBlank()) StreamUrlCache.put(id, br, source, url)
-        return url
-    }
-
-    private fun resolveWithFallback(id: String, br: Int, source: String): String? {
-        resolveBlocking(id, br, source)?.let { return it }
-        return if (br != 128) resolveBlocking(id, 128, source) else null
-    }
-
-    private object StreamUrlCache {
-
-        private const val MEM_TTL_MS = 20 * 60 * 1000L
-        private const val DISK_TTL_MS = 12 * 60 * 60 * 1000L
-        private val map = ConcurrentHashMap<String, Entry>()
-        private data class Entry(val url: String, val at: Long)
-
-        private fun key(id: String, br: Int, source: String) = "$source@$id@$br"
-
-        fun get(id: String, br: Int, source: String): String? {
-            val k = key(id, br, source)
-            val now = System.currentTimeMillis()
-            val mem = map[k]
-            if (mem != null) {
-                if (now - mem.at < MEM_TTL_MS) return mem.url
-                map.remove(k)
-            }
-            val prefs = urlPrefs() ?: return null
-            val raw = prefs.getString(k, null) ?: return null
-            val sep = raw.indexOf('|')
-            if (sep <= 0) return null
-            val at = raw.substring(0, sep).toLongOrNull() ?: return null
-            if (now - at >= DISK_TTL_MS) {
-                prefs.edit().remove(k).apply()
-                return null
-            }
-            val url = raw.substring(sep + 1)
-            map[k] = Entry(url, at)
-            return url
-        }
-
-        fun put(id: String, br: Int, source: String, url: String) {
-            val k = key(id, br, source)
-            val now = System.currentTimeMillis()
-            map[k] = Entry(url, now)
-            urlPrefs()?.edit()?.putString(k, "$now|$url")?.apply()
-        }
-
-        fun invalidateOne(id: String, br: Int, source: String) {
-            val k = key(id, br, source)
-            map.remove(k)
-            urlPrefs()?.edit()?.remove(k)?.apply()
-        }
-
-        fun invalidate() {
-            map.clear()
-            urlPrefs()?.edit()?.clear()?.apply()
+    private fun resolveBlocking(id: String, br: Int, source: String = StreamApi.NETEASE): String? {
+        StreamApi.cachedStreamUrl(id, br, source)?.let { return it }
+        return runBlocking {
+            runCatching { StreamApi.resolveStreamUrl(id, br, source, force = true) }.getOrNull()
         }
     }
 }
