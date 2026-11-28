@@ -9,11 +9,17 @@ import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.Clock
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
@@ -21,6 +27,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.metadata.MetadataOutput
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.amr.AmrExtractor
@@ -93,7 +100,7 @@ class PlaybackService : MediaSessionService() {
                 if (ListenMoeController.state.value.active) radioPlayer?.refresh()
             }
         }
-        // 高精度输出是 AudioSink 构建期参数，运行时切换必须重建 player 并迁移播放状态。
+
         serviceScope.launch {
             var lastPrecision = MusicLibrary.settings.value.highPrecisionOutput
             MusicLibrary.settings.collect { settings ->
@@ -125,7 +132,7 @@ class PlaybackService : MediaSessionService() {
         PlaybackController.attach(exo)
     }
 
-    /** 按高精度开关构建播放器：AudioSink 的 float 输出是构建期参数，只能通过重建切换。 */
+    
     private fun createExo(highPrecision: Boolean): ExoPlayer {
         val mediaSourceFactory = ProgressiveMediaSource.Factory(
             MediaCache.dataSourceFactory(this),
@@ -143,12 +150,14 @@ class PlaybackService : MediaSessionService() {
                 )
             },
         )
+
+        mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
                 DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
                 300,
-                700,
+                1500,
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
@@ -161,21 +170,19 @@ class PlaybackService : MediaSessionService() {
                     .build(),
                 false,
             )
+
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setHandleAudioBecomingNoisy(true)
             .build()
     }
 
-    /**
-     * 重建播放器以切换高精度输出。复用项目现有的会话保存/恢复机制迁移播放列表、进度、
-     * 模式与音量：detach 前同步落盘当前会话，attach 新 player 时自动恢复。
-     * 电台模式不走会话（saveSession/restoreSession 内部已跳过），重建后由 attach 重启电台。
-     */
+
+
     private fun rebuildPlayer(highPrecision: Boolean) {
         val oldExo = player ?: return
-        // 电台不走会话保存；detach 会退出电台，先记下当前电台，重建后恢复。
+
         val radioStation = ListenMoeController.state.value.takeIf { it.active }?.station
-        // 显式迁移播放列表、索引、进度与播放意图——detach 不清空 controller 的 queue，
-        // attach 里的 restoreSession 会因此跳过，必须在这里把媒体项交回新 player。
+
         val items = (0 until oldExo.mediaItemCount).map(oldExo::getMediaItemAt)
         val index = oldExo.currentMediaItemIndex
         val position = oldExo.currentPosition.coerceAtLeast(0L)
@@ -183,7 +190,7 @@ class PlaybackService : MediaSessionService() {
         val params = oldExo.playbackParameters
 
         PlaybackController.saveSession(blocking = true)
-        // 保留电台状态：detach 若退出电台，界面会退回普通模式（音频仍是电台流）。
+
         PlaybackController.detach(keepRadio = radioStation != null)
 
         val newExo = createExo(highPrecision)
@@ -200,7 +207,7 @@ class PlaybackService : MediaSessionService() {
         session?.setPlayer(newRadioPlayer)
 
         player = newExo
-        // attach 内部会依据保留的电台状态重启电台，无需再次手动 startRadio。
+
         PlaybackController.attach(newExo)
 
         oldExo.release()
@@ -289,7 +296,7 @@ class PlaybackService : MediaSessionService() {
             if (ListenMoeController.state.value.active && command in RADIO_BLOCKED_COMMANDS) {
                 return SessionResult.RESULT_INFO_SKIPPED
             }
-            // 单曲循环下命令被补回后，跳转交回控制器处理：上一首/下一首与界面按钮行为一致。
+
             if (!ListenMoeController.state.value.active &&
                 session.player.repeatMode == Player.REPEAT_MODE_ONE
             ) {
@@ -394,6 +401,7 @@ class PlaybackService : MediaSessionService() {
     )
 }
 
+@UnstableApi
 private class AudioOnlyRenderersFactory(
     private val context: Context,
     private val highPrecision: Boolean,
@@ -407,12 +415,16 @@ private class AudioOnlyRenderersFactory(
     ): Array<Renderer> {
         val sinkBuilder = DefaultAudioSink.Builder(context)
         if (highPrecision) {
-            // 高精度输出：启用 32-bit 浮点 PCM，并换用支持浮点的 Sonic 处理器链
-            // （去掉只支持整数的静音跳过器），变速在 float 路径下仍生效。
+
             sinkBuilder
                 .setAudioProcessorChain(PcmPlaybackProcessorChain())
                 .setEnableFloatOutput(true)
                 .setEnableAudioOutputPlaybackParameters(false)
+                .setAudioOutputProvider(
+                    HighPrecisionAudioOutputProvider(
+                        AudioTrackAudioOutputProvider.Builder(context).build(),
+                    ),
+                )
         }
         return arrayOf(
             MediaCodecAudioRenderer(
@@ -425,5 +437,39 @@ private class AudioOnlyRenderersFactory(
                 sinkBuilder.build(),
             )
         )
+    }
+}
+
+
+
+@UnstableApi
+private class HighPrecisionAudioOutputProvider(
+    private val delegate: AudioOutputProvider,
+) : AudioOutputProvider {
+    override fun getFormatSupport(formatConfig: AudioOutputProvider.FormatConfig): AudioOutputProvider.FormatSupport =
+        delegate.getFormatSupport(adapt(formatConfig))
+
+    override fun getOutputConfig(formatConfig: AudioOutputProvider.FormatConfig): AudioOutputProvider.OutputConfig =
+        delegate.getOutputConfig(adapt(formatConfig))
+
+    override fun getAudioOutput(outputConfig: AudioOutputProvider.OutputConfig): AudioOutput =
+        delegate.getAudioOutput(outputConfig)
+
+    override fun addListener(listener: AudioOutputProvider.Listener) = delegate.addListener(listener)
+
+    override fun removeListener(listener: AudioOutputProvider.Listener) = delegate.removeListener(listener)
+
+    override fun setClock(clock: Clock) = delegate.setClock(clock)
+
+    override fun release() = delegate.release()
+
+    private fun adapt(config: AudioOutputProvider.FormatConfig): AudioOutputProvider.FormatConfig {
+        val highResolutionOutput = config.enableHighResolutionPcmOutput &&
+            Util.isEncodingHighResolutionPcm(config.format.pcmEncoding)
+        return if (highResolutionOutput && !config.enablePlaybackParameters) {
+            config.buildUpon().setEnablePlaybackParameters(true).build()
+        } else {
+            config
+        }
     }
 }

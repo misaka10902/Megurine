@@ -39,16 +39,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import moe.megurine.music.music.GdApi
-import moe.megurine.music.music.MusicApi
-import moe.megurine.music.music.SearchAlbum
-import moe.megurine.music.music.SearchArtist
-import moe.megurine.music.music.SearchPlaylist
+import moe.megurine.music.music.StreamApi.SearchAlbum
+import moe.megurine.music.music.StreamApi.SearchArtist
+import moe.megurine.music.music.StreamApi.SearchPlaylist
 import moe.megurine.music.music.SearchHistoryStore
-import moe.megurine.music.music.SearchRank
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassHeaderScrim
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -73,7 +71,7 @@ fun ColumnScope.HyperSearchScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onOpenArtist: (String, String) -> Unit,
-    onOpenAlbum: (String, String) -> Unit,
+    onOpenAlbum: (String, String, String) -> Unit,
     onOpenPlaylist: (SearchPlaylist) -> Unit,
     active: Boolean,
     modifier: Modifier = Modifier,
@@ -126,30 +124,39 @@ fun ColumnScope.HyperSearchScreen(
         pendingKeyword = kw
         loading = true
         try {
-            val sJob = scope.async { runCatching { GdApi.search(kw, 30, 1) }.getOrElse { emptyList() } }
-            val bJob = scope.async { runCatching { GdApi.searchBilibili(kw, 30, 1) }.getOrElse { emptyList() } }
-            val aJob = scope.async { runCatching { GdApi.searchArtists(kw, 30) }.getOrElse { emptyList() } }
-            val alJob = scope.async { runCatching { GdApi.searchAlbums(kw, 30) }.getOrElse { emptyList() } }
-            val pJob = scope.async { runCatching { MusicApi.searchPlaylists(kw, 30) }.getOrElse { emptyList() } }
+            val sJob = scope.async {
+                runCatching {
+
+                    StreamApi.searchSongs(kw, 30, 1) { partial ->
+                        if (my == searchSeq.get()) songs = partial
+                    }
+                }.getOrElse { emptyList() }
+            }
+            val aJob = scope.async { runCatching { StreamApi.searchArtists(kw, 30) }.getOrElse { emptyList() } }
+            val alJob = scope.async { runCatching { StreamApi.searchAlbums(kw, 30) }.getOrElse { emptyList() } }
+            val pJob = scope.async { runCatching { StreamApi.searchPlaylists(kw, 30) }.getOrElse { emptyList() } }
             val sList = sJob.await()
-            val bList = bJob.await()
-            val aList = aJob.await()
-            val alList = alJob.await()
-            val pList = pJob.await()
             if (my != searchSeq.get()) return
 
-            songs = SearchRank.merge(sList, bList, kw)
-            artists = aList
-            albums = alList
-            playlists = pList
+            songs = sList
             page = 1
             noMore = sList.size < 30
-            playlistPage = 1
-            playlistsNoMore = pList.size < 30
-            loadingMorePlaylists = false
             if (kw != searchedKeyword) category = 0
             searchedKeyword = kw
             SearchHistoryStore.add(kw)
+
+            val aList = aJob.await()
+            if (my != searchSeq.get()) return
+            artists = aList
+            val alList = alJob.await()
+            if (my != searchSeq.get()) return
+            albums = alList
+            val pList = pJob.await()
+            if (my != searchSeq.get()) return
+            playlists = pList
+            playlistPage = 1
+            playlistsNoMore = pList.size < 30
+            loadingMorePlaylists = false
         } finally {
 
             if (my == searchSeq.get()) {
@@ -163,13 +170,12 @@ fun ColumnScope.HyperSearchScreen(
         if (loadingMore || loading || noMore || searchedKeyword.isBlank()) return
         loadingMore = true
         scope.launch {
-            val nextNet = runCatching { GdApi.search(searchedKeyword, 30, page + 1) }
+            val next = runCatching { StreamApi.searchSongs(searchedKeyword, 30, page + 1) }
                 .getOrElse { emptyList() }
-            val nextBili = runCatching { GdApi.searchBilibili(searchedKeyword, 30, page + 1) }
-                .getOrElse { emptyList() }
-            val next = SearchRank.merge(nextNet, nextBili, searchedKeyword)
             val fresh = next.filter { n -> songs.none { it.id == n.id } }
-            if (nextNet.isEmpty()) noMore = true else {
+            if (next.isEmpty() || fresh.isEmpty()) {
+                noMore = true
+            } else {
                 songs = songs + fresh
                 page += 1
             }
@@ -182,7 +188,7 @@ fun ColumnScope.HyperSearchScreen(
         loadingMorePlaylists = true
         scope.launch {
             val next = runCatching {
-                MusicApi.searchPlaylists(searchedKeyword, 30, playlistPage * 30)
+                StreamApi.searchPlaylists(searchedKeyword, 30, playlistPage * 30)
             }.getOrElse { emptyList() }
             val fresh = next.filter { n -> playlists.none { it.id == n.id } }
             if (fresh.isEmpty()) {

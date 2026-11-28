@@ -11,10 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlaybackUiState
+import moe.megurine.music.music.StreamApi
 import kotlin.math.absoluteValue
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +43,7 @@ class HyperPlayerState(
     var isExpanded: Boolean by mutableStateOf(false)
         private set
 
-    /** 沉浸模式：隐藏标题、进度条与底部功能行，仅保留封面/歌词与播放控制。 */
+    
     var immersiveMode: Boolean by mutableStateOf(false)
         private set
 
@@ -58,7 +58,7 @@ class HyperPlayerState(
                 album = song?.albumText ?: "",
                 durationMs = if (playback.durationMs > 0) playback.durationMs else (song?.durationMs ?: 0L),
                 coverUrl = song?.let {
-                    GdApi.coverUrl(it, CoverSize.LARGE.request).ifBlank { null }
+                    StreamApi.coverUrl(it, CoverSize.LARGE.request).ifBlank { null }
                 },
                 lyricId = song?.lyricId.orEmpty(),
                 hasSong = song != null,
@@ -74,7 +74,7 @@ class HyperPlayerState(
     fun seekTo(ms: Long) = PlaybackController.seekTo(ms)
     fun cyclePlayMode() = PlaybackController.cyclePlayMode()
 
-    /** 返回切换后是否进入了沉浸模式（用于进入时提示，退出时不提示）。 */
+    
     fun toggleImmersiveMode(): Boolean {
         immersiveMode = !immersiveMode
         return immersiveMode
@@ -108,8 +108,7 @@ class HyperPlayerState(
         val shouldCollapse = velocityY > 900f || expandProgress < 0.62f
         isExpanded = !shouldCollapse
         val target = if (shouldCollapse) 0f else 1f
-        // 向下滑动对应进度减小，把拖拽速度换算成进度速度交给弹簧 Animatable。
-        // 低刚度临界阻尼下限制初速度，避免过冲，保证终点速度为 0 且手感顺滑。
+
         val progressVelocity = (-velocityY / dragRangePx).coerceIn(-2.2f, 2.2f)
         animateTo(target, if (shouldCollapse) CollapseSpec else ExpandSpec, progressVelocity)
     }
@@ -119,7 +118,7 @@ class HyperPlayerState(
     }
 
     companion object {
-        // 临界阻尼、低刚度：整体近似一条平滑缓出曲线，末端速度自然收敛到 0，不会回弹或顿挫。
+
         private val ExpandSpec: AnimationSpec<Float> = spring(
             dampingRatio = 1f,
             stiffness = 380f,

@@ -80,7 +80,7 @@ object PlaylistImporter {
                 val id = parseNeteaseId(url)
                     ?: resolveShortLink(url)?.let { parseNeteaseId(it) }
                     ?: throw IllegalArgumentException("无法从链接解析歌单 ID")
-                val info = MusicApi.playlistTracks(id)
+                val info = StreamApi.playlistTracks(id)
                 if (info.songs.isEmpty()) throw IllegalStateException("歌单为空或获取失败")
                 PlaylistImportResult(
                     name = info.name.ifBlank { "添加歌单" },
@@ -209,7 +209,7 @@ object PlaylistImporter {
         if (name.isBlank()) return null
         val artist = ref.artist.trim()
         val keyword = if (artist.isBlank()) name else "$name $artist"
-        val results = runCatching { GdApi.search(keyword, 12) }.getOrDefault(emptyList())
+        val results = runCatching { StreamApi.searchSongs(keyword, 12) }.getOrDefault(emptyList())
         if (results.isEmpty()) return null
 
         fun artistMatch(s: Song): Boolean {

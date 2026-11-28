@@ -12,8 +12,8 @@ android {
         applicationId = "moe.megurine.music"
         minSdk = 33
         targetSdk = 37
-        versionCode = 20
-        versionName = "1.2.0"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 31
+        versionName = (findProperty("appVersionName") as String?) ?: "1.3.1"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -25,8 +25,7 @@ android {
 
     signingConfigs {
         create("release") {
-            // 签名密钥随仓库一起维护，保证任何一次构建（包括换一台机器、换一个智能体）
-            // 产出的 APK 都是同一份证书，可以直接覆盖安装、不必先卸载。
+
             val keyFile = rootProject.file("signing/megurine-release.jks")
             if (!keyFile.exists()) {
                 throw GradleException("缺少签名密钥：${keyFile.absolutePath}")
@@ -77,7 +76,7 @@ android {
             excludes += "META-INF/version-control-info.textproto"
             excludes += "META-INF/com/android/build/gradle/app-metadata.properties"
 
-            // 不使用 Cookie；OkHttp 的公共后缀表（41KB）只服务 Cookie 域名校验。
+
             excludes += "okhttp3/internal/publicsuffix/**"
         }
     }
@@ -136,7 +135,8 @@ dependencies {
 
     implementation(libs.navigationevent.compose)
 
-    implementation("androidx.media3:media3-exoplayer:1.11.0.1-melox")
+
+    implementation("androidx.media3:media3-exoplayer:1.11.0")
 
     implementation("androidx.media3:media3-session:1.11.0")
 

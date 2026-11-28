@@ -24,12 +24,8 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
-/**
- * 关于页的极光底：四团缓慢漂移的柔光叠在页面底色上。
- *
- * 用 Compose 的 [Brush.radialGradient] 逐团绘制（与 Miuix 自身的背景画法一致），
- * 不依赖 AGSL / RuntimeShader，所有 minSdk 33 设备表现一致。
- */
+
+
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
     val surface = MiuixTheme.colorScheme.surface
@@ -40,7 +36,7 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
         label = "auroraDarkMix",
     )
 
-    // 色相在三个调色板之间往复推进（2 → 1 → 2 → 3 → 2 …），用弹簧做连续过渡。
+
     val colorStage = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         var target = floor(colorStage.value) + 1f
@@ -53,7 +49,7 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
         }
     }
 
-    // 光点漂移的时间轴：只在绘制阶段读取，重绘不触发重组。
+
     val clock = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val origin = withFrameNanos { it }
@@ -96,7 +92,7 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
                 blue = palette[i * 4 + 2],
                 alpha = palette[i * 4 + 3],
             )
-            // 单团降低不透明度，重叠处才能像原实现那样相互融合，而不是后画的盖住先画的。
+
             val tint = base.copy(alpha = base.alpha * 0.62f)
             drawCircle(
                 brush = Brush.radialGradient(
@@ -156,14 +152,14 @@ private object AuroraPresets {
     )
 }
 
-/** 取第 [index] 阶段的调色板：0/2 用 colors2，1 用 colors1，3 用 colors3。 */
+
 private fun paletteOf(preset: AuroraPreset, index: Int): FloatArray = when (index.mod(4)) {
     1 -> preset.colors1
     3 -> preset.colors3
     else -> preset.colors2
 }
 
-/** 把两套预设按阶段与明暗混合后写入 [out]（RGBA × 4）。 */
+
 private fun blendPalette(
     light: AuroraPreset,
     dark: AuroraPreset,

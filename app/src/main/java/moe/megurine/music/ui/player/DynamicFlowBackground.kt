@@ -50,13 +50,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * 封面流光背景：直接用专辑封面的像素做多层旋转、扭曲与模糊，
- * 颜色的来源就是封面本身，切歌时整体淡入淡出，不依赖预设色板。
- *
- * 参考 Melox 的实现：封面缩到 256px 做源图，按屏幕尺寸的 1/16~1/20 生成工作帧，
- * 每帧三层旋转叠加 + 网格扭曲 + 高斯模糊 + 上一帧混合，因此开销与屏幕分辨率无关。
- */
 private const val FLOW_FRAME_INTERVAL_NANOS = 1_000_000_000L / 30
 private const val FLOW_DEFAULT_SPEED_TENTHS = 10
 private const val FLOW_DEFAULT_BLUR = 60f
@@ -135,7 +128,7 @@ internal class DynamicFlowBackgroundState {
         ) return
         val renderer = viewportRenderer ?: return
         val alpha = currentPaint?.alpha ?: 255
-        // 尺寸变化时先按新尺寸重绘，避免把旧帧拉伸。
+
         displayedFrame = renderer(size, densityDpi)
         currentPaint = shaderPaint(requireNotNull(displayedFrame)).apply { this.alpha = alpha }
         frameViewportSize = size
@@ -147,7 +140,6 @@ internal class DynamicFlowBackgroundState {
         frameRevision += 1
     }
 
-    /** 切换被打断时把两层合成为一层，避免复用缓冲区后画面跳变。 */
     internal fun freezeTransition() {
         if (previousFrame == null) return
         val current = displayedFrame ?: return
@@ -329,7 +321,7 @@ internal fun DynamicFlowBackground(
             .onSizeChanged { viewportSize = it },
     ) {
         ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-            // 只在绘制阶段读取帧版本号，逐帧刷新只让这个背景节点失效。
+
             state.frameRevision
             state.prepareViewport(
                 IntSize(size.width.roundToInt(), size.height.roundToInt()),
@@ -565,7 +557,7 @@ private class DynamicFlowFrameBuffer {
         )
 
         fillFlowMeshVertices(meshVertices, width, height, timeMillis, meshSeed)
-        // 网格边缘保持不透明，避免历史混合改变覆盖范围。
+
         warped.eraseColor(backgroundArgb or 0xff000000.toInt())
         warpedCanvas.drawBitmapMesh(
             source,
@@ -651,7 +643,6 @@ private fun drawFlowLayer(
     canvas.drawBitmap(cover, matrix, paint)
 }
 
-/** 有界、连续的位移，不引入随机噪声，切歌时也不会突然跳相位。 */
 internal fun flowLayerMotion(timeMillis: Long, layer: Int, axis: Int): Float {
     val seconds = timeMillis.toDouble() / 1000.0
     val phase = layer * 1.73 + axis * 2.31

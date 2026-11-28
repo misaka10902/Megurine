@@ -62,8 +62,12 @@ object CoverLoader {
         return withContext(Dispatchers.IO) {
             if (pinned) pinnedCache[k]?.let { return@withContext it }
             memory.get(k)?.let { return@withContext it }
-            val target = resolveApiPic(url) ?: url
-            download(target, maxSize)?.also {
+
+            val image = readDisk(canonical(url), maxSize) ?: run {
+                val target = resolveApiPic(url) ?: url
+                download(target, canonical(url), maxSize)
+            }
+            image?.also {
                 if (pinned) pinnedCache[k] = it else memory.put(k, it)
             }
         }
@@ -94,7 +98,18 @@ object CoverLoader {
         resolved.clear()
     }
 
-    private fun key(url: String, maxSize: Int): String = "$url@$maxSize"
+
+
+    private fun canonical(url: String): String {
+        if (!url.contains("types=pic", ignoreCase = true)) return url
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
+        val id = uri.getQueryParameter("id") ?: return url
+        val source = uri.getQueryParameter("source") ?: "netease"
+        val size = uri.getQueryParameter("size") ?: "300"
+        return "pic://" + source + "/" + id + "@" + size
+    }
+
+    private fun key(url: String, maxSize: Int): String = canonical(url) + "@" + maxSize
 
     private suspend fun resolveApiPic(url: String): String? {
         if (!url.contains("types=pic", ignoreCase = true)) return null
@@ -106,27 +121,31 @@ object CoverLoader {
         val key = "$source@$picId@$size"
         resolved[key]?.let { return it }
 
-        val real = runCatching { GdApi.nativePic(picId, size, source) }.getOrNull()
+        val real = runCatching { StreamApi.nativePic(picId, size, source) }.getOrNull()
         if (!real.isNullOrBlank()) resolved[key] = real
         return real
     }
 
-    private fun download(url: String, maxSize: Int): ImageBitmap? {
+    
+    private fun readDisk(cacheKey: String, maxSize: Int): ImageBitmap? {
+        val file = diskFile(cacheKey)
+        if (!file.isFile || file.length() <= 0L) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+
+        runCatching { file.setLastModified(System.currentTimeMillis()) }
+        return decodeBytes(bytes, maxSize)
+    }
+
+    private fun download(url: String, cacheKey: String, maxSize: Int): ImageBitmap? {
 
         if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
             return decodeLocal(url, maxSize)
         }
-        val file = diskFile(url)
-        val cached = if (file.isFile && file.length() > 0L) {
-            runCatching { file.readBytes() }.getOrNull()
-        } else {
-            null
-        }
-        val bytes = cached ?: HttpClient.bytes(
+        val bytes = HttpClient.bytes(
             url, 10_000, 15_000,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
         )?.also { data ->
-            runCatching { file.writeBytes(data) }
+            runCatching { diskFile(cacheKey).writeBytes(data) }
             pruneDisk()
         } ?: return null
         return decodeBytes(bytes, maxSize)

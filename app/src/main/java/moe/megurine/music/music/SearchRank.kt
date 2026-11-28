@@ -17,7 +17,7 @@ internal object SearchRank {
     }
 
     fun rank(songs: List<Song>, keyword: String): List<Song> {
-        val key = MusicApi.normalizeName(keyword)
+        val key = StreamApi.normalizeName(keyword)
         if (key.isEmpty() || songs.size < 2) return songs
         val artistIntent = isArtistIntent(songs, key)
         return songs.withIndex()
@@ -25,24 +25,32 @@ internal object SearchRank {
             .map { it.value }
     }
 
-    fun merge(netease: List<Song>, bili: List<Song>, keyword: String): List<Song> {
-        val key = MusicApi.normalizeName(keyword)
-        if (key.isEmpty()) return (netease + bili).distinctBy { it.id }
-        val artistIntent = isArtistIntent(netease, key)
-        val scored = ArrayList<Pair<Song, Float>>(netease.size + bili.size)
-        val neteaseBias = if (artistIntent) 0.03f else 0.08f
-        netease.forEachIndexed { index, song ->
-            scored += song to score(song, key, index, netease.size, artistIntent) + neteaseBias
-        }
-        val biliBias = if (artistIntent) -0.15f else 0f
-        bili.forEachIndexed { index, song ->
-            scored += song to score(song, key, index, bili.size, artistIntent) + biliBias
+    class SourceGroup(
+        val songs: List<Song>,
+        val bias: Float,
+        val artistBias: Float,
+    )
+
+    fun merge(
+        groups: List<SourceGroup>,
+        keyword: String,
+    ): List<Song> {
+        val key = StreamApi.normalizeName(keyword)
+        if (key.isEmpty()) return groups.flatMap { it.songs }.distinctBy { it.id }
+        val artistIntent = isArtistIntent(groups.firstOrNull()?.songs.orEmpty(), key)
+        val total = groups.sumOf { it.songs.size }
+        val scored = ArrayList<Pair<Song, Float>>(total)
+        for (group in groups) {
+            val bias = if (artistIntent) group.artistBias else group.bias
+            group.songs.forEachIndexed { index, song ->
+                scored += song to score(song, key, index, group.songs.size, artistIntent) + bias
+            }
         }
         val seen = HashSet<String>(scored.size)
         val out = ArrayList<Song>(scored.size)
         for ((song, _) in scored.sortedByDescending { it.second }) {
-            val artistKey = song.artists.firstOrNull()?.let { MusicApi.normalizeName(it) }.orEmpty()
-            if (!seen.add(MusicApi.normalizeName(song.name) + "\u0001" + artistKey)) continue
+            val artistKey = song.artists.firstOrNull()?.let { StreamApi.normalizeName(it) }.orEmpty()
+            if (!seen.add(StreamApi.normalizeName(song.name) + "\u0001" + artistKey)) continue
             out += song
         }
         return out
@@ -52,7 +60,7 @@ internal object SearchRank {
         val sample = netease.take(12)
         if (sample.size < 4) return false
         val hits = sample.count { song ->
-            song.artists.any { MusicApi.normalizeName(it) == key }
+            song.artists.any { StreamApi.normalizeName(it) == key }
         }
         return hits >= 4 && hits * 2 >= sample.size
     }
@@ -73,7 +81,7 @@ internal object SearchRank {
     private fun artistAffinity(artists: List<String>, key: String): Float {
         var best = 0f
         for (artist in artists) {
-            val name = MusicApi.normalizeName(artist)
+            val name = StreamApi.normalizeName(artist)
             if (name.isEmpty()) continue
             val value = when {
                 name == key -> 1f
@@ -87,12 +95,12 @@ internal object SearchRank {
     }
 
     private fun titleScore(name: String, key: String): Float {
-        val title = MusicApi.normalizeName(name)
+        val title = StreamApi.normalizeName(name)
         if (title.isEmpty()) return 0f
         return when {
             title == key -> 1f
             title.contains(key) -> 0.88f + 0.06f * key.length / title.length
-            else -> MusicApi.similarity(key, title) * 0.9f
+            else -> StreamApi.similarity(key, title) * 0.9f
         }
     }
 
@@ -100,7 +108,7 @@ internal object SearchRank {
         val title = name.lowercase()
         var hits = 0
         for ((word, regex) in DERIVATIVE) {
-            if (key.contains(MusicApi.normalizeName(word))) continue
+            if (key.contains(StreamApi.normalizeName(word))) continue
             val present = if (regex == null) title.contains(word) else regex.containsMatchIn(title)
             if (present) hits++
         }

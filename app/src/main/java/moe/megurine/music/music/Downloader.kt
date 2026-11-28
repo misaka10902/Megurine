@@ -19,7 +19,7 @@ object Downloader {
 
     suspend fun download(context: Context, song: Song): Result = withContext(Dispatchers.IO) {
         val settings = MusicLibrary.settings.value
-        val info = GdApi.resolveStream(song, settings.downloadQuality.br)
+        val info = StreamApi.resolveStream(song, settings.downloadQuality.br)
             ?: return@withContext Result.Failure("获取下载地址失败")
 
         val tempFile = File(context.cacheDir, "dl_${System.nanoTime()}.tmp")

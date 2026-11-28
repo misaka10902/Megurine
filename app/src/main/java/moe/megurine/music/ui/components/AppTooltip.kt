@@ -19,10 +19,6 @@ import top.yukonga.miuix.kmp.basic.Text
 private val TooltipBackground = Color(0xFF2E2E2E)
 private val TooltipTextColor = Color(0xFFFFFFFF)
 
-/**
- * 系统风格的操作提示气泡：深色圆角卡片、可选标题 + 多行正文。
- * 宽度由 [maxWidth] 控制，且只受屏幕宽度约束（不受 Miuix PlainTooltip 默认 200dp 上限影响）。
- */
 @Composable
 fun AppTooltip(
     lines: List<String>,

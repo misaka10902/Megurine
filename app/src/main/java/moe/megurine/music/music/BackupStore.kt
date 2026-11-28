@@ -54,7 +54,7 @@ object BackupStore {
 
     suspend fun exportToDownloads(context: Context): String? = withContext(Dispatchers.IO) {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val fileName = "HyperMusic-$stamp.json"
+        val fileName = "Megurine-$stamp.json"
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)

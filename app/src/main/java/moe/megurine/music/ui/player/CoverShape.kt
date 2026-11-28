@@ -8,10 +8,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.squircle.squircleClip
 
-/** 播放条封面圆角。 */
+
 internal val CoverRoundedCorner = 6.dp
 
-/** 播放界面封面圆角。 */
+
 internal val PlayPageCoverCorner = 12.dp
 
 internal const val CoverSizeFraction = 0.92f

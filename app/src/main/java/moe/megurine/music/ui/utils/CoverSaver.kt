@@ -30,7 +30,7 @@ object CoverSaver {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$safe.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/HyperMusic")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Megurine")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
@@ -66,7 +66,7 @@ fun Modifier.saveCoverOnLongPress(
                     val ok = CoverSaver.save(context, url, name)
                     Toast.makeText(
                         context,
-                        if (ok) "已保存封面到 Pictures/HyperMusic" else "封面保存失败",
+                        if (ok) "已保存封面到 Pictures/Megurine" else "封面保存失败",
                         Toast.LENGTH_SHORT,
                     ).show()
                 }

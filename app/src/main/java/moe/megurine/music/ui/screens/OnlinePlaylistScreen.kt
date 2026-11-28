@@ -33,13 +33,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
-import moe.megurine.music.music.MusicApi
-import moe.megurine.music.music.OnlinePlaylistInfo
+import moe.megurine.music.music.StreamApi.OnlinePlaylistInfo
 import moe.megurine.music.music.PlaylistCoverStore
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
@@ -82,7 +81,7 @@ internal suspend fun addOnlinePlaylistToLibrary(
     fallbackName: String,
     fallbackCover: String = "",
 ): Boolean {
-    val info = runCatching { MusicApi.playlistTracks(playlistId) }
+    val info = runCatching { StreamApi.playlistTracks(playlistId) }
         .getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
     return saveOnlinePlaylistToLibrary(
         name = info.name.ifBlank { fallbackName },
@@ -117,7 +116,7 @@ fun OnlinePlaylistScreen(
 
     LaunchedEffect(playlistId) {
         loading = true
-        val info = runCatching { MusicApi.playlistTracks(playlistId) }
+        val info = runCatching { StreamApi.playlistTracks(playlistId) }
             .getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
@@ -126,7 +125,7 @@ fun OnlinePlaylistScreen(
     }
 
     val coverUrl = remember(cover) {
-        GdApi.sizedCover(cover, CoverSize.SMALL.request).ifBlank { null }
+        StreamApi.sizedCover(cover, CoverSize.SMALL.request).ifBlank { null }
     }
 
     fun addToLibrary() {

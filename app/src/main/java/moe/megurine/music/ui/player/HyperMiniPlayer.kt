@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
@@ -92,6 +93,7 @@ fun HyperMiniPlayer(
     modifier: Modifier = Modifier,
     onOpenQueue: () -> Unit = {},
     widthFraction: Float = MiniPlayerWidthFraction,
+    barHeight: Dp = MiniPlayerHeight,
 ) {
     val track = state.track
     val scope = rememberCoroutineScope()
@@ -100,7 +102,7 @@ fun HyperMiniPlayer(
 
     val showBarLyric = settings.playBarLyrics && track.hasSong && barLyric.isNotBlank()
 
-    val miniSize = MiniPlayerHeight - 16.dp
+    val miniSize = barHeight - 16.dp
 
     val offsetX = remember { Animatable(0f) }
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
@@ -122,7 +124,7 @@ fun HyperMiniPlayer(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(MiniPlayerHeight)
+            .height(barHeight)
             .floatingBarGlass(
                 backdrop = backdrop,
                 shape = GlassCapsule(),

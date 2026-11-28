@@ -63,14 +63,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.music.MetadataEditBridge
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -113,14 +114,26 @@ fun HyperSheet(
     title: String? = null,
     insideMargin: DpSize = DpSize(12.dp, 0.dp),
     followIme: Boolean = false,
-    content: @Composable () -> Unit,
+
+    immersive: Boolean = false,
+
+    contentScrolls: Boolean = false,
+
+    backdrop: Backdrop? = null,
+
+    progressiveBlur: Boolean = false,
+
+    scrollOffset: (() -> Float)? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    endAction: (@Composable () -> Unit)? = null,
+    headerBottomContent: (@Composable () -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
     val context = LocalContext.current
     val navBottom = WindowInsets.navigationBars
         .asPaddingValues()
         .calculateBottomPadding()
-    // 手势导航（小白条）与三键导航底部留白不同：小白条显示时在导航条区域之上再留 12dp，
-    // 被隐藏时（如横屏播放页）直到底边；三键导航则让开整条按键区。
+
     val gestureNavigation = remember(context) {
         runCatching {
             Settings.Secure.getInt(context.contentResolver, "navigation_mode", 2) == 2
@@ -128,12 +141,14 @@ fun HyperSheet(
     }
     val bottomGap = when {
         navBottom <= 0.dp -> 0.dp
-        // 12dp 是「导航条区域之外」的呼吸位：只让 12dp 的话内容仍会被小白条压住。
+
+        contentScrolls -> navBottom
         gestureNavigation -> navBottom + 12.dp
         else -> navBottom
     }
 
-    val hyperBackdrop = rememberPopupBackdrop()
+    val popupBackdrop = rememberPopupBackdrop()
+    val hyperBackdrop = backdrop ?: popupBackdrop
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
@@ -141,43 +156,55 @@ fun HyperSheet(
         show = visible,
         onDismissRequest = onDismiss,
         backdrop = if (advancedMaterial) hyperBackdrop else null,
-        // 面板本身仍然延伸到屏幕底边（玻璃面），但内容区在底部让出这段高度：
-        // 这样列表滚到底、或内容刚好一屏时，都不会有文字压在小白条上。
+
         modifier = modifier,
+        progressiveBlur = progressiveBlur,
+        scrollOffset = scrollOffset,
         title = title,
+        startAction = startAction,
+        endAction = endAction,
+        headerBottomContent = headerBottomContent ?: {},
         cornerRadius = 32.dp,
         insideMargin = insideMargin,
         outsideMargin = DpSize(0.dp, 0.dp),
 
         defaultWindowInsetsPadding = followIme,
-        content = {
-            // 统一成纵向排列：此前 content 直接铺在弹层的 Box 里，多个子项（标题 + 卡片）
-            // 会叠在同一个位置，标题被下面的卡片整块盖住。
+        content = { innerPadding ->
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = bottomGap),
+                    .then(if (immersive) Modifier else Modifier.padding(bottom = bottomGap)),
             ) {
-                content()
+                content(innerPadding)
             }
         },
     )
 }
 
 @Composable
-fun SheetHeader(text: String, modifier: Modifier = Modifier) {
+fun SheetHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    standardTitle: Boolean = false,
+) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 6.dp)
-            .offset(y = (-10).dp),
+            .then(
+                if (standardTitle) {
+                    Modifier.padding(top = 6.dp, bottom = 12.dp)
+                } else {
+                    Modifier.padding(top = 2.dp, bottom = 6.dp).offset(y = (-10).dp)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             modifier = Modifier.fillMaxWidth(),
             color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 20.sp,
+            fontSize = if (standardTitle) MiuixTheme.textStyles.title4.fontSize else 20.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -231,7 +258,7 @@ fun TrackMoreSheet(
     var showComments by remember { mutableStateOf(false) }
     LaunchedEffect(song) { if (song != null) showComments = false }
 
-    HyperSheet(visible = song != null, onDismiss = onDismiss) {
+    HyperSheet(visible = song != null, onDismiss = onDismiss, contentScrolls = true) {
         val target = lastSong ?: return@HyperSheet
         val isFavorite = favorites.any { it.id == target.id }
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -275,7 +302,7 @@ fun TrackMoreSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NetCover(
-                        url = GdApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
+                        url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
                         modifier = Modifier.size(56.dp),
                         maxSize = CoverSize.SMALL.decode,
                     )
@@ -291,14 +318,20 @@ fun TrackMoreSheet(
                         )
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (target.isBili) {
-                                SourceBadge(text = "B站", container = Color(0xFFFB7299))
+                            if (target.isBili && settings.showSourceTags) {
+                                SourceBadge(text = "B站", container = SourceColorBili)
+                                Spacer(Modifier.width(5.dp))
+                            } else if (target.isJoox && settings.showSourceTags) {
+                                SourceBadge(text = "JOOX", container = SourceColorJoox)
                                 Spacer(Modifier.width(5.dp))
                             } else if (target.isCloud) {
-                                SourceBadge(text = "云端", container = Color(0xFF2196F3))
+                                SourceBadge(text = "云端", container = SourceColorCloud)
                                 Spacer(Modifier.width(5.dp))
                             } else if (target.isLocal) {
-                                SourceBadge(text = "本地", container = Color(0xFF21BA6A))
+                                SourceBadge(text = "本地", container = SourceColorLocal)
+                                Spacer(Modifier.width(5.dp))
+                            } else if (settings.showSourceTags) {
+                                SourceBadge(text = "网易", container = SourceColorNetease)
                                 Spacer(Modifier.width(5.dp))
                             }
                             Text(
@@ -357,15 +390,20 @@ fun TrackMoreSheet(
                 }
 
                 if (target.isCloud) {
-                    // 云端歌曲只保留通用操作与删除项。
+
                 } else if (target.isBili) {
                     MenuEntry(MiuixIcons.Glass.Video, "查看原视频") { onDismiss(); onOpenOriginalVideo(target) }
                     MenuEntry(MiuixIcons.Share, "分享") { onDismiss(); onShare(target) }
                 } else if (!target.isLocal) {
-                    MenuEntry(MiuixIcons.Album, "专辑：${target.albumText}") { onDismiss(); onOpenAlbum(target) }
-                    MenuEntry(MiuixIcons.Contacts, "艺术家：${target.artistText}") { onDismiss(); onOpenArtist(target) }
+
+                    if (!target.isJoox) {
+                        MenuEntry(MiuixIcons.Album, "专辑：${target.albumText}") { onDismiss(); onOpenAlbum(target) }
+                        MenuEntry(MiuixIcons.Contacts, "艺术家：${target.artistText}") { onDismiss(); onOpenArtist(target) }
+                    }
                     MenuEntry(MiuixIcons.Music, "音质：${quality.label} · ${quality.bitrateText}") { onDismiss(); onChangeQuality(target) }
-                    MenuEntry(MiuixIcons.ReplyAll, "查看评论") { showComments = true }
+                    if (!target.isJoox) {
+                        MenuEntry(MiuixIcons.ReplyAll, "查看评论") { showComments = true }
+                    }
                     MenuEntry(MiuixIcons.Download, "下载到本地") { onDismiss(); onDownload(target) }
                     MenuEntry(MiuixIcons.Share, "分享") { onDismiss(); onShare(target) }
                 }
@@ -396,7 +434,7 @@ fun AppPickerSheet(
     val context = LocalContext.current
     HyperSheet(visible = visible && song != null, onDismiss = onDismiss) {
         val target = song
-        SheetHeader("选择应用")
+        SheetHeader("选择应用", standardTitle = true)
         SheetCard {
             when (kind) {
                 AppPickerKind.OpenWith -> {
@@ -580,7 +618,7 @@ fun PlaylistPickerSheet(
     val list by MusicLibrary.playlists.collectAsState()
     val scheme = MiuixTheme.colorScheme
 
-    HyperSheet(visible = songs.isNotEmpty(), onDismiss = onDismiss) {
+    HyperSheet(visible = songs.isNotEmpty(), onDismiss = onDismiss, contentScrolls = true) {
         val target = lastSongs
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetHeader("加入歌单")
@@ -635,12 +673,13 @@ fun ArtistPickerSheet(
     song: Song?,
     onDismiss: () -> Unit,
     onPick: (String, String) -> Unit,
+    backdrop: Backdrop? = null,
 ) {
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
     val scheme = MiuixTheme.colorScheme
 
-    HyperSheet(visible = song != null, onDismiss = onDismiss) {
+    HyperSheet(visible = song != null, onDismiss = onDismiss, backdrop = backdrop, contentScrolls = true) {
         val target = lastSong ?: return@HyperSheet
         val visible = song != null
         val listState = rememberLazyListState()
@@ -651,7 +690,7 @@ fun ArtistPickerSheet(
             target.artists.forEachIndexed { index, artist ->
                 launch {
                     val url = runCatching {
-                        GdApi.artistAvatar(artist, target.artistIds.getOrNull(index).orEmpty())
+                        StreamApi.artistAvatar(artist, target.artistIds.getOrNull(index).orEmpty())
                     }.getOrDefault("")
                     if (url.isNotBlank()) avatars = avatars + (index to url)
                 }
@@ -669,7 +708,7 @@ fun ArtistPickerSheet(
             val cardHeight = (ArtistPickerRowHeight * target.artists.size + 12.dp)
                 .coerceAtMost(listMax)
             Column(modifier = Modifier.fillMaxWidth()) {
-                SheetHeader("选择歌手")
+                SheetHeader("选择歌手", standardTitle = true)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
