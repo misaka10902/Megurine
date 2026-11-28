@@ -17,13 +17,6 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        // 打过 float 输出补丁的 Media3 ExoPlayer（高精度输出特性依赖），其余模块仍用官方 1.11.0
-        maven {
-            url = uri("third_party/media3-exoplayer/maven")
-            content {
-                includeModule("androidx.media3", "media3-exoplayer")
-            }
-        }
         google()
         mavenCentral()
     }

@@ -82,7 +82,6 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.GdApi
 import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.icon.extended.Album
 import top.yukonga.miuix.kmp.icon.extended.Add
@@ -90,10 +89,9 @@ import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
 import top.yukonga.miuix.kmp.icon.glass.Music1
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.CoverLoader
-import moe.megurine.music.music.SearchAlbum
-import moe.megurine.music.music.SearchArtist
-import moe.megurine.music.music.SearchPlaylist
-import moe.megurine.music.music.MusicApi
+import moe.megurine.music.music.StreamApi.SearchAlbum
+import moe.megurine.music.music.StreamApi.SearchArtist
+import moe.megurine.music.music.StreamApi.SearchPlaylist
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -105,6 +103,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import moe.megurine.music.music.SearchHistoryStore
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.utils.contentFraction
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -134,7 +133,7 @@ fun ExploreScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onOpenArtist: (String, String) -> Unit,
-    onOpenAlbum: (String, String) -> Unit,
+    onOpenAlbum: (String, String, String) -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenRadio: () -> Unit = {},
@@ -388,7 +387,7 @@ private fun ExploreEmptyCard(
     }
 }
 
-/** 电台模式入口卡：沿用“猜你想听”占位卡的排版，标题位换成 LISTEN.moe 字标。 */
+
 @Composable
 private fun RadioModeCard(onOpen: () -> Unit) {
     val shape = rememberSquircleShape(20.dp)
@@ -416,7 +415,7 @@ private fun RadioModeCard(onOpen: () -> Unit) {
                 .fillMaxWidth()
                 .padding(16.dp),
         ) {
-            // 图标位留空，保持与占位卡一致的标题起始位置。
+
             Spacer(Modifier.height(42.dp))
             Image(
                 painter = painterResource(R.drawable.ic_listen_moe_wordmark),
@@ -626,7 +625,7 @@ internal fun SearchResults(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onOpenArtist: (String, String) -> Unit,
-    onOpenAlbum: (String, String) -> Unit,
+    onOpenAlbum: (String, String, String) -> Unit,
     onOpenPlaylist: (SearchPlaylist) -> Unit,
     onAddPlaylist: (SearchPlaylist) -> Unit,
     addingPlaylistIds: Set<String>,
@@ -693,7 +692,7 @@ internal fun SearchResults(
                     contentPadding = contentPadding,
                 ) {
                     items(albums, key = { it.id }) { al ->
-                        AlbumResultRow(album = al, onClick = { onOpenAlbum(al.name, al.artist) })
+                        AlbumResultRow(album = al, onClick = { onOpenAlbum(al.name, al.artist, al.id) })
                     }
                 }
             }
@@ -885,13 +884,13 @@ internal fun PlaylistResultRow(
     var fallbackCover by remember(playlist.id) { mutableStateOf("") }
     LaunchedEffect(playlist.id, playlist.cover) {
         fallbackCover = if (playlist.cover.isBlank()) {
-            MusicApi.playlistFirstCover(playlist.id)
+            StreamApi.playlistFirstCover(playlist.id)
         } else {
             ""
         }
     }
     val cover = remember(playlist.cover, fallbackCover) {
-        GdApi.sizedCover(
+        StreamApi.sizedCover(
             playlist.cover.ifBlank { fallbackCover },
             CoverSize.SMALL.request,
         ).ifBlank { null }

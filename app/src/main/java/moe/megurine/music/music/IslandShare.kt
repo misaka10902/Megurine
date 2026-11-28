@@ -74,7 +74,7 @@ object IslandShare {
         if (song.isLocal || song.id.isBlank()) return null
         return when (song.source) {
             "netease" -> song.id.toLongOrNull()?.let { NETEASE_URL + it }
-            BiliApi.SOURCE -> BiliApi.pageUrl(song.id)
+            StreamApi.BILI_SOURCE -> StreamApi.biliPageUrl(song.id)
             else -> null
         }
     }

@@ -37,7 +37,7 @@ data class PlaybackUiState(
     val mode: PlayMode = PlayMode.ORDER,
     val volume: Float = 1f,
     val error: String? = null,
-    /** 电台模式标记：与 ListenMoeController 的状态互为兜底，任一为真即按电台界面渲染。 */
+    
     val radio: Boolean = false,
 ) {
     val hasSong: Boolean get() = song != null
@@ -46,6 +46,8 @@ data class PlaybackUiState(
 }
 
 object PlaybackController {
+
+    private const val ERROR_RETRY_LIMIT = 3
 
     private var player: Player? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -59,10 +61,15 @@ object PlaybackController {
 
     private var liveLyricLines: List<LyricLine> = emptyList()
 
-    // 缓冲超时看门狗：记录当前等待起播的歌曲与起始时刻。
+
     private var bufferWatchSongId = ""
     private var bufferWatchStartMs = 0L
     private var bufferWatchFired = false
+
+    private var bufferWatchSongHasPlayed = false
+
+
+    private var errorRetryCount = 0
 
     private val _playBarLyric = MutableStateFlow("")
     val playBarLyric: StateFlow<String> = _playBarLyric
@@ -81,7 +88,11 @@ object PlaybackController {
             AudioFocusMonitor.onPlaybackIntentChanged(playWhenReady)
         }
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) resetBufferWatch()
+            if (playbackState == Player.STATE_READY) {
+                resetBufferWatch()
+                errorRetryCount = 0
+                prefetchNext()
+            }
             if (playbackState == Player.STATE_ENDED) {
                 val p = player
                 if (p != null && p.mediaItemCount > 0) {
@@ -93,11 +104,13 @@ object PlaybackController {
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             resetBufferWatch()
+            bufferWatchSongHasPlayed = false
+            errorRetryCount = 0
             sync()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !radioActive) {
                 _state.value.song?.let { MusicLibrary.addHistory(it) }
             }
-            // 云端歌曲的“边听边存”在服务侧完成，界面不在前台时也能缓存。
+
             _state.value.song?.takeIf { it.isCloud }?.let { song ->
                 scope.launch { WebDavApi.ensureOffline(HyperApp.instance, song) }
             }
@@ -113,6 +126,19 @@ object PlaybackController {
                         p.play()
                     }
                 }
+                return
+            }
+
+            scope.launch {
+                delay(1_000)
+                val p = player ?: return@launch
+                if (radioActive || !p.playWhenReady) return@launch
+                if (errorRetryCount >= ERROR_RETRY_LIMIT) return@launch
+                errorRetryCount++
+                val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
+                p.seekTo(resumeAt.coerceAtLeast(0L))
+                p.prepare()
+                p.play()
             }
         }
 
@@ -138,6 +164,8 @@ object PlaybackController {
 
         (exo as? ExoPlayer)?.setAudioAttributes(audioAttributes(), false)
         applyMode(exo, _state.value.mode)
+        bufferWatchSongHasPlayed = false
+        errorRetryCount = 0
         restoreSession(exo)
         if (radioActive) startRadio(ListenMoeController.state.value.station)
         sync()
@@ -162,7 +190,7 @@ object PlaybackController {
 
     fun isAttached(): Boolean = player != null
 
-    /** 当前播放器的音频会话 ID：系统音效面板需要它才能接管均衡器。 */
+    
     fun audioSessionId(): Int = (player as? ExoPlayer)?.audioSessionId ?: 0
 
     fun saveSession(blocking: Boolean = false) {
@@ -220,6 +248,7 @@ object PlaybackController {
                     }
                     radioWasPlaying = playing
                 } else if (p != null && p.isPlaying) {
+                    bufferWatchSongHasPlayed = true
                     _state.update {
                         it.copy(
                             positionMs = p.currentPosition.coerceAtLeast(0L),
@@ -240,10 +269,8 @@ object PlaybackController {
         bufferWatchFired = false
     }
 
-    /**
-     * 缓冲超时看门狗：云端/在线歌曲超过“缓冲等待时间”仍未起播时，提示加载失败并跳到下一首。
-     * 本地歌曲、电台以及用户主动暂停均不参与判断。
-     */
+
+
     private fun watchBufferTimeout(p: Player) {
         val song = _state.value.song
         val waiting = !radioActive && p.playWhenReady &&
@@ -267,7 +294,13 @@ object PlaybackController {
         val limitMs = MusicLibrary.settings.value.bufferWaitSeconds * 1_000L
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
-            skipAfterBufferTimeout()
+            if (bufferWatchSongHasPlayed) {
+
+                p.seekTo(p.currentPosition.coerceAtLeast(0L))
+                p.prepare()
+            } else {
+                skipAfterBufferTimeout()
+            }
         }
     }
 
@@ -305,6 +338,11 @@ object PlaybackController {
                 }
             }
         val radio = radioActive
+
+        if (current != null && index in queue.indices && queue[index] != current) {
+            queue = queue.toMutableList().also { it[index] = current }
+            MusicLibrary.patchSongMetadata(current)
+        }
         _state.update {
             it.copy(
                 song = current ?: it.song,
@@ -333,6 +371,18 @@ object PlaybackController {
     }
 
     private val currentBr: Int get() = MusicLibrary.settings.value.quality.br
+
+    
+    private fun prefetchNext() {
+        if (radioActive) return
+        val p = player ?: return
+        if (queue.isEmpty()) return
+        val next = p.nextMediaItemIndex
+        if (next !in queue.indices) return
+        val song = queue[next]
+        if (song.isLocal || song.isCloud) return
+        scope.launch { StreamApi.prefetch(song, currentBr) }
+    }
 
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
         if (songs.isEmpty()) return
@@ -377,6 +427,8 @@ object PlaybackController {
         }
         fadeJob?.cancel()
         p.volume = MusicLibrary.settings.value.volume
+        bufferWatchSongHasPlayed = false
+        errorRetryCount = 0
         val item = MediaItem.Builder()
             .setMediaId("listenmoe:${station.key}")
             .setUri(station.streamUrl)
@@ -447,6 +499,8 @@ object PlaybackController {
         val br = currentBr
         val p = player ?: return
         queue = songs
+        bufferWatchSongHasPlayed = false
+        errorRetryCount = 0
         val items = songs.map { it.toMediaItem(br) }
         val duration = songs[index].durationMs
         val start = when {
@@ -681,6 +735,8 @@ object PlaybackController {
         leaveRadio()
         queue = emptyList()
         MusicLibrary.clearSession()
+        bufferWatchSongHasPlayed = false
+        errorRetryCount = 0
         p.clearMediaItems()
         p.stop()
         _state.value = PlaybackUiState(mode = _state.value.mode)
@@ -714,7 +770,7 @@ object PlaybackController {
                 publishTitle(song.name)
                 return
             }
-            // 本地与云端歌曲的歌词来自文件内嵌标签，同样可以逐行广播到系统媒体控制器。
+
             lyricLoadJob = scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     if (song.isLocal) {
@@ -734,7 +790,7 @@ object PlaybackController {
             return
         }
         lyricLoadJob = scope.launch {
-            val result = runCatching { GdApi.fullLyric(song) }.getOrNull()
+            val result = runCatching { StreamApi.fullLyric(song) }.getOrNull()
             liveLyricLines = result?.let { buildLyrics(it.lyric, null) } ?: emptyList()
             publishCurrentLyric()
         }
@@ -766,7 +822,7 @@ object PlaybackController {
     fun currentSong(): Song? = _state.value.song
 
     private fun Song.toMediaItem(br: Int): MediaItem {
-        // 云端歌曲套用已缓存的标签：从旧歌单直接播放时，也能拿到正确的标题、专辑与封面。
+
         val song = if (isCloud) {
             CloudTags.read(HyperApp.instance, remotePath)?.let { CloudTags.apply(this, it) } ?: this
         } else {
@@ -775,7 +831,7 @@ object PlaybackController {
         val uri: String = when {
             song.isCloud -> WebDavApi.streamUrl(song)
             song.isLocal -> song.localUri
-            else -> GdApi.streamEndpoint(song.id, if (song.isBili) 999 else br, song.source)
+            else -> StreamApi.streamEndpoint(song.id, if (song.isBili) 999 else br, song.source)
         }
         val artwork: Uri? = when {
             song.cover.isBlank() -> if (song.isLocal) {

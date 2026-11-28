@@ -1,6 +1,4 @@
-// Copyright 2025, compose-miuix-ui contributors
-// SPDX-License-Identifier: Apache-2.0
-// Adapted from Miuix 0.9.4 NumberPicker to expose the visible value at timer start.
+
 
 package moe.megurine.music.ui.components
 
@@ -47,10 +45,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * 睡眠定时的号码轮状态：保留浮点位置，逐项按位置插值透明度与缩放，
- * 滚动/吸附过程中数字是连续移动的，不会因为值变化而闪一下。
- */
 @Stable
 internal class TimerNumberPickerState(initialValue: Int, val range: IntRange) {
     var position by mutableFloatStateOf(initialValue.coerceIn(range).toFloat())
@@ -97,7 +91,6 @@ internal class TimerNumberPickerState(initialValue: Int, val range: IntRange) {
         }
     }
 
-    /** 按下开始时先锁住输入，返回当前可见值，随后的对齐动画不会再改变这个值。 */
     fun captureForStart(): Int {
         inputLocked = true
         motion?.cancel()
@@ -201,7 +194,6 @@ internal fun TimerNumberPicker(
     }
 }
 
-/** 号码轮与收起后的倒计时共用同一套字形，切换时数字不会跳字号。 */
 internal val TimerDigitTextStyle
     @Composable get() = MiuixTheme.textStyles.title1.let {
         if (it.fontWeight == null) it.copy(fontWeight = FontWeight.SemiBold) else it

@@ -100,10 +100,7 @@ fun HyperLyricsView(
     var positioned by remember(lines) { mutableStateOf(false) }
     var followResumeKey by remember(lines) { mutableStateOf(0) }
 
-    // 切歌淡入的 alpha 门控就放在视图内部，并用 remember(lines) 绑定歌词列表。
-    // 关键（照 Melox）：切歌当帧列表引用一变，这个 Animatable 就是全新的 0f，
-    // 组合阶段即为透明，不会像外层那样"上一首的 alpha 残留一帧"造成闪现。
-    // 首帧定位完成后 animateTo(1f)，得到参考视频里"歌词在原位淡入"的效果。
+
     val revealAlpha = remember(lines) { Animatable(0f) }
     LaunchedEffect(positioned) {
         if (positioned) revealAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
@@ -156,7 +153,7 @@ fun HyperLyricsView(
             snapshotFlow { isManualScrolling }.first { !it }
         }
         if (browsingState.value) {
-            // 用户正在手动浏览：歌词已可见，直接标记定位完成，触发淡入。
+
             positioned = true
             return@LaunchedEffect
         }
@@ -168,8 +165,7 @@ fun HyperLyricsView(
             scrollInCode.value = true
             try {
                 if (target == null) listState.scrollToItem(currentIndex.coerceAtMost(lines.lastIndex))
-                // 瞬时定位到居中。这一步的位移发生在 alpha=0 期间，用户看不到；
-                // 定位完成（positioned=true）后才淡入，所以歌词从最终位置淡入、不跳位。
+
                 val after = listState.layoutInfo
                 val item = after.visibleItemsInfo.firstOrNull { it.index == currentIndex }
                 if (item != null) {
@@ -237,8 +233,7 @@ fun HyperLyricsView(
                     .fillMaxSize()
                     .graphicsLayer {
                         compositingStrategy = CompositingStrategy.Offscreen
-                        // alpha 门控在视图内部、按 lines 记忆：切歌当帧即为 0，
-                        // 首帧定位完成后才淡入，消除"闪一帧再归零"的跳变。
+
                         alpha = revealAlpha.value
                     }
                     .drawWithContent {
@@ -326,8 +321,7 @@ private fun LyricRow(
     val fontWeight = FontWeight(baseWeight)
     val translationWeight = FontWeight((baseWeight - 100).coerceAtLeast(300))
 
-    // 0 = 左对齐，1 = 居中。保留 State<Float> 供 draw 阶段读取：平移在绘制阶段逐帧插值，
-    // 不重建布局、不改 textAlign，因此多行歌词中每一行的短行都能平滑过渡，不会在 0.5 处二值跳变。
+
     val alignFraction = animateFloatAsState(
         targetValue = if (centered) 1f else 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -396,15 +390,8 @@ private fun LyricRow(
     }
 }
 
-/**
- * 逐行实现左对齐↔居中的平滑平移（照 Melox 的 animatedPlayerTextAlignment）。
- * Text 固定按左对齐排版，绘制阶段对每一行取自身的 left/right，按 progress 在
- * 「贴左(0) → 居中((容器宽 - 行宽)/2 - 行左)」间插值。
- *
- * 关键：不在 textAlign 上做二值切换——多行歌词里短行若靠 textAlign 跳到居中，
- * 会在 progress 越过 0.5 的那一帧瞬间位移；这里逐行、连续插值，多行也平滑。
- * 每行单独 clip 到自己的行高，保证 translate 后不串到相邻行。
- */
+
+
 private fun Modifier.animatedTextAlignment(
     layout: TextLayoutResult?,
     progress: androidx.compose.runtime.State<Float>,

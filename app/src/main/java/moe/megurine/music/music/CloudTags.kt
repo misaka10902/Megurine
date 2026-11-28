@@ -6,18 +6,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/**
- * 云端歌曲的内嵌标签（标题 / 艺术家 / 专辑 / 内嵌歌词 / 内嵌封面）。
- *
- * 云端只拿得到文件名，按“歌手 - 歌名”拆分会把顺序猜错、也拿不到专辑与封面，
- * 所以先按文件名兜底展示，再读取文件头部的 ID3 / Vorbis 标签补正。
- * 结果写进 `filesDir/cloud_tag`（每首一份几百字节的 json + 一张封面图），
- * 下次进入云端列表直接命中，不必再发请求。
- */
 data class CloudTagInfo(
     val title: String? = null,
     val artist: String? = null,
@@ -33,13 +23,11 @@ data class CloudTagInfo(
 
 object CloudTags {
 
-    /** 标签集中在文件头，512KB 足以覆盖绝大多数 ID3 / Vorbis Comment 与内嵌封面。 */
     private const val HEAD_LIMIT = 512 * 1024
     internal const val DIR = "cloud_tag"
 
     private val memory = ConcurrentHashMap<String, CloudTagInfo>()
 
-    /** 已知没有标签的路径，避免每次刷新播放状态都去 stat 一遍文件。 */
     private val missing = ConcurrentHashMap.newKeySet<String>()
 
     fun dir(context: Context): File =
@@ -50,7 +38,6 @@ object CloudTags {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    /** 只读缓存，不联网；标签的封面文件被清理过则当作没有标签。 */
     fun read(context: Context, path: String): CloudTagInfo? {
         if (path.isBlank()) return null
         memory[path]?.let { return it }
@@ -76,7 +63,6 @@ object CloudTags {
         return info
     }
 
-    /** 联网读取远端文件头；失败时返回 null，调用方继续用文件名兜底，不提示。 */
     suspend fun fetch(context: Context, path: String): CloudTagInfo? {
         if (path.isBlank()) return null
         val ctx = context.applicationContext
@@ -104,14 +90,12 @@ object CloudTags {
         return info
     }
 
-    /** 播放页需要歌词时才取：缓存优先，没缓存再联网补一次。 */
     suspend fun lyric(context: Context, path: String): LyricResult? {
         val info = read(context, path) ?: fetch(context, path) ?: return null
         val text = info.lyric?.takeIf { it.isNotBlank() } ?: return null
         return LyricResult(text, info.translation.orEmpty())
     }
 
-    /** 云端歌曲被删除时，把它的标签与封面一起移除，避免残留。 */
     fun remove(context: Context, path: String) {
         if (path.isBlank()) return
         memory.remove(path)
@@ -190,7 +174,7 @@ object CloudTags {
         val encoding = b[off].toInt() and 0xFF
         var p = indexOfZero(b, off + 1, end)?.plus(1) ?: return null
         if (p >= end) return null
-        p += 1 // 图片类型
+        p += 1
         p = if (encoding == 1 || encoding == 2) {
             while (p + 1 < end) {
                 if (b[p] == 0.toByte() && b[p + 1] == 0.toByte()) break
@@ -216,9 +200,9 @@ object CloudTags {
             val body = pos + 4
             if (type == 6 && body + len <= b.size) {
                 var p = body
-                p += 4 + leInt(b, p) // mime
-                p += 4 + leInt(b, p) // 描述
-                p += 16 // 宽高与色深
+                p += 4 + leInt(b, p)
+                p += 4 + leInt(b, p)
+                p += 16
                 if (p + 4 > b.size) return null
                 val size = leInt(b, p)
                 p += 4

@@ -14,8 +14,10 @@ import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+
+private const val HeaderScrimBlurRadius = 80f
 
 @Composable
 fun GlassHeaderScrim(
@@ -37,7 +39,7 @@ fun GlassHeaderScrim(
                     backdrop = backdrop,
                     shape = RectangleShape,
                     gradient = ProgressiveBlur.Top.copy(curve = 0.5f),
-                    blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
+                    blurRadius = HeaderScrimBlurRadius,
                     colors = colors,
                     enabled = strength > 0.01f,
                 ),

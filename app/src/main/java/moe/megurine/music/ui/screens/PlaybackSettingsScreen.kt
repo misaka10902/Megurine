@@ -25,13 +25,12 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
-import moe.megurine.music.ui.basic.rememberDropdownColors
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.AccessControl
-import top.yukonga.miuix.kmp.icon.glass.Audio
 import top.yukonga.miuix.kmp.icon.glass.SoundVibration
+import top.yukonga.miuix.kmp.icon.glass.SoundWave
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -44,7 +43,6 @@ fun PlaybackSettingsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val musicSettings by MusicLibrary.settings.collectAsState()
-    val dropdownColors = rememberDropdownColors()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
 
@@ -58,7 +56,7 @@ fun PlaybackSettingsScreen(
             ?.let { it.enabled && it.exported } == true
     }
 
-    // 系统音效面板要求从 Activity 启动并带上音频会话，否则部分 ROM 会直接拒绝跳转。
+
     val effectLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { }
@@ -153,9 +151,7 @@ fun PlaybackSettingsScreen(
                         title = "播放音质",
                         summary = "实际音质以音源为准",
                         entry = qualityDropdownEntry(musicSettings, isDownload = false),
-                        collapseOnSelection = true,
-                        hyperBackdrop = dropdownBackdrop,
-                        dropdownColors = dropdownColors,
+                        backdrop = dropdownBackdrop,
                     )
                 }
 
@@ -173,7 +169,7 @@ fun PlaybackSettingsScreen(
                     )
                     ArrowPreference(
                         title = "小米音质音效设置",
-                        startAction = { SettingsItemIcon(MiuixIcons.Glass.Audio) },
+                        startAction = { SettingsItemIcon(MiuixIcons.Glass.SoundWave) },
                         enabled = hasMiSound,
                         onClick = { openActivity(miSoundIntent, "当前设备不支持小米音质音效") },
                     )
@@ -210,10 +206,8 @@ fun PlaybackSettingsScreen(
     }
 }
 
-/**
- * 打开系统音效/均衡器面板：与 Melox 一致，走 ActivityResult 启动，并附带当前播放器的
- * 音频会话 ID（EXTRA_AUDIO_SESSION），否则部分 ROM 的音效面板会拒绝接管会话。
- */
+
+
 private fun openSystemEqualizer(
     context: Context,
     launcher: ActivityResultLauncher<Intent>,

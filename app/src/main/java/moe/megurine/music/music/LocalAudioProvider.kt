@@ -78,7 +78,7 @@ class LocalAudioProvider : ContentProvider() {
     ): Int = 0
 
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
-        // 支持读("r")与读写("rw"/"w" 等)：外部元数据编辑器需以 rw 打开才能写标签。
+
         val modeBits = runCatching { ParcelFileDescriptor.parseMode(mode) }.getOrNull() ?: return null
         if (modeBits != ParcelFileDescriptor.MODE_READ_ONLY && !mode.contains("w")) return null
         val path = uri.getQueryParameter("path") ?: return null

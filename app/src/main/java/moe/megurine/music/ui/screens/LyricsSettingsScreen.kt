@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
-import moe.megurine.music.ui.basic.rememberDropdownColors
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -50,10 +49,8 @@ fun LyricsSettingsScreen(
     }
 }
 
-/**
- * 歌词相关设置项，同时供“歌词设置”页与播放页的歌词设置 BottomSheet 使用。
- * 播放页通过右侧翻译按钮切换翻译，因此 Sheet 中隐藏该开关。
- */
+
+
 @Composable
 internal fun LyricsSettingsRows(
     includeTranslation: Boolean = true,
@@ -61,7 +58,6 @@ internal fun LyricsSettingsRows(
 ) {
     val haptic = LocalHapticFeedback.current
     val settings by MusicLibrary.settings.collectAsState()
-    val dropdownColors = rememberDropdownColors()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -89,9 +85,7 @@ internal fun LyricsSettingsRows(
                     ),
                 )
             },
-            collapseOnSelection = true,
-            hyperBackdrop = backdrop?.takeIf { advancedMaterial },
-            dropdownColors = dropdownColors,
+            backdrop = backdrop?.takeIf { advancedMaterial },
         )
         OverlayDropdownMenu(
             title = "歌词切换方式",
@@ -117,9 +111,7 @@ internal fun LyricsSettingsRows(
                     ),
                 )
             },
-            collapseOnSelection = true,
-            hyperBackdrop = backdrop?.takeIf { advancedMaterial },
-            dropdownColors = dropdownColors,
+            backdrop = backdrop?.takeIf { advancedMaterial },
         )
         SliderPreference(
             value = settings.lyricFontSize,

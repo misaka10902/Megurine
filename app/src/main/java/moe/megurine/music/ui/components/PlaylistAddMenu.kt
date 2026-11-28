@@ -34,7 +34,7 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.NativeTextField
+import moe.megurine.music.ui.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop

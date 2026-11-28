@@ -196,7 +196,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                         ArrowPreference(
                             title = "项目主页",
                             onClick = {
-                                openUrl(context, "https://github.com/misaka10902/HyperMusic")
+                                openUrl(context, "https://github.com/misaka10902/Megurine")
                             },
                         )
                     }
@@ -218,6 +218,13 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                             summary = "音频播放基础框架",
                             onClick = {
                                 openUrl(context, "https://developer.android.com/media/media3")
+                            },
+                        )
+                        ArrowPreference(
+                            title = "OkHttp3",
+                            summary = "云端服务器连接框架",
+                            onClick = {
+                                openUrl(context, "https://okhttp.org/")
                             },
                         )
                     }

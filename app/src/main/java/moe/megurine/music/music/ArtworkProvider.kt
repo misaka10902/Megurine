@@ -119,7 +119,7 @@ class ArtworkProvider : ContentProvider() {
                 }.getOrNull()
             }
 
-            val direct = runBlocking { runCatching { GdApi.nativePic(picId, size, source) }.getOrNull() }
+            val direct = runBlocking { runCatching { StreamApi.nativePic(picId, size, source) }.getOrNull() }
                 ?: CoverLoader.peekResolved(picId, size, source)
 
             val bytes = direct?.let { download(it) }?.takeIf { it.size >= 1024 }
