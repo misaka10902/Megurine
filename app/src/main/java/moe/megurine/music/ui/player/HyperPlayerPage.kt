@@ -767,7 +767,13 @@ private fun PortraitPlayerUi(
                             .graphicsLayer {
                                 val e = reveal.controls.coerceIn(0f, 1f)
                                 alpha = e
-                                translationY = (1f - e) * 28.dp.toPx()
+                                val p = state.sheet.progress.coerceIn(0f, 1f)
+                                val rect = state.sheet.containerRect(p)
+                                val fullTop = state.sheet.containerRect(1f).top
+                                val grown = (rect.top - fullTop).coerceAtLeast(0f)
+                                val span = (state.sheet.windowHeight - fullTop).coerceAtLeast(1f)
+                                translationY = (1f - e) * 28.dp.toPx() +
+                                    (grown / span).coerceIn(0f, 1f) * SheetControlsRise.toPx()
                             },
                         enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
                         exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
@@ -1008,8 +1014,11 @@ private fun PlayerTransport(
             alpha = e
             val rise = if (sheet != null) {
                 val p = sheet.progress.coerceIn(0f, 1f)
-                val coverCurve = lerpF(easeInCubic(p), p, 0.4f)
-                (1f - coverCurve) * SheetControlsRise.toPx()
+                val rect = sheet.containerRect(p)
+                val fullTop = sheet.containerRect(1f).top
+                val grown = (rect.top - fullTop).coerceAtLeast(0f)
+                val span = (sheet.windowHeight - fullTop).coerceAtLeast(1f)
+                (grown / span).coerceIn(0f, 1f) * SheetControlsRise.toPx()
             } else {
                 0f
             }
