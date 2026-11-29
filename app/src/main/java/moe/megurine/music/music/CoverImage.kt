@@ -144,11 +144,26 @@ object CoverLoader {
         val bytes = HttpClient.bytes(
             url, 10_000, 15_000,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
-        )?.also { data ->
-            runCatching { diskFile(cacheKey).writeBytes(data) }
-            pruneDisk()
-        } ?: return null
-        return decodeBytes(bytes, maxSize)
+        ) ?: return null
+        // 必须解码成功才写盘：否则失败响应（HTML/空数据）落盘后，重启也一直命中坏缓存。
+        val image = decodeBytes(bytes, maxSize) ?: return null
+        writeDisk(cacheKey, bytes)
+        pruneDisk()
+        return image
+    }
+
+    // 原子写：先写临时文件再改名。多个实例并发加载同一张封面时，
+    // 直接对目标文件 writeBytes 会互相截断，落盘成半截图导致之后一直解码失败。
+    private fun writeDisk(cacheKey: String, bytes: ByteArray) {
+        runCatching {
+            val target = diskFile(cacheKey)
+            val tmp = java.io.File(target.parentFile, target.name + ".tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                tmp.renameTo(target)
+            }
+        }
     }
 
     private fun diskFile(url: String): java.io.File {
@@ -233,11 +248,17 @@ fun NetCover(
     val fadeFromCache = cachedInitial != null
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
     LaunchedEffect(url, maxSize, pinned) {
-        if (image == null) {
-            val loaded = url?.let { CoverLoader.load(it, maxSize, pinned) }
+        if (image != null || url == null) return@LaunchedEffect
+        // 首次失败多半是直链还没解析出来（播放缓冲中才拿到封面），
+        // 本地退避重试几次即可，不需要任何全局刷新信号。
+        repeat(3) { attempt ->
+            if (attempt > 0) kotlinx.coroutines.delay(700L * attempt)
+            val loaded = CoverLoader.cached(url, maxSize, pinned)
+                ?: CoverLoader.load(url, maxSize, pinned)
             if (loaded != null) {
                 image = loaded
                 coverAlpha.animateTo(1f, tween(350, easing = FastOutSlowInEasing))
+                return@LaunchedEffect
             }
         }
     }
