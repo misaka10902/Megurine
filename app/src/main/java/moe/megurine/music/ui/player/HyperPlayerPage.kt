@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -115,8 +114,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Timer
@@ -1058,7 +1055,7 @@ private fun PlayerTransport(
             }
         }
 
-        val ctrlIcon = 30.dp
+        val ctrlIcon = 26.dp
         val ctrlBox = 56.dp * scale
         val ctrlGap = PlayerSpacing.MainControlGap * scale
         Row(
@@ -1072,12 +1069,11 @@ private fun PlayerTransport(
                 exit = fadeOut(tween(150)) + shrinkHorizontally(tween(200, easing = FastOutSlowInEasing)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PageIconButton(
-                        description = "上一首",
-                        iconSize = ctrlIcon,
+                    TrackSkipButton(
+                        isNext = false,
                         tint = ControlTint,
+                        iconSize = ctrlIcon,
                         boxSize = ctrlBox,
-                        content = { MiuixSkipIcon(isNext = false, tint = ControlTint, size = ctrlIcon) },
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             state.previous()
@@ -1087,9 +1083,10 @@ private fun PlayerTransport(
                 }
             }
             PlayPauseButton(
-                isPlaying = state.isPlaying,
-                buttonSize = 64.dp * scale,
-                iconSize = 44.dp,
+                playing = state.isPlaying,
+                tint = ControlTint,
+                boxSize = 64.dp * scale,
+                iconSize = 42.dp,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     state.togglePlayPause()
@@ -1103,12 +1100,11 @@ private fun PlayerTransport(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.size(ctrlGap))
-                    PageIconButton(
-                        description = "下一首",
-                        iconSize = ctrlIcon,
+                    TrackSkipButton(
+                        isNext = true,
                         tint = ControlTint,
+                        iconSize = ctrlIcon,
                         boxSize = ctrlBox,
-                        content = { MiuixSkipIcon(isNext = true, tint = ControlTint, size = ctrlIcon) },
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             state.next()
@@ -1331,96 +1327,6 @@ private fun PlayerTitle(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-    }
-}
-
-@Composable
-private fun PlayPauseButton(
-    isPlaying: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit = {},
-    modifier: Modifier = Modifier,
-    buttonSize: Dp = 64.dp,
-    iconSize: Dp = 44.dp,
-) {
-    val progress by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-        label = "playPause",
-    )
-
-    Box(
-        modifier = modifier
-            .size(buttonSize)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            imageVector = MiuixIcons.Pause,
-            contentDescription = "暂停",
-            modifier = Modifier
-                .size(iconSize)
-                .graphicsLayer {
-                    alpha = progress
-                    val s = 0.70f + 0.30f * progress
-                    scaleX = s
-                    scaleY = s
-                    rotationZ = -55f * (1f - progress)
-                },
-            colorFilter = ColorFilter.tint(ControlTint),
-        )
-        Image(
-            imageVector = MiuixIcons.Play,
-            contentDescription = "播放",
-            modifier = Modifier
-                .size(iconSize)
-                .graphicsLayer {
-                    alpha = 1f - progress
-                    val s = 0.70f + 0.30f * (1f - progress)
-                    scaleX = s
-                    scaleY = s
-                    rotationZ = 55f * progress
-                },
-            colorFilter = ColorFilter.tint(ControlTint),
-        )
-    }
-}
-
-@Composable
-private fun MiuixSkipIcon(
-    isNext: Boolean,
-    tint: Color,
-    size: Dp,
-) {
-    val barModifier = Modifier
-        .width(2.5.dp)
-        .height(size * 0.62f)
-        .clip(RoundedCornerShape(1.25.dp))
-        .background(tint)
-    val triangleModifier = Modifier
-        .size(size * 0.9f)
-        .rotate(if (isNext) 0f else 180f)
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (!isNext) {
-            Box(barModifier)
-            Spacer(Modifier.width(size * 0.08f))
-        }
-        Image(
-            imageVector = MiuixIcons.Play,
-            contentDescription = null,
-            modifier = triangleModifier,
-            colorFilter = ColorFilter.tint(tint),
-        )
-        if (isNext) {
-            Spacer(Modifier.width(size * 0.08f))
-            Box(barModifier)
         }
     }
 }
