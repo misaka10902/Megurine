@@ -413,8 +413,11 @@ internal fun PlayerLyricLayer(
             .fillMaxSize()
             .graphicsLayer {
                 val p = state.sheet.progress.coerceIn(0f, 1f)
-                val coverCurve = lerpF(easeInCubic(p), p, 0.4f)
-                translationY = (1f - coverCurve) * SheetLyricsRise.toPx()
+                val rect = state.sheet.containerRect(p)
+                val fullTop = state.sheet.containerRect(1f).top
+                val grown = (rect.top - fullTop).coerceAtLeast(0f)
+                val span = (state.sheet.windowHeight - fullTop).coerceAtLeast(1f)
+                translationY = (grown / span).coerceIn(0f, 1f) * SheetLyricsRise.toPx()
             },
     ) {
         if (hasLyrics) {
