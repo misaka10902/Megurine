@@ -156,9 +156,23 @@ object MediaCache {
             fun factoryFor(src: String): DataSource.Factory =
                 if (src == StreamApi.BILI_SOURCE) biliFactory else upstreamFactory
 
-            fun openResolved(real: String, src: String) =
-                attach(factoryFor(src).createDataSource())
-                    .open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
+            fun openResolved(real: String, src: String): Long {
+                val ds = attach(factoryFor(src).createDataSource())
+                val length = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
+                // 直链失效时 CDN 常返回 200 + HTML/JSON 错误页，这类字节一旦被读进
+                // SimpleCache 就会变成坏段：解析器在坏段上错位重同步，表现为
+                // 「播到中间突然跳到曲末/跳回已缓存段」。这里直接判为失败，
+                // 交给下面的重解析逻辑，避免污染缓存。
+                val type = ds.responseHeaders.entries
+                    .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                    ?.value?.firstOrNull().orEmpty()
+                if (type.contains("text/html", true) || type.contains("application/json", true)) {
+                    ds.close()
+                    delegate = null
+                    throw IOException("非音频响应: $type")
+                }
+                return length
+            }
 
             val real = resolveBlocking(id, br, source)
             if (real.isNullOrBlank()) {
