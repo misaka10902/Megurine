@@ -367,10 +367,15 @@ internal fun PlayerCoverLayer(
                 .coverFrame(circular, pageCorner)
                 .graphicsLayer {
                     alpha = if (sharedArtwork) 0f else 1f
-                    if (!track.hasSong) {
-                        // 下移由外层 PlayerStage 舞台统一处理；这里只按 Melox 内容层
-                        // 曲线（p=0.6 起淡）在被裁剪前先渐隐。
-                        val p = sheet.progress.coerceIn(0f, 1f)
+                    val p = sheet.progress.coerceIn(0f, 1f)
+                    if (track.hasSong) {
+                        // 舞台根层给歌词加了 translationY=contentDriftY(p)，但有歌封面必须抵消：
+                        // 飞行封面终点取的是不受 graphicsLayer 影响的 layout 坐标(pageArtworkBounds)，
+                        // 封面层若跟着舞台下移，就会与飞行终点错位、交接时顿挫、看起来没包在容器里。
+                        // 抵消后封面层留在飞行坐标系，歌词仍随舞台下移，两者互不影响。
+                        translationY = -sheet.contentDriftY(p)
+                    } else {
+                        // 空状态封面没有飞行层，跟随舞台下移，只按 Melox 内容层曲线渐隐。
                         alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
