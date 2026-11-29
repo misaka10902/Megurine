@@ -512,23 +512,6 @@ private fun TabletPlayerUi(
         verticalAlignment = Alignment.CenterVertically,
     ) {
 
-        PlayerLyricLayer(
-            state = state,
-            lines = lyrics,
-            currentIndex = lyricIndex,
-            lyricsLoading = lyricsLoading,
-            showTranslation = settings.showLyricsTranslation,
-            lyricCentered = settings.lyricCentered,
-            lyricInset = 0.dp,
-            onDismiss = null,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        )
-
-        Spacer(Modifier.width(32.dp))
-
-
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -545,7 +528,7 @@ private fun TabletPlayerUi(
                     revealHeader = reveal.header,
                     centered = settings.titleCentered,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth(0.8f)
                         .padding(bottom = 14.dp),
                 )
             }
@@ -577,7 +560,7 @@ private fun TabletPlayerUi(
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
                 haptic = haptic,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(0.8f),
                 scale = 0.95f,
                 chromeVisible = chromeVisible,
                 radioMode = radioMode,
@@ -591,6 +574,22 @@ private fun TabletPlayerUi(
                 onOpenLyricsSettings = onOpenLyricsSettings,
             )
         }
+
+        Spacer(Modifier.width(32.dp))
+
+        PlayerLyricLayer(
+            state = state,
+            lines = lyrics,
+            currentIndex = lyricIndex,
+            lyricsLoading = lyricsLoading,
+            showTranslation = settings.showLyricsTranslation,
+            lyricCentered = settings.lyricCentered,
+            lyricInset = 0.dp,
+            onDismiss = null,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
     }
 }
 
