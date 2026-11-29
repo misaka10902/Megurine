@@ -63,7 +63,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val TabRowBottomGap = 6.dp
 
-private val TopBarTitleGap = 12.dp
 
 @Composable
 fun LibraryScreen(
@@ -244,7 +243,6 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
-                        .padding(top = TopBarTitleGap)
                         .padding(bottom = TabRowBottomGap),
                     colors = GlassTabRowDefaults.primaryColors(),
                 )
