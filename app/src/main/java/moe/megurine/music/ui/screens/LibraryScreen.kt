@@ -223,6 +223,7 @@ fun LibraryScreen(
         listState = localListState,
         pagerState = pagerState,
         pagerStates = pageStates,
+        pagerTopBarSync = true,
         header = {},
         topBarBottomContent = {
 
