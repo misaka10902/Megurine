@@ -82,6 +82,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -749,6 +750,7 @@ fun HyperApp() {
     val advancedMaterial = rememberAdvancedMaterialEnabled()
 
     val activePageLayer = remember { mutableStateOf<Backdrop?>(backdrop) }
+    val pageLayerStack = remember { mutableStateListOf<Backdrop>() }
 
     val playerPageLayer = rememberLayerBackdrop { drawContent() }
     var pageLayerBeforePlayer by remember { mutableStateOf<Backdrop?>(null) }
@@ -796,10 +798,15 @@ fun HyperApp() {
             drawContent()
         }
         DisposableEffect(pageLayer) {
+            pageLayerStack.remove(pageLayer)
+            pageLayerStack.add(pageLayer)
             activePageLayer.value = pageLayer
             onDispose {
 
-                if (activePageLayer.value === pageLayer) activePageLayer.value = backdrop
+                pageLayerStack.remove(pageLayer)
+                if (activePageLayer.value === pageLayer) {
+                    activePageLayer.value = pageLayerStack.lastOrNull() ?: backdrop
+                }
             }
         }
         content(pageLayer)
