@@ -31,7 +31,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import moe.megurine.music.ui.basic.NativeTextField
@@ -60,15 +59,7 @@ internal fun PlaylistAddMenuPopup(
     onImportJson: () -> Unit,
     onCreate: () -> Unit,
 ) {
-    val mounted = remember { mutableStateOf(false) }
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            mounted.value = true
-        } else if (mounted.value) {
-            delay(320)
-            mounted.value = false
-        }
-    }
+    val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
 
     PopupLayout(

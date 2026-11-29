@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -506,14 +507,7 @@ private fun AppEntry(
     iconSize: Dp = AppIconSize,
     onClick: () -> Unit,
 ) {
-    AppEntryContent(text, onClick) {
-        androidx.compose.foundation.Image(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(iconSize),
-            colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
-        )
-    }
+    AppEntry(rememberVectorPainter(icon), text, iconSize, onClick)
 }
 
 @Composable

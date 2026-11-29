@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -323,29 +322,3 @@ fun Modifier.dragReorderSurface(
         )
     }
 }
-
-class ReorderGeometryRegistry {
-    private val geoms = mutableMapOf<Int, ReorderGeom>()
-
-    fun update(index: Int, geom: ReorderGeom) {
-        geoms[index] = geom
-    }
-
-    fun snapshot(count: Int): List<ReorderGeom> =
-        geoms.values.filter { it.index in 0 until count }.sortedBy { it.index }
-}
-
-fun Modifier.reorderGeometry(registry: ReorderGeometryRegistry, index: Int): Modifier =
-    this.onGloballyPositioned { coords ->
-        val origin = coords.localToRoot(Offset.Zero)
-        registry.update(
-            index,
-            ReorderGeom(
-                index,
-                origin.x,
-                origin.y,
-                coords.size.width.toFloat(),
-                coords.size.height.toFloat(),
-            ),
-        )
-    }
