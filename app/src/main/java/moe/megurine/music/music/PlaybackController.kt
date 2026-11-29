@@ -136,6 +136,7 @@ object PlaybackController {
                 if (errorRetryCount >= ERROR_RETRY_LIMIT) return@launch
                 errorRetryCount++
                 val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
+                invalidateCurrentCache(p)
                 p.seekTo(resumeAt.coerceAtLeast(0L))
                 p.prepare()
                 p.play()
@@ -269,6 +270,24 @@ object PlaybackController {
         bufferWatchFired = false
     }
 
+    /**
+     * 缓冲/加载失败重连前，清掉当前曲目在 SimpleCache 里可能已损坏的缓存段，
+     * 并失效 StreamApi 直链缓存强制重新解析。否则重试会命中失败前写入的旧片段，
+     * 表现为「播到之前卡住的地方跳到之前加载出的某一段」。
+     * 仅作用于走 GdStreamDataSource + SimpleCache 的网络虚拟流，本地/云端/WebDAV 不碰。
+     */
+    private fun invalidateCurrentCache(p: Player) {
+        val uri = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
+        if (!uri.contains("types=url", ignoreCase = true)) return
+        val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return
+        val id = parsed.getQueryParameter("id")
+        val br = parsed.getQueryParameter("br")?.toIntOrNull()
+        val source = parsed.getQueryParameter("source")
+        if (id.isNullOrBlank() || br == null || source.isNullOrBlank()) return
+        MediaCache.removeVirtualKey(HyperApp.instance, uri)
+        StreamApi.invalidateStreamUrl(id, br, source)
+    }
+
 
 
     private fun watchBufferTimeout(p: Player) {
@@ -295,7 +314,7 @@ object PlaybackController {
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
             if (bufferWatchSongHasPlayed) {
-
+                invalidateCurrentCache(p)
                 p.seekTo(p.currentPosition.coerceAtLeast(0L))
                 p.prepare()
             } else {

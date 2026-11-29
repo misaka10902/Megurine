@@ -131,9 +131,10 @@ fun HyperMiniPlayer(
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
                 .onGloballyPositioned { coords ->
-                    // 过渡期间冻结起点，避免容器形变抖动；但展开静止态也要刷新，
-                    // 否则屏幕形态切换/导航条隐藏导致播放条移位后，收起会落到旧位置再跳变。
-                    if (!sheet.isTransitionActive) {
+                    // 收起动画期间也要实时刷新：进二级界面时导航条隐藏会把播放条下移，
+                    // 若此时冻结在旧（高）位置，收起落点会悬空、归零后再突然跳到新位置。
+                    // 拖拽中与展开动画中仍冻结，避免封面飞行起点随容器形变漂移。
+                    if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
                         sheet.barBounds = coords.boundsInRoot()
                     }
                 },
@@ -267,9 +268,9 @@ internal fun MiniPlayerBarContent(
                 .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
-                    // 与 barBounds 同款门控：过渡期冻结飞行封面起点避免形变抖动，
-                    // 但展开静止态也要刷新，否则屏幕形态切换/导航条隐藏后封面仍用旧起点乱飞。
-                    if (!sheet.isTransitionActive) {
+                    // 与 barBounds 同款门控：收起动画中实时刷新，避免封面飞回悬空的旧起点；
+                    // 拖拽中与展开动画中冻结，保持飞行起点稳定。
+                    if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
                         sheet.barArtworkBounds = coords.boundsInRoot()
                     }
                 },
