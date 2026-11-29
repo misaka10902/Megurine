@@ -268,10 +268,14 @@ internal fun MiniPlayerBarContent(
                 .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
-                    // 与 barBounds 同款门控：收起动画期也实时刷新起点。
-                    // 进二级界面导航条隐藏会把播放条下移，冻结会让封面飞回悬空的旧起点。
-                    // 拖拽中与展开动画中仍冻结，避免飞行起点随容器形变漂移。
-                    if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
+                    // 只有真实迷你条（interactive 实例）是起点的唯一写入者。
+                    // 播放层里那份镜像副本的 offset 读的是上一帧的 barBounds，若它也写，
+                    // 就会用旧值覆盖新值，让飞行起点每帧回跳 —— 表现为收回时专辑跳变。
+                    // 展开动画中冻结（避免起点随容器形变漂移），收起动画期实时刷新
+                    // （进二级界面导航条隐藏会把播放条下移，冻结会让封面飞回悬空旧位）。
+                    if (interactive && !sheet.isDragging &&
+                        (!sheet.isTransitionActive || !sheet.targetOpen)
+                    ) {
                         sheet.barArtworkBounds = coords.boundsInRoot()
                     }
                 },
