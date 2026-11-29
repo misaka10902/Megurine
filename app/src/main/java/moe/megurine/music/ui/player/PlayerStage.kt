@@ -50,8 +50,6 @@ import top.yukonga.miuix.kmp.icon.glass.AfterSalesPolicy
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
-private val SheetLyricsRise = 28.dp
-
 private const val CoverFadeSpecMs = 320
 private const val CoverPage = 0
 private const val LyricPage = 1
@@ -413,11 +411,7 @@ internal fun PlayerLyricLayer(
             .fillMaxSize()
             .graphicsLayer {
                 val p = state.sheet.progress.coerceIn(0f, 1f)
-                val rect = state.sheet.containerRect(p)
-                val fullTop = state.sheet.containerRect(1f).top
-                val grown = (rect.top - fullTop).coerceAtLeast(0f)
-                val span = (state.sheet.windowHeight - fullTop).coerceAtLeast(1f)
-                translationY = (grown / span).coerceIn(0f, 1f) * SheetLyricsRise.toPx()
+                translationY = state.sheet.contentDriftY(p)
             },
     ) {
         if (hasLyrics) {
