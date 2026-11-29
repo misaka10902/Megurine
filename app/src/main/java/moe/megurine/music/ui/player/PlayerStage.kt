@@ -84,7 +84,14 @@ internal fun PlayerStage(
 
     Crossfade(
         targetState = lyricSwitchOnTap,
-        modifier = modifier,
+        // 收起时整个舞台随容器顶边下移，必须放在 clipToBounds 外层，
+        // 否则内部 translationY 会被 Pager/Crossfade 的裁剪边界吃掉，表现为歌词被剪切。
+        // graphicsLayer 不影响 onGloballyPositioned/positionInRoot，飞行封面坐标不受影响。
+        modifier = modifier.graphicsLayer {
+            translationY = state.sheet.contentDriftY(
+                state.sheet.progress.coerceIn(0f, 1f),
+            )
+        },
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "lyricSwitchImplementation",
     ) { tapMode ->
@@ -361,10 +368,10 @@ internal fun PlayerCoverLayer(
                 .graphicsLayer {
                     alpha = if (sharedArtwork) 0f else 1f
                     if (!track.hasSong) {
-                        // 空状态封面与歌词、下方控件同一套收起动画：跟容器顶边下移并在交接前淡出。
+                        // 下移由外层 PlayerStage 舞台统一处理；这里只按 Melox 内容层
+                        // 曲线（p=0.6 起淡）在被裁剪前先渐隐。
                         val p = sheet.progress.coerceIn(0f, 1f)
-                        translationY = sheet.contentDriftY(p)
-                        alpha *= easeInCubic(p / PlayerSheetSpec.HandoffEnd)
+                        alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
                 .onGloballyPositioned { coords ->
@@ -418,10 +425,11 @@ internal fun PlayerLyricLayer(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
+                // 下移由外层 PlayerStage 舞台统一处理（放在 clipToBounds 之外才不被裁）。
+                // 对齐 Melox playerSheetContentAlpha：p=0.6 起淡、p=0.1 消失，
+                // 容器 clipPath 从展开就开始收缩，必须在被裁到前先淡出。
                 val p = state.sheet.progress.coerceIn(0f, 1f)
-                translationY = state.sheet.contentDriftY(p)
-                // 收起时与下方控件同步渐隐（HandoffEnd 之前淡出），避免歌词硬切。
-                alpha = easeInCubic(p / PlayerSheetSpec.HandoffEnd)
+                alpha = easeInCubic((p - 0.1f) / 0.5f)
             },
     ) {
         if (hasLyrics) {
