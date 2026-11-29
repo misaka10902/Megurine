@@ -696,15 +696,31 @@ private fun PortraitPlayerUi(
             val stageFraction = if (compact) 0.88f else CoverSizeFraction
             val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
             val stageExtend = if (compact) 0.dp else LyricsActionsHeight + 20.dp
-            var lockedHeight by remember { mutableStateOf(stageHeight) }
             var chromeSettling by remember { mutableStateOf(false) }
+            var visibleHeight by remember { mutableStateOf(stageHeight) }
+            var chromeInset by remember { mutableStateOf(0.dp) }
+            val coverRefHeight = if (chromeVisible) {
+                stageHeight
+            } else {
+                (stageHeight - chromeInset).coerceAtLeast(0.dp)
+            }
+            var lockedHeight by remember { mutableStateOf(coverRefHeight) }
             LaunchedEffect(chromeVisible) {
                 chromeSettling = true
                 delay(ChromeFadeMs.toLong() + 60L)
                 chromeSettling = false
             }
-            LaunchedEffect(chromeVisible, stageHeight, chromeSettling) {
-                if (chromeVisible && !chromeSettling) lockedHeight = stageHeight
+            LaunchedEffect(chromeVisible, chromeSettling, stageHeight) {
+                if (chromeSettling) return@LaunchedEffect
+                if (chromeVisible) {
+                    visibleHeight = stageHeight
+                    chromeInset = 0.dp
+                } else if (chromeInset == 0.dp && stageHeight > visibleHeight) {
+                    chromeInset = stageHeight - visibleHeight
+                }
+            }
+            LaunchedEffect(coverRefHeight, chromeSettling) {
+                if (!chromeSettling) lockedHeight = coverRefHeight
             }
 
             PlayerStage(
