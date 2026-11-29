@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -168,6 +170,13 @@ internal fun MiniPlayerBarContent(
     val showBarLyric = settings.playBarLyrics && track.hasSong && barLyric.isNotBlank()
 
     val miniSize = barHeight - 16.dp
+    // 形状切换过渡：圆角半径在 6dp（圆角矩形）与半径（圆形）之间插值，
+    // 只影响播放条封面，不影响播放页 / 飞行封面的形状逻辑。
+    val coverShapeCorner by animateDpAsState(
+        targetValue = if (settings.coverCircular) miniSize / 2 else CoverRoundedCorner,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "miniCoverShape",
+    )
 
     val offsetX = remember { Animatable(0f) }
 
@@ -265,7 +274,7 @@ internal fun MiniPlayerBarContent(
             modifier = Modifier
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
-                .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
+                .clip(RoundedCornerShape(coverShapeCorner))
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
                     // 只有真实迷你条（interactive 实例）是起点的唯一写入者。
@@ -290,7 +299,7 @@ internal fun MiniPlayerBarContent(
                     NetCover(
                         url = url,
                         modifier = Modifier.fillMaxSize(),
-                        corner = if (settings.coverCircular) CoverCircleCorner else CoverRoundedCorner,
+                        corner = coverShapeCorner,
                         contentDescription = track.title,
                         maxSize = CoverSize.LARGE.decode,
                     )

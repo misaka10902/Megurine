@@ -153,7 +153,6 @@ private val PageSideInset = 18.dp
 
 private val LyricsActionsHeight = 30.dp
 
-private val SheetTitleRise = 20.dp
 
 private const val ChromeFadeMs = 220
 
@@ -1323,16 +1322,14 @@ private fun PlayerTitle(
             .fillMaxWidth()
             .graphicsLayer {
                 val e = revealHeader.coerceIn(0f, 1f)
-                alpha = e
-
-                val rise = if (sheet != null) {
-                    val p = sheet.progress.coerceIn(0f, 1f)
-                    val coverCurve = lerpF(easeInCubic(p), p, 0.4f)
-                    (1f - coverCurve) * SheetTitleRise.toPx()
-                } else {
-                    0f
-                }
-                translationY = (1f - e) * -14.dp.toPx() + rise
+                // 对齐 Melox：标题属于整窗内容层，展开时随容器顶边一起上移，
+                // 并从 p=0.1 起按 easeInCubic 淡入（playerSheetContentAlpha 同款曲线）。
+                // 位移量与其它控件同源，都是容器的绝对像素漂移 contentDriftY。
+                val p = sheet?.progress?.coerceIn(0f, 1f) ?: 1f
+                val contentAlpha = if (sheet != null) easeInCubic((p - 0.1f) / 0.5f) else 1f
+                alpha = e * contentAlpha
+                val drift = if (sheet != null) sheet.contentDriftY(p) else 0f
+                translationY = (1f - e) * -14.dp.toPx() + drift
             },
     ) {
         val sideInset = if (centered) 0.dp else PlayerSpacing.ProgressSideInset
