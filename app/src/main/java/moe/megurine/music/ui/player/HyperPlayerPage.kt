@@ -695,7 +695,7 @@ private fun PortraitPlayerUi(
             val stageInset = if (compact) 4.dp else PageSideInset
             val stageFraction = if (compact) 0.88f else CoverSizeFraction
             val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
-            val stageExtend = LyricsActionsHeight + if (compact) 0.dp else 20.dp
+            val stageExtend = if (compact) 0.dp else LyricsActionsHeight + 20.dp
             var lockedHeight by remember { mutableStateOf(stageHeight) }
             var chromeSettling by remember { mutableStateOf(false) }
             LaunchedEffect(chromeVisible) {
@@ -738,27 +738,29 @@ private fun PortraitPlayerUi(
                 onPageProgress = { lyricSlide = it },
             )
 
-            androidx.compose.animation.AnimatedVisibility(
-                visible = chromeVisible,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer {
-                        val e = reveal.controls.coerceIn(0f, 1f)
-                        alpha = e
-                        translationY = (1f - e) * 28.dp.toPx()
-                    },
-                enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
-                exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
-            ) {
-                Column {
-                    if (!compact) Spacer(Modifier.height(20.dp))
-                    LyricsActionsRow(
-                        alpha = if (radioMode) 0f else lyricSlide.coerceIn(0f, 1f),
-                        slideFraction = if (radioMode) 1f else 1f - lyricSlide.coerceIn(0f, 1f),
-                        haptic = haptic,
-                        onOpenLyricsSettings = onOpenLyricsSettings,
-                        modifier = Modifier.padding(horizontal = PageSideInset),
-                    )
+            if (!compact) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = chromeVisible,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            val e = reveal.controls.coerceIn(0f, 1f)
+                            alpha = e
+                            translationY = (1f - e) * 28.dp.toPx()
+                        },
+                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(20.dp))
+                        LyricsActionsRow(
+                            alpha = if (radioMode) 0f else lyricSlide.coerceIn(0f, 1f),
+                            slideFraction = if (radioMode) 1f else 1f - lyricSlide.coerceIn(0f, 1f),
+                            haptic = haptic,
+                            onOpenLyricsSettings = onOpenLyricsSettings,
+                            modifier = Modifier.padding(horizontal = PageSideInset),
+                        )
+                    }
                 }
             }
         }
@@ -784,7 +786,7 @@ private fun PortraitPlayerUi(
             fetchingOnline = fetchingOnline,
             onToggleImmersive = onToggleImmersive,
             lyricSlide = lyricSlide,
-            lyricsActionsInFlow = false,
+            lyricsActionsInFlow = compact,
             onOpenLyricsSettings = onOpenLyricsSettings,
         )
     }
