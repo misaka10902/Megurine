@@ -268,9 +268,9 @@ internal fun MiniPlayerBarContent(
                 .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
-                    // 与 barBounds 同款门控：收起动画中实时刷新，避免封面飞回悬空的旧起点；
-                    // 拖拽中与展开动画中冻结，保持飞行起点稳定。
-                    if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
+                    // 飞行封面起点只在非过渡期刷新：过渡期冻结，避免起点每帧跟着
+                    // 迷你条漂移而破坏飞行曲线。播放条落点 barBounds 另有门控，不受此处影响。
+                    if (!sheet.isTransitionActive) {
                         sheet.barArtworkBounds = coords.boundsInRoot()
                     }
                 },
