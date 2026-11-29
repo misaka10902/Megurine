@@ -12,19 +12,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 private val PlayerBackgroundFallback = Color(0xFF6E6E73)
 
@@ -94,59 +91,45 @@ private fun CoverBlurLayer(
     middleColor: Color,
     bottomColor: Color,
 ) {
-    val backdrop = rememberLayerBackdrop {
-        drawRect(Color.Transparent)
-        drawContent()
-    }
     val soft = advancedMaterial && coverBitmap != null
     val topAlpha = if (soft) 0.82f else 1f
     val middleAlpha = if (soft) 0.78f else 1f
     val bottomAlpha = if (soft) 0.86f else 1f
+    val blurPx = with(LocalDensity.current) { 48.dp.toPx() }
 
     Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clipToBounds()
-                .layerBackdrop(backdrop),
-        ) {
-            Crossfade(
-                targetState = coverBitmap,
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                label = "playerBgCover",
-            ) { bitmap ->
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().scale(1.2f),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color(0xFF6E6E73),
-                                    1f to Color(0xFF1C1C1E),
-                                )
-                            ),
-                    )
-                }
+        Crossfade(
+            targetState = coverBitmap,
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            label = "playerBgCover",
+        ) { bitmap ->
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.2f
+                            scaleY = 1.2f
+                            if (advancedMaterial) {
+                                renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                            }
+                        },
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color(0xFF6E6E73),
+                                1f to Color(0xFF1C1C1E),
+                            )
+                        ),
+                )
             }
-        }
-
-        if (advancedMaterial) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { RectangleShape },
-                        effects = { blur(48f.dp.toPx()) },
-                    ),
-            )
         }
 
         Box(

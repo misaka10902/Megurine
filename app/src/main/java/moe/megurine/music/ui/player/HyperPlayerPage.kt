@@ -551,6 +551,7 @@ private fun TabletPlayerUi(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 14.dp),
+                        sheet = state.sheet,
                     )
                 }
 
@@ -598,6 +599,7 @@ private fun TabletPlayerUi(
                     lyricSlide = 1f,
                     lyricsActionsPersistent = true,
                     onOpenLyricsSettings = onOpenLyricsSettings,
+                    sheet = state.sheet,
                 )
             }
         }
@@ -683,6 +685,7 @@ private fun PortraitPlayerUi(
                     revealHeader = reveal.header,
                     centered = settings.titleCentered,
                     modifier = Modifier.padding(horizontal = PageSideInset),
+                    sheet = state.sheet,
                 )
             }
 
@@ -747,7 +750,10 @@ private fun PortraitPlayerUi(
                         (lockedHeight - stageExtend).coerceAtLeast(0.dp),
                     ) * stageFraction,
                     lyricBottomReserve = stageExtend,
-                    onPageProgress = { lyricSlide = it },
+                    onPageProgress = {
+                        lyricSlide = it
+                        state.sheet.pageProgress = it
+                    },
                 )
 
                 if (!compact) {
@@ -758,7 +764,9 @@ private fun PortraitPlayerUi(
                             .graphicsLayer {
                                 val e = reveal.controls.coerceIn(0f, 1f)
                                 alpha = e
-                                translationY = (1f - e) * 28.dp.toPx()
+                                val p = state.sheet.progress.coerceIn(0f, 1f)
+                                translationY = (1f - e) * 28.dp.toPx() +
+                                    state.sheet.contentDriftY(p)
                             },
                         enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
                         exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
@@ -800,6 +808,7 @@ private fun PortraitPlayerUi(
                 lyricSlide = lyricSlide,
                 lyricsActionsInFlow = compact,
                 onOpenLyricsSettings = onOpenLyricsSettings,
+                sheet = state.sheet,
             )
         }
     }
@@ -865,7 +874,10 @@ private fun LandscapePlayerUi(
                 .weight(1f)
                 .fillMaxHeight()
                 .padding(end = 24.dp),
-            onPageProgress = { lyricSlide = it },
+            onPageProgress = {
+                lyricSlide = it
+                state.sheet.pageProgress = it
+            },
         )
 
         PlayerTransport(
@@ -891,6 +903,7 @@ private fun LandscapePlayerUi(
             lyricSlide = lyricSlide,
             lyricsActionsPersistent = true,
             onOpenLyricsSettings = onOpenLyricsSettings,
+            sheet = state.sheet,
             title = {
                 AnimatedVisibility(
                     visible = chromeVisible,
@@ -912,6 +925,7 @@ private fun LandscapePlayerUi(
                             .fillMaxWidth()
                             .padding(bottom = 20.dp),
                         centered = settings.titleCentered,
+                        sheet = state.sheet,
                     )
                 }
             },
@@ -950,6 +964,7 @@ private fun PlayerTransport(
     lyricsActionsInFlow: Boolean = true,
     onOpenLyricsSettings: () -> Unit = {},
     title: (@Composable () -> Unit)? = null,
+    sheet: PlayerSheetState? = null,
 ) {
     val radio by ListenMoeController.state.collectAsState()
     val radioSong = radio.song
@@ -990,7 +1005,12 @@ private fun PlayerTransport(
         modifier = modifier.graphicsLayer {
             val e = reveal.coerceIn(0f, 1f)
             alpha = e
-            translationY = (1f - e) * 28.dp.toPx()
+            val rise = if (sheet != null) {
+                sheet.contentDriftY(sheet.progress.coerceIn(0f, 1f))
+            } else {
+                0f
+            }
+            translationY = (1f - e) * 28.dp.toPx() + rise
         },
         verticalArrangement = if (centerVertically) Arrangement.Center else Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1292,6 +1312,7 @@ private fun PlayerTitle(
     revealHeader: Float,
     modifier: Modifier = Modifier,
     centered: Boolean = true,
+    sheet: PlayerSheetState? = null,
 ) {
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centered) TextAlign.Center else TextAlign.Start
@@ -1301,9 +1322,14 @@ private fun PlayerTitle(
             .fillMaxWidth()
             .graphicsLayer {
                 val e = revealHeader.coerceIn(0f, 1f)
-                alpha = e
-
-                translationY = (1f - e) * -14.dp.toPx()
+                // 对齐 Melox：标题属于整窗内容层，展开时随容器顶边一起上移，
+                // 并从 p=0.1 起按 easeInCubic 淡入（playerSheetContentAlpha 同款曲线）。
+                // 位移量与其它控件同源，都是容器的绝对像素漂移 contentDriftY。
+                val p = sheet?.progress?.coerceIn(0f, 1f) ?: 1f
+                val contentAlpha = if (sheet != null) easeInCubic((p - 0.1f) / 0.5f) else 1f
+                alpha = e * contentAlpha
+                val drift = if (sheet != null) sheet.contentDriftY(p) else 0f
+                translationY = (1f - e) * -14.dp.toPx() + drift
             },
     ) {
         val sideInset = if (centered) 0.dp else PlayerSpacing.ProgressSideInset

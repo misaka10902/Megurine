@@ -1,8 +1,5 @@
 package moe.megurine.music.ui.player
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,11 +12,8 @@ import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlaybackUiState
 import moe.megurine.music.music.StreamApi
-import kotlin.math.absoluteValue
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 data class PlayerTrack(
     val title: String,
@@ -34,16 +28,16 @@ data class PlayerTrack(
 class HyperPlayerState(
     private val coroutineScope: CoroutineScope,
 ) {
-    private val expandAnimatable = Animatable(0f)
-    private var dragRangePx = 1f
-    private var dragJob: Job? = null
+    internal val sheet = PlayerSheetState(coroutineScope)
 
-    val expandProgress: Float get() = expandAnimatable.value
+    val expandProgress: Float get() = sheet.progress
 
-    var isExpanded: Boolean by mutableStateOf(false)
-        private set
+    var isExpanded: Boolean
+        get() = sheet.targetOpen
+        private set(value) {
+            if (value) sheet.open() else sheet.close()
+        }
 
-    
     var immersiveMode: Boolean by mutableStateOf(false)
         private set
 
@@ -82,54 +76,9 @@ class HyperPlayerState(
 
     val playMode: PlayMode get() = playback.mode
 
-    fun expand() {
-        if (isExpanded) return
-        isExpanded = true
-        animateTo(1f, ExpandSpec)
-    }
+    fun expand() = sheet.open()
 
-    fun collapse() {
-        if (!isExpanded) return
-        isExpanded = false
-        animateTo(0f, CollapseSpec)
-    }
-
-    fun dragBy(deltaPx: Float, containerHeightPx: Float) {
-        if (!isExpanded) return
-        val range = containerHeightPx.absoluteValue.coerceAtLeast(1f)
-        dragRangePx = range
-        val target = (expandProgress - deltaPx / range).coerceIn(0f, 1f)
-        dragJob?.cancel()
-        dragJob = coroutineScope.launch { expandAnimatable.snapTo(target) }
-    }
-
-    fun endDrag(velocityY: Float) {
-        if (!isExpanded) return
-        val shouldCollapse = velocityY > 900f || expandProgress < 0.62f
-        isExpanded = !shouldCollapse
-        val target = if (shouldCollapse) 0f else 1f
-
-        val progressVelocity = (-velocityY / dragRangePx).coerceIn(-2.2f, 2.2f)
-        animateTo(target, if (shouldCollapse) CollapseSpec else ExpandSpec, progressVelocity)
-    }
-
-    private fun animateTo(target: Float, spec: AnimationSpec<Float>, initialVelocity: Float = 0f) {
-        coroutineScope.launch { expandAnimatable.animateTo(target, spec, initialVelocity = initialVelocity) }
-    }
-
-    companion object {
-
-        private val ExpandSpec: AnimationSpec<Float> = spring(
-            dampingRatio = 1f,
-            stiffness = 380f,
-            visibilityThreshold = 0.0001f,
-        )
-        private val CollapseSpec: AnimationSpec<Float> = spring(
-            dampingRatio = 1f,
-            stiffness = 460f,
-            visibilityThreshold = 0.0001f,
-        )
-    }
+    fun collapse() = sheet.close()
 }
 
 @Composable

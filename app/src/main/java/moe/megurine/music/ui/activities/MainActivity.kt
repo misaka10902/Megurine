@@ -1580,6 +1580,15 @@ fun HyperApp() {
                         onTabSelected = selectTab,
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
+                        offsetY = {
+                            val sheet = playerState.sheet
+                            val bounds = sheet.barBounds
+                            if (bounds.height > 0f) {
+                                sheet.containerRect(sheet.progress).bottom - bounds.bottom
+                            } else {
+                                0f
+                            }
+                        },
                         trailingAction = if (showSearchButton) {
                             {
                                 GlassIconButton(
@@ -2007,9 +2016,12 @@ fun HyperApp() {
                 onDismiss = { showSleepTimer = false },
             )
 
+        }
+
         HyperPlayerLayer(
             state = playerState,
             contentBackdrop = playerPageLayer,
+            glassBackdrop = activeBackdrop,
             onOpenQueue = { showQueueSheet = true },
             onOpenSleepTimer = { showSleepTimer = true },
             onMore = {
@@ -2017,8 +2029,6 @@ fun HyperApp() {
                 if (current != null) openMore(current, null, "删除歌曲")
             },
         )
-
-        }
     }
     }
 }
