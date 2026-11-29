@@ -358,7 +358,15 @@ internal fun PlayerCoverLayer(
                 .offset(y = appliedOffset)
                 .size(coverSize)
                 .coverFrame(circular, pageCorner)
-                .graphicsLayer { alpha = if (sharedArtwork) 0f else 1f }
+                .graphicsLayer {
+                    alpha = if (sharedArtwork) 0f else 1f
+                    if (!track.hasSong) {
+                        // 空状态封面与歌词、下方控件同一套收起动画：跟容器顶边下移并在交接前淡出。
+                        val p = sheet.progress.coerceIn(0f, 1f)
+                        translationY = sheet.contentDriftY(p)
+                        alpha *= easeInCubic(p / PlayerSheetSpec.HandoffEnd)
+                    }
+                }
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
@@ -412,6 +420,8 @@ internal fun PlayerLyricLayer(
             .graphicsLayer {
                 val p = state.sheet.progress.coerceIn(0f, 1f)
                 translationY = state.sheet.contentDriftY(p)
+                // 收起时与下方控件同步渐隐（HandoffEnd 之前淡出），避免歌词硬切。
+                alpha = easeInCubic(p / PlayerSheetSpec.HandoffEnd)
             },
     ) {
         if (hasLyrics) {
