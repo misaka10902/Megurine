@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -214,6 +215,9 @@ internal fun DetailPage(
     topBarBottomContent: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     pullRefresh: PullRefreshSpec? = null,
+    // 顶栏折叠直接跟随当前页列表 offset，与内容同步（对齐艺术家页）：
+    // 默认 false 保持原 nestedScroll 父优先折叠，不影响其它页面。
+    pagerTopBarSync: Boolean = false,
     list: LazyListScope.() -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
@@ -286,6 +290,19 @@ internal fun DetailPage(
                 val t = (pagerHeaderScroll.value / total - 0.62f) / 0.24f
                 (1f - t).coerceIn(0f, 1f)
             }
+        }
+    }
+
+    val syncHeaderScroll = if (pagerTopBarSync) pagerHeaderScroll else null
+    if (syncHeaderScroll != null) {
+        LaunchedEffect(scrollBehavior, syncHeaderScroll) {
+            snapshotFlow { syncHeaderScroll.value }
+                .collect { scrolled ->
+                    // 与艺术家页一致：顶栏高度直接由当前列表 offset 驱动，
+                    // 与内容、header 同帧同步，tabrow 不再先于内容响应。
+                    val limit = (-scrollBehavior.state.heightOffsetLimit).coerceAtLeast(0f)
+                    scrollBehavior.state.heightOffset = -scrolled.coerceAtMost(limit)
+                }
         }
     }
 
@@ -437,7 +454,7 @@ internal fun DetailPage(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
-                                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                            .then(if (pagerTopBarSync) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
                                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                                         contentPadding = PaddingValues(
                                             bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars

@@ -268,9 +268,10 @@ internal fun MiniPlayerBarContent(
                 .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
-                    // 飞行封面起点只在非过渡期刷新：过渡期冻结，避免起点每帧跟着
-                    // 迷你条漂移而破坏飞行曲线。播放条落点 barBounds 另有门控，不受此处影响。
-                    if (!sheet.isTransitionActive) {
+                    // 与 barBounds 同款门控：收起动画期也实时刷新起点。
+                    // 进二级界面导航条隐藏会把播放条下移，冻结会让封面飞回悬空的旧起点。
+                    // 拖拽中与展开动画中仍冻结，避免飞行起点随容器形变漂移。
+                    if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
                         sheet.barArtworkBounds = coords.boundsInRoot()
                     }
                 },

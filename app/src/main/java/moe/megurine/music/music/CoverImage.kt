@@ -48,6 +48,10 @@ object CoverLoader {
 
     private val resolved = ConcurrentHashMap<String, String>()
 
+    // 封面可用信号：任一尺寸加载成功后自增，让之前失败的 NetCover 重新读取缓存。
+    private val _revision = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val revision: kotlinx.coroutines.flow.StateFlow<Int> get() = _revision
+
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
         if (pinned) pinnedCache[key(url, maxSize)] else memory.get(key(url, maxSize))
 
@@ -69,6 +73,7 @@ object CoverLoader {
             }
             image?.also {
                 if (pinned) pinnedCache[k] = it else memory.put(k, it)
+                _revision.value += 1
             }
         }
     }
@@ -144,11 +149,12 @@ object CoverLoader {
         val bytes = HttpClient.bytes(
             url, 10_000, 15_000,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
-        )?.also { data ->
-            runCatching { diskFile(cacheKey).writeBytes(data) }
-            pruneDisk()
-        } ?: return null
-        return decodeBytes(bytes, maxSize)
+        ) ?: return null
+        // 必须解码成功才写盘：否则失败响应（HTML/空数据）落盘后，重启也一直命中坏缓存。
+        val image = decodeBytes(bytes, maxSize) ?: return null
+        runCatching { diskFile(cacheKey).writeBytes(bytes) }
+        pruneDisk()
+        return image
     }
 
     private fun diskFile(url: String): java.io.File {
@@ -232,7 +238,8 @@ fun NetCover(
     var image by remember(url, maxSize, pinned) { mutableStateOf(cachedInitial) }
     val fadeFromCache = cachedInitial != null
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
-    LaunchedEffect(url, maxSize, pinned) {
+    val revision by CoverLoader.revision.collectAsState()
+    LaunchedEffect(url, maxSize, pinned, revision) {
         if (image == null) {
             val loaded = url?.let { CoverLoader.load(it, maxSize, pinned) }
             if (loaded != null) {
