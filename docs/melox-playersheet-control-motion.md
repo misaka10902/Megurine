@@ -79,6 +79,27 @@ Box(Modifier.requiredSize(整窗).graphicsLayer {
 
 `LocalSheetTransform` 保持 `scale=1 / origin=0` 不动：过渡期页面封面本来就被 `LocalSharedArtwork` 隐藏，飞封面层独立在裁剪框之外，目标矩形仍是正确的整窗终点；改它反而会动到已调好的封面飞行路径。
 
+## 4.1 上一版方案被推翻：内容层整体变换会污染封面（637cb7f → 修正）
+
+上一轮确实按 4 节给 `HyperPlayerPageContent` 套了 `graphicsLayer(scale = rect.width/windowWidth, translation = rect.topLeft)`。结果封面飞行异常：控件虽然动了，但**封面脱离了播放界面、曲线很怪**。
+
+根因不是标题行的局部动画，而是**这层变换加在了整个内容层上**：
+
+- `PlayerCoverLayer` 在内容层内部，它上报的 `pageArtworkBounds` 来自 `onGloballyPositioned` 的**整窗布局坐标**（当时 `transform.scale=1 / origin=0`）；
+- 内容层被 graphicsLayer 缩放+平移后，内容层里的封面槽位视觉上挪走了，但 `FlyingArtwork` 画在内容层**之外**、仍按原始整窗坐标飞向那个未变换的终点；
+- 于是封面终点和内容层里封面的实际位置错位，两条曲线对不上。
+
+**修正（当前版本）**：
+
+1. `HyperPlayerLayer` 完整回退到 6a5d5b8（与完好状态逐字节一致）——封面飞行层与播放页内容重新共用到一套整窗坐标，封面恢复正常；背景修复也原样保留（本轮未碰 `PlayerBackground` / 玻璃层 / clipPath）。
+2. 不再动内容层整体坐标系。改为给三组控件**各自的根 graphicsLayer** 叠加一条独立位移，统一采用封面 Y 曲线 `lerp(easeInCubic(p), p, 0.4f)`：
+   - 标题行 `PlayerTitle`（`HyperPlayerPage.kt`）：`SheetTitleRise = 20.dp`
+   - 操作区 `PlayerTransport`（`HyperPlayerPage.kt`）：`SheetControlsRise = 36.dp`
+   - 歌词 `PlayerLyricLayer`（`PlayerStage.kt`）：`SheetLyricsRise = 28.dp`
+   - 均以可选 `sheet: PlayerSheetState?` 传入，默认 `null` 时位移为 0，不影响其它页面/沉浸模式。
+
+这样"背景正常 + 封面正常 + 三组控件都有配套动画"三者同时成立，且彼此不共享坐标系。
+
 ## 5. 边界条件
 
 - `p = 1`：`rect` 即整窗，`s = 1`，平移为 0，静止态与现在逐像素一致；
