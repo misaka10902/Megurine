@@ -131,7 +131,9 @@ fun HyperMiniPlayer(
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
                 .onGloballyPositioned { coords ->
-                    if (!sheet.isDragging && sheet.progress <= 0.0005f) {
+                    // 过渡期间冻结起点，避免容器形变抖动；但展开静止态也要刷新，
+                    // 否则屏幕形态切换/导航条隐藏导致播放条移位后，收起会落到旧位置再跳变。
+                    if (!sheet.isTransitionActive) {
                         sheet.barBounds = coords.boundsInRoot()
                     }
                 },
