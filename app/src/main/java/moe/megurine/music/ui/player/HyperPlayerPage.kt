@@ -655,156 +655,154 @@ private fun PortraitPlayerUi(
     onOpenLyricsSettings: () -> Unit,
 ) {
     var lyricSlide by remember { mutableFloatStateOf(if (showLyrics) 1f else 0f) }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                top = contentTopPadding,
-                bottom = navBarPadding + 12.dp,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-                expandVertically(
-                    animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Top,
-                ),
-            exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-                shrinkVertically(
-                    animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Top,
-                ),
-        ) {
-            PlayerTitle(
-                track = track,
-                revealHeader = reveal.header,
-                centered = settings.titleCentered,
-                modifier = Modifier.padding(horizontal = PageSideInset),
-            )
-        }
-
-
-        BoxWithConstraints(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val frameHeight = maxHeight
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .fillMaxSize()
+                .padding(
+                    top = contentTopPadding,
+                    bottom = navBarPadding + 12.dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val stageHeight = maxHeight
-            val stageInset = if (compact) 4.dp else PageSideInset
-            val stageFraction = if (compact) 0.88f else CoverSizeFraction
-            val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
-            val stageExtend = if (compact) 0.dp else LyricsActionsHeight + 20.dp
-            var chromeSettling by remember { mutableStateOf(false) }
-            var visibleHeight by remember { mutableStateOf(stageHeight) }
-            var chromeInset by remember { mutableStateOf(0.dp) }
-            val coverRefHeight = if (chromeVisible) {
-                stageHeight
-            } else {
-                (stageHeight - chromeInset).coerceAtLeast(0.dp)
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
+                    expandVertically(
+                        animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Top,
+                    ),
+                exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
+                    shrinkVertically(
+                        animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Top,
+                    ),
+            ) {
+                PlayerTitle(
+                    track = track,
+                    revealHeader = reveal.header,
+                    centered = settings.titleCentered,
+                    modifier = Modifier.padding(horizontal = PageSideInset),
+                )
             }
-            var lockedHeight by remember { mutableStateOf(coverRefHeight) }
-            LaunchedEffect(chromeVisible) {
-                chromeSettling = true
-                delay(ChromeFadeMs.toLong() + 60L)
-                chromeSettling = false
-            }
-            LaunchedEffect(chromeVisible, chromeSettling, stageHeight) {
-                if (chromeSettling) return@LaunchedEffect
-                if (chromeVisible) {
-                    visibleHeight = stageHeight
-                    chromeInset = 0.dp
-                } else if (chromeInset == 0.dp && stageHeight > visibleHeight) {
-                    chromeInset = stageHeight - visibleHeight
+
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val stageHeight = maxHeight
+                val stageInset = if (compact) 4.dp else PageSideInset
+                val stageFraction = if (compact) 0.88f else CoverSizeFraction
+                val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
+                val stageExtend = if (compact) 0.dp else LyricsActionsHeight + 20.dp
+                var chromeSettling by remember { mutableStateOf(false) }
+                var chromeBudget by remember { mutableStateOf(0.dp) }
+                var budgetFrame by remember { mutableStateOf(0.dp) }
+                LaunchedEffect(chromeVisible) {
+                    chromeSettling = true
+                    delay(ChromeFadeMs.toLong() + 60L)
+                    chromeSettling = false
                 }
-            }
-            LaunchedEffect(coverRefHeight, chromeSettling) {
-                if (!chromeSettling) lockedHeight = coverRefHeight
-            }
+                LaunchedEffect(frameHeight, stageHeight, chromeVisible, chromeSettling) {
+                    if (chromeSettling || !chromeVisible) return@LaunchedEffect
+                    val budget = (frameHeight - stageHeight).coerceAtLeast(0.dp)
+                    if (frameHeight != budgetFrame || budget >= chromeBudget) {
+                        chromeBudget = budget
+                        budgetFrame = frameHeight
+                    }
+                }
+                val lockedHeight = if (chromeBudget > 0.dp) {
+                    (frameHeight - chromeBudget).coerceAtLeast(0.dp)
+                } else {
+                    stageHeight
+                }
 
-            PlayerStage(
-                state = state,
-                track = track,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverFraction = stageFraction,
-                coverScale = coverScale,
-                showLyrics = showLyrics,
-                onShowLyricsChange = onShowLyricsChange,
-                lines = lyrics,
-                currentIndex = lyricIndex,
-                lyricsLoading = lyricsLoading,
-                showTranslation = settings.showLyricsTranslation,
-                lyricCentered = settings.lyricCentered,
-                lyricSwitchOnTap = settings.lyricSwitchOnTap,
-                allowLyricSwitch = !radioMode,
+                PlayerStage(
+                    state = state,
+                    track = track,
+                    circular = circular,
+                    pageCorner = pageCorner,
+                    coverFraction = stageFraction,
+                    coverScale = coverScale,
+                    showLyrics = showLyrics,
+                    onShowLyricsChange = onShowLyricsChange,
+                    lines = lyrics,
+                    currentIndex = lyricIndex,
+                    lyricsLoading = lyricsLoading,
+                    showTranslation = settings.showLyricsTranslation,
+                    lyricCentered = settings.lyricCentered,
+                    lyricSwitchOnTap = settings.lyricSwitchOnTap,
+                    allowLyricSwitch = !radioMode,
 
-                lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
-                alignment = Alignment.Center,
-                contentInset = stageInset,
-                modifier = Modifier.fillMaxSize(),
+                    lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
+                    alignment = Alignment.Center,
+                    contentInset = stageInset,
+                    modifier = Modifier.fillMaxSize(),
 
-                coverOffsetY = (if (compact) 12.dp else 36.dp * scale) - stageExtend / 2,
-                fixedCoverSize = minOf(
-                    stageContentWidth,
-                    (lockedHeight - stageExtend).coerceAtLeast(0.dp),
-                ) * stageFraction,
-                lyricBottomReserve = stageExtend,
-                onPageProgress = { lyricSlide = it },
-            )
+                    coverOffsetY = (if (compact) 12.dp else 36.dp * scale) - stageExtend / 2,
+                    fixedCoverSize = minOf(
+                        stageContentWidth,
+                        (lockedHeight - stageExtend).coerceAtLeast(0.dp),
+                    ) * stageFraction,
+                    lyricBottomReserve = stageExtend,
+                    onPageProgress = { lyricSlide = it },
+                )
 
-            if (!compact) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = chromeVisible,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer {
-                            val e = reveal.controls.coerceIn(0f, 1f)
-                            alpha = e
-                            translationY = (1f - e) * 28.dp.toPx()
-                        },
-                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
-                ) {
-                    Column {
-                        Spacer(Modifier.height(20.dp))
-                        LyricsActionsRow(
-                            alpha = if (radioMode) 0f else lyricSlide.coerceIn(0f, 1f),
-                            slideFraction = if (radioMode) 1f else 1f - lyricSlide.coerceIn(0f, 1f),
-                            haptic = haptic,
-                            onOpenLyricsSettings = onOpenLyricsSettings,
-                            modifier = Modifier.padding(horizontal = PageSideInset),
-                        )
+                if (!compact) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = chromeVisible,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .graphicsLayer {
+                                val e = reveal.controls.coerceIn(0f, 1f)
+                                alpha = e
+                                translationY = (1f - e) * 28.dp.toPx()
+                            },
+                        enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(20.dp))
+                            LyricsActionsRow(
+                                alpha = if (radioMode) 0f else lyricSlide.coerceIn(0f, 1f),
+                                slideFraction = if (radioMode) 1f else 1f - lyricSlide.coerceIn(0f, 1f),
+                                haptic = haptic,
+                                onOpenLyricsSettings = onOpenLyricsSettings,
+                                modifier = Modifier.padding(horizontal = PageSideInset),
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        PlayerTransport(
-            state = state,
-            track = track,
-            isFavorite = isFavorite,
-            onToggleFavorite = onToggleFavorite,
-            onOpenQueue = onOpenQueue,
-            onMore = onMore,
-            onOpenSleepTimer = onOpenSleepTimer,
-            haptic = haptic,
-            scale = scale,
-            reveal = reveal.controls,
-            chromeVisible = chromeVisible,
-            topSpacer = 0.dp,
-            modifier = Modifier.padding(horizontal = PageSideInset),
-            radioMode = radioMode,
-            radioStation = radioStation,
-            onSwitchStation = onSwitchStation,
-            onFetchOnline = onFetchOnline,
-            fetchingOnline = fetchingOnline,
-            onToggleImmersive = onToggleImmersive,
-            lyricSlide = lyricSlide,
-            lyricsActionsInFlow = compact,
-            onOpenLyricsSettings = onOpenLyricsSettings,
-        )
+            PlayerTransport(
+                state = state,
+                track = track,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+                onOpenQueue = onOpenQueue,
+                onMore = onMore,
+                onOpenSleepTimer = onOpenSleepTimer,
+                haptic = haptic,
+                scale = scale,
+                reveal = reveal.controls,
+                chromeVisible = chromeVisible,
+                topSpacer = 0.dp,
+                modifier = Modifier.padding(horizontal = PageSideInset),
+                radioMode = radioMode,
+                radioStation = radioStation,
+                onSwitchStation = onSwitchStation,
+                onFetchOnline = onFetchOnline,
+                fetchingOnline = fetchingOnline,
+                onToggleImmersive = onToggleImmersive,
+                lyricSlide = lyricSlide,
+                lyricsActionsInFlow = compact,
+                onOpenLyricsSettings = onOpenLyricsSettings,
+            )
+        }
     }
 }
 
