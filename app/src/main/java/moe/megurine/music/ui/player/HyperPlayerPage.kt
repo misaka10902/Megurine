@@ -512,67 +512,85 @@ private fun TabletPlayerUi(
         verticalAlignment = Alignment.CenterVertically,
     ) {
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentAlignment = Alignment.Center,
         ) {
-            AnimatedVisibility(
-                visible = chromeVisible,
-                enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
-                exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+            val infoWidth = maxWidth * 0.8f
+            val coverSide = minOf(
+                (infoWidth - PlayerSpacing.ProgressSideInset * 2).coerceAtLeast(0.dp),
+                (maxHeight - 240.dp).coerceAtLeast(120.dp),
+            )
+
+            Column(
+                modifier = Modifier
+                    .width(infoWidth)
+                    .fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                PlayerTitle(
-                    track = track,
-                    revealHeader = reveal.header,
-                    centered = settings.titleCentered,
+                AnimatedVisibility(
+                    visible = chromeVisible,
+                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+                ) {
+                    PlayerTitle(
+                        track = track,
+                        revealHeader = reveal.header,
+                        centered = settings.titleCentered,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                    )
+                }
+
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.8f)
-                        .padding(bottom = 14.dp),
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlayerCoverLayer(
+                        state = state,
+                        track = track,
+                        circular = circular,
+                        pageCorner = pageCorner,
+                        coverFraction = 1f,
+                        coverScale = coverScale,
+                        contentInset = 0.dp,
+                        alignment = Alignment.Center,
+                        offsetY = 0.dp,
+                        onTap = null,
+                        modifier = Modifier.size(coverSide),
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                PlayerTransport(
+                    state = state,
+                    track = track,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = onToggleFavorite,
+                    onOpenQueue = onOpenQueue,
+                    onMore = onMore,
+                    onOpenSleepTimer = onOpenSleepTimer,
+                    haptic = haptic,
+                    modifier = Modifier.fillMaxWidth(),
+                    scale = 0.95f,
+                    chromeVisible = chromeVisible,
+                    radioMode = radioMode,
+                    radioStation = radioStation,
+                    onSwitchStation = onSwitchStation,
+                    onFetchOnline = onFetchOnline,
+                    fetchingOnline = fetchingOnline,
+                    onToggleImmersive = onToggleImmersive,
+                    lyricSlide = 1f,
+                    lyricsActionsPersistent = true,
+                    onOpenLyricsSettings = onOpenLyricsSettings,
                 )
             }
-
-            PlayerCoverLayer(
-                state = state,
-                track = track,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverFraction = 0.94f,
-                coverScale = coverScale,
-                contentInset = 0.dp,
-                alignment = Alignment.Center,
-                offsetY = 0.dp,
-                onTap = null,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            PlayerTransport(
-                state = state,
-                track = track,
-                isFavorite = isFavorite,
-                onToggleFavorite = onToggleFavorite,
-                onOpenQueue = onOpenQueue,
-                onMore = onMore,
-                onOpenSleepTimer = onOpenSleepTimer,
-                haptic = haptic,
-                modifier = Modifier.fillMaxWidth(0.8f),
-                scale = 0.95f,
-                chromeVisible = chromeVisible,
-                radioMode = radioMode,
-                radioStation = radioStation,
-                onSwitchStation = onSwitchStation,
-                onFetchOnline = onFetchOnline,
-                fetchingOnline = fetchingOnline,
-                onToggleImmersive = onToggleImmersive,
-                lyricSlide = 1f,
-                lyricsActionsPersistent = true,
-                onOpenLyricsSettings = onOpenLyricsSettings,
-            )
         }
 
         Spacer(Modifier.width(32.dp))
