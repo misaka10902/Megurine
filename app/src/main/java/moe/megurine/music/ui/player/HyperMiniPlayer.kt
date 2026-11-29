@@ -16,7 +16,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +96,67 @@ fun HyperMiniPlayer(
     widthFraction: Float = MiniPlayerWidthFraction,
     barHeight: Dp = MiniPlayerHeight,
 ) {
+    val sheet = state.sheet
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
+    val density = LocalDensity.current.density
+    val dragState = rememberDraggableState { delta -> sheet.dragBy(delta) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth(widthFraction)
+            .graphicsLayer { alpha = if (sheet.isMounted) 0f else 1f }
+            .floatingBarShadow(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .floatingBarGlass(
+                    backdrop = backdrop,
+                    shape = GlassCapsule(),
+                    enabled = advancedMaterial,
+                )
+                .clip(GlassCapsule())
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onExpand,
+                )
+                .draggable(
+                    state = dragState,
+                    orientation = Orientation.Vertical,
+                    enabled = !state.isExpanded,
+                    onDragStarted = { sheet.dragStart() },
+                    onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
+                )
+                .onGloballyPositioned { coords ->
+                    if (!sheet.isDragging && sheet.progress <= 0.0005f) {
+                        sheet.barBounds = coords.boundsInRoot()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            MiniPlayerBarContent(
+                state = state,
+                barHeight = barHeight,
+                interactive = true,
+                onOpenQueue = onOpenQueue,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MiniPlayerBarContent(
+    state: HyperPlayerState,
+    barHeight: Dp,
+    modifier: Modifier = Modifier,
+    coverAlpha: () -> Float = { 1f },
+    interactive: Boolean = true,
+    onOpenQueue: () -> Unit = {},
+) {
+    val sheet = state.sheet
     val track = state.track
     val scope = rememberCoroutineScope()
     val settings by MusicLibrary.settings.collectAsState()
@@ -102,7 +167,6 @@ fun HyperMiniPlayer(
     val miniSize = barHeight - 16.dp
 
     val offsetX = remember { Animatable(0f) }
-    val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     var corridorWpx by remember { mutableFloatStateOf(0f) }
     var textWpx by remember { mutableFloatStateOf(0f) }
@@ -113,200 +177,187 @@ fun HyperMiniPlayer(
     fun slideExitPx(sizeWidth: Float): Float =
         (if (corridorWpx > 0f) corridorWpx else sizeWidth) + with(density) { 40.dp.toPx() }
 
-    Box(
-        modifier = modifier.fillMaxWidth(widthFraction)
-            .floatingBarShadow(),
-        contentAlignment = Alignment.Center,
-    ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(barHeight)
-            .floatingBarGlass(
-                backdrop = backdrop,
-                shape = GlassCapsule(),
-                enabled = advancedMaterial,
-            )
-            .clip(GlassCapsule())
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onExpand,
-            )
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragTotal = 0f
-                        scope.launch {
-                            offsetX.stop()
-                            textAlpha.stop()
-                        }
-                    },
-                    onDragCancel = {
-                        dragTotal = 0f
-                        scope.launch {
-                            offsetX.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 520f))
-                            textAlpha.animateTo(1f, tween(160))
-                        }
-                    },
-                    onDragEnd = {
-                        val commitPx = size.width * SwipeCommitFraction
-                        val canChange = state.track.hasSong && !PlaybackController.isRadio()
-                        scope.launch {
-                            when {
-                                canChange && dragTotal < -commitPx -> {
-                                    val exit = slideExitPx(size.width.toFloat())
-                                    val a = launch {
-                                        offsetX.animateTo(-exit, tween(240, easing = FastOutSlowInEasing))
-                                    }
-                                    val b = launch { textAlpha.animateTo(0f, tween(180)) }
-                                    a.join(); b.join()
-                                    state.next()
-                                    offsetX.snapTo(exit)
-                                    textAlpha.snapTo(1f)
-                                    offsetX.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (interactive) {
+                    Modifier.pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragTotal = 0f
+                                scope.launch {
+                                    offsetX.stop()
+                                    textAlpha.stop()
                                 }
-
-                                canChange && dragTotal > commitPx -> {
-                                    val exit = slideExitPx(size.width.toFloat())
-                                    val a = launch {
-                                        offsetX.animateTo(exit, tween(240, easing = FastOutSlowInEasing))
-                                    }
-                                    val b = launch { textAlpha.animateTo(0f, tween(180)) }
-                                    a.join(); b.join()
-                                    state.previous()
-                                    offsetX.snapTo(-exit)
-                                    textAlpha.snapTo(1f)
-                                    offsetX.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
-                                }
-
-                                else -> {
-                                    offsetX.animateTo(0f, SwipeRebound)
+                            },
+                            onDragCancel = {
+                                dragTotal = 0f
+                                scope.launch {
+                                    offsetX.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 520f))
                                     textAlpha.animateTo(1f, tween(160))
                                 }
+                            },
+                            onDragEnd = {
+                                val commitPx = size.width * SwipeCommitFraction
+                                val canChange = state.track.hasSong && !PlaybackController.isRadio()
+                                scope.launch {
+                                    when {
+                                        canChange && dragTotal < -commitPx -> {
+                                            val exit = slideExitPx(size.width.toFloat())
+                                            val a = launch {
+                                                offsetX.animateTo(-exit, tween(240, easing = FastOutSlowInEasing))
+                                            }
+                                            val b = launch { textAlpha.animateTo(0f, tween(180)) }
+                                            a.join(); b.join()
+                                            state.next()
+                                            offsetX.snapTo(exit)
+                                            textAlpha.snapTo(1f)
+                                            offsetX.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+                                        }
+
+                                        canChange && dragTotal > commitPx -> {
+                                            val exit = slideExitPx(size.width.toFloat())
+                                            val a = launch {
+                                                offsetX.animateTo(exit, tween(240, easing = FastOutSlowInEasing))
+                                            }
+                                            val b = launch { textAlpha.animateTo(0f, tween(180)) }
+                                            a.join(); b.join()
+                                            state.previous()
+                                            offsetX.snapTo(-exit)
+                                            textAlpha.snapTo(1f)
+                                            offsetX.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+                                        }
+
+                                        else -> {
+                                            offsetX.animateTo(0f, SwipeRebound)
+                                            textAlpha.animateTo(1f, tween(160))
+                                        }
+                                    }
+                                    dragTotal = 0f
+                                }
+                            },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            dragTotal += dragAmount
+                            scope.launch {
+                                val raw = offsetX.value + dragAmount
+                                val next = when {
+                                    raw < scrollLo() -> scrollLo() + (raw - scrollLo()) * 0.3f
+                                    raw > 0f -> raw * 0.3f
+                                    else -> raw
+                                }
+                                offsetX.snapTo(next)
                             }
-                            dragTotal = 0f
                         }
-                    },
-                ) { change, dragAmount ->
-                    change.consume()
-                    dragTotal += dragAmount
-                    scope.launch {
-                        val raw = offsetX.value + dragAmount
-                        val next = when {
-                            raw < scrollLo() -> scrollLo() + (raw - scrollLo()) * 0.3f
-                            raw > 0f -> raw * 0.3f
-                            else -> raw
-                        }
-                        offsetX.snapTo(next)
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 14.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(miniSize)
-                    .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
-                    .coverPlaceholder(),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (track.hasSong) {
-                    Crossfade(
-                        targetState = track.coverUrl,
-                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                        label = "miniCover",
-                    ) { url ->
-                        NetCover(
-                            url = url,
-                            modifier = Modifier.fillMaxSize(),
-                            corner = if (settings.coverCircular) CoverCircleCorner else CoverRoundedCorner,
-                            contentDescription = track.title,
-                            maxSize = CoverSize.LARGE.decode,
-                        )
                     }
                 } else {
-
-                    Icon(
-                        imageVector = MiuixIcons.Glass.OverseasMusic,
-                        contentDescription = null,
-                        modifier = Modifier.size(miniSize * 0.56f),
-                        tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
+                    Modifier
+                }
+            )
+            .padding(start = 14.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(miniSize)
+                .graphicsLayer { alpha = coverAlpha() }
+                .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
+                .coverPlaceholder()
+                .onGloballyPositioned { coords ->
+                    if (!sheet.isDragging && sheet.progress <= 0.0005f) {
+                        sheet.barArtworkBounds = coords.boundsInRoot()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (track.hasSong) {
+                Crossfade(
+                    targetState = track.coverUrl,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                    label = "miniCover",
+                ) { url ->
+                    NetCover(
+                        url = url,
+                        modifier = Modifier.fillMaxSize(),
+                        corner = if (settings.coverCircular) CoverCircleCorner else CoverRoundedCorner,
+                        contentDescription = track.title,
+                        maxSize = CoverSize.LARGE.decode,
                     )
                 }
+            } else {
+                Icon(
+                    imageVector = MiuixIcons.Glass.OverseasMusic,
+                    contentDescription = null,
+                    modifier = Modifier.size(miniSize * 0.56f),
+                    tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
+                )
             }
-            Spacer(Modifier.width(12.dp))
-            Box(
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clipToBounds()
+                .graphicsLayer { alpha = textAlpha.value }
+                .onGloballyPositioned { coords -> corridorWpx = coords.size.width.toFloat() }
+                .padding(horizontal = 2.dp),
+        ) {
+            val corridorDp = with(density) { corridorWpx.toDp() }
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .clipToBounds()
-                    .graphicsLayer { alpha = textAlpha.value }
-                    .onGloballyPositioned { coords -> corridorWpx = coords.size.width.toFloat() }
-                    .padding(horizontal = 2.dp),
+                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                    .onGloballyPositioned { coords -> textWpx = coords.size.width.toFloat() }
+                    .graphicsLayer { translationX = offsetX.value },
             ) {
-                val corridorDp = with(density) { corridorWpx.toDp() }
-                Column(
-                    modifier = Modifier
-                        .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                        .onGloballyPositioned { coords -> textWpx = coords.size.width.toFloat() }
-                        .graphicsLayer { translationX = offsetX.value },
-                ) {
 
-                    AnimatedContent(
-                        targetState = if (showBarLyric) barLyric else track.title,
-                        transitionSpec = {
-                            (
-                                slideInVertically(
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                ) { h -> h } + fadeIn(tween(170))
-                                ).togetherWith(
-                                slideOutVertically(
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                ) { h -> -h } + fadeOut(tween(140)),
-                            )
-                        },
-                        label = "miniBarTitle",
-                    ) { text ->
-                        Text(
-                            text = text,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,
+                AnimatedContent(
+                    targetState = if (showBarLyric) barLyric else track.title,
+                    transitionSpec = {
+                        (
+                            slideInVertically(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            ) { h -> h } + fadeIn(tween(170))
+                            ).togetherWith(
+                            slideOutVertically(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            ) { h -> -h } + fadeOut(tween(140)),
                         )
-                    }
+                    },
+                    label = "miniBarTitle",
+                ) { text ->
                     Text(
-                        text = track.artist,
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        fontSize = 12.sp,
+                        text = text,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,
                     )
                 }
+                Text(
+                    text = track.artist,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.width(12.dp))
-            PlayPauseButton(
-                playing = state.isPlaying,
-                tint = MiuixTheme.colorScheme.onSurface,
-                boxSize = 36.dp,
-                iconSize = 22.dp,
-                onClick = { state.togglePlayPause() },
-            )
-            MiniPlayerControl(
-                imageVector = MiuixIcons.Playlist,
-                description = "播放列表",
-                iconSize = 23.dp,
-                onClick = { onOpenQueue() },
-            )
         }
-    }
+        Spacer(Modifier.width(12.dp))
+        PlayPauseButton(
+            playing = state.isPlaying,
+            tint = MiuixTheme.colorScheme.onSurface,
+            boxSize = 36.dp,
+            iconSize = 22.dp,
+            onClick = { state.togglePlayPause() },
+        )
+        MiniPlayerControl(
+            imageVector = MiuixIcons.Playlist,
+            description = "播放列表",
+            iconSize = 23.dp,
+            onClick = { onOpenQueue() },
+        )
     }
 }
 

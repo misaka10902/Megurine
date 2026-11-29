@@ -747,7 +747,10 @@ private fun PortraitPlayerUi(
                         (lockedHeight - stageExtend).coerceAtLeast(0.dp),
                     ) * stageFraction,
                     lyricBottomReserve = stageExtend,
-                    onPageProgress = { lyricSlide = it },
+                    onPageProgress = {
+                        lyricSlide = it
+                        state.sheet.pageProgress = it
+                    },
                 )
 
                 if (!compact) {
@@ -865,7 +868,10 @@ private fun LandscapePlayerUi(
                 .weight(1f)
                 .fillMaxHeight()
                 .padding(end = 24.dp),
-            onPageProgress = { lyricSlide = it },
+            onPageProgress = {
+                lyricSlide = it
+                state.sheet.pageProgress = it
+            },
         )
 
         PlayerTransport(
