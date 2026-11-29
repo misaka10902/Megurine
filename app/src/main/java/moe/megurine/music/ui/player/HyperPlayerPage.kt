@@ -532,8 +532,16 @@ private fun TabletPlayerUi(
             ) {
                 AnimatedVisibility(
                     visible = chromeVisible,
-                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
+                        expandVertically(
+                            animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                            expandFrom = Alignment.Top,
+                        ),
+                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
+                        shrinkVertically(
+                            animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                            shrinkTowards = Alignment.Top,
+                        ),
                 ) {
                     PlayerTitle(
                         track = track,
@@ -676,33 +684,50 @@ private fun PortraitPlayerUi(
         }
 
 
-        PlayerStage(
-            state = state,
-            track = track,
-            circular = circular,
-            pageCorner = pageCorner,
-            coverFraction = if (compact) 0.88f else CoverSizeFraction,
-            coverScale = coverScale,
-            showLyrics = showLyrics,
-            onShowLyricsChange = onShowLyricsChange,
-            lines = lyrics,
-            currentIndex = lyricIndex,
-            lyricsLoading = lyricsLoading,
-            showTranslation = settings.showLyricsTranslation,
-            lyricCentered = settings.lyricCentered,
-            lyricSwitchOnTap = settings.lyricSwitchOnTap,
-            allowLyricSwitch = !radioMode,
-
-            lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
-            alignment = Alignment.Center,
-            contentInset = if (compact) 4.dp else PageSideInset,
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
+        ) {
+            val stageHeight = maxHeight
+            val stageInset = if (compact) 4.dp else PageSideInset
+            val stageFraction = if (compact) 0.88f else CoverSizeFraction
+            val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
+            var lockedHeight by remember { mutableStateOf(stageHeight) }
+            LaunchedEffect(chromeVisible, stageHeight) {
+                if (chromeVisible) {
+                    delay(ChromeFadeMs.toLong() + 60L)
+                    lockedHeight = stageHeight
+                }
+            }
 
-            coverOffsetY = if (compact) 12.dp else 36.dp * scale,
-            onPageProgress = { lyricSlide = it },
-        )
+            PlayerStage(
+                state = state,
+                track = track,
+                circular = circular,
+                pageCorner = pageCorner,
+                coverFraction = stageFraction,
+                coverScale = coverScale,
+                showLyrics = showLyrics,
+                onShowLyricsChange = onShowLyricsChange,
+                lines = lyrics,
+                currentIndex = lyricIndex,
+                lyricsLoading = lyricsLoading,
+                showTranslation = settings.showLyricsTranslation,
+                lyricCentered = settings.lyricCentered,
+                lyricSwitchOnTap = settings.lyricSwitchOnTap,
+                allowLyricSwitch = !radioMode,
+
+                lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
+                alignment = Alignment.Center,
+                contentInset = stageInset,
+                modifier = Modifier.fillMaxSize(),
+
+                coverOffsetY = if (compact) 12.dp else 36.dp * scale,
+                fixedCoverSize = minOf(stageContentWidth, lockedHeight) * stageFraction,
+                onPageProgress = { lyricSlide = it },
+            )
+        }
 
         PlayerTransport(
             state = state,
