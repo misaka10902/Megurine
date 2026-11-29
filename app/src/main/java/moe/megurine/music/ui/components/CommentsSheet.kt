@@ -112,12 +112,12 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp)) {
             Text(
                 text = "评论",
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
                 color = scheme.onSurface,
-                fontSize = 20.sp,
+                fontSize = MiuixTheme.textStyles.title4.fontSize,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

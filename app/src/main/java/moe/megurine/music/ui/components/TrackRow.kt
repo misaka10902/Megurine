@@ -76,7 +76,7 @@ fun TrackRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val settings by MusicLibrary.settings.collectAsState()
-    val coverUrl = remember(song.id) { StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null } }
+    val coverUrl = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
 
     val showDuration = !settings.hideSongDuration && !song.isJoox
 

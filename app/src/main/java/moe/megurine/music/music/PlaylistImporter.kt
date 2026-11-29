@@ -93,14 +93,7 @@ object PlaylistImporter {
             Platform.QQ -> {
                 val id = parseQqId(url) ?: throw IllegalArgumentException("无法从链接解析歌单 ID")
                 val (name, refs) = fetchQq(id)
-                if (refs.isEmpty()) throw IllegalStateException("歌单为空或获取失败")
-                val (matched, skipped) = matchRefs(refs, onProgress)
-                PlaylistImportResult(
-                    name = name.ifBlank { "添加歌单" },
-                    songs = matched,
-                    total = refs.size,
-                    skipped = skipped,
-                )
+                importRefs(name, refs, onProgress)
             }
             Platform.KUGOU -> {
 
@@ -108,14 +101,7 @@ object PlaylistImporter {
                     ?: resolveShortLink(url)?.let { parseKugouId(it) }
                     ?: throw IllegalArgumentException("无法从链接解析歌单 ID")
                 val (name, refs) = fetchKugou(id)
-                if (refs.isEmpty()) throw IllegalStateException("歌单为空或获取失败")
-                val (matched, skipped) = matchRefs(refs, onProgress)
-                PlaylistImportResult(
-                    name = name.ifBlank { "添加歌单" },
-                    songs = matched,
-                    total = refs.size,
-                    skipped = skipped,
-                )
+                importRefs(name, refs, onProgress)
             }
         }
     }
@@ -186,6 +172,21 @@ object PlaylistImporter {
         put("exportedAt", System.currentTimeMillis())
         put("songs", JSONArray().also { a -> playlist.songs.forEach { a.put(it.toJson()) } })
     }.toString(2)
+
+    private suspend fun importRefs(
+        name: String,
+        refs: List<TrackRef>,
+        onProgress: ((done: Int, total: Int) -> Unit)?,
+    ): PlaylistImportResult {
+        if (refs.isEmpty()) throw IllegalStateException("歌单为空或获取失败")
+        val (matched, skipped) = matchRefs(refs, onProgress)
+        return PlaylistImportResult(
+            name = name.ifBlank { "添加歌单" },
+            songs = matched,
+            total = refs.size,
+            skipped = skipped,
+        )
+    }
 
     private suspend fun matchRefs(
         refs: List<TrackRef>,

@@ -22,22 +22,40 @@ internal object HttpClient {
         headers.forEach { (k, v) -> setRequestProperty(k, v) }
     }
 
+    private inline fun <T> withConnection(
+        url: String,
+        method: String,
+        connectMs: Int,
+        readMs: Int,
+        headers: Map<String, String>,
+        body: String? = null,
+        onError: T,
+        block: (HttpURLConnection) -> T,
+    ): T {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = open(url, method, connectMs, readMs, headers).apply {
+                if (body != null) doOutput = true
+            }
+            if (body != null) conn.outputStream.bufferedWriter().use { it.write(body) }
+            block(conn)
+        } catch (_: Throwable) {
+            onError
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun HttpURLConnection.readOkText(): String? =
+        if (responseCode in 200..299) inputStream.bufferedReader().use { it.readText() } else null
+
     fun text(
         url: String,
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): String? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(url, "GET", connectMs, readMs, headers)
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (_: Throwable) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
+    ): String? = withConnection(url, "GET", connectMs, readMs, headers, onError = null) {
+        it.readOkText()
     }
 
     fun post(
@@ -46,18 +64,8 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): String? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(url, "POST", connectMs, readMs, headers).apply { doOutput = true }
-            conn.outputStream.bufferedWriter().use { it.write(body) }
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (_: Throwable) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
+    ): String? = withConnection(url, "POST", connectMs, readMs, headers, body = body, onError = null) {
+        it.readOkText()
     }
 
     fun bytes(
@@ -65,17 +73,8 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): ByteArray? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(url, "GET", connectMs, readMs, headers)
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.use { it.readBytes() }
-        } catch (_: Throwable) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
+    ): ByteArray? = withConnection(url, "GET", connectMs, readMs, headers, onError = null) { conn ->
+        if (conn.responseCode in 200..299) conn.inputStream.use { it.readBytes() } else null
     }
 
     fun downloadTo(
@@ -84,20 +83,14 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): Int {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(url, "GET", connectMs, readMs, headers)
-            val code = conn.responseCode
-            if (code in 200..299) {
-                target.outputStream().use { out -> conn.inputStream.use { it.copyTo(out, 64 * 1024) } }
+    ): Int = withConnection(url, "GET", connectMs, readMs, headers, onError = -1) { conn ->
+        val code = conn.responseCode
+        if (code in 200..299) {
+            target.outputStream().use { out ->
+                conn.inputStream.use { it.copyTo(out, 64 * 1024) }
             }
-            code
-        } catch (_: Throwable) {
-            -1
-        } finally {
-            conn?.disconnect()
         }
+        code
     }
 
     fun finalUrl(
@@ -105,16 +98,8 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): String? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(url, "GET", connectMs, readMs, headers)
-            conn.responseCode
-            conn.url?.toString()
-        } catch (_: Throwable) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
+    ): String? = withConnection(url, "GET", connectMs, readMs, headers, onError = null) { conn ->
+        conn.responseCode
+        conn.url?.toString()
     }
 }

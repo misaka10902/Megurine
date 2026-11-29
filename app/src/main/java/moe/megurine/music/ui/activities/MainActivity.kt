@@ -57,18 +57,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,6 +77,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -749,6 +745,7 @@ fun HyperApp() {
     val advancedMaterial = rememberAdvancedMaterialEnabled()
 
     val activePageLayer = remember { mutableStateOf<Backdrop?>(backdrop) }
+    val pageLayerStack = remember { mutableStateListOf<Backdrop>() }
 
     val playerPageLayer = rememberLayerBackdrop { drawContent() }
     var pageLayerBeforePlayer by remember { mutableStateOf<Backdrop?>(null) }
@@ -796,10 +793,15 @@ fun HyperApp() {
             drawContent()
         }
         DisposableEffect(pageLayer) {
+            pageLayerStack.remove(pageLayer)
+            pageLayerStack.add(pageLayer)
             activePageLayer.value = pageLayer
             onDispose {
 
-                if (activePageLayer.value === pageLayer) activePageLayer.value = backdrop
+                pageLayerStack.remove(pageLayer)
+                if (activePageLayer.value === pageLayer) {
+                    activePageLayer.value = pageLayerStack.lastOrNull() ?: backdrop
+                }
             }
         }
         content(pageLayer)
@@ -1578,6 +1580,15 @@ fun HyperApp() {
                         onTabSelected = selectTab,
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
+                        offsetY = {
+                            val sheet = playerState.sheet
+                            val bounds = sheet.barBounds
+                            if (bounds.height > 0f) {
+                                sheet.containerRect(sheet.progress).bottom - bounds.bottom
+                            } else {
+                                0f
+                            }
+                        },
                         trailingAction = if (showSearchButton) {
                             {
                                 GlassIconButton(
@@ -2005,9 +2016,12 @@ fun HyperApp() {
                 onDismiss = { showSleepTimer = false },
             )
 
+        }
+
         HyperPlayerLayer(
             state = playerState,
             contentBackdrop = playerPageLayer,
+            glassBackdrop = activeBackdrop,
             onOpenQueue = { showQueueSheet = true },
             onOpenSleepTimer = { showSleepTimer = true },
             onMore = {
@@ -2015,8 +2029,6 @@ fun HyperApp() {
                 if (current != null) openMore(current, null, "删除歌曲")
             },
         )
-
-        }
     }
     }
 }

@@ -1,3 +1,5 @@
+# Hyper音乐 - Git 忽略规则
+
 # --- Android / Gradle 构建输出 ---
 /build
 app/build
@@ -46,6 +48,9 @@ temp_*/
 
 # --- 本地专用（密钥/内部文档，切勿上传）---
 _local/
+
+# --- 参考源码（Melox，仅本地对照实现，不入库）---
+Melox-main/
 
 # --- 智能体本地数据 ---
 .workbuddy/
