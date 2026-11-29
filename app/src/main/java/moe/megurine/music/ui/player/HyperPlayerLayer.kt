@@ -210,7 +210,12 @@ fun HyperPlayerLayer(
                             .width(barWidth)
                             .height(barHeight)
                             .graphicsLayer {
-                                alpha = 1f - easeOutCubic(sheet.progress / PlayerSheetSpec.MiniContentEnd)
+                                val p = sheet.progress.coerceIn(0f, 1f)
+                                alpha = 1f - easeOutCubic(p / PlayerSheetSpec.MiniContentEnd)
+                                // 展开时迷你条内容随容器顶边上移（对齐 Melox sharedMiniPlayerContentOffset：
+                                // y = contentBounds.top - sourcePlayerBounds.top）。收起静止/初始时偏移为 0，
+                                // 不影响静止态，也不碰独立飞行的封面层。
+                                translationY = sheet.containerRect(p).top - bar.top
                             },
                         coverAlpha = { if (artwork != null) 0f else 1f },
                         interactive = false,

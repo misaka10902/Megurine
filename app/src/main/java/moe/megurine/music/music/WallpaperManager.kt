@@ -69,7 +69,9 @@ object WallpaperManager {
     private const val KEY_CARD_OPACITY = "card_opacity"
     private const val KEY_CARD_BLUR = "card_blur"
     private const val FILE_NAME = "wallpaper.jpg"
-    private const val MAX_EDGE = 1024
+    // 壁纸按原分辨率铺满全屏，降采样上限需覆盖常见高分屏（2K/4K）。
+    // 过小（如 1024）会让高分辨率壁纸在设置时就被压低，铺满屏幕时明显掉细节。
+    private const val MAX_EDGE = 4096
 
     private const val BLUR_BASE_EDGE = 360
 
@@ -204,7 +206,7 @@ object WallpaperManager {
                 BitmapFactory.decodeStream(it, null, opts)
             } ?: return@withContext false
             val target = file()
-            target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
             bitmap.recycle()
 
             blurBase = null
