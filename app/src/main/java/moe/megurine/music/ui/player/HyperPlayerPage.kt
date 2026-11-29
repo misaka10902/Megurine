@@ -155,8 +155,6 @@ private val LyricsActionsHeight = 30.dp
 
 private val SheetTitleRise = 20.dp
 
-private val SheetControlsRise = 36.dp
-
 private const val ChromeFadeMs = 220
 
 data class PlayerReveal(
@@ -768,12 +766,8 @@ private fun PortraitPlayerUi(
                                 val e = reveal.controls.coerceIn(0f, 1f)
                                 alpha = e
                                 val p = state.sheet.progress.coerceIn(0f, 1f)
-                                val rect = state.sheet.containerRect(p)
-                                val fullTop = state.sheet.containerRect(1f).top
-                                val grown = (rect.top - fullTop).coerceAtLeast(0f)
-                                val span = (state.sheet.windowHeight - fullTop).coerceAtLeast(1f)
                                 translationY = (1f - e) * 28.dp.toPx() +
-                                    (grown / span).coerceIn(0f, 1f) * SheetControlsRise.toPx()
+                                    state.sheet.contentDriftY(p)
                             },
                         enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
                         exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
@@ -1013,12 +1007,7 @@ private fun PlayerTransport(
             val e = reveal.coerceIn(0f, 1f)
             alpha = e
             val rise = if (sheet != null) {
-                val p = sheet.progress.coerceIn(0f, 1f)
-                val rect = sheet.containerRect(p)
-                val fullTop = sheet.containerRect(1f).top
-                val grown = (rect.top - fullTop).coerceAtLeast(0f)
-                val span = (sheet.windowHeight - fullTop).coerceAtLeast(1f)
-                (grown / span).coerceIn(0f, 1f) * SheetControlsRise.toPx()
+                sheet.contentDriftY(sheet.progress.coerceIn(0f, 1f))
             } else {
                 0f
             }

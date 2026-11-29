@@ -157,6 +157,11 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
         return lerpRect(source, full, progress.coerceIn(0f, 1f))
     }
 
+    // 专辑下方控件随界面上下移动：等同 Melox 整窗内容层的 translate(top)，
+    // 收起时容器顶边下沉多少，控件就跟着下沉多少；展开时反向归零。
+    fun contentDriftY(progress: Float): Float =
+        containerRect(progress).top - containerRect(1f).top
+
     private fun travelPx(): Float {
         val bar = barBounds
         if (bar.width <= 0f) return 1f
