@@ -171,7 +171,8 @@ fun HyperPlayerPageContent(
     onMore: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
 ) {
-    val haptic = LocalHapticFeedback.current
+    val systemHaptic = LocalHapticFeedback.current
+    val haptic = SilentHapticFeedback
     val context = LocalContext.current
     val radio by ListenMoeController.state.collectAsState()
     val track = state.track
@@ -281,6 +282,7 @@ fun HyperPlayerPageContent(
     val chromeVisible = !state.immersiveMode
     val onToggleImmersive: () -> Unit = {
         if (state.toggleImmersiveMode()) {
+            systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
             Toast.makeText(context, "沉浸模式", Toast.LENGTH_SHORT).show()
         }
     }
@@ -915,6 +917,10 @@ private fun LandscapePlayerUi(
             },
         )
     }
+}
+
+private object SilentHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
 }
 
 @Composable
