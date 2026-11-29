@@ -73,7 +73,7 @@ data class MusicSettings(
     val autoResume: Boolean = false,
     val coverCornerRadius: Float = 12f,
 
-    val coverCircular: Boolean = true,
+    val coverCircular: Boolean = false,
     val lyricCentered: Boolean = true,
 
     val lyricSwitchOnTap: Boolean = false,
@@ -92,7 +92,7 @@ data class MusicSettings(
     val audioFocus: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
-    val searchSource: String = SEARCH_SOURCE_ALL,
+    val searchSource: String = SEARCH_SOURCE_NETEASE,
     val showSourceTags: Boolean = true,
     val biliEnabled: Boolean = true,
     val biliKeywords: String = "高品质 原曲",

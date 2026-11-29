@@ -82,7 +82,6 @@ data class ListenMoeState(
     val loading: Boolean = false,
     val error: String? = null,
 ) {
-    val stationLabel: String get() = station.label
 }
 
 object ListenMoeController {
