@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.delay
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
@@ -36,15 +35,7 @@ internal fun GlassMenuPopup(
     onDismiss: () -> Unit,
     items: List<GlassMenuEntry>,
 ) {
-    val mounted = remember { mutableStateOf(false) }
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            mounted.value = true
-        } else if (mounted.value) {
-            delay(320)
-            mounted.value = false
-        }
-    }
+    val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
 
     PopupLayout(

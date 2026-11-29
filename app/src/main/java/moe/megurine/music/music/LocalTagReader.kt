@@ -28,26 +28,6 @@ object LocalTagReader {
             .getOrDefault(ByteArray(0))
             .let { read(it, file.extension) }
 
-    private fun beInt(b: ByteArray, off: Int, len: Int): Int {
-        var v = 0
-        for (i in 0 until len) v = (v shl 8) or (b[off + i].toInt() and 0xFF)
-        return v
-    }
-
-    private fun leInt(b: ByteArray, off: Int): Int {
-        if (off + 4 > b.size) return 0
-        return (b[off].toInt() and 0xFF) or
-            ((b[off + 1].toInt() and 0xFF) shl 8) or
-            ((b[off + 2].toInt() and 0xFF) shl 16) or
-            ((b[off + 3].toInt() and 0xFF) shl 24)
-    }
-
-    private fun synchsafe(b: ByteArray, off: Int): Int {
-        var v = 0
-        for (i in 0 until 4) v = (v shl 7) or (b[off + i].toInt() and 0x7F)
-        return v
-    }
-
     private fun parseId3(b: ByteArray): BasicTags {
         if (b.size < 10 || b[0] != 'I'.code.toByte() ||
             b[1] != 'D'.code.toByte() || b[2] != '3'.code.toByte()
@@ -58,7 +38,7 @@ object LocalTagReader {
         var pos = 10
         val flags = b[5].toInt() and 0xFF
         if (major >= 3 && (flags and 0x40) != 0 && pos + 4 <= b.size) {
-            val ext = if (major == 4) synchsafe(b, pos) else beInt(b, pos, 4)
+            val ext = if (major == 4) ByteRead.synchsafe(b, pos) else ByteRead.beInt(b, pos, 4)
             pos += 4 + ext
         }
 
@@ -79,9 +59,9 @@ object LocalTagReader {
 
             val id = String(b, pos, idLen, Charsets.ISO_8859_1)
             val size = when (major) {
-                4 -> synchsafe(b, pos + idLen)
-                3 -> beInt(b, pos + idLen, 4)
-                else -> beInt(b, pos + idLen, 3)
+                4 -> ByteRead.synchsafe(b, pos + idLen)
+                3 -> ByteRead.beInt(b, pos + idLen, 4)
+                else -> ByteRead.beInt(b, pos + idLen, 3)
             }
             val dataStart = pos + headerLen
             if (size <= 0 || dataStart > b.size) break
@@ -144,21 +124,21 @@ object LocalTagReader {
         var pos = 4
         while (pos + 4 <= b.size) {
             val type = b[pos].toInt() and 0x7F
-            val len = beInt(b, pos + 1, 3)
+            val len = ByteRead.beInt(b, pos + 1, 3)
             val body = pos + 4
             if (body + len > b.size) break
             if (type == 4) {
                 var p = body
-                p += 4 + leInt(b, p)
+                p += 4 + ByteRead.leInt(b, p)
                 if (p + 4 > b.size) break
-                val count = leInt(b, p)
+                val count = ByteRead.leInt(b, p)
                 p += 4
                 var title: String? = null
                 var artist: String? = null
                 var album: String? = null
                 repeat(min(count, 256).coerceAtLeast(0)) {
                     if (p + 4 > b.size) return@repeat
-                    val l = leInt(b, p)
+                    val l = ByteRead.leInt(b, p)
                     p += 4
                     if (l < 0 || p + l > b.size) return@repeat
                     val entry = String(b, p, l, Charsets.UTF_8)
