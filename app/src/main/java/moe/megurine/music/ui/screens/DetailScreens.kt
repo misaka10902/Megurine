@@ -605,39 +605,7 @@ fun PlaylistDetailScreen(
         MusicLibrary.reorderPlaylistSongs(playlistId, from, to)
     }
 
-    val detailDensity = LocalDensity.current
-    LaunchedEffect(dragState.isDragging) {
-        if (!dragState.isDragging) return@LaunchedEffect
-        val edge = with(detailDensity) { 96.dp.toPx() }
-        val maxStep = with(detailDensity) { 16.dp.toPx() }
-        while (isActive) {
-            withFrameNanos { }
-            val info = listState.layoutInfo
-            val top = info.viewportStartOffset.toFloat()
-            val bottom = info.viewportEndOffset.toFloat()
-            val p = dragState.pointer.y
-            val step = when {
-                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
-                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                listState.scrollBy(step)
-                dragState.onViewportScrolled()
-            }
-        }
-    }
-
-    fun songGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        val dataIndex = info.index - 1
-        if (dataIndex < 0) null else ReorderGeom(
-            dataIndex,
-            0f,
-            info.offset.toFloat(),
-            0f,
-            info.size.toFloat(),
-        )
-    }
+    val songGeoms = rememberSongDragGeometry(dragState, listState)
 
     var confirmRemoveCover by remember { mutableStateOf(false) }
     val hasCustomCover = !playlist?.cover.isNullOrBlank()
@@ -925,38 +893,7 @@ fun FavoritesScreen(
         MusicLibrary.reorderFavorites(from, to)
     }
 
-    val detailDensity = LocalDensity.current
-    LaunchedEffect(dragState.isDragging) {
-        if (!dragState.isDragging) return@LaunchedEffect
-        val edge = with(detailDensity) { 96.dp.toPx() }
-        val maxStep = with(detailDensity) { 16.dp.toPx() }
-        while (isActive) {
-            withFrameNanos { }
-            val info = listState.layoutInfo
-            val top = info.viewportStartOffset.toFloat()
-            val bottom = info.viewportEndOffset.toFloat()
-            val p = dragState.pointer.y
-            val step = when {
-                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
-                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                listState.scrollBy(step)
-                dragState.onViewportScrolled()
-            }
-        }
-    }
-    fun songGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        val dataIndex = info.index - 1
-        if (dataIndex < 0) null else ReorderGeom(
-            dataIndex,
-            0f,
-            info.offset.toFloat(),
-            0f,
-            info.size.toFloat(),
-        )
-    }
+    val songGeoms = rememberSongDragGeometry(dragState, listState)
 
     DetailPage(
         title = "我喜欢的歌曲",
@@ -1323,6 +1260,49 @@ internal fun EmptyCoverCard(
                     MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = iconAlpha)
                 ),
             )
+        }
+    }
+}
+
+@Composable
+private fun rememberSongDragGeometry(
+    dragState: DragReorderState,
+    listState: LazyListState,
+): () -> List<ReorderGeom> {
+    val density = LocalDensity.current
+    LaunchedEffect(dragState.isDragging) {
+        if (!dragState.isDragging) return@LaunchedEffect
+        val edge = with(density) { 96.dp.toPx() }
+        val maxStep = with(density) { 16.dp.toPx() }
+        while (isActive) {
+            withFrameNanos { }
+            val info = listState.layoutInfo
+            val top = info.viewportStartOffset.toFloat()
+            val bottom = info.viewportEndOffset.toFloat()
+            val p = dragState.pointer.y
+            val step = when {
+                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
+                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
+                else -> 0f
+            }
+            if (step != 0f) {
+                listState.scrollBy(step)
+                dragState.onViewportScrolled()
+            }
+        }
+    }
+    return remember(listState) {
+        {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+                val dataIndex = info.index - 1
+                if (dataIndex < 0) null else ReorderGeom(
+                    dataIndex,
+                    0f,
+                    info.offset.toFloat(),
+                    0f,
+                    info.size.toFloat(),
+                )
+            }
         }
     }
 }
