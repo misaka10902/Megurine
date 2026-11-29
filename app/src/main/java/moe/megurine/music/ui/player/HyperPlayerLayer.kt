@@ -9,11 +9,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -83,9 +83,15 @@ fun HyperPlayerLayer(
 
         val bar = sheet.barBounds
         val barHeight = if (bar.height > 0f) with(density) { bar.height.toDp() } else MiniPlayerHeight
+        val barWidth = if (bar.width > 0f) {
+            with(density) { bar.width.toDp() }
+        } else {
+            with(density) { windowWidthPx.toDp() * MiniPlayerWidthFraction }
+        }
         val barCornerPx = if (bar.height > 0f) minOf(bar.height, bar.width) / 2f else 0f
 
         val glassVisible by remember { derivedStateOf { sheet.progress < PlayerSheetSpec.HandoffEnd } }
+        val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
         val artworkAreaReady by remember {
             derivedStateOf {
                 sheet.isTransitionActive &&
@@ -116,7 +122,7 @@ fun HyperPlayerLayer(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (glassVisible) Modifier.floatingBarShadow() else Modifier)
+                                .then(if (shadowVisible) Modifier.floatingBarShadow() else Modifier)
                                 .graphicsLayer {
                                     clip = true
                                     shape = RoundedCornerShape(cornerPx())
@@ -145,7 +151,7 @@ fun HyperPlayerLayer(
                                 barHeight = barHeight,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .fillMaxWidth()
+                                    .width(barWidth)
                                     .height(barHeight)
                                     .graphicsLayer {
                                         alpha = 1f - easeOutCubic(sheet.progress / PlayerSheetSpec.MiniContentEnd)
