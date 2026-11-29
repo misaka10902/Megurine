@@ -267,7 +267,9 @@ internal fun MiniPlayerBarContent(
                 .coverFrame(circular = settings.coverCircular, corner = CoverRoundedCorner)
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
-                    if (!sheet.isDragging && sheet.progress <= 0.0005f) {
+                    // 与 barBounds 同款门控：过渡期冻结飞行封面起点避免形变抖动，
+                    // 但展开静止态也要刷新，否则屏幕形态切换/导航条隐藏后封面仍用旧起点乱飞。
+                    if (!sheet.isTransitionActive) {
                         sheet.barArtworkBounds = coords.boundsInRoot()
                     }
                 },
