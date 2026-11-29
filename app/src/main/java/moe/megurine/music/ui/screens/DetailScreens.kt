@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -214,6 +215,10 @@ internal fun DetailPage(
     topBarBottomContent: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     pullRefresh: PullRefreshSpec? = null,
+    // 音乐库这类「顶栏 + tab 行」页面：按 miuix demo 的 GlassTopAppBar + GlassTabRow
+    // 组合重写为固定玻璃顶栏（不折叠），tab 行放进 bottomContent。
+    // 默认 false，其它详情页仍用原来的可折叠大标题顶栏。
+    glassTabBar: Boolean = false,
     list: LazyListScope.() -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
@@ -289,6 +294,15 @@ internal fun DetailPage(
         }
     }
 
+    // 固定玻璃顶栏模式下，顶栏只跟随「当前页列表是否已滚动」切换毛玻璃/描边，
+    // 不做高度折叠，因此不存在 tab 行与内容响应先后不一致的问题。
+    val pageScrolled by remember(pagerState, pagerStates, listState) {
+        derivedStateOf {
+            val state = pagerStates.getOrNull(pagerState?.currentPage ?: 0) ?: listState
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0
+        }
+    }
+
     val barTitle = if (multiSelect && selectionCount > 0) {
         "已选择 $selectionCount 项"
     } else {
@@ -315,6 +329,41 @@ internal fun DetailPage(
         }
     }
 
+    val navIcon: @Composable () -> Unit = {
+        androidx.compose.animation.AnimatedContent(
+            targetState = multiSelect,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
+            },
+            label = "detailNavIcon",
+        ) { selecting ->
+            GlassIconButton(
+                onClick = {
+                    if (selecting && onExitMultiSelect != null) onExitMultiSelect() else onBack()
+                },
+            ) {
+                Icon(
+                    imageVector = if (selecting) MiuixIcons.Close else MiuixIcons.Glass.ChevronBackward,
+                    contentDescription = if (selecting) "退出多选" else "返回",
+                    modifier = Modifier.size(if (selecting) 22.dp else 25.dp).offset(x = 1.5.dp, y = 0.dp),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+    val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        val hasAction = endAction != null
+        AnimatedContent(
+            targetState = endActionKey ?: title,
+            modifier = if (hasAction) Modifier.width(endActionWidth) else Modifier,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(190)) togetherWith fadeOut(animationSpec = tween(140))
+            },
+            contentAlignment = Alignment.Center,
+            label = "detailEndAction",
+        ) { endAction?.invoke() }
+    }
+
     Scaffold(
 
         modifier = modifier.fillMaxSize(),
@@ -324,62 +373,50 @@ internal fun DetailPage(
             MiuixTheme.colorScheme.surface
         },
         topBar = {
-            GlassTopAppBar(
-                title = shownTitle,
-                largeTitle = shownTitle,
+            if (glassTabBar) {
+                // miuix demo 的 GlassTopAppBar + GlassTabRow 组合：紧凑标题行常驻，
+                // tab 行作为 bottomContent 一起包在同一块玻璃里，整条顶栏固定高度，
+                // 内容从下方滚过。没有折叠就不再需要 scrollBehavior 驱动，
+                // 也就不存在 tab 行先动、内容后动的问题。
+                GlassTopAppBar(
+                    title = shownTitle,
+                    largeTitle = "",
+                    contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+                    subtitle = "",
+                    expandable = false,
+                    isContentScrolled = pageScrolled,
+                    backdrop = backdrop,
+                    progressiveBlur = advancedMaterial,
+                    titleAlpha = { 1f },
+                    centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
+                    navigationIcon = navIcon,
+                    actions = barActions,
+                    bottomContent = topBarBottomContent,
+                )
+            } else {
+                GlassTopAppBar(
+                    title = shownTitle,
+                    largeTitle = shownTitle,
 
-                contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+                    contentModifier = Modifier.padding(start = LocalRailContentInset.current),
 
-                subtitle = if (isWideScreen) "" else subtitle.orEmpty(),
+                    subtitle = if (isWideScreen) "" else subtitle.orEmpty(),
 
-                expandable = !compactTitle && !isWideScreen,
-                backdrop = backdrop,
-                progressiveBlur = advancedMaterial,
-                scrollBehavior = scrollBehavior,
+                    expandable = !compactTitle && !isWideScreen,
+                    backdrop = backdrop,
+                    progressiveBlur = advancedMaterial,
+                    scrollBehavior = scrollBehavior,
 
-                titleAlpha = {
-                    titleSwap.value * if (isWideScreen) 1f else collapsedTitleAlpha.value
-                },
+                    titleAlpha = {
+                        titleSwap.value * if (isWideScreen) 1f else collapsedTitleAlpha.value
+                    },
 
-                centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
-                navigationIcon = {
-
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = multiSelect,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
-                        },
-                        label = "detailNavIcon",
-                    ) { selecting ->
-                        GlassIconButton(
-                            onClick = {
-                                if (selecting && onExitMultiSelect != null) onExitMultiSelect() else onBack()
-                            },
-                        ) {
-                            Icon(
-                                imageVector = if (selecting) MiuixIcons.Close else MiuixIcons.Glass.ChevronBackward,
-                                contentDescription = if (selecting) "退出多选" else "返回",
-                                modifier = Modifier.size(if (selecting) 22.dp else 25.dp).offset(x = 1.5.dp, y = 0.dp),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                },
-                actions = {
-
-                    val hasAction = endAction != null
-                    AnimatedContent(
-                        targetState = endActionKey ?: title,
-                        modifier = if (hasAction) Modifier.width(endActionWidth) else Modifier,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(190)) togetherWith fadeOut(animationSpec = tween(140))
-                        },
-                        contentAlignment = Alignment.Center,
-                        label = "detailEndAction",
-                    ) { endAction?.invoke() }
-                },
-                bottomContent = topBarBottomContent,
-            )
+                    centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
+                    navigationIcon = navIcon,
+                    actions = barActions,
+                    bottomContent = topBarBottomContent,
+                )
+            }
         },
     ) { contentPadding ->
         val topBarHeightDp = contentPadding.calculateTopPadding()
@@ -437,7 +474,7 @@ internal fun DetailPage(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
-                                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                            .then(if (glassTabBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
                                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                                         contentPadding = PaddingValues(
                                             bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
@@ -605,39 +642,7 @@ fun PlaylistDetailScreen(
         MusicLibrary.reorderPlaylistSongs(playlistId, from, to)
     }
 
-    val detailDensity = LocalDensity.current
-    LaunchedEffect(dragState.isDragging) {
-        if (!dragState.isDragging) return@LaunchedEffect
-        val edge = with(detailDensity) { 96.dp.toPx() }
-        val maxStep = with(detailDensity) { 16.dp.toPx() }
-        while (isActive) {
-            withFrameNanos { }
-            val info = listState.layoutInfo
-            val top = info.viewportStartOffset.toFloat()
-            val bottom = info.viewportEndOffset.toFloat()
-            val p = dragState.pointer.y
-            val step = when {
-                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
-                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                listState.scrollBy(step)
-                dragState.onViewportScrolled()
-            }
-        }
-    }
-
-    fun songGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        val dataIndex = info.index - 1
-        if (dataIndex < 0) null else ReorderGeom(
-            dataIndex,
-            0f,
-            info.offset.toFloat(),
-            0f,
-            info.size.toFloat(),
-        )
-    }
+    val songGeoms = rememberSongDragGeometry(dragState, listState)
 
     var confirmRemoveCover by remember { mutableStateOf(false) }
     val hasCustomCover = !playlist?.cover.isNullOrBlank()
@@ -925,38 +930,7 @@ fun FavoritesScreen(
         MusicLibrary.reorderFavorites(from, to)
     }
 
-    val detailDensity = LocalDensity.current
-    LaunchedEffect(dragState.isDragging) {
-        if (!dragState.isDragging) return@LaunchedEffect
-        val edge = with(detailDensity) { 96.dp.toPx() }
-        val maxStep = with(detailDensity) { 16.dp.toPx() }
-        while (isActive) {
-            withFrameNanos { }
-            val info = listState.layoutInfo
-            val top = info.viewportStartOffset.toFloat()
-            val bottom = info.viewportEndOffset.toFloat()
-            val p = dragState.pointer.y
-            val step = when {
-                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
-                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                listState.scrollBy(step)
-                dragState.onViewportScrolled()
-            }
-        }
-    }
-    fun songGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        val dataIndex = info.index - 1
-        if (dataIndex < 0) null else ReorderGeom(
-            dataIndex,
-            0f,
-            info.offset.toFloat(),
-            0f,
-            info.size.toFloat(),
-        )
-    }
+    val songGeoms = rememberSongDragGeometry(dragState, listState)
 
     DetailPage(
         title = "我喜欢的歌曲",
@@ -1323,6 +1297,49 @@ internal fun EmptyCoverCard(
                     MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = iconAlpha)
                 ),
             )
+        }
+    }
+}
+
+@Composable
+private fun rememberSongDragGeometry(
+    dragState: DragReorderState,
+    listState: LazyListState,
+): () -> List<ReorderGeom> {
+    val density = LocalDensity.current
+    LaunchedEffect(dragState.isDragging) {
+        if (!dragState.isDragging) return@LaunchedEffect
+        val edge = with(density) { 96.dp.toPx() }
+        val maxStep = with(density) { 16.dp.toPx() }
+        while (isActive) {
+            withFrameNanos { }
+            val info = listState.layoutInfo
+            val top = info.viewportStartOffset.toFloat()
+            val bottom = info.viewportEndOffset.toFloat()
+            val p = dragState.pointer.y
+            val step = when {
+                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
+                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
+                else -> 0f
+            }
+            if (step != 0f) {
+                listState.scrollBy(step)
+                dragState.onViewportScrolled()
+            }
+        }
+    }
+    return remember(listState) {
+        {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+                val dataIndex = info.index - 1
+                if (dataIndex < 0) null else ReorderGeom(
+                    dataIndex,
+                    0f,
+                    info.offset.toFloat(),
+                    0f,
+                    info.size.toFloat(),
+                )
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -30,6 +31,7 @@ internal fun HyperBottomBar(
     hyperBackdrop: Backdrop? = null,
     widthFraction: Float = BottomFloatingWidthFraction,
     trailingAction: (@Composable () -> Unit)? = null,
+    offsetY: () -> Float = { 0f },
 ) {
     if (hyperBackdrop == null) return
 
@@ -49,7 +51,11 @@ internal fun HyperBottomBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 21.dp),
+            .padding(bottom = 21.dp)
+            .graphicsLayer {
+                val shift = offsetY()
+                if (shift != 0f) translationY = shift
+            },
         contentAlignment = Alignment.Center,
     ) {
         key(

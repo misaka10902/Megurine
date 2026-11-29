@@ -188,9 +188,9 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     AboutSection(title = "项目", backdrop = auroraBackdrop) {
                         ArrowPreference(
                             title = "开源许可",
-                            summary = "Apache-2.0",
+                            summary = "GPL-3.0",
                             onClick = {
-                                openUrl(context, "https://www.apache.org/licenses/LICENSE-2.0.html")
+                                openUrl(context, "https://www.gnu.org/licenses/gpl-3.0.en.html")
                             },
                         )
                         ArrowPreference(

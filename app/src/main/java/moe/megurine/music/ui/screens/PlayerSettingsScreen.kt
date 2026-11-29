@@ -283,19 +283,19 @@ fun PlayerSettingsScreen(
                             DropdownEntry(
                                 items = listOf(
                                     DropdownItem(
-                                        text = "圆形",
-                                        selected = settings.coverCircular,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setCoverCircular(true)
-                                        },
-                                    ),
-                                    DropdownItem(
                                         text = "圆角矩形",
                                         selected = !settings.coverCircular,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             MusicLibrary.setCoverCircular(false)
+                                        },
+                                    ),
+                                    DropdownItem(
+                                        text = "圆形",
+                                        selected = settings.coverCircular,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            MusicLibrary.setCoverCircular(true)
                                         },
                                     ),
                                 ),

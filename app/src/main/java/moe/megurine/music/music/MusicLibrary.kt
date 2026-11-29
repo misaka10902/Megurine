@@ -100,7 +100,7 @@ object MusicLibrary {
             .takeIf { it in MusicSettings.BUFFER_WAIT_OPTIONS }
             ?: MusicSettings.DEFAULT_BUFFER_WAIT_SECONDS,
         coverCornerRadius = prefs.getFloat(KEY_COVER_RADIUS, 12f),
-        coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, true),
+        coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
         lyricSwitchOnTap = prefs.getBoolean(KEY_LYRIC_SWITCH_TAP, false),
         playerBackground = prefs.getString(KEY_PLAYER_BACKGROUND, "blur") ?: "blur",
@@ -118,7 +118,7 @@ object MusicLibrary {
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
         searchSource = prefs.getString(KEY_SEARCH_SOURCE, null)
-            ?.takeIf { it in MusicSettings.SEARCH_SOURCES } ?: MusicSettings.SEARCH_SOURCE_ALL,
+            ?.takeIf { it in MusicSettings.SEARCH_SOURCES } ?: MusicSettings.SEARCH_SOURCE_NETEASE,
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         biliEnabled = prefs.getBoolean(KEY_BILI_ENABLED, true),
         biliKeywords = prefs.getString(KEY_BILI_KEYWORDS, null)
