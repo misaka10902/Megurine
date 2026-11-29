@@ -49,6 +49,12 @@ object PlaybackController {
 
     private const val ERROR_RETRY_LIMIT = 3
 
+    // 位置看门狗参数：正常播放 400ms 内的前进量远小于 TOLERANCE，
+    // 只有缓存空洞/坏段造成的整体前跳才会越界。
+    private const val POSITION_JUMP_TOLERANCE_MS = 4_000L
+    private const val POSITION_JUMP_FRESH_MS = 2_500L
+    private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
+
     private var player: Player? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ticker: Job? = null
@@ -67,6 +73,13 @@ object PlaybackController {
     private var bufferWatchFired = false
 
     private var bufferWatchSongHasPlayed = false
+
+    // 播放位置看门狗：缓存出现空洞/坏段时播放器会瞬间前跳（跳回已缓存段或直接跳到曲末）。
+    // 这里记住正常播放时的位置，发现异常前跳就拉回去并清缓存重连。
+    private var watchPosMs = -1L
+    private var watchAtMs = 0L
+    private var watchSuppressUntilMs = 0L
+    private var jumpRecovering = false
 
 
     private var errorRetryCount = 0
@@ -107,6 +120,8 @@ object PlaybackController {
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             resetBufferWatch()
+            watchPosMs = -1L
+            watchAtMs = 0L
             bufferWatchSongHasPlayed = false
             errorRetryCount = 0
             sync()
@@ -140,6 +155,7 @@ object PlaybackController {
                 errorRetryCount++
                 val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
                 invalidateCurrentCache(p)
+                markExternalSeek(resumeAt)
                 p.seekTo(resumeAt.coerceAtLeast(0L))
                 p.prepare()
                 p.play()
@@ -170,6 +186,8 @@ object PlaybackController {
         applyMode(exo, _state.value.mode)
         bufferWatchSongHasPlayed = false
         errorRetryCount = 0
+        watchPosMs = -1L
+        watchAtMs = 0L
         restoreSession(exo)
         if (radioActive) startRadio(ListenMoeController.state.value.station)
         sync()
@@ -253,6 +271,7 @@ object PlaybackController {
                     radioWasPlaying = playing
                 } else if (p != null && p.isPlaying) {
                     bufferWatchSongHasPlayed = true
+                    watchPositionJump(p)
                     _state.update {
                         it.copy(
                             positionMs = p.currentPosition.coerceAtLeast(0L),
@@ -271,6 +290,56 @@ object PlaybackController {
         bufferWatchSongId = ""
         bufferWatchStartMs = 0L
         bufferWatchFired = false
+    }
+
+    /**
+     * 播放位置看门狗。缓存出现空洞或坏段时，下层的读取/续传会把播放位置整体前移，
+     * 表现为「播到中间突然跳到曲末」或「跳回之前已缓存的一段」。这里在正常播放期间
+     * 记录位置，一旦相邻两次采样之间出现远超正常步进的前跳，就把位置拉回跳变点、
+     * 清掉该曲可能损坏的缓存段并重新解析直链重连。本地文件不走缓存，直接跳过。
+     */
+    private fun watchPositionJump(p: Player) {
+        val now = SystemClock.elapsedRealtime()
+        val pos = p.currentPosition.coerceAtLeast(0L)
+        if (radioActive || p.playbackState != Player.STATE_READY) return
+        if (jumpRecovering || now < watchSuppressUntilMs) {
+            watchPosMs = pos
+            watchAtMs = now
+            return
+        }
+        val prev = watchPosMs
+        val fresh = watchAtMs > 0L && now - watchAtMs <= POSITION_JUMP_FRESH_MS
+        if (prev >= 0L && fresh && pos - prev > POSITION_JUMP_TOLERANCE_MS) {
+            recoverFromPositionJump(p, prev)
+            return
+        }
+        watchPosMs = pos
+        watchAtMs = now
+    }
+
+    private fun recoverFromPositionJump(p: Player, resumeAt: Long) {
+        val song = _state.value.song ?: return
+        if (song.isLocal) return
+        jumpRecovering = true
+        watchPosMs = resumeAt
+        watchAtMs = SystemClock.elapsedRealtime()
+        watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
+        invalidateCurrentCache(p)
+        p.seekTo(resumeAt.coerceAtLeast(0L))
+        p.prepare()
+        p.play()
+        sync()
+        scope.launch {
+            delay(1_500)
+            jumpRecovering = false
+        }
+    }
+
+    /** 用户/切歌等主动跳转后，短暂免检，避免看门狗把我们自己的 seek 当成异常前跳。 */
+    private fun markExternalSeek(positionMs: Long) {
+        watchPosMs = positionMs.coerceAtLeast(0L)
+        watchAtMs = SystemClock.elapsedRealtime()
+        watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
     }
 
     /**
@@ -318,6 +387,7 @@ object PlaybackController {
             bufferWatchFired = true
             if (bufferWatchSongHasPlayed) {
                 invalidateCurrentCache(p)
+                markExternalSeek(p.currentPosition)
                 p.seekTo(p.currentPosition.coerceAtLeast(0L))
                 p.prepare()
             } else {
@@ -614,6 +684,7 @@ object PlaybackController {
             else -> {
                 val idx = p.currentMediaItemIndex.coerceAtLeast(0)
                 val target = if (idx < queue.lastIndex) idx + 1 else 0
+                markExternalSeek(0L)
                 p.seekTo(target, 0L)
             }
         }
@@ -625,6 +696,7 @@ object PlaybackController {
         if (radioActive) return
         val p = player ?: return
         if (index !in queue.indices) return
+        markExternalSeek(0L)
         p.seekTo(index, 0L)
         p.play()
         sync()
@@ -640,6 +712,7 @@ object PlaybackController {
             return
         }
         if (p.currentPosition > 3000L) {
+            markExternalSeek(0L)
             p.seekTo(0L)
         } else {
             val idx = p.currentMediaItemIndex
@@ -652,6 +725,7 @@ object PlaybackController {
 
     fun seekTo(positionMs: Long) {
         if (radioActive) return
+        markExternalSeek(positionMs)
         player?.seekTo(positionMs.coerceAtLeast(0L))
     }
 
