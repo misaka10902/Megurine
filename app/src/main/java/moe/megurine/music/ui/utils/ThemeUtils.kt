@@ -70,10 +70,6 @@ fun Activity.applyThemeAwareSystemBars(isDark: Boolean) {
     applySystemBarIconMode(isDark, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
 }
 
-fun Activity.applyNavigationBarIsDark(isDark: Boolean) {
-    applySystemBarIconMode(isDark, WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
-}
-
 
 private fun Activity.applySystemBarIconMode(isDark: Boolean, mask: Int) {
     window.decorView.post {

@@ -154,13 +154,13 @@ object CloudTags {
         var pos = 10
         val flags = b[5].toInt() and 0xFF
         if ((flags and 0x40) != 0 && pos + 4 <= b.size) {
-            val extSize = if (major == 4) synchsafe(b, pos) else beInt(b, pos, 4)
+            val extSize = if (major == 4) ByteRead.synchsafe(b, pos) else ByteRead.beInt(b, pos, 4)
             pos += 4 + extSize
         }
         while (pos + 10 <= b.size) {
             val id = String(b, pos, 4, Charsets.ISO_8859_1)
             if (id == "\u0000\u0000\u0000\u0000") break
-            val size = if (major == 4) synchsafe(b, pos + 4) else beInt(b, pos + 4, 4)
+            val size = if (major == 4) ByteRead.synchsafe(b, pos + 4) else ByteRead.beInt(b, pos + 4, 4)
             val dataStart = pos + 10
             if (size <= 0 || dataStart + size > b.size) break
             if (id == "APIC") return apicData(b, dataStart, dataStart + size)
@@ -172,7 +172,7 @@ object CloudTags {
     private fun apicData(b: ByteArray, off: Int, end: Int): ByteArray? {
         if (off + 4 > end) return null
         val encoding = b[off].toInt() and 0xFF
-        var p = indexOfZero(b, off + 1, end)?.plus(1) ?: return null
+        var p = ByteRead.indexOfZero(b, off + 1, end)?.plus(1) ?: return null
         if (p >= end) return null
         p += 1
         p = if (encoding == 1 || encoding == 2) {
@@ -182,7 +182,7 @@ object CloudTags {
             }
             p + 2
         } else {
-            indexOfZero(b, p, end)?.plus(1) ?: return null
+            ByteRead.indexOfZero(b, p, end)?.plus(1) ?: return null
         }
         if (p >= end) return null
         return b.copyOfRange(p, end)
@@ -200,11 +200,11 @@ object CloudTags {
             val body = pos + 4
             if (type == 6 && body + len <= b.size) {
                 var p = body
-                p += 4 + leInt(b, p)
-                p += 4 + leInt(b, p)
+                p += 4 + ByteRead.leInt(b, p)
+                p += 4 + ByteRead.leInt(b, p)
                 p += 16
                 if (p + 4 > b.size) return null
-                val size = leInt(b, p)
+                val size = ByteRead.leInt(b, p)
                 p += 4
                 if (size <= 0 || p + size > b.size) return null
                 return b.copyOfRange(p, p + size)
@@ -213,34 +213,5 @@ object CloudTags {
             pos = body + len
         }
         return null
-    }
-
-    private fun indexOfZero(b: ByteArray, start: Int, end: Int): Int? {
-        var i = start
-        while (i < end) {
-            if (b[i] == 0.toByte()) return i
-            i++
-        }
-        return null
-    }
-
-    private fun beInt(b: ByteArray, off: Int, len: Int): Int {
-        var v = 0
-        for (i in 0 until len) v = (v shl 8) or (b[off + i].toInt() and 0xFF)
-        return v
-    }
-
-    private fun leInt(b: ByteArray, off: Int): Int {
-        if (off + 4 > b.size) return 0
-        return (b[off].toInt() and 0xFF) or
-            ((b[off + 1].toInt() and 0xFF) shl 8) or
-            ((b[off + 2].toInt() and 0xFF) shl 16) or
-            ((b[off + 3].toInt() and 0xFF) shl 24)
-    }
-
-    private fun synchsafe(b: ByteArray, off: Int): Int {
-        var v = 0
-        for (i in 0 until 4) v = (v shl 7) or (b[off + i].toInt() and 0x7F)
-        return v
     }
 }
