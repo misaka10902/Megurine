@@ -21,18 +21,25 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.NetCover
@@ -77,7 +84,14 @@ internal fun PlayerStage(
 
     Crossfade(
         targetState = lyricSwitchOnTap,
-        modifier = modifier,
+        // 收起时整个舞台随容器顶边下移，必须放在 clipToBounds 外层，
+        // 否则内部 translationY 会被 Pager/Crossfade 的裁剪边界吃掉，表现为歌词被剪切。
+        // graphicsLayer 不影响 onGloballyPositioned/positionInRoot，飞行封面坐标不受影响。
+        modifier = modifier.graphicsLayer {
+            translationY = state.sheet.contentDriftY(
+                state.sheet.progress.coerceIn(0f, 1f),
+            )
+        },
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "lyricSwitchImplementation",
     ) { tapMode ->
@@ -313,11 +327,74 @@ internal fun PlayerCoverLayer(
             .coerceAtMost(maxSizeForOffset)
             .coerceAtLeast(0.dp)
         val appliedOffset = desiredOffset.coerceAtMost(((maxHeight - coverSize) / 2).coerceAtLeast(0.dp))
+        val sheet = state.sheet
+        val transform = LocalSheetTransform.current
+        val sharedArtwork = LocalSharedArtwork.current
+        // 只有「有歌 + 有封面 URL + 图已就绪」才会有飞行封面来接管这一层。
+        // 电台正在连接、封面还没回来这类情况没有飞行层，若仍按有歌分支抵消舞台位移，
+        // 画面就会静止并被容器直接切边；这类情况要和歌词一样跟着舞台上下平移。
+        val flyable = track.hasSong && track.coverUrl != null &&
+            PlayerArtwork.peek(track.coverUrl) != null
+        val density = LocalDensity.current
+        val layoutRect = remember { mutableStateOf(Rect.Zero) }
+
+        fun report(scale: Float) {
+            val rect = layoutRect.value
+            if (rect.width <= 0f || rect.height <= 0f) return
+            val applied = scale.coerceIn(0.05f, 1f)
+            val halfWidth = rect.width * applied / 2f
+            val halfHeight = rect.height * applied / 2f
+            val visible = Rect(
+                rect.center.x - halfWidth,
+                rect.center.y - halfHeight,
+                rect.center.x + halfWidth,
+                rect.center.y + halfHeight,
+            )
+            val previous = sheet.pageArtworkBounds
+            if (abs(previous.left - visible.left) > 0.15f ||
+                abs(previous.top - visible.top) > 0.15f ||
+                abs(previous.width - visible.width) > 0.15f ||
+                abs(previous.height - visible.height) > 0.15f
+            ) {
+                sheet.pageArtworkBounds = visible
+            }
+            val base = if (circular) rect.width / 2f else with(density) { pageCorner.toPx() }
+            if (abs(sheet.pageArtworkCorner - base * applied) > 0.15f) {
+                sheet.pageArtworkCorner = base * applied
+            }
+        }
+
+        SideEffect { report(coverScale) }
         Box(
             modifier = Modifier
                 .offset(y = appliedOffset)
                 .size(coverSize)
                 .coverFrame(circular, pageCorner)
+                .graphicsLayer {
+                    alpha = if (sharedArtwork) 0f else 1f
+                    val p = sheet.progress.coerceIn(0f, 1f)
+                    if (flyable) {
+                        // 舞台根层给歌词加了 translationY=contentDriftY(p)，但有飞行封面时必须抵消：
+                        // 飞行封面终点取的是不受 graphicsLayer 影响的 layout 坐标(pageArtworkBounds)，
+                        // 封面层若跟着舞台下移，就会与飞行终点错位、交接时顿挫、看起来没包在容器里。
+                        // 抵消后封面层留在飞行坐标系，歌词仍随舞台下移，两者互不影响。
+                        translationY = -sheet.contentDriftY(p)
+                    } else {
+                        // 没有飞行封面：跟随舞台上下平移（与歌词同源），只按 Melox 内容层曲线渐隐。
+                        alpha *= easeInCubic((p - 0.1f) / 0.5f)
+                    }
+                }
+                .onGloballyPositioned { coords ->
+                    val origin = coords.positionInRoot()
+                    val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
+                    layoutRect.value = Rect(
+                        (origin.x - transform.origin.x) / scale,
+                        (origin.y - transform.origin.y) / scale,
+                        (origin.x - transform.origin.x) / scale + coords.size.width / scale,
+                        (origin.y - transform.origin.y) / scale + coords.size.height / scale,
+                    )
+                    report(coverScale)
+                }
                 .then(
                     if (track.hasSong) {
                         Modifier
@@ -354,7 +431,17 @@ internal fun PlayerLyricLayer(
 ) {
 
     val hasLyrics = lines.isNotEmpty()
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                // 下移由外层 PlayerStage 舞台统一处理（放在 clipToBounds 之外才不被裁）。
+                // 对齐 Melox playerSheetContentAlpha：p=0.6 起淡、p=0.1 消失，
+                // 容器 clipPath 从展开就开始收缩，必须在被裁到前先淡出。
+                val p = state.sheet.progress.coerceIn(0f, 1f)
+                alpha = easeInCubic((p - 0.1f) / 0.5f)
+            },
+    ) {
         if (hasLyrics) {
 
             key(lines) {
