@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -181,13 +183,34 @@ fun HyperPlayerLayer(
                         )
                         .playerSheetDrag(sheet),
                 ) {
-                    HyperPlayerPageContent(
-                        state = state,
-                        onOpenQueue = onOpenQueue,
-                        onMore = onMore,
-                        onOpenSleepTimer = onOpenSleepTimer,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(
+                                with(density) { windowWidthPx.toDp() },
+                                with(density) { windowHeightPx.toDp() },
+                            )
+                            .graphicsLayer {
+                                val rect = sheet.containerRect(sheet.progress.coerceIn(0f, 1f))
+                                val scale = if (windowWidthPx > 0f) {
+                                    (rect.width / windowWidthPx).coerceAtLeast(0.0001f)
+                                } else {
+                                    1f
+                                }
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = rect.left
+                                translationY = rect.top
+                            },
+                    ) {
+                        HyperPlayerPageContent(
+                            state = state,
+                            onOpenQueue = onOpenQueue,
+                            onMore = onMore,
+                            onOpenSleepTimer = onOpenSleepTimer,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
 
                 if (sheet.progress < PlayerSheetSpec.MiniContentEnd) {
