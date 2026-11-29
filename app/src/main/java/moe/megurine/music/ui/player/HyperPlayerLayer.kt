@@ -8,6 +8,7 @@ import android.view.RoundedCorner
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -44,6 +45,7 @@ import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.material.GlassShape
@@ -115,6 +117,10 @@ fun HyperPlayerLayer(
             }
         }
         val artwork = if (artworkAreaReady) PlayerArtwork.peek(state.track.coverUrl)?.first else null
+        // 空状态没有真实封面，用一个同形状的占位块走同一条飞行曲线；
+        // 页面那层此时按 LocalSharedArtwork 隐藏，不会出现两份。
+        val flyingPlaceholder = artworkAreaReady && !state.track.hasSong
+        val sharedArtworkVisible = artwork != null || flyingPlaceholder
 
         val screenCornerPx = rememberDeviceCornerPx()
         val deviceCornerPx = if (rememberUsesScreenCorners()) screenCornerPx else 0f
@@ -127,7 +133,7 @@ fun HyperPlayerLayer(
 
         CompositionLocalProvider(
             LocalSheetTransform provides transform,
-            LocalSharedArtwork provides (artwork != null),
+            LocalSharedArtwork provides sharedArtworkVisible,
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (glassVisible) {
@@ -223,7 +229,7 @@ fun HyperPlayerLayer(
                     )
                 }
 
-                if (artwork != null) {
+                if (sharedArtworkVisible) {
                     FlyingArtwork(
                         sheet = sheet,
                         bitmap = artwork,
@@ -272,7 +278,7 @@ private fun Context.findActivity(): Activity? {
 @Composable
 private fun FlyingArtwork(
     sheet: PlayerSheetState,
-    bitmap: ImageBitmap,
+    bitmap: ImageBitmap?,
     barCorner: Float,
 ) {
     val bar = sheet.barArtworkBounds
@@ -282,10 +288,7 @@ private fun FlyingArtwork(
     val height = with(density) { bar.height.toDp() }
 
     Box(Modifier.fillMaxSize()) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        Box(
             modifier = Modifier
                 .offset { IntOffset(bar.left.roundToInt(), bar.top.roundToInt()) }
                 .size(width, height)
@@ -309,6 +312,22 @@ private fun FlyingArtwork(
                     clip = true
                     shape = RoundedCornerShape((corner / scale.coerceAtLeast(0.0001f)).coerceAtLeast(0f))
                 },
-        )
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                // 空状态占位：与 PlayerCoverLayer 里那层底色一致。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)),
+                )
+            }
+        }
     }
 }
