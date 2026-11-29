@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
+import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -65,6 +67,7 @@ fun HyperPlayerLayer(
     }
 
     val sheet = state.sheet
+    val settings by MusicLibrary.settings.collectAsState()
     val mounted by remember { derivedStateOf { sheet.isMounted } }
     if (!mounted) return
 
@@ -91,6 +94,14 @@ fun HyperPlayerLayer(
             with(density) { windowWidthPx.toDp() * MiniPlayerWidthFraction }
         }
         val barCornerPx = if (bar.height > 0f) minOf(bar.height, bar.width) / 2f else 0f
+        // 飞行封面的起点圆角取播放条封面的真实圆角，与终点 pageArtworkCorner 同一套形状语义：
+        // 圆形设置取封面半径，圆角矩形设置取播放条写死的 6dp。避免圆角矩形模式下
+        // 进入/退出播放界面时封面先变圆再变圆角矩形的形状突变（对齐 Melox collapsedCornerRadius）。
+        val barArtworkCornerPx = if (settings.coverCircular) {
+            barCornerPx
+        } else {
+            with(density) { CoverRoundedCorner.toPx() }
+        }
 
         val glassVisible by remember { derivedStateOf { sheet.progress < PlayerSheetSpec.HandoffEnd } }
         val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
@@ -211,7 +222,7 @@ fun HyperPlayerLayer(
                     FlyingArtwork(
                         sheet = sheet,
                         bitmap = artwork,
-                        barCorner = barCornerPx,
+                        barCorner = barArtworkCornerPx,
                     )
                 }
             }
