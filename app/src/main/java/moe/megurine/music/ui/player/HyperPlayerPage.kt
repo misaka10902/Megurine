@@ -154,6 +154,8 @@ private object PlayerSpacing {
 
 private val PageSideInset = 18.dp
 
+private val LyricsActionsHeight = 30.dp
+
 
 private const val ChromeFadeMs = 220
 
@@ -693,6 +695,7 @@ private fun PortraitPlayerUi(
             val stageInset = if (compact) 4.dp else PageSideInset
             val stageFraction = if (compact) 0.88f else CoverSizeFraction
             val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
+            val stageExtend = LyricsActionsHeight + if (compact) 0.dp else 20.dp
             var lockedHeight by remember { mutableStateOf(stageHeight) }
             var chromeSettling by remember { mutableStateOf(false) }
             LaunchedEffect(chromeVisible) {
@@ -726,10 +729,38 @@ private fun PortraitPlayerUi(
                 contentInset = stageInset,
                 modifier = Modifier.fillMaxSize(),
 
-                coverOffsetY = if (compact) 12.dp else 36.dp * scale,
-                fixedCoverSize = minOf(stageContentWidth, lockedHeight) * stageFraction,
+                coverOffsetY = (if (compact) 12.dp else 36.dp * scale) - stageExtend / 2,
+                fixedCoverSize = minOf(
+                    stageContentWidth,
+                    (lockedHeight - stageExtend).coerceAtLeast(0.dp),
+                ) * stageFraction,
+                lyricBottomReserve = stageExtend,
                 onPageProgress = { lyricSlide = it },
             )
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = chromeVisible,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        val e = reveal.controls.coerceIn(0f, 1f)
+                        alpha = e
+                        translationY = (1f - e) * 28.dp.toPx()
+                    },
+                enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
+            ) {
+                Column {
+                    if (!compact) Spacer(Modifier.height(20.dp))
+                    LyricsActionsRow(
+                        alpha = if (radioMode) 0f else lyricSlide.coerceIn(0f, 1f),
+                        slideFraction = if (radioMode) 1f else 1f - lyricSlide.coerceIn(0f, 1f),
+                        haptic = haptic,
+                        onOpenLyricsSettings = onOpenLyricsSettings,
+                        modifier = Modifier.padding(horizontal = PageSideInset),
+                    )
+                }
+            }
         }
 
         PlayerTransport(
@@ -744,7 +775,7 @@ private fun PortraitPlayerUi(
             scale = scale,
             reveal = reveal.controls,
             chromeVisible = chromeVisible,
-            topSpacer = if (compact) 0.dp else 20.dp,
+            topSpacer = 0.dp,
             modifier = Modifier.padding(horizontal = PageSideInset),
             radioMode = radioMode,
             radioStation = radioStation,
@@ -753,6 +784,7 @@ private fun PortraitPlayerUi(
             fetchingOnline = fetchingOnline,
             onToggleImmersive = onToggleImmersive,
             lyricSlide = lyricSlide,
+            lyricsActionsInFlow = false,
             onOpenLyricsSettings = onOpenLyricsSettings,
         )
     }
@@ -896,11 +928,10 @@ private fun PlayerTransport(
     onToggleImmersive: () -> Unit = {},
     lyricSlide: Float = 1f,
     lyricsActionsPersistent: Boolean = false,
+    lyricsActionsInFlow: Boolean = true,
     onOpenLyricsSettings: () -> Unit = {},
     title: (@Composable () -> Unit)? = null,
 ) {
-    val lyricsSettings by MusicLibrary.settings.collectAsState()
-
     val radio by ListenMoeController.state.collectAsState()
     val radioSong = radio.song
     var radioPosition by remember { mutableLongStateOf(0L) }
@@ -949,48 +980,19 @@ private fun PlayerTransport(
         if (topSpacer > 0.dp) Spacer(Modifier.height(topSpacer))
 
         val lyricsActions: @Composable () -> Unit = {
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val p = if (lyricsActionsPersistent) {
-                            lyricsActionsAlpha
-                        } else if (radioMode) {
-                            0f
-                        } else {
-                            lyricSlide.coerceIn(0f, 1f)
-                        }
-                        alpha = p
-                        translationX = if (lyricsActionsPersistent) 0f else (1f - p) * size.width
-                    }
-                    .padding(horizontal = PlayerSpacing.ProgressSideInset),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PageIconButton(
-                    imageVector = MiuixIcons.Glass.EditSubtitle,
-                    description = "歌词设置",
-                    iconSize = 26.dp,
-                    tint = ControlTintDim,
-                    boxSize = 30.dp,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onOpenLyricsSettings()
-                    },
-                )
-                PageIconButton(
-                    imageVector = MiuixIcons.Glass.Translate,
-                    description = "歌词翻译",
-                    iconSize = 26.dp,
-                    tint = if (lyricsSettings.showLyricsTranslation) ControlTint else ControlTintDim,
-                    boxSize = 30.dp,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setShowLyricsTranslation(!lyricsSettings.showLyricsTranslation)
-                    },
-                )
+            val p = if (lyricsActionsPersistent) {
+                lyricsActionsAlpha
+            } else if (radioMode) {
+                0f
+            } else {
+                lyricSlide.coerceIn(0f, 1f)
             }
+            LyricsActionsRow(
+                alpha = p,
+                slideFraction = if (lyricsActionsPersistent) 0f else 1f - p,
+                haptic = haptic,
+                onOpenLyricsSettings = onOpenLyricsSettings,
+            )
         }
         if (lyricsActionsPersistent) {
             lyricsActions()
@@ -1003,7 +1005,7 @@ private fun PlayerTransport(
         ) {
             Column {
                 if (!lyricsActionsPersistent) {
-                    lyricsActions()
+                    if (lyricsActionsInFlow) lyricsActions()
                     Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
                 }
                 HandoffProgressBar(
@@ -1488,6 +1490,51 @@ private fun FavoriteButton(
                 colorFilter = ColorFilter.tint(if (liked) ControlTint else ControlTintDim),
             )
         }
+    }
+}
+
+@Composable
+private fun LyricsActionsRow(
+    alpha: Float,
+    slideFraction: Float,
+    haptic: HapticFeedback,
+    onOpenLyricsSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lyricsSettings by MusicLibrary.settings.collectAsState()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                this.alpha = alpha
+                translationX = slideFraction * size.width
+            }
+            .padding(horizontal = PlayerSpacing.ProgressSideInset),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PageIconButton(
+            imageVector = MiuixIcons.Glass.EditSubtitle,
+            description = "歌词设置",
+            iconSize = 26.dp,
+            tint = ControlTintDim,
+            boxSize = LyricsActionsHeight,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                onOpenLyricsSettings()
+            },
+        )
+        PageIconButton(
+            imageVector = MiuixIcons.Glass.Translate,
+            description = "歌词翻译",
+            iconSize = 26.dp,
+            tint = if (lyricsSettings.showLyricsTranslation) ControlTint else ControlTintDim,
+            boxSize = LyricsActionsHeight,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                MusicLibrary.setShowLyricsTranslation(!lyricsSettings.showLyricsTranslation)
+            },
+        )
     }
 }
 

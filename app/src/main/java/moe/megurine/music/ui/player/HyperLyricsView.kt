@@ -57,6 +57,7 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,9 +88,11 @@ fun HyperLyricsView(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     horizontalInset: Dp? = null,
+    bottomReserve: Dp = 0.dp,
     onDismiss: (() -> Unit)? = null,
 ) {
     val settings by MusicLibrary.settings.collectAsState()
+    val reservePx = with(LocalDensity.current) { bottomReserve.toPx() }
     val playback by PlaybackController.state.collectAsState()
     val baseFontSize = settings.lyricFontSize
     val listState = rememberLazyListState(
@@ -170,7 +173,7 @@ fun HyperLyricsView(
                 val item = after.visibleItemsInfo.firstOrNull { it.index == currentIndex }
                 if (item != null) {
                     val d = item.offset + item.size / 2f -
-                        (after.viewportStartOffset + after.viewportEndOffset) / 2f
+                        (after.viewportStartOffset + after.viewportEndOffset) / 2f - reservePx / 2f
                     if (abs(d) > 0.5f) listState.dispatchRawDelta(d)
                 }
             } finally {
@@ -190,7 +193,7 @@ fun HyperLyricsView(
             val item = after.visibleItemsInfo.firstOrNull { it.index == currentIndex }
                 ?: return@LaunchedEffect
             val d = item.offset + item.size / 2f -
-                (after.viewportStartOffset + after.viewportEndOffset) / 2f
+                (after.viewportStartOffset + after.viewportEndOffset) / 2f - reservePx / 2f
             if (abs(d) > 0.5f) listState.animateScrollBy(d, LyricScrollSpec)
         } finally {
             scrollInCode.value = false
@@ -204,7 +207,9 @@ fun HyperLyricsView(
             .fillMaxSize()
             .then(browsingModifier),
     ) {
-        val half = maxHeight / 2 - 46.dp
+        val center = (maxHeight - bottomReserve).coerceAtLeast(0.dp) / 2
+        val half = center - 46.dp
+        val halfBottom = (maxHeight - center).coerceAtLeast(0.dp) - 46.dp
 
         if (lines.isEmpty()) {
             Box(
@@ -244,7 +249,7 @@ fun HyperLyricsView(
                     start = sideInset,
                     end = sideInset,
                     top = half.coerceAtLeast(0.dp),
-                    bottom = half.coerceAtLeast(0.dp),
+                    bottom = halfBottom.coerceAtLeast(0.dp),
                 ),
                 horizontalAlignment = if (centered) {
                     Alignment.CenterHorizontally

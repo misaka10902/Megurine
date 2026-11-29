@@ -71,6 +71,7 @@ internal fun PlayerStage(
     contentInset: Dp = 0.dp,
     coverOffsetY: Dp = 0.dp,
     fixedCoverSize: Dp? = null,
+    lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit = {},
 ) {
 
@@ -102,6 +103,7 @@ internal fun PlayerStage(
                 contentInset = contentInset,
                 coverOffsetY = coverOffsetY,
                 fixedCoverSize = fixedCoverSize,
+                lyricBottomReserve = lyricBottomReserve,
                 onPageProgress = onPageProgress,
             )
         } else {
@@ -126,6 +128,7 @@ internal fun PlayerStage(
                 contentInset = contentInset,
                 coverOffsetY = coverOffsetY,
                 fixedCoverSize = fixedCoverSize,
+                lyricBottomReserve = lyricBottomReserve,
                 onPageProgress = onPageProgress,
             )
         }
@@ -154,6 +157,7 @@ private fun SwipeSwitchStage(
     contentInset: Dp,
     coverOffsetY: Dp,
     fixedCoverSize: Dp? = null,
+    lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
 ) {
     val pagerState = rememberPagerState(
@@ -213,6 +217,7 @@ private fun SwipeSwitchStage(
                 showTranslation = showTranslation,
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
+                bottomReserve = lyricBottomReserve,
                 onDismiss = null,
             )
         }
@@ -241,6 +246,7 @@ private fun TapSwitchStage(
     contentInset: Dp,
     coverOffsetY: Dp,
     fixedCoverSize: Dp? = null,
+    lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
 ) {
     LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
@@ -259,6 +265,7 @@ private fun TapSwitchStage(
                 showTranslation = showTranslation,
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
+                bottomReserve = lyricBottomReserve,
                 onDismiss = { onShowLyricsChange(false) },
             )
         } else {
@@ -341,6 +348,7 @@ internal fun PlayerLyricLayer(
     showTranslation: Boolean,
     lyricCentered: Boolean,
     lyricInset: Dp?,
+    bottomReserve: Dp = 0.dp,
     onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -358,6 +366,7 @@ internal fun PlayerLyricLayer(
                     onSeek = { state.seekTo(it) },
                     modifier = Modifier.fillMaxSize(),
                     horizontalInset = lyricInset,
+                    bottomReserve = bottomReserve,
                     onDismiss = onDismiss,
                 )
             }
