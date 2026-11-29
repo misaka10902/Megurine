@@ -28,11 +28,16 @@ import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.NetCover
@@ -313,11 +318,36 @@ internal fun PlayerCoverLayer(
             .coerceAtMost(maxSizeForOffset)
             .coerceAtLeast(0.dp)
         val appliedOffset = desiredOffset.coerceAtMost(((maxHeight - coverSize) / 2).coerceAtLeast(0.dp))
+        val sheet = state.sheet
+        val transform = LocalSheetTransform.current
+        val sharedArtwork = LocalSharedArtwork.current
+        val density = LocalDensity.current
         Box(
             modifier = Modifier
                 .offset(y = appliedOffset)
                 .size(coverSize)
                 .coverFrame(circular, pageCorner)
+                .graphicsLayer { alpha = if (sharedArtwork) 0f else 1f }
+                .onGloballyPositioned { coords ->
+                    val origin = coords.positionInRoot()
+                    val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
+                    val rect = Rect(
+                        (origin.x - transform.origin.x) / scale,
+                        (origin.y - transform.origin.y) / scale,
+                        (origin.x - transform.origin.x) / scale + coords.size.width / scale,
+                        (origin.y - transform.origin.y) / scale + coords.size.height / scale,
+                    )
+                    val previous = sheet.pageArtworkBounds
+                    if (abs(previous.left - rect.left) > 0.75f ||
+                        abs(previous.top - rect.top) > 0.75f ||
+                        abs(previous.width - rect.width) > 0.75f ||
+                        abs(previous.height - rect.height) > 0.75f
+                    ) {
+                        sheet.pageArtworkBounds = rect
+                    }
+                    val corner = if (circular) coords.size.width / 2f else with(density) { pageCorner.toPx() }
+                    if (abs(sheet.pageArtworkCorner - corner) > 0.5f) sheet.pageArtworkCorner = corner
+                }
                 .then(
                     if (track.hasSong) {
                         Modifier
