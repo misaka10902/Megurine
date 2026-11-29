@@ -21,7 +21,9 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -322,6 +324,35 @@ internal fun PlayerCoverLayer(
         val transform = LocalSheetTransform.current
         val sharedArtwork = LocalSharedArtwork.current
         val density = LocalDensity.current
+        val layoutRect = remember { mutableStateOf(Rect.Zero) }
+
+        fun report(scale: Float) {
+            val rect = layoutRect.value
+            if (rect.width <= 0f || rect.height <= 0f) return
+            val applied = scale.coerceIn(0.05f, 1f)
+            val halfWidth = rect.width * applied / 2f
+            val halfHeight = rect.height * applied / 2f
+            val visible = Rect(
+                rect.center.x - halfWidth,
+                rect.center.y - halfHeight,
+                rect.center.x + halfWidth,
+                rect.center.y + halfHeight,
+            )
+            val previous = sheet.pageArtworkBounds
+            if (abs(previous.left - visible.left) > 0.15f ||
+                abs(previous.top - visible.top) > 0.15f ||
+                abs(previous.width - visible.width) > 0.15f ||
+                abs(previous.height - visible.height) > 0.15f
+            ) {
+                sheet.pageArtworkBounds = visible
+            }
+            val base = if (circular) rect.width / 2f else with(density) { pageCorner.toPx() }
+            if (abs(sheet.pageArtworkCorner - base * applied) > 0.15f) {
+                sheet.pageArtworkCorner = base * applied
+            }
+        }
+
+        SideEffect { report(coverScale) }
         Box(
             modifier = Modifier
                 .offset(y = appliedOffset)
@@ -331,22 +362,13 @@ internal fun PlayerCoverLayer(
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
-                    val rect = Rect(
+                    layoutRect.value = Rect(
                         (origin.x - transform.origin.x) / scale,
                         (origin.y - transform.origin.y) / scale,
                         (origin.x - transform.origin.x) / scale + coords.size.width / scale,
                         (origin.y - transform.origin.y) / scale + coords.size.height / scale,
                     )
-                    val previous = sheet.pageArtworkBounds
-                    if (abs(previous.left - rect.left) > 0.75f ||
-                        abs(previous.top - rect.top) > 0.75f ||
-                        abs(previous.width - rect.width) > 0.75f ||
-                        abs(previous.height - rect.height) > 0.75f
-                    ) {
-                        sheet.pageArtworkBounds = rect
-                    }
-                    val corner = if (circular) coords.size.width / 2f else with(density) { pageCorner.toPx() }
-                    if (abs(sheet.pageArtworkCorner - corner) > 0.5f) sheet.pageArtworkCorner = corner
+                    report(coverScale)
                 }
                 .then(
                     if (track.hasSong) {

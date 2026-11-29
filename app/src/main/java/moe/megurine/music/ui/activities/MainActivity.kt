@@ -1580,6 +1580,15 @@ fun HyperApp() {
                         onTabSelected = selectTab,
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
+                        offsetY = {
+                            val sheet = playerState.sheet
+                            val bounds = sheet.barBounds
+                            if (bounds.height > 0f) {
+                                sheet.containerRect(sheet.progress).bottom - bounds.bottom
+                            } else {
+                                0f
+                            }
+                        },
                         trailingAction = if (showSearchButton) {
                             {
                                 GlassIconButton(

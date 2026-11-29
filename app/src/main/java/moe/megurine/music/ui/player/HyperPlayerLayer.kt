@@ -1,6 +1,10 @@
 package moe.megurine.music.ui.player
 
 import androidx.activity.compose.BackHandler
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.RoundedCorner
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,7 +29,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -37,6 +44,8 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.material.GlassShape
 import kotlin.math.roundToInt
+
+private const val ScreenCornerCutoff = 0.999f
 
 @Composable
 fun HyperPlayerLayer(
@@ -88,7 +97,14 @@ fun HyperPlayerLayer(
         }
         val artwork = if (artworkAreaReady) PlayerArtwork.peek(state.track.coverUrl)?.first else null
 
-        fun cornerPx(): Float = (barCornerPx * (1f - sheet.progress.coerceIn(0f, 1f))).coerceAtLeast(0f)
+        val screenCornerPx = rememberDeviceCornerPx()
+        val deviceCornerPx = if (rememberUsesScreenCorners()) screenCornerPx else 0f
+
+        fun cornerPx(): Float {
+            val p = sheet.progress.coerceIn(0f, 1f)
+            if (p >= ScreenCornerCutoff) return 0f
+            return lerpF(barCornerPx, deviceCornerPx, p)
+        }
 
         CompositionLocalProvider(
             LocalSheetTransform provides transform,
@@ -198,6 +214,40 @@ fun HyperPlayerLayer(
             }
         }
     }
+}
+
+@Composable
+private fun rememberDeviceCornerPx(): Float {
+    val view = LocalView.current
+    val configuration = LocalConfiguration.current
+    return remember(view, configuration.screenWidthDp, configuration.screenHeightDp) {
+        (view.rootWindowInsets
+            ?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)
+            ?.radius ?: 0).toFloat()
+    }
+}
+
+@Composable
+private fun rememberUsesScreenCorners(): Boolean {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration.screenWidthDp, configuration.screenHeightDp) {
+        val activity = context.findActivity() ?: return@remember false
+        if (activity.isInMultiWindowMode || activity.isInPictureInPictureMode) return@remember false
+        val windowManager = activity.windowManager
+        val current = windowManager.currentWindowMetrics.bounds
+        val maximum = windowManager.maximumWindowMetrics.bounds
+        current.width() >= maximum.width() && current.height() >= maximum.height()
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var target: Context? = this
+    while (target != null) {
+        if (target is Activity) return target
+        target = (target as? ContextWrapper)?.baseContext
+    }
+    return null
 }
 
 @Composable
