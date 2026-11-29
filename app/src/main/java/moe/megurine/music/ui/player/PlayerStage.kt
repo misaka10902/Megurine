@@ -364,21 +364,33 @@ internal fun PlayerCoverLayer(
             modifier = Modifier
                 .offset(y = appliedOffset)
                 .size(coverSize)
-                .coverFrame(circular, pageCorner)
+                // graphicsLayer 放在投影之前：alpha / 位移同时作用于投影，
+                // 封面隐藏（飞行交接）时不会留下一块静止的阴影。
                 .graphicsLayer {
                     alpha = if (sharedArtwork) 0f else 1f
                     val p = sheet.progress.coerceIn(0f, 1f)
-                    if (track.hasSong) {
-                        // 舞台根层给歌词加了 translationY=contentDriftY(p)，但有歌封面必须抵消：
-                        // 飞行封面终点取的是不受 graphicsLayer 影响的 layout 坐标(pageArtworkBounds)，
-                        // 封面层若跟着舞台下移，就会与飞行终点错位、交接时顿挫、看起来没包在容器里。
-                        // 抵消后封面层留在飞行坐标系，歌词仍随舞台下移，两者互不影响。
-                        translationY = -sheet.contentDriftY(p)
-                    } else {
-                        // 空状态封面没有飞行层，跟随舞台下移，只按 Melox 内容层曲线渐隐。
+                    // 舞台根层给歌词加了 translationY=contentDriftY(p)，但封面必须抵消：
+                    // 飞行封面终点取的是不受 graphicsLayer 影响的 layout 坐标(pageArtworkBounds)，
+                    // 封面层若跟着舞台下移，就会与飞行终点错位、交接时顿挫、看起来没包在容器里。
+                    // 抵消后封面层留在飞行坐标系，歌词仍随舞台下移，两者互不影响。
+                    translationY = -sheet.contentDriftY(p)
+                    if (!track.hasSong) {
+                        // 空封面靠飞行层里的占位块交接，页面这层仍按 Melox 内容层曲线渐隐。
                         alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
+                .then(
+                    if (track.hasSong) {
+                        // Melox 同款封面投影（只给真实专辑加，空状态是半透明占位块）。
+                        Modifier.playerArtworkShadow(
+                            cornerRadius = if (circular) coverSize / 2 else pageCorner,
+                            circular = circular,
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .coverFrame(circular, pageCorner)
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
