@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -66,8 +65,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -295,8 +292,11 @@ fun HyperMiniPlayer(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            MiniPlayPauseControl(
-                isPlaying = state.isPlaying,
+            PlayPauseButton(
+                playing = state.isPlaying,
+                tint = MiuixTheme.colorScheme.onSurface,
+                boxSize = 36.dp,
+                iconSize = 22.dp,
                 onClick = { state.togglePlayPause() },
             )
             MiniPlayerControl(
@@ -307,60 +307,6 @@ fun HyperMiniPlayer(
             )
         }
     }
-    }
-}
-
-@Composable
-private fun MiniPlayPauseControl(
-    isPlaying: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val progress by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-        label = "miniPlayPause",
-    )
-    val tint = MiuixTheme.colorScheme.onSurface
-
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            imageVector = MiuixIcons.Pause,
-            contentDescription = "暂停",
-            modifier = Modifier
-                .size(22.dp)
-                .graphicsLayer {
-                    alpha = progress
-                    val s = 0.76f + 0.24f * progress
-                    scaleX = s
-                    scaleY = s
-                    rotationZ = -32f * (1f - progress)
-                },
-            colorFilter = ColorFilter.tint(tint),
-        )
-        Image(
-            imageVector = MiuixIcons.Play,
-            contentDescription = "播放",
-            modifier = Modifier
-                .size(22.dp)
-                .graphicsLayer {
-                    alpha = 1f - progress
-                    val s = 0.76f + 0.24f * (1f - progress)
-                    scaleX = s
-                    scaleY = s
-                    rotationZ = 32f * progress
-                },
-            colorFilter = ColorFilter.tint(tint),
-        )
     }
 }
 
