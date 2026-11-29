@@ -70,6 +70,7 @@ internal fun PlayerStage(
     alignment: Alignment = Alignment.Center,
     contentInset: Dp = 0.dp,
     coverOffsetY: Dp = 0.dp,
+    fixedCoverSize: Dp? = null,
     onPageProgress: (Float) -> Unit = {},
 ) {
 
@@ -100,6 +101,7 @@ internal fun PlayerStage(
                 alignment = alignment,
                 contentInset = contentInset,
                 coverOffsetY = coverOffsetY,
+                fixedCoverSize = fixedCoverSize,
                 onPageProgress = onPageProgress,
             )
         } else {
@@ -123,6 +125,7 @@ internal fun PlayerStage(
                 alignment = alignment,
                 contentInset = contentInset,
                 coverOffsetY = coverOffsetY,
+                fixedCoverSize = fixedCoverSize,
                 onPageProgress = onPageProgress,
             )
         }
@@ -150,6 +153,7 @@ private fun SwipeSwitchStage(
     alignment: Alignment,
     contentInset: Dp,
     coverOffsetY: Dp,
+    fixedCoverSize: Dp? = null,
     onPageProgress: (Float) -> Unit,
 ) {
     val pagerState = rememberPagerState(
@@ -197,6 +201,7 @@ private fun SwipeSwitchStage(
                 contentInset = contentInset,
                 alignment = alignment,
                 offsetY = coverOffsetY,
+                fixedSize = fixedCoverSize,
                 onTap = null,
             )
         } else {
@@ -235,6 +240,7 @@ private fun TapSwitchStage(
     alignment: Alignment,
     contentInset: Dp,
     coverOffsetY: Dp,
+    fixedCoverSize: Dp? = null,
     onPageProgress: (Float) -> Unit,
 ) {
     LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
@@ -266,6 +272,7 @@ private fun TapSwitchStage(
                 contentInset = contentInset,
                 alignment = alignment,
                 offsetY = coverOffsetY,
+                fixedSize = fixedCoverSize,
                 onTap = if (allowLyricSwitch) ({ onShowLyricsChange(true) }) else null,
             )
         }
@@ -283,6 +290,7 @@ internal fun PlayerCoverLayer(
     contentInset: Dp,
     alignment: Alignment,
     offsetY: Dp = 0.dp,
+    fixedSize: Dp? = null,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -294,7 +302,7 @@ internal fun PlayerCoverLayer(
 
         val desiredOffset = offsetY.coerceAtLeast(0.dp)
         val maxSizeForOffset = (maxHeight - desiredOffset * 2).coerceAtLeast(0.dp)
-        val coverSize = (minOf(contentWidth, maxHeight) * coverFraction)
+        val coverSize = fixedSize ?: (minOf(contentWidth, maxHeight) * coverFraction)
             .coerceAtMost(maxSizeForOffset)
             .coerceAtLeast(0.dp)
         val appliedOffset = desiredOffset.coerceAtMost(((maxHeight - coverSize) / 2).coerceAtLeast(0.dp))
