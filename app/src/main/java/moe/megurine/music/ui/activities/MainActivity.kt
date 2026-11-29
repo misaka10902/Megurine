@@ -2007,9 +2007,12 @@ fun HyperApp() {
                 onDismiss = { showSleepTimer = false },
             )
 
+        }
+
         HyperPlayerLayer(
             state = playerState,
             contentBackdrop = playerPageLayer,
+            glassBackdrop = activeBackdrop,
             onOpenQueue = { showQueueSheet = true },
             onOpenSleepTimer = { showSleepTimer = true },
             onMore = {
@@ -2017,8 +2020,6 @@ fun HyperApp() {
                 if (current != null) openMore(current, null, "删除歌曲")
             },
         )
-
-        }
     }
     }
 }
