@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
@@ -22,20 +21,23 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.min
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -117,97 +119,92 @@ fun HyperPlayerLayer(
             LocalSharedArtwork provides (artwork != null),
         ) {
             Box(Modifier.fillMaxSize()) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (shadowVisible) Modifier.floatingBarShadow() else Modifier)
-                                .graphicsLayer {
-                                    clip = true
-                                    shape = RoundedCornerShape(cornerPx())
-                                },
-                        ) {
-                            if (glassVisible) {
-                                val corner = with(density) { cornerPx().toDp() }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .floatingBarGlass(
-                                            backdrop = glassBackdrop,
-                                            shape = GlassShape(
-                                                CornerSize(corner),
-                                                CornerSize(corner),
-                                                CornerSize(corner),
-                                                CornerSize(corner),
-                                            ),
-                                            enabled = advancedMaterial,
-                                        ),
-                                )
-                            }
-
-                            MiniPlayerBarContent(
-                                state = state,
-                                barHeight = barHeight,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .width(barWidth)
-                                    .height(barHeight)
-                                    .graphicsLayer {
-                                        alpha = 1f - easeOutCubic(sheet.progress / PlayerSheetSpec.MiniContentEnd)
-                                    },
-                                coverAlpha = { if (artwork != null) 0f else 1f },
-                                interactive = false,
-                                onOpenQueue = onOpenQueue,
+                if (glassVisible) {
+                    val rect = sheet.containerRect(sheet.progress.coerceIn(0f, 1f))
+                    val corner = with(density) { cornerPx().toDp() }
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+                            .size(
+                                with(density) { rect.width.coerceAtLeast(1f).toDp() },
+                                with(density) { rect.height.coerceAtLeast(1f).toDp() },
                             )
+                            .then(if (shadowVisible) Modifier.floatingBarShadow() else Modifier)
+                            .clip(RoundedCornerShape(corner))
+                            .floatingBarGlass(
+                                backdrop = glassBackdrop,
+                                shape = GlassShape(
+                                    CornerSize(corner),
+                                    CornerSize(corner),
+                                    CornerSize(corner),
+                                    CornerSize(corner),
+                                ),
+                                enabled = advancedMaterial,
+                            ),
+                    )
+                }
 
-                            Box(
-                                modifier = Modifier
-                                    .requiredSize(
-                                        with(density) { windowWidthPx.toDp() },
-                                        with(density) { windowHeightPx.toDp() },
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            val rect = sheet.containerRect(sheet.progress.coerceIn(0f, 1f))
+                            val radius = cornerPx()
+                            clipPath(
+                                Path().apply {
+                                    addRoundRect(
+                                        RoundRect(
+                                            left = rect.left,
+                                            top = rect.top,
+                                            right = rect.right,
+                                            bottom = rect.bottom,
+                                            topLeftCornerRadius = CornerRadius(min(radius, rect.width / 2f)),
+                                            topRightCornerRadius = CornerRadius(min(radius, rect.width / 2f)),
+                                            bottomRightCornerRadius = CornerRadius(min(radius, rect.width / 2f)),
+                                            bottomLeftCornerRadius = CornerRadius(min(radius, rect.width / 2f)),
+                                        )
                                     )
-                                    .graphicsLayer {
-                                        scaleX = transform.scale
-                                        scaleY = transform.scale
-                                        transformOrigin = TransformOrigin(0f, 0f)
-                                        alpha = easeInCubic(sheet.progress / PlayerSheetSpec.HandoffEnd)
-                                    }
-                                    .then(
-                                        if (contentBackdrop != null) {
-                                            Modifier.layerBackdrop(contentBackdrop)
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .playerSheetDrag(sheet),
+                                },
                             ) {
-                                HyperPlayerPageContent(
-                                    state = state,
-                                    onOpenQueue = onOpenQueue,
-                                    onMore = onMore,
-                                    onOpenSleepTimer = onOpenSleepTimer,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                                this@drawWithContent.drawContent()
                             }
                         }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                ) { measurables, constraints ->
-                    val progress = sheet.progress.coerceIn(0f, 1f)
-                    val rect = sheet.containerRect(progress)
-                    transform.origin = rect.topLeft
-                    transform.scale = if (windowWidthPx > 0f) {
-                        (rect.width / windowWidthPx).coerceAtLeast(0.0001f)
-                    } else {
-                        1f
-                    }
-                    val width = rect.width.roundToInt().coerceIn(0, windowWidth)
-                    val height = rect.height.roundToInt().coerceIn(0, windowHeight)
-                    val placeable = measurables.first().measure(Constraints.fixed(width, height))
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.place(rect.left.roundToInt(), rect.top.roundToInt())
-                    }
+                        .graphicsLayer {
+                            alpha = easeInCubic(sheet.progress / PlayerSheetSpec.HandoffEnd)
+                        }
+                        .then(
+                            if (contentBackdrop != null) {
+                                Modifier.layerBackdrop(contentBackdrop)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .playerSheetDrag(sheet),
+                ) {
+                    HyperPlayerPageContent(
+                        state = state,
+                        onOpenQueue = onOpenQueue,
+                        onMore = onMore,
+                        onOpenSleepTimer = onOpenSleepTimer,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                if (sheet.progress < PlayerSheetSpec.MiniContentEnd) {
+                    MiniPlayerBarContent(
+                        state = state,
+                        barHeight = barHeight,
+                        modifier = Modifier
+                            .offset { IntOffset(bar.left.roundToInt(), bar.top.roundToInt()) }
+                            .width(barWidth)
+                            .height(barHeight)
+                            .graphicsLayer {
+                                alpha = 1f - easeOutCubic(sheet.progress / PlayerSheetSpec.MiniContentEnd)
+                            },
+                        coverAlpha = { if (artwork != null) 0f else 1f },
+                        interactive = false,
+                        onOpenQueue = onOpenQueue,
+                    )
                 }
 
                 if (artwork != null) {
