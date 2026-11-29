@@ -190,7 +190,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                             title = "开源许可",
                             summary = "GPL-3.0",
                             onClick = {
-                                openUrl(context, "https://www.gnu.org/licenses/gpl-3.0.zh.html")
+                                openUrl(context, "https://www.gnu.org/licenses/gpl-3.0.en.html")
                             },
                         )
                         ArrowPreference(
