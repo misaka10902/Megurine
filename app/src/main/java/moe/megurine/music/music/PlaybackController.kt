@@ -71,6 +71,9 @@ object PlaybackController {
 
     private var errorRetryCount = 0
 
+    // 仅用于让暂停按键的 UI 图标立即响应：音频淡出仍走原逻辑，不改。
+    @Volatile private var uiPausePending = false
+
     private val _playBarLyric = MutableStateFlow("")
     val playBarLyric: StateFlow<String> = _playBarLyric
     private var liveLyricSongId: String = ""
@@ -365,7 +368,7 @@ object PlaybackController {
         _state.update {
             it.copy(
                 song = current ?: it.song,
-                isPlaying = p.isPlaying,
+                isPlaying = if (uiPausePending) false else p.isPlaying,
                 isLoading = p.playbackState == Player.STATE_BUFFERING,
                 positionMs = if (radio) {
                     radioPositionMs()
@@ -445,6 +448,7 @@ object PlaybackController {
             return
         }
         fadeJob?.cancel()
+        uiPausePending = false
         p.volume = MusicLibrary.settings.value.volume
         bufferWatchSongHasPlayed = false
         errorRetryCount = 0
@@ -557,6 +561,8 @@ object PlaybackController {
         if (p.playbackState == Player.STATE_IDLE) p.prepare()
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
+        uiPausePending = false
+        sync()
         if (!MusicLibrary.settings.value.audioFade) {
             p.volume = target
             p.play()
@@ -577,7 +583,12 @@ object PlaybackController {
         val p = player ?: return
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
+        // 按键 UI 立即响应：先置标志并同步一次，图标立刻切到播放态；
+        // 音频淡出仍按原 fadeSteps/fadeStepMs 走，p.pause() 时机不变。
+        uiPausePending = true
+        sync()
         if (!MusicLibrary.settings.value.audioFade) {
+            uiPausePending = false
             p.pause()
             return
         }
@@ -589,6 +600,8 @@ object PlaybackController {
             }
             p.pause()
             p.volume = target
+            uiPausePending = false
+            sync()
         }
     }
 
@@ -661,6 +674,7 @@ object PlaybackController {
     fun setVolume(volume: Float) {
         val v = volume.coerceIn(0f, 1f)
         fadeJob?.cancel()
+        uiPausePending = false
         player?.volume = v
         _state.update { it.copy(volume = v) }
     }
