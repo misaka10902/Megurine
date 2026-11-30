@@ -184,7 +184,7 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(scheme.surfaceContainer, RoundedCornerShape(20.dp)),
+                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp)),
                 ) {
                     LazyColumn(
                         state = listState,

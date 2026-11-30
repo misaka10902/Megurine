@@ -107,6 +107,9 @@ import kotlinx.coroutines.launch
 
 private val ArtistPickerRowHeight = 52.dp
 
+/** 全局 bottomsheet 内容卡片固定不透明度（半透明卡片）。 */
+internal const val SheetCardAlpha = 0.6f
+
 @Composable
 fun HyperSheet(
     visible: Boolean,
@@ -221,7 +224,7 @@ fun SheetCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         content = content,
     )
@@ -289,7 +292,7 @@ fun TrackMoreSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(scheme.surfaceContainer, RoundedCornerShape(20.dp))
+                    .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
                     .pointerInput(target.name) {
                         detectTapGestures(
                             onLongPress = {
@@ -352,7 +355,7 @@ fun TrackMoreSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(scheme.surfaceContainer, RoundedCornerShape(20.dp))
+                    .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 MenuEntry(MiuixIcons.Add, "下一首播放") { onDismiss(); onPlayNext(target) }
@@ -708,7 +711,7 @@ fun ArtistPickerSheet(
                         .fillMaxWidth()
                         .height(cardHeight)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(scheme.surfaceContainer),
+                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
                 ) {
                     LazyColumn(
                         state = listState,
