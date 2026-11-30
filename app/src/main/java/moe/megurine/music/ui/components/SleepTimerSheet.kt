@@ -107,7 +107,7 @@ fun SleepTimerSheet(
                     .fillMaxWidth()
                     .height(cardHeight)
                     .clip(GlassShape(14.dp))
-                    .background(scheme.surfaceContainer),
+                    .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
             ) {
                 Row(
                     modifier = Modifier
@@ -171,7 +171,7 @@ fun SleepTimerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(GlassShape(14.dp))
-                    .background(scheme.surfaceContainer)
+                    .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
