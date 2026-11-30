@@ -55,7 +55,7 @@ data class WallpaperState(
     val blur: Float = 0f,
     val dim: Float = 0.2f,
 
-    val cardOpacity: Float = 0.4f,
+    val cardOpacity: Float = 0.8f,
     val cardBlur: Float = 0f,
     val version: Int = 0,
 )
@@ -77,7 +77,7 @@ object WallpaperManager {
 
     const val MAX_BLUR = 15f
     const val MAX_DIM = 0.85f
-    const val MIN_CARD_OPACITY = 0.3f
+    const val MIN_CARD_OPACITY = 0.1f
     const val MAX_CARD_BLUR = 50f
 
     private val _state = MutableStateFlow(WallpaperState())
@@ -115,7 +115,7 @@ object WallpaperManager {
             hasImage = file().exists(),
             blur = prefs.getFloat(KEY_BLUR, 0f).coerceIn(0f, MAX_BLUR),
             dim = prefs.getFloat(KEY_DIM, 0.2f).coerceIn(0f, MAX_DIM),
-            cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.4f).coerceIn(MIN_CARD_OPACITY, 1f),
+            cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.8f).coerceIn(MIN_CARD_OPACITY, 1f),
             cardBlur = prefs.getFloat(KEY_CARD_BLUR, 0f).coerceIn(0f, MAX_CARD_BLUR),
         )
         startRenderPipeline()

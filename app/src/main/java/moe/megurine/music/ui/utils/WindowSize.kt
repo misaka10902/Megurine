@@ -1,11 +1,18 @@
 package moe.megurine.music.ui.utils
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.music.LocalRailContentInset
 
 data class WindowSizeDp(val width: Dp, val height: Dp)
 
@@ -31,9 +38,37 @@ fun isLargeScreen(size: WindowSizeDp): Boolean {
 }
 
 
+/**
+ * 列表列数：Melox `responsiveGridColumnCount` 同款算法——按可用宽度能放下几列决定，
+ * 不再按屏幕形态写死 1/2。单元格最小宽度取 320dp，尽量不改变控件本身的尺寸，
+ * 只是把多出来的横向空间切成更多的列。
+ */
+fun responsiveColumnCount(
+    availableWidth: Dp,
+    horizontalPadding: Dp = 32.dp,
+    minimumCellWidth: Dp = 280.dp,
+    spacing: Dp = 12.dp,
+    minimumColumns: Int = 1,
+    maximumColumns: Int = 4,
+): Int {
+    if (availableWidth <= 0.dp) return minimumColumns
+    val contentWidth = (availableWidth - horizontalPadding).coerceAtLeast(0.dp)
+    val measured = ((contentWidth + spacing) / (minimumCellWidth + spacing)).toInt()
+    return measured.coerceIn(minimumColumns, maximumColumns)
+}
+
 @Composable
-@ReadOnlyComposable
-fun songColumns(): Int = if (isLargeScreen(rememberWindowSizeDp())) 2 else 1
+fun songColumns(): Int {
+    val size = rememberWindowSizeDp()
+    if (size.width <= 0.dp) return 1
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val available = (
+        size.width - LocalRailContentInset.current -
+            cutout.calculateStartPadding(LayoutDirection.Ltr) -
+            cutout.calculateEndPadding(LayoutDirection.Ltr)
+        ).coerceAtLeast(0.dp)
+    return responsiveColumnCount(available)
+}
 
 
 fun contentFraction(columns: Int): Float = if (columns >= 2) 0.9f else 1f

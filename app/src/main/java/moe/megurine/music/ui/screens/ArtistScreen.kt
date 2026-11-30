@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -291,8 +292,10 @@ fun ArtistScreen(
 
 
     val railInset = LocalRailContentInset.current
-    val contentStart = railInset + WindowInsets.displayCutout.asPaddingValues()
-        .calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val contentStart = railInset + cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
+    // 右侧摄像头/挖孔避让（横屏反向放置时挖孔在内容右侧）。
+    val contentEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -308,7 +311,7 @@ fun ArtistScreen(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize().padding(start = contentStart),
+                modifier = Modifier.fillMaxSize().padding(start = contentStart, end = contentEnd),
                 beyondViewportPageCount = 1,
             ) { tab ->
                 LazyColumn(
