@@ -309,7 +309,11 @@ fun ExploreScreen(
                     endPadding = titleEnd,
                 )
 
-                RadioModeCard(onOpen = onOpenRadio)
+                RadioModeCard(
+                    onOpen = onOpenRadio,
+                    startPadding = cardStart,
+                    endPadding = cardEnd,
+                )
 
                 Spacer(Modifier.height(20.dp))
 
@@ -421,12 +425,16 @@ private fun ExploreEmptyCard(
 
 
 @Composable
-private fun RadioModeCard(onOpen: () -> Unit) {
+private fun RadioModeCard(
+    onOpen: () -> Unit,
+    startPadding: Dp = 20.dp,
+    endPadding: Dp = 20.dp,
+) {
     val shape = rememberSquircleShape(20.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(start = startPadding, end = endPadding)
             .clip(shape)
             .background(Color(0xFF0B0908))
             .clickable(

@@ -108,7 +108,7 @@ import kotlinx.coroutines.launch
 private val ArtistPickerRowHeight = 52.dp
 
 /** 全局 bottomsheet 内容卡片固定不透明度（半透明卡片）。 */
-internal const val SheetCardAlpha = 0.6f
+internal const val SheetCardAlpha = 0.4f
 
 @Composable
 fun HyperSheet(

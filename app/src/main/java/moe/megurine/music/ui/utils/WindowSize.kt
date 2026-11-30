@@ -67,7 +67,32 @@ fun songColumns(): Int {
             cutout.calculateStartPadding(LayoutDirection.Ltr) -
             cutout.calculateEndPadding(LayoutDirection.Ltr)
         ).coerceAtLeast(0.dp)
-    return responsiveColumnCount(available)
+    // 歌曲列表最多两列：三列以上单曲信息会被压缩得很难看。
+    return responsiveColumnCount(available, maximumColumns = 2)
+}
+
+/**
+ * 歌单网格列数：卡片尺寸基本固定（最小 150dp），只按可用宽度决定列数，
+ * 避免不同分辨率下"永远是 4 列但卡片忽大忽小"。
+ */
+@Composable
+fun playlistColumns(): Int {
+    val size = rememberWindowSizeDp()
+    if (size.width <= 0.dp) return 2
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val available = (
+        size.width - LocalRailContentInset.current -
+            cutout.calculateStartPadding(LayoutDirection.Ltr) -
+            cutout.calculateEndPadding(LayoutDirection.Ltr)
+        ).coerceAtLeast(0.dp)
+    return responsiveColumnCount(
+        availableWidth = available,
+        horizontalPadding = 32.dp,
+        minimumCellWidth = 150.dp,
+        spacing = 12.dp,
+        minimumColumns = 2,
+        maximumColumns = 6,
+    )
 }
 
 
