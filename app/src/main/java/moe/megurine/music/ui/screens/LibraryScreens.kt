@@ -85,6 +85,7 @@ import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isLargeScreen
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
+import moe.megurine.music.ui.utils.playlistColumns
 import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.effects.miuix.cardGlass
@@ -293,6 +294,7 @@ fun PlaylistScreen(
 ) {
     val playlists by MusicLibrary.playlists.collectAsState()
     val scheme = MiuixTheme.colorScheme
+    val playlistCols = playlistColumns()
     val haptic = LocalHapticFeedback.current
     val pickCover = rememberPlaylistCoverPick()
 
@@ -447,7 +449,7 @@ fun PlaylistScreen(
     ) {
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(if (wideScreen) 4 else 2),
+        columns = GridCells.Fixed(playlistCols),
         modifier = insetModifier
             .fillMaxSize()
             .graphicsLayer { alpha = listAlpha.value }
