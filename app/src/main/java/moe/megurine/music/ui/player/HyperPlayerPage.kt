@@ -96,6 +96,7 @@ import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.buildLyrics
 import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetHeader
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -468,7 +469,7 @@ fun HyperPlayerPageContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainer),
+                    .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
             ) {
                 LyricsSettingsRows(includeTranslation = false)
             }
