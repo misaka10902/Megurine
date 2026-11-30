@@ -1541,14 +1541,8 @@ fun HyperApp() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-
-                            start = if (wideScreen) {
-                                railInset + 30.dp * railState.progress
-                            } else {
-                                0.dp
-                            },
-                        ),
+                        // 播放条两端都做摄像头避让；不再人为限制横屏 + 侧边栏时的左端边距。
+                        .padding(start = cutoutStart, end = cutoutEnd),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     HyperMiniPlayer(

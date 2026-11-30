@@ -79,7 +79,10 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.CoverSize
 import androidx.compose.ui.text.font.FontWeight
@@ -1111,9 +1114,14 @@ internal fun SearchHistorySection(
     clearing: Boolean = false,
     onClearFinished: () -> Unit = {},
 ) {
-    val scheme = MiuixTheme.colorScheme
+    // 没有搜索历史时整块不显示。
+    if (history.isEmpty() && !clearing) return
 
-    val chipBg = scheme.surfaceContainer.copy(alpha = cardGlassAlpha())
+    val scheme = MiuixTheme.colorScheme
+    // 胶囊灰度与搜索框一致（搜索框用的是 surfaceContainerHigh）。
+    val chipBg = scheme.surfaceContainerHigh
+    val headerColor = scheme.onSurfaceSecondary
+    val hPad = GlassTopAppBarDefaults.HorizontalPadding
 
     var removingKeywords by remember { mutableStateOf(setOf<String>()) }
     val clearScope = rememberCoroutineScope()
@@ -1123,6 +1131,7 @@ internal fun SearchHistorySection(
         }
     }
 
+    // 清除全部：先整体淡出，再真正清库，动画与原来一致。
     val clearAlpha = remember { Animatable(1f) }
     LaunchedEffect(clearing) {
         if (!clearing) {
@@ -1132,36 +1141,50 @@ internal fun SearchHistorySection(
         clearAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
         onClearFinished()
     }
-    val columns = songColumns()
-    val fraction = contentFraction(columns)
-    val sidePad = if (columns == 2) 0.dp else 28.dp
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+
     Column(
         modifier = Modifier
-            .fillMaxWidth(fraction)
+            .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(top = topPadding + 8.dp, bottom = 140.dp),
     ) {
-        Text(
-            text = "搜索历史",
-            color = scheme.onSurface,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = sidePad, end = sidePad, bottom = 16.dp),
-        )
-        if (history.isEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = hPad),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = "暂无搜索历史",
-                color = scheme.onSurfaceSecondary.copy(alpha = 0.75f),
-                fontSize = 14.sp,
-                modifier = Modifier.padding(start = sidePad),
+                text = "搜索历史",
+                color = headerColor,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
             )
-        } else {
-
-            Box(modifier = Modifier.graphicsLayer { alpha = clearAlpha.value }) {
-            Column {
+            Spacer(Modifier.weight(1f))
+            val clearInteraction = remember { MutableInteractionSource() }
+            Icon(
+                imageVector = MiuixIcons.Delete,
+                contentDescription = "清除搜索历史",
+                tint = headerColor,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clickable(
+                        interactionSource = clearInteraction,
+                        indication = null,
+                        enabled = !clearing,
+                        onClick = {
+                            clearScope.launch {
+                                delay(120)
+                                onClear()
+                            }
+                        },
+                    ),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Box(modifier = Modifier.graphicsLayer { alpha = clearAlpha.value }) {
             FlowRow(
-                modifier = Modifier.padding(start = sidePad, end = if (columns == 2) sidePad else 18.dp),
+                modifier = Modifier.padding(horizontal = hPad),
                 horizontalArrangement = Arrangement.Start,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1177,50 +1200,12 @@ internal fun SearchHistorySection(
                                     removingKeywords = removingKeywords + keyword
                                 }
                             },
-
                             onGone = { SearchHistoryStore.remove(keyword) },
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(28.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                val clearInteraction = remember { MutableInteractionSource() }
-                val clearBounce = rememberChipBounce(clearInteraction)
-                Box(
-                    modifier = Modifier
-                        .chipBounce(clearBounce)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(chipBg)
-                        .clickable(
-                            interactionSource = clearInteraction,
-                            indication = null,
-                            onClick = {
-
-                                clearScope.launch {
-                                    delay(120)
-                                    onClear()
-                                }
-                            },
-                        )
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "清除所有",
-                        color = scheme.primary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-            }
-            }
         }
-    }
     }
 }
 

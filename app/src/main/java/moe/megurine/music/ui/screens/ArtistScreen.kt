@@ -76,6 +76,7 @@ import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.glass.GlassContextBridge
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -99,7 +100,6 @@ private val ArtistHeaderGap = 12.dp
 private val ArtistAvatarSize = 61.dp
 
 private val ArtistAvatarBlockExtent = ArtistAvatarSize + 14.dp
-private val ArtistAlbumColumns = 3
 private val ArtistBottomReserve = 76.dp
 
 @Composable
@@ -113,6 +113,7 @@ fun ArtistScreen(
     onOpenAlbum: (String, String) -> Unit,
 ) {
     val columns = songColumns()
+    val albumColumns = artistAlbumColumns()
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -339,7 +340,7 @@ fun ArtistScreen(
                             albumsContent(
                                 albums = albums,
                                 loading = albumLoading,
-                                columns = ArtistAlbumColumns,
+                                columns = albumColumns,
                                 alpha = { index -> itemAlpha(index) },
                                 onOpenAlbum = onOpenAlbum,
                                 loadingMore = loadingMoreAlbums,
