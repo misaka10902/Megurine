@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -231,8 +232,9 @@ internal fun DetailPage(
     val railObstructionStart = LocalRailObstructionStart.current()
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
 
-    val cutoutStart = WindowInsets.displayCutout.asPaddingValues()
-        .calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
 
     val contentStartInset = LocalRailContentInset.current + cutoutStart
 
@@ -551,14 +553,14 @@ internal fun DetailPage(
                         onRefresh = refresh.onRefresh,
                         contentPadding = PaddingValues(top = topBarHeightDp + refresh.topInset),
                         refreshTexts = refresh.texts,
-                        modifier = Modifier.fillMaxSize().padding(start = contentStartInset),
+                        modifier = Modifier.fillMaxSize().padding(start = contentStartInset, end = cutoutEnd),
                     ) {
                         Box(Modifier.fillMaxSize().then(listModifier)) {
                             listBody()
                         }
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().padding(start = contentStartInset).then(listModifier)) {
+                    Box(Modifier.fillMaxSize().padding(start = contentStartInset, end = cutoutEnd).then(listModifier)) {
                         listBody()
                     }
                 }
@@ -567,7 +569,7 @@ internal fun DetailPage(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = contentStartInset)
+                        .padding(start = contentStartInset, end = cutoutEnd)
                         .padding(top = topBarHeightDp + headerHeightDp, bottom = 96.dp),
                 ) {
                     overlay()

@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -323,8 +324,10 @@ fun HyperApp() {
         0.dp
     }
 
-    val cutoutStart = WindowInsets.displayCutout.asPaddingValues()
-        .calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
+    // 摄像头/挖孔也可能在右侧（横屏反向摆放），两端都要避让。
+    val cutoutEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     val contentStartInset = railInset + cutoutStart
     val navCornerRadius = rememberNavSystemCornerRadius()
 
@@ -1130,7 +1133,7 @@ fun HyperApp() {
                         HorizontalPager(
                             state = pagerState,
 
-                            modifier = Modifier.fillMaxSize().padding(start = contentStartInset),
+                            modifier = Modifier.fillMaxSize(),
 
                             flingBehavior = pagerFlingBehavior,
 
@@ -1162,9 +1165,14 @@ fun HyperApp() {
                                 topInset = contentPadding.calculateTopPadding(),
                                 active = !overlayVisible && !playerState.isExpanded,
                                 scrollBehavior = exploreScrollBehavior,
+                                contentStartInset = contentStartInset,
+                                contentEndInset = cutoutEnd,
                             )
 
                             2 -> HistoryScreen(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(start = contentStartInset, end = cutoutEnd),
                                 onPlay = { list, index -> playList(list, index) },
                                 onMore = { song ->
                                     openMore(song, { s -> confirmDeleteHistory = s }, "从历史记录中删除")
@@ -1192,6 +1200,9 @@ fun HyperApp() {
                             )
 
                             1 -> PlaylistScreen(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(start = contentStartInset, end = cutoutEnd),
                                 onOpen = { playlist -> pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id)) },
                                 onCreate = {
                                     createForSongs = emptyList()
@@ -1205,6 +1216,9 @@ fun HyperApp() {
                             )
 
                             else -> SettingsScreen(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(start = contentStartInset, end = cutoutEnd),
                                 topInset = contentPadding.calculateTopPadding(),
                                 scrollBehavior = settingsScrollBehavior,
                                 hyperBackdrop = wallpaperBackdrop,
