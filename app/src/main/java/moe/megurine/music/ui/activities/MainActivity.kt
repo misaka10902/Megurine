@@ -1541,8 +1541,8 @@ fun HyperApp() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 播放条两端都做摄像头避让；不再人为限制横屏 + 侧边栏时的左端边距。
-                        .padding(start = cutoutStart, end = cutoutEnd),
+                        // 左端避让侧栏（随 rail 展开动画弹性收短）+ 摄像头；右端避让摄像头。
+                        .padding(start = cutoutStart + railInset, end = cutoutEnd),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     HyperMiniPlayer(

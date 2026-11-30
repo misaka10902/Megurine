@@ -1120,8 +1120,10 @@ internal fun SearchHistorySection(
     val scheme = MiuixTheme.colorScheme
     // 胶囊灰度与搜索框一致（搜索框用的是 surfaceContainerHigh）。
     val chipBg = scheme.surfaceContainerHigh
-    val headerColor = scheme.onSurfaceSecondary
+    // 与小标题（SectionHeading）一致：18sp / Bold / onSurface，距屏幕近端 26dp。
+    val headerColor = scheme.onSurface
     val hPad = GlassTopAppBarDefaults.HorizontalPadding
+    val headerPad = 26.dp
 
     var removingKeywords by remember { mutableStateOf(setOf<String>()) }
     val clearScope = rememberCoroutineScope()
@@ -1146,19 +1148,21 @@ internal fun SearchHistorySection(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            // 清除全部时，小标题与删除图标和条目一起淡出。
+            .graphicsLayer { alpha = clearAlpha.value }
             .padding(top = topPadding + 8.dp, bottom = 140.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = hPad),
+                .padding(horizontal = headerPad),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "搜索历史",
                 color = headerColor,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.weight(1f))
             val clearInteraction = remember { MutableInteractionSource() }
@@ -1182,7 +1186,7 @@ internal fun SearchHistorySection(
             )
         }
         Spacer(Modifier.height(16.dp))
-        Box(modifier = Modifier.graphicsLayer { alpha = clearAlpha.value }) {
+        Box {
             FlowRow(
                 modifier = Modifier.padding(horizontal = hPad),
                 horizontalArrangement = Arrangement.Start,
