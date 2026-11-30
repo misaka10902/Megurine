@@ -445,7 +445,12 @@ private fun ArtistTopBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .requiredHeight(ArtistAvatarSize)
-                            .graphicsLayer { alpha = avatarAlpha }
+                            .graphicsLayer {
+                                alpha = avatarAlpha
+                                // 对齐 Melox 艺术家页：头部内容随折叠整体上移出顶栏，
+                                // 而不是被容器高度压扁/硬切。
+                                translationY = -ArtistAvatarBlockExtent.toPx() * progress
+                            }
                             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
