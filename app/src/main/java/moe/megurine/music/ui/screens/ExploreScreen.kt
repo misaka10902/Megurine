@@ -141,6 +141,10 @@ fun ExploreScreen(
     topInset: Dp = 0.dp,
     active: Boolean = true,
     scrollBehavior: ScrollBehavior? = null,
+    // 内容左右内缩：起始侧含侧栏 + 摄像头避让，结束侧含右侧摄像头避让。
+    // 这里由页面自己加内缩（而不是外层统一 padding），"猜你想听"行才能铺满整屏左右滑动。
+    contentStartInset: Dp = 0.dp,
+    contentEndInset: Dp = 0.dp,
 ) {
     val scheme = MiuixTheme.colorScheme
     val history by MusicLibrary.history.collectAsState()
@@ -195,6 +199,10 @@ fun ExploreScreen(
 
     val titlePad = 26.dp
     val cardPad = 20.dp
+    val titleStart = titlePad + contentStartInset
+    val titleEnd = titlePad + contentEndInset
+    val cardStart = cardPad + contentStartInset
+    val cardEnd = cardPad + contentEndInset
 
     val cardShape = rememberSquircleShape(20.dp)
     val cardColors = cardGlassColors()
@@ -228,7 +236,12 @@ fun ExploreScreen(
                     ),
             ) {
 
-                SectionHeading(text = "猜你想听", horizontalPadding = titlePad)
+                SectionHeading(
+                    text = "猜你想听",
+                    horizontalPadding = 0.dp,
+                    startPadding = titleStart,
+                    endPadding = titleEnd,
+                )
 
                 AnimatedContent(
                     targetState = recommendSongs.isEmpty(),
@@ -252,7 +265,7 @@ fun ExploreScreen(
                             cornerRadius = 20.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = cardPad)
+                                .padding(start = cardStart, end = cardEnd)
                                 .cardGlass(cardShape),
                             insideMargin = PaddingValues(16.dp),
                             colors = cardColors,
@@ -266,8 +279,10 @@ fun ExploreScreen(
                     } else {
                         LazyRow(
                             state = recommendRowState,
+                            // 不跟随外层内缩：整行铺满屏幕宽度，滑动时可以钻到侧栏下方（侧栏绘制在上层）。
+                            // 内容仍从侧栏右侧开始，右侧留出摄像头避让。
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = cardPad),
+                            contentPadding = PaddingValues(start = cardStart, end = cardEnd),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
@@ -287,18 +302,28 @@ fun ExploreScreen(
 
                 Spacer(Modifier.height(20.dp))
 
-                SectionHeading(text = "电台模式", horizontalPadding = titlePad)
+                SectionHeading(
+                    text = "电台模式",
+                    horizontalPadding = 0.dp,
+                    startPadding = titleStart,
+                    endPadding = titleEnd,
+                )
 
                 RadioModeCard(onOpen = onOpenRadio)
 
                 Spacer(Modifier.height(20.dp))
 
-                SectionHeading(text = "我喜欢的歌曲", horizontalPadding = titlePad)
+                SectionHeading(
+                    text = "我喜欢的歌曲",
+                    horizontalPadding = 0.dp,
+                    startPadding = titleStart,
+                    endPadding = titleEnd,
+                )
                 Card(
                     cornerRadius = 20.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = cardPad)
+                        .padding(start = cardStart, end = cardEnd)
                         .cardGlass(cardShape),
 
                     insideMargin = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 0.dp),
@@ -314,12 +339,17 @@ fun ExploreScreen(
 
                 Spacer(Modifier.height(20.dp))
 
-                SectionHeading(text = "我的音乐库", horizontalPadding = titlePad)
+                SectionHeading(
+                    text = "我的音乐库",
+                    horizontalPadding = 0.dp,
+                    startPadding = titleStart,
+                    endPadding = titleEnd,
+                )
                 Card(
                     cornerRadius = 20.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = cardPad)
+                        .padding(start = cardStart, end = cardEnd)
                         .cardGlass(cardShape),
                     insideMargin = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 0.dp),
                     colors = cardColors,
@@ -335,13 +365,15 @@ fun ExploreScreen(
 private fun SectionHeading(
     text: String,
     horizontalPadding: Dp = 0.dp,
+    startPadding: Dp = horizontalPadding,
+    endPadding: Dp = horizontalPadding,
 ) {
     Text(
         text = text,
         color = MiuixTheme.colorScheme.onSurface,
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = horizontalPadding, end = horizontalPadding, top = 4.dp, bottom = 12.dp),
+        modifier = Modifier.padding(start = startPadding, end = endPadding, top = 4.dp, bottom = 12.dp),
     )
 }
 

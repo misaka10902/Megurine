@@ -69,6 +69,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun SettingsScreen(
+    modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
     hyperBackdrop: Backdrop? = null,
@@ -84,7 +85,7 @@ fun SettingsScreen(
     val musicSettings by MusicLibrary.settings.collectAsState()
 
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .overScrollVertical()
             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
