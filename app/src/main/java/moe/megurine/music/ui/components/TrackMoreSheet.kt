@@ -140,13 +140,6 @@ fun HyperSheet(
     
     innerScroll: Boolean = false,
 
-    /**
-     * Legacy hint for sheets whose content scrolls inside itself (comments, artist picker): they
-     * keep the plain bottom inset instead of the extra gesture-bar gap, exactly as before the
-     * sheet bodies were reworked.
-     */
-    contentScrolls: Boolean = false,
-
     backdrop: Backdrop? = null,
 
     progressiveBlur: Boolean = false,
@@ -171,7 +164,6 @@ fun HyperSheet(
     
     val bottomGap = when {
         navBottom <= 0.dp -> 0.dp
-        contentScrolls -> navBottom
         gestureNavigation -> navBottom + 12.dp
         else -> navBottom
     }
@@ -304,6 +296,8 @@ fun TrackMoreSheet(
     deleteIcon: ImageVector = MiuixIcons.Delete,
     showFavoriteOption: Boolean = true,
     onUploadToCloud: (Song) -> Unit = {},
+    onOpenComments: (Song) -> Unit = {},
+    backdrop: Backdrop? = null,
 ) {
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
@@ -311,8 +305,6 @@ fun TrackMoreSheet(
     val context = LocalContext.current
     val settings by MusicLibrary.settings.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
-    var showComments by remember { mutableStateOf(false) }
-    LaunchedEffect(song) { if (song != null) showComments = false }
 
     
     
@@ -327,24 +319,20 @@ fun TrackMoreSheet(
     HyperSheet(
         visible = song != null,
         onDismiss = onDismiss,
+        backdrop = backdrop,
         innerScroll = true,
         // The song summary below is the sheet header (Melox style): it stays pinned as a top bar
         // and the option list scrolls underneath it behind the header's progressive blur band.
         // The comments view has its own scrolling list (and its own edge fade + title row), so it
         // keeps the plain layout instead of getting a header band it would have to scroll under.
-        progressiveBlur = !showComments,
-        contentScrolls = showComments,
-        startAction = if (showComments) {
-            null
-        } else {
-            {
-                val headerSong = song ?: lastSong
-                if (headerSong != null) {
-                    TrackSummaryHeader(
-                        target = headerSong,
-                        showSourceTags = settings.showSourceTags,
-                    )
-                }
+        progressiveBlur = true,
+        startAction = {
+            val headerSong = song ?: lastSong
+            if (headerSong != null) {
+                TrackSummaryHeader(
+                    target = headerSong,
+                    showSourceTags = settings.showSourceTags,
+                )
             }
         },
     ) { innerPadding ->
@@ -352,23 +340,6 @@ fun TrackMoreSheet(
         val isFavorite = favorites.any { it.id == target.id }
         Box(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
-        AnimatedContent(
-            targetState = showComments,
-            transitionSpec = {
-                ContentTransform(
-                    initialContentExit = fadeOut(animationSpec = tween(150)),
-                    targetContentEnter = fadeIn(animationSpec = tween(210)),
-                    sizeTransform = SizeTransform(
-                        clip = true,
-                        sizeAnimationSpec = { _, _ -> tween(240, easing = FastOutSlowInEasing) },
-                    ),
-                )
-            },
-            label = "trackMoreComments",
-        ) { inComments ->
-        if (inComments) {
-            CommentsContent(song = target, onBack = { showComments = false })
-        } else {
         val scrollState = rememberScrollState()
         val sheetBottomInset = LocalSheetContentBottomInset.current
         Column(
@@ -455,7 +426,11 @@ fun TrackMoreSheet(
                 } else if (!target.isLocal) {
 
                     if (!target.isJoox) {
-                        MenuEntry(MiuixIcons.ReplyAll, "查看评论") { showComments = true }
+                        MenuEntry(MiuixIcons.ReplyAll, "查看评论") {
+                            // 和「选择歌手」一样：先让更多选项收起，再由外部打开评论 sheet 升起。
+                            onDismiss()
+                            onOpenComments(target)
+                        }
                     }
                     MenuEntry(MiuixIcons.Download, "下载到本地") { onDismiss(); onDownload(target) }
                     MenuEntry(MiuixIcons.Share, "分享") { onDismiss(); onShare(target) }
@@ -467,8 +442,6 @@ fun TrackMoreSheet(
                     }
                 }
             }
-        }
-        }
         }
         }
         }
@@ -868,7 +841,6 @@ fun ArtistPickerSheet(
         visible = song != null,
         onDismiss = onDismiss,
         backdrop = backdrop,
-        contentScrolls = true,
     ) {
         val target = lastSong ?: return@HyperSheet
         val visible = song != null

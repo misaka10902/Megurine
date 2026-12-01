@@ -137,6 +137,7 @@ import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.AppPickerKind
 import moe.megurine.music.ui.components.AppPickerSheet
+import moe.megurine.music.ui.components.CommentsSheet
 import moe.megurine.music.ui.components.AppTooltip
 import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.ConfirmDialog
@@ -205,7 +206,9 @@ import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
@@ -449,6 +452,7 @@ fun HyperApp() {
     var moreDeleteLabel by remember { mutableStateOf("删除歌曲") }
     var moreDeleteIcon by remember { mutableStateOf<ImageVector>(MiuixIcons.Delete) }
     var moreFromFavorites by remember { mutableStateOf(false) }
+    var commentsSong by remember { mutableStateOf<Song?>(null) }
     var artistPickerSong by remember { mutableStateOf<Song?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var createForSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -1791,6 +1795,7 @@ fun HyperApp() {
             TrackMoreSheet(
                 song = moreSong,
                 onDismiss = { moreSong = null },
+                backdrop = if (searchExpanded) searchPageBackdrop else null,
                 showFavoriteOption = !moreFromFavorites,
                 onPlayNext = {
                     PlaybackController.playNext(it)
@@ -1844,6 +1849,7 @@ fun HyperApp() {
                         }
                     }
                 },
+                onOpenComments = { song -> commentsSong = song },
                 onChangeQuality = { showQualitySheet = true },
                 onOpenWith = { song ->
                     appPickerKind = AppPickerKind.OpenWith
@@ -2026,9 +2032,20 @@ fun HyperApp() {
 
             
             
+            CommentsSheet(
+                song = commentsSong,
+                backdrop = if (searchExpanded) {
+                    searchPageBackdrop
+                } else {
+                    activePageLayer.value ?: activeBackdrop
+                },
+                onDismiss = { commentsSong = null },
+            )
+
             ArtistPickerSheet(
                 song = artistPickerSong,
                 onDismiss = { artistPickerSong = null },
+                backdrop = if (searchExpanded) searchPageBackdrop else null,
                 onPick = { name, id ->
                     playerState.collapse()
                     pushRoute(MusicRoute.Artist(name, id))
@@ -2149,17 +2166,22 @@ private fun CreatePlaylistDialog(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
+    val fieldHandle = rememberNativeTextFieldHandle()
 
     LaunchedEffect(show) {
         if (show) name = initialName
     }
+    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起），不用再点一下输入框。
+    AutoFocusImeEffect(fieldHandle, show)
 
     val dismiss: () -> Unit = {
+        fieldHandle.hideIme()
         keyboard?.hide()
         focusManager.clearFocus()
         onDismiss()
     }
     val confirm: (String) -> Unit = { value ->
+        fieldHandle.hideIme()
         keyboard?.hide()
         focusManager.clearFocus()
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -2191,6 +2213,7 @@ private fun CreatePlaylistDialog(
                         color = MiuixTheme.colorScheme.onSurface,
                     ),
                     singleLine = true,
+                    handle = fieldHandle,
                 )
             }
             Row(

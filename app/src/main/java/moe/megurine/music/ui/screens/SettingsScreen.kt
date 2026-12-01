@@ -53,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -146,11 +147,11 @@ fun SettingsScreen(
 }
 
 @Composable
-internal fun SettingsItemIcon(icon: ImageVector) {
+internal fun SettingsItemIcon(icon: ImageVector, endPadding: Dp = 12.dp) {
     Image(
         imageVector = icon,
         contentDescription = null,
-        modifier = Modifier.padding(end = 12.dp).size(24.dp),
+        modifier = Modifier.padding(end = endPadding).size(24.dp),
         colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
     )
 }
@@ -232,6 +233,8 @@ internal fun BiliKeywordDialog(
     val keyboard = LocalSoftwareKeyboardController.current
     val fieldHandle = rememberNativeTextFieldHandle()
     val scheme = MiuixTheme.colorScheme
+    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起）。
+    AutoFocusImeEffect(fieldHandle, show)
     GlassDialog(
         show = show,
         onDismissRequest = {
@@ -244,14 +247,6 @@ internal fun BiliKeywordDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "用空格将关键词分隔开",
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                color = scheme.onSurfaceSecondary,
-            )
-            Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -263,7 +258,7 @@ internal fun BiliKeywordDialog(
                     value = text,
                     onValueChange = { text = it },
                     modifier = Modifier.fillMaxWidth(),
-                    hint = "输入关键词",
+                    hint = "用空格将关键词分隔开",
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontSize = 16.sp,
                         color = scheme.onSurface,
