@@ -2,22 +2,21 @@
 
 <img src="assets/icon.png" alt="寻音图标" width="96">  
 
-
 # [寻音](https://github.com/misaka10902/HyperMusic)
 
-#### 这是你想象中的小米音乐吗？
+![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc02-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
-![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat)
+**这是你想象中的小米音乐吗？**
+
+如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
 </div>
 
 ---
 
-## 本README部分内容已过时，请以应用实际体验为准。
-
 ## 项目简介
 
-寻音是一款基于 Jetpack Compose、Compose Miuix 和 AndroidX Media3 构建的 Android 在线音乐播放器，通过 GD Studio API 获取在线音源，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
+寻音是一款基于 Jetpack Compose、Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持在线音源、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
 
 ## ⚠⚠声明⚠⚠
 
@@ -25,7 +24,6 @@
 - 本项目严禁任何商业用途，如您在闲鱼等平台发现有商家兜售本项目，请立即向平台举报；付费使用该项目之副本产生的版权风险由使用者自行承担。
 - 本项目唯一发布渠道为 GitHub，目前无任何社交账号、群组等联系方式，请谨防上当受骗！
 - 本项目不存储任何音频资源，接口均来自互联网公开资料，仅供技术交流，请下载后24小时内删除。
-- 欢迎前往B站关注[GD Studio](https://space.bilibili.com/13715770)。
 
 ## 软件界面预览
 
@@ -97,26 +95,47 @@
 
 ## 特性
 
-- 基于 GD Studio API，实现歌曲在线播放与下载功能
+### 基础功能
+- 基于 Compose Miuix，严格遵循 Miuix 规范打造整体界面与控件，实现和小米澎湃OS几乎一致的视觉和操控体验
+- 极致轻巧，在占用极小的基础上实现较为齐全的功能
+- 基于 GD Studio API，实现歌曲在线播放与下载功能，支持网易云、JOOX、B站三款音源
 - 接入网易云官方API，实现精确搜索和高质量专辑图片的获取，并支持在下载时写入元数据
-- 显示评论功能
+- 首页推荐算法，可根据历史播放推荐歌曲
+- 显示网易云评论区
 - 自动去除获取歌词中的空行
-- 基于 Compose Miuix 打造整体界面与控件，视觉效果与小米澎湃OS4协调一致
-- 极致轻巧，安装包仅4MB出头，麻雀虽小五脏俱全
+- 云端歌曲播放功能，支持连接 WebDAV 服务器播放云端储存的歌曲
 - 处处可见、称心如意、简单而不失优雅的细节动效
-- 支持历史记录查询、本地歌曲播放、在线歌单导入、歌曲收藏等基础功能
-- 首页歌曲推荐、背景自定义、音频淡入淡出、播放界面自定义、睡眠定时等特色功能
-- <del>适配平板/折叠屏等大屏布局（试验）</del>
+- 多样化的自定义功能，支持更换4款主题色，支持对播放界面进行个性化定制
+- 深度适配多款屏幕布局的播放界面
+- 支持历史记录查询、本地歌曲播放、在线歌单导入、歌曲收藏等功能
+
+### 电台模式
+- 接入 [LISTEN.moe](https://listen.moe/)，实时在线收听ACG/JPOP/KPOP等日韩流行歌曲
+- 可获取网易云同名歌曲，切换到在线音源播放
+
+### 特色功能
+- 接入小米超级岛拖拽分享API，拖拽即可分享在线歌曲
+- 流光进度条，和小米澎湃OS几乎一致的进度条视觉效果*
+- 沉浸模式，长按播放键隐藏控件，视觉更沉浸
+- 深度适配横屏布局及平板等大屏设备
+
+### 外部应用接入
+- 支持跳转到 [Melox](https://github.com/Inefy-03/Melox)、[Halycon](https://github.com/Kifranei/Halcyon/)、[椒盐音乐](https://saltplayer.com/)播放本地歌曲
+- 支持在 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger)修改本地歌曲的元数据
+- 支持跳转到 [Flowmix](https://docs.flowmix.ykload.com/) 调节均衡器
+
+**如果您想让开发者在应用内接入您的音乐类应用，欢迎提 issue 或 PR**
+
+*流光进度条在浅色流光背景下不可用
 
 ## TODO
 
-- **播放界面展开动效**<br>在测试阶段曾有多次调试，但效果不佳。
 - **音乐锁屏功能**<br>待小米官方推送该功能后适配。
 
 ## NOT TODO
 
 - **Monet 取色、Monochrome 图标、预测返回**等原生特性，以及**液态玻璃效果**<br>由于加入以上这些效果会破坏应用UI/UX体验上与小米澎湃OS的一致性、在一定程度上影响较低端手机的性能，故决定不做，在此表示抱歉。本仓库亦**不接受**相关 request，如有需求，请自行 fork 该仓库。
-- **TME系（QQ/酷狗/酷我/JOOX）音源接入**<br>吃DMCA概率极高，故不添加。基于该原因，周杰伦的歌曲搜索不全，还请见谅。
+- **账号登录功能**<br>开发者无此方面需求，并且由于本项目几乎所有代码均由AI撰写，本人无法完全保证隐私保护的可靠性，因此决定不做账号登录功能。
 
 ## 运行要求
 
@@ -129,14 +148,14 @@
 
 本项目可通过修改部分文件的手段“替代”小米音乐，替换成功后，你将获得一些基于白名单的特性适配：
 
-- 支持流转到平板、电脑等设备，在电脑端可使用大屏布局
+- 支持流转到平板、电脑等设备，在电脑端可使用大屏布局（这也是开发者在电脑上调试该项目所依靠的原理）
 - 小米超级岛支持下拉展开小窗/上滑小窗恢复岛形态
 - 超级小爱输入法适配圆角界面
 - 后台优化策略
 - Xiaomi Pro 系列（17之后）在背屏可控制歌曲播放
 - Xiaomi Flip 设备可在外屏使用本应用
 
-但同时，由于一些限制与不完善之处，应用的刷新率将被锁定（可通过修改系统设置恢复），小爱播放音乐、视频工具箱 - 听歌识曲、超级岛分享等功能也无法实现，正在探索中。
+但同时，由于一些限制与不完善之处，应用的刷新率将被锁定（可通过修改系统设置恢复），小爱播放音乐、视频工具箱 - 听歌识曲等功能也无法实现，正在探索中。
 
 由于安全问题，本项目不公开修改方法，**感兴趣的可以询问大模型**。
 
@@ -164,12 +183,12 @@ app/build/outputs/apk/release/app-release.apk
 
 ## 致谢
 
-- [GD Studio](https://music.gdstudio.org/) - 音源服务提供
-- [Otter Music](https://github.com/DJChanahCJD/otter-music) - 提供API接入思路
-- [Compose Miuix](https://github.com/compose-miuix-ui/miuix) - 界面基础框架
-- [AndroidX Media3](https://developer.android.com/media/media3) - 音频播放基础框架
-- [Nexio Scheduler](https://github.com/HaoZai000/NexioSchedule) - 项目构建早期参考
+- [GD Studio](https://music.gdstudio.org/) - 音源服务提供（欢迎前往B站关注 [GD Studio](https://space.bilibili.com/13715770)）
+- [LISTEN.moe](https://listen.moe/) - 电台模式服务提供
 - [Melox](https://github.com/Inefy-03/Melox) - UX细节方案提供
+- [Halycon](https://github.com/Kifranei/Halcyon/) - 流光进度条适配方案提供
+- [Otter Music](https://github.com/DJChanahCJD/otter-music) - 提供API接入思路
+- [Nexio Scheduler](https://github.com/HaoZai000/NexioSchedule) - 项目构建早期参考
 
 ----
 
