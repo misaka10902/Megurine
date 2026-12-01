@@ -4,7 +4,10 @@
 
 # [寻音](https://github.com/misaka10902/HyperMusic)
 
-<img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150"> 
+<picture>
+  <source srcset="assets/Hyperify-Project-Logo-White.webp" media="(prefers-color-scheme: dark)">
+  <img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150">
+</picture>
 
 ![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc02-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
