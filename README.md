@@ -8,8 +8,6 @@
 
 ![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc02-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
-**这是你想象中的小米音乐吗？**
-
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
 </div>
@@ -19,6 +17,8 @@
 ## 项目简介
 
 寻音是一款基于 Jetpack Compose、Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持在线音源、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
+
+**不知道这是不是您想象中的“小米音乐”呢？**
 
 ## ⚠⚠声明⚠⚠
 
