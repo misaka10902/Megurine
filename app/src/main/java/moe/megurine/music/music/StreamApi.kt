@@ -1,4 +1,6 @@
 package moe.megurine.music.music
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.util.Base64
 import java.math.BigInteger
@@ -238,6 +240,14 @@ object StreamApi {
     )
 
     
+    data class TrendItem(
+        val id: String,
+        val name: String,
+        val cover: String,
+        val trackCount: Int = 0,
+    )
+
+    
     data class ArtistInfo(
         val id: String,
         val name: String,
@@ -341,17 +351,14 @@ object StreamApi {
         }
     }
 
-    
     private val durationCache = ConcurrentHashMap<String, Long>()
 
-    
+    /** Remembers a stream's duration estimate (bytes / bitrate) for sources that report none. */
     private fun rememberStreamDuration(id: String, size: Long, br: Int) {
         if (id.isBlank() || size <= 0L || br <= 0) return
         val ms = size * 8L / br
         if (ms in 15_000L..3_600_000L) durationCache[id] = ms
     }
-
-
 
     private fun fillDurations(targets: List<Song>, refs: List<Song>): List<Song> {
         if (targets.isEmpty()) return targets
@@ -974,6 +981,81 @@ object StreamApi {
                 }
             }
         }.getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
+    }
+
+    private val trendCache = ConcurrentHashMap<String, List<TrendItem>>()
+
+    private fun parseTrendArray(array: JSONArray?): List<TrendItem> {
+        if (array == null) return emptyList()
+        val result = mutableListOf<TrendItem>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id").ifBlank {
+                item.optString("coverImgId").ifBlank { item.optString("albumId") }
+            }
+            if (id.isBlank()) continue
+            val name = item.optString("name").ifBlank { item.optString("title") }
+            if (name.isBlank()) continue
+            val cover = item.optString("coverImgUrl").ifBlank {
+                item.optString("coverUrl").ifBlank { item.optString("picUrl") }
+            }
+            val count = when {
+                item.has("trackCount") -> item.optInt("trackCount", 0)
+                item.has("trackNumberUpdateTime") -> 0
+                item.has("trackNumber") -> item.optInt("trackNumber", 0)
+                item.has("tracks") -> item.optJSONArray("tracks")?.length() ?: 0
+                else -> 0
+            }
+            result += TrendItem(id = id, name = name, cover = cover, trackCount = count)
+        }
+        return result
+    }
+
+    
+
+
+
+    suspend fun chartBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
+        trendCache["chart"]?.let { return@withContext it }
+        val disk = TrendStore.load("chart")
+        val root = weapiPost(
+            "/weapi/playlist/list",
+            JSONObject()
+                .put("cat", "榜单")
+                .put("order", "hot")
+                .put("limit", 30)
+                .put("offset", 0)
+                .put("total", true),
+            timeoutMs = 18_000,
+        )
+        val parsed = if (root != null) parseTrendArray(root.optJSONArray("playlists")) else emptyList()
+        val result = if (parsed.isNotEmpty()) parsed else disk
+        if (parsed.isNotEmpty()) {
+            trendCache["chart"] = parsed
+            TrendStore.save("chart", parsed)
+        } else if (disk.isNotEmpty()) {
+            trendCache["chart"] = disk
+        }
+        result
+    }
+
+    
+
+
+
+    suspend fun rankingBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
+        trendCache["ranking"]?.let { return@withContext it }
+        val disk = TrendStore.load("ranking")
+        val root = weapiPost("/weapi/toplist/detail", JSONObject(), timeoutMs = 18_000)
+        val parsed = if (root != null) parseTrendArray(root.optJSONArray("list")) else emptyList()
+        val result = if (parsed.isNotEmpty()) parsed else disk
+        if (parsed.isNotEmpty()) {
+            trendCache["ranking"] = parsed
+            TrendStore.save("ranking", parsed)
+        } else if (disk.isNotEmpty()) {
+            trendCache["ranking"] = disk
+        }
+        result
     }
 
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()

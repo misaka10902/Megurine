@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -6,7 +8,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateTo
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,12 +42,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
@@ -66,6 +66,10 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.Song
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
@@ -73,6 +77,7 @@ import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.basic.rememberChipBounce
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -107,6 +112,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.TrendStore
 import moe.megurine.music.ui.utils.contentFraction
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -115,7 +121,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import moe.megurine.music.ui.effects.miuix.cardGlass
-import moe.megurine.music.ui.effects.miuix.cardGlassAlpha
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.Card
@@ -126,6 +131,20 @@ import top.yukonga.miuix.kmp.icon.glass.Data
 internal val SectionGap = 12.dp
 
 private val PlayBarTopReserve = 133.dp
+
+private val GenreKeywords = listOf(
+    "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
+    "金属", "后摇", "R&B", "ACG", "古风", "轻音乐",
+)
+
+
+private fun inferGenreKeyword(songs: List<Song>): String? {
+    val text = songs.joinToString(" ") { song ->
+        "${song.name} ${song.album} ${song.artists.joinToString(" ")}"
+    }
+    val hit = GenreKeywords.firstOrNull { text.contains(it, ignoreCase = true) } ?: return null
+    return "$hit 歌曲"
+}
 
 private object RecommendStore {
     val ids = MutableStateFlow<List<String>?>(null)
@@ -144,8 +163,8 @@ fun ExploreScreen(
     topInset: Dp = 0.dp,
     active: Boolean = true,
     scrollBehavior: ScrollBehavior? = null,
-    // 内容左右内缩：起始侧含侧栏 + 摄像头避让，结束侧含右侧摄像头避让。
-    // 这里由页面自己加内缩（而不是外层统一 padding），"猜你想听"行才能铺满整屏左右滑动。
+    
+    
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
@@ -154,8 +173,57 @@ fun ExploreScreen(
     val playlists by MusicLibrary.playlists.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
 
-    val recommendPool = remember(history, playlists) {
-        (history + playlists.flatMap { it.songs }).distinctBy { it.id }
+    
+    val excludedRankingIds by TrendStore.rankingExclusions.collectAsState()
+    val localPool = remember(history, playlists, favorites, excludedRankingIds) {
+        (history + favorites + playlists.flatMap { it.songs })
+            .distinctBy { it.id }
+            // Radio-only tracks are not a usable taste signal: they inject an unrelated (often
+            // foreign-language) genre into the seeds and cannot resolve artist/album lookups.
+            .filterNot { it.isRadio }
+            .filterNot { it.id in excludedRankingIds }
+    }
+    var expandedPool by remember { mutableStateOf<List<Song>>(emptyList()) }
+
+    
+    LaunchedEffect(localPool, excludedRankingIds) {
+        if (localPool.isEmpty()) {
+            expandedPool = emptyList()
+            return@LaunchedEffect
+        }
+        val seeds = localPool.take(12)
+        val extra = LinkedHashMap<String, Song>()
+        seeds.mapNotNull { it.artistIds.firstOrNull() }
+            .distinct()
+            .take(3)
+            .forEach { artistId ->
+                runCatching { StreamApi.artistSongs(artistId, 0, 20).first }
+                    .getOrDefault(emptyList())
+                    .take(8)
+                    .forEach { extra[it.id] = it }
+            }
+        seeds.mapNotNull { it.albumId.takeIf { id -> id.isNotBlank() } }
+            .distinct()
+            .take(2)
+            .forEach { albumId ->
+                runCatching { StreamApi.albumInfo(albumId)?.songs.orEmpty() }
+                    .getOrDefault(emptyList())
+                    .take(8)
+                    .forEach { extra[it.id] = it }
+            }
+        inferGenreKeyword(seeds)?.let { keyword ->
+            runCatching { StreamApi.searchNetease(keyword, 20) }
+                .getOrDefault(emptyList())
+                .take(10)
+                .forEach { extra[it.id] = it }
+        }
+        expandedPool = extra.values
+            .filterNot { it.id in excludedRankingIds }
+            .filter { song -> localPool.none { it.id == song.id } }
+    }
+
+    val recommendPool = remember(localPool, expandedPool) {
+        (localPool + expandedPool).distinctBy { it.id }
     }
     val poolById = remember(recommendPool) { recommendPool.associateBy { it.id } }
 
@@ -192,7 +260,8 @@ fun ExploreScreen(
 
     LaunchedEffect(recommendSongs) {
         recommendSongs.forEach { s ->
-            val c = s.cover
+            // Same normalised URL the card asks for, so the warm-up lands on the exact cache key.
+            val c = StreamApi.coverUrl(s, CoverSize.MEDIUM.request)
             if (c.isNotBlank()) CoverLoader.pin(c, CoverSize.MEDIUM.decode)
         }
     }
@@ -209,14 +278,23 @@ fun ExploreScreen(
 
     val cardShape = rememberSquircleShape(20.dp)
     val cardColors = cardGlassColors()
+    val pageScrollState = rememberScrollState()
 
-    Box(
+        Box(
         modifier = modifier
             .fillMaxSize()
 
-            .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
             .then(scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
     ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val fullHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        // Landscape only: the pull indicator used to push the whole page down while pulling, which
+        // shifted the page snapshot the top blur band samples and made the band look misaligned.
+        // Pinning the content keeps the page still; while an actual refresh runs the indicator is
+        // allowed to push again so it stays visible.
+        val pinContent = LocalConfiguration.current.let {
+            it.screenWidthDp > it.screenHeightDp
+        } && !refreshing && pageScrollState.value > 0
         PullToRefresh(
             isRefreshing = refreshing,
             onRefresh = { refreshRecommend() },
@@ -232,7 +310,9 @@ fun ExploreScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .then(if (pinContent) Modifier.cancelRefreshPush(fullHeightPx) else Modifier)
+                    .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
+                    .verticalScroll(pageScrollState)
                     .padding(
                         top = topInset + 4.dp,
                         bottom = PlayBarTopReserve + 24.dp,
@@ -282,8 +362,8 @@ fun ExploreScreen(
                     } else {
                         LazyRow(
                             state = recommendRowState,
-                            // 不跟随外层内缩：整行铺满屏幕宽度，滑动时可以钻到侧栏下方（侧栏绘制在上层）。
-                            // 内容仍从侧栏右侧开始，右侧留出摄像头避让。
+                            
+                            
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(start = cardStart, end = cardEnd),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -339,7 +419,9 @@ fun ExploreScreen(
                     FavoritesCard(
                         hasSongs = favorites.isNotEmpty(),
                         count = favorites.size,
-                        covers = favorites.take(3).mapNotNull { it.cover },
+                        covers = favorites.take(3).mapNotNull {
+                            StreamApi.coverUrl(it, CoverSize.SMALL.request).ifBlank { null }
+                        },
                         onOpen = onOpenFavorites,
                     )
                 }
@@ -365,6 +447,26 @@ fun ExploreScreen(
                 }
             }
         }
+        }
+    }
+}
+
+/**
+ * Cancels the pull-to-refresh header push: the content is measured against the full container
+ * height and placed back at the top, so a growing refresh indicator never moves the page.
+ */
+private fun Modifier.cancelRefreshPush(fullHeightPx: Float): Modifier = layout { measurable, constraints ->
+    val available = constraints.maxHeight
+    if (available == Constraints.Infinity) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+    val shift = (fullHeightPx - available).coerceAtLeast(0f)
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = 0, maxHeight = fullHeightPx.roundToInt()),
+    )
+    layout(placeable.width, placeable.height) {
+        placeable.placeRelative(0, -shift.roundToInt())
     }
 }
 
@@ -434,14 +536,24 @@ private fun RadioModeCard(
     endPadding: Dp = 20.dp,
 ) {
     val shape = rememberSquircleShape(20.dp)
+    
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val bounce = rememberChipBounce(interactionSource)
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.12f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
+        label = "radioCardHighlight",
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = startPadding, end = endPadding)
+            .chipBounce(bounce)
             .clip(shape)
             .background(Color(0xFF0B0908))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onOpen,
             ),
@@ -452,6 +564,11 @@ private fun RadioModeCard(
             modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color.White.copy(alpha = highlightAlpha)),
         )
         Column(
             modifier = Modifier
@@ -649,7 +766,9 @@ private fun StackCover(url: String?, modifier: Modifier) {
                 url = url,
                 modifier = Modifier.fillMaxSize(),
                 corner = 10.dp,
-                maxSize = CoverSize.MEDIUM.decode,
+                // Same decode size as the song rows, so these thumbnails hit the cache those rows
+                // already filled instead of decoding a fresh, larger copy.
+                maxSize = CoverSize.SMALL.decode,
             )
         }
     }
@@ -1009,6 +1128,12 @@ private fun RecommendCard(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     val bounce = rememberChipBounce(interactionSource)
+    // Normalised the way every list row does it: the plain `song.cover` can be an expired CDN URL
+    // and, when blank, leaves songs that only have a `picId` without any cover at all — so the card
+    // missed the disk cache the rest of the app already filled under this key.
+    val coverUrl = remember(song.cover, song.picId) {
+        StreamApi.coverUrl(song, CoverSize.MEDIUM.request).ifBlank { null }
+    }
     val highlightAlpha by animateFloatAsState(
         targetValue = if (pressed) 0.12f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
@@ -1027,7 +1152,7 @@ private fun RecommendCard(
             ),
     ) {
         NetCover(
-            url = song.cover.ifBlank { null },
+            url = coverUrl,
             modifier = Modifier.fillMaxSize(),
             corner = 0.dp,
             maxSize = CoverSize.MEDIUM.decode,
@@ -1053,7 +1178,7 @@ private fun RecommendCard(
                     },
             ) {
                 NetCover(
-                    url = song.cover.ifBlank { null },
+                    url = coverUrl,
                     modifier = Modifier.fillMaxSize(),
                     corner = 0.dp,
                     maxSize = CoverSize.MEDIUM.decode,
@@ -1114,13 +1239,36 @@ internal fun SearchHistorySection(
     clearing: Boolean = false,
     onClearFinished: () -> Unit = {},
 ) {
-    // 没有搜索历史时整块不显示。
-    if (history.isEmpty() && !clearing) return
+    
+    val headerAlpha = remember { Animatable(1f) }
+    val clearAlpha = remember { Animatable(1f) }
+    var present by remember { mutableStateOf(history.isNotEmpty() || clearing) }
+    LaunchedEffect(history.isEmpty(), clearing) {
+        when {
+            history.isNotEmpty() -> {
+                present = true
+                headerAlpha.snapTo(1f)
+                if (!clearing) clearAlpha.snapTo(1f)
+            }
+
+            
+            clearing -> present = true
+
+            clearAlpha.value <= 0f -> present = false
+
+            else -> {
+                headerAlpha.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                present = false
+                headerAlpha.snapTo(1f)
+            }
+        }
+    }
+    if (!present) return
 
     val scheme = MiuixTheme.colorScheme
-    // 胶囊灰度与搜索框一致（搜索框用的是 surfaceContainerHigh）。
+    
     val chipBg = scheme.surfaceContainerHigh
-    // 与小标题（SectionHeading）一致：18sp / Bold / onSurface，距屏幕近端 26dp。
+    
     val headerColor = scheme.onSurface
     val hPad = GlassTopAppBarDefaults.HorizontalPadding
     val headerPad = 26.dp
@@ -1133,11 +1281,10 @@ internal fun SearchHistorySection(
         }
     }
 
-    // 清除全部：先整体淡出，再真正清库，动画与原来一致。
-    val clearAlpha = remember { Animatable(1f) }
+    
     LaunchedEffect(clearing) {
         if (!clearing) {
-            clearAlpha.snapTo(1f)
+            if (history.isNotEmpty()) clearAlpha.snapTo(1f)
             return@LaunchedEffect
         }
         clearAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
@@ -1148,13 +1295,14 @@ internal fun SearchHistorySection(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            // 清除全部时，小标题与删除图标和条目一起淡出。
+            
             .graphicsLayer { alpha = clearAlpha.value }
             .padding(top = topPadding + 8.dp, bottom = 140.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = headerAlpha.value }
                 .padding(horizontal = headerPad),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1236,17 +1384,9 @@ internal fun HistoryChip(
     val interactionSource = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interactionSource)
 
-    Box(
-        modifier = Modifier
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                val w = (placeable.width * (1f - p)).roundToInt()
-                layout(w, placeable.height) {
-
-                    placeable.placeRelative(0, 0)
-                }
-            },
-    ) {
+    
+    
+    Box {
         Row(
 
             modifier = Modifier.graphicsLayer { alpha = 1f - p },

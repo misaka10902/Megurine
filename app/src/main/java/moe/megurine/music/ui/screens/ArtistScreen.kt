@@ -1,9 +1,13 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +38,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,22 +50,25 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -71,6 +82,9 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.EmptyHint
+import moe.megurine.music.ui.components.GlassTopBarBandDefaults
+import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
@@ -79,7 +93,11 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -92,8 +110,10 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Album
 import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
 import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.glass.Music1
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val ArtistHeaderGap = 12.dp
@@ -142,11 +162,8 @@ fun ArtistScreen(
 
     val pagerState = rememberPagerState(pageCount = { 3 })
     val songListState = rememberLazyListState()
-    val albumListState = rememberLazyListState()
+    val albumGridState = rememberLazyGridState()
     val infoListState = rememberLazyListState()
-    val pageStates = remember(songListState, albumListState, infoListState) {
-        listOf(songListState, albumListState, infoListState)
-    }
 
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(loading) {
@@ -257,8 +274,8 @@ fun ArtistScreen(
                 }
             }
     }
-    LaunchedEffect(albumListState, albums.size, hasMoreAlbums, loadingMoreAlbums) {
-        snapshotFlow { albumListState.layoutInfo }
+    LaunchedEffect(albumGridState, albums.size, hasMoreAlbums, loadingMoreAlbums) {
+        snapshotFlow { albumGridState.layoutInfo }
             .collect { info ->
                 val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@collect
                 if (hasMoreAlbums && !loadingMoreAlbums && last >= info.totalItemsCount - 3) {
@@ -276,28 +293,46 @@ fun ArtistScreen(
     }
 
 
-    var barHeightPx by remember { mutableIntStateOf(0) }
-    val barHeight = with(density) { barHeightPx.toDp() }
-
+    
+    
+    val scrollBehavior = MiuixScrollBehavior()
     val collapseDistancePx = with(density) { ArtistAvatarBlockExtent.toPx() }
-
-    val scrolled by remember(pagerState, pageStates) {
+    val progress by remember(scrollBehavior) {
         derivedStateOf {
-            val state = pageStates.getOrNull(pagerState.currentPage) ?: return@derivedStateOf 0f
-            val first = state.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@derivedStateOf 0f
-            (-first.offset / collapseDistancePx).coerceIn(0f, 1f)
+            (-scrollBehavior.state.contentOffset / collapseDistancePx).coerceIn(0f, 1f)
         }
     }
 
     BackHandler(onBack = onBack)
 
 
-    val railInset = LocalRailContentInset.current
+    val railInset = LocalRailContentInset.current()
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val contentStart = railInset + cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
-    // 右侧摄像头/挖孔避让（横屏反向放置时挖孔在内容右侧）。
+    
     val contentEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
-    Box(modifier = Modifier.fillMaxSize()) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        topBar = {
+            
+            
+            ArtistTopBar(
+                artistName = artistName,
+                songCount = songTotal,
+                cover = cover,
+                selectedTab = pagerState.currentPage,
+                onSelectTab = { index ->
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                },
+                onBack = onBack,
+                backdrop = backdrop,
+                scrollBehavior = scrollBehavior,
+                progress = progress,
+            )
+        },
+    ) { contentPadding ->
+        val topBarHeight = contentPadding.calculateTopPadding()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -315,76 +350,140 @@ fun ArtistScreen(
                 modifier = Modifier.fillMaxSize().padding(start = contentStart, end = contentEnd),
                 beyondViewportPageCount = 1,
             ) { tab ->
-                LazyColumn(
-                    state = pageStates[tab],
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
-                    contentPadding = PaddingValues(
-                        top = barHeight + ArtistHeaderGap,
-                        bottom = WindowInsets.navigationBars
-                            .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
-                    ),
-                ) {
-                    if (!loading) {
-                        if (tab == 0) {
-                            songsContent(
-                                songs = songs,
-                                columns = columns,
-                                alpha = { index -> itemAlpha(index) },
-                                onPlay = onPlay,
-                                onMore = onMore,
-                                loadingMore = loadingMoreSongs,
+            
+            
+            val infoRevealed = tab == 2 && !infoLoading &&
+                (infoBrief.isNotBlank() || infoSections.isNotEmpty())
+            val infoAlpha by animateFloatAsState(
+                
+                
+                targetValue = when {
+                    tab != 2 -> 1f
+                    pagerState.currentPage != 2 -> 0f
+                    infoRevealed -> 1f
+                    else -> 0f
+                },
+                animationSpec = tween(durationMillis = 260, easing = LinearOutSlowInEasing),
+                label = "artistInfoFade",
+            )
+                if (tab == 1) {
+                    LazyVerticalGrid(
+                        state = albumGridState,
+                        columns = GridCells.Fixed(albumColumns),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .overScrollVertical(onOffsetChanged = { offset ->
+                                scrollBehavior.state.overscrollOffset = offset
+                            })
+                            .then(
+                                if (tab == pagerState.currentPage) {
+                                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                } else {
+                                    Modifier
+                                },
                             )
-                        } else if (tab == 1) {
-                            albumsContent(
-                                albums = albums,
-                                loading = albumLoading,
-                                columns = albumColumns,
-                                alpha = { index -> itemAlpha(index) },
-                                onOpenAlbum = onOpenAlbum,
-                                loadingMore = loadingMoreAlbums,
-                            )
+                            .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                        contentPadding = PaddingValues(
+                            start = GlassTopAppBarDefaults.HorizontalPadding,
+                            end = GlassTopAppBarDefaults.HorizontalPadding,
+                            top = topBarHeight + ArtistHeaderGap,
+                            bottom = WindowInsets.navigationBars
+                                .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        if (albums.isEmpty()) {
+                            if (!albumLoading) {
+                                item(key = "artist-album-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                    EmptyHint("没有专辑", icon = MiuixIcons.Album)
+                                }
+                            }
                         } else {
-                            infoContent(
-                                songCount = songTotal,
-                                albumCount = albumTotal,
-                                brief = infoBrief,
-                                sections = infoSections,
-                                loading = infoLoading,
+                            items(
+                                count = albums.size,
+                                key = { index -> albums[index].id },
+                            ) { index ->
+                                val album = albums[index]
+                                AlbumGridCell(
+                                    album = album,
+                                    onClick = { onOpenAlbum(album.name, album.id) },
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .graphicsLayer { this.alpha = itemAlpha(index) },
+                                )
+                            }
+                        }
+                        if (loadingMoreAlbums) {
+                            item(key = "artist-album-loading-more", span = { GridItemSpan(maxLineSpan) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    RefreshIndicator(text = "正在加载", size = 20.dp, strokeWidth = 2.dp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = if (tab == 0) songListState else infoListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = infoAlpha }
+                            .overScrollVertical(onOffsetChanged = { offset ->
+                                scrollBehavior.state.overscrollOffset = offset
+                            })
+                            .then(
+                                if (tab == pagerState.currentPage) {
+                                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                } else {
+                                    Modifier
+                                },
                             )
+                            .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                        contentPadding = PaddingValues(
+                            top = topBarHeight + ArtistHeaderGap,
+                            bottom = WindowInsets.navigationBars
+                                .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
+                        ),
+                    ) {
+                        if (!loading) {
+                            if (tab == 0) {
+                                songsContent(
+                                    songs = songs,
+                                    columns = columns,
+                                    alpha = { index -> itemAlpha(index) },
+                                    onPlay = onPlay,
+                                    onMore = onMore,
+                                    loadingMore = loadingMoreSongs,
+                                )
+                            } else {
+                                infoContent(
+                                    songCount = songTotal,
+                                    albumCount = albumTotal,
+                                    brief = infoBrief,
+                                    sections = infoSections,
+                                    loading = infoLoading,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        ArtistTopBar(
-            artistName = artistName,
-            songCount = songTotal,
-            cover = cover,
-            selectedTab = pagerState.currentPage,
-            onSelectTab = { index ->
-                scope.launch { pagerState.animateScrollToPage(index) }
-            },
-            onBack = onBack,
-            backdrop = backdrop,
-            collapse = scrolled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .onSizeChanged { if (it.height > barHeightPx) barHeightPx = it.height },
-        )
-
-        AnimatedVisibility(
-            visible = loading,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(240)),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(top = barHeight),
-        ) {
-            RefreshIndicator(text = "正在刷新")
+            AnimatedVisibility(
+                visible = loading,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(240)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = topBarHeight),
+            ) {
+                RefreshIndicator(text = "正在刷新")
+            }
         }
     }
 }
@@ -398,25 +497,45 @@ private fun ArtistTopBar(
     onSelectTab: (Int) -> Unit,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
-    collapse: Float,
+    scrollBehavior: ScrollBehavior,
+    progress: Float,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
     val advanced = LocalAdvancedMaterialEnabled.current
-    val progress = collapse.coerceIn(0f, 1f)
     val scrolled = progress > 0.001f
 
+    
     val avatarAlpha = (1f - progress / 0.5f).coerceIn(0f, 1f)
 
+    
+    
+    val density = LocalDensity.current
+    val headerShrinkPx = with(density) { ArtistAvatarBlockExtent.toPx() * progress }
+    val headerFeatherPx = with(density) { 18.dp.toPx() }
+
+    val bandStrength = rememberGlassTopBarBandStrength(
+        scrollBehavior = scrollBehavior,
+        expandable = false,
+        isContentScrolled = scrolled,
+    )
+    GlassTopBarBandHost(
+        backdrop = backdrop,
+        advanced = advanced,
+        strength = bandStrength,
+    ) {
     GlassTopAppBar(
         title = artistName,
         modifier = modifier,
-        contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+        contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
         isContentScrolled = scrolled,
         largeTitle = "",
         expandable = false,
-        progressiveBlur = advanced,
+        progressiveBlur = false,
+        bandBrush = GlassTopBarBandDefaults.TransparentBrush,
+        bandOverhang = 0.dp,
         backdrop = backdrop,
+        scrollBehavior = scrollBehavior,
         titleAlpha = { progress },
 
         centerObstructionStart = LocalRailObstructionStart.current() ?: Dp.Unspecified,
@@ -440,7 +559,25 @@ private fun ArtistTopBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(ArtistAvatarBlockExtent * (1f - progress))
-                        .clipToBounds(),
+                        .clipToBounds()
+                        
+                        
+                        
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val feathered = minOf(headerShrinkPx, headerFeatherPx)
+                            if (feathered > 1f) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black),
+                                        startY = 0f,
+                                        endY = feathered,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        },
                 ) {
                     Row(
                         modifier = Modifier
@@ -448,8 +585,8 @@ private fun ArtistTopBar(
                             .requiredHeight(ArtistAvatarSize)
                             .graphicsLayer {
                                 alpha = avatarAlpha
-                                // 对齐 Melox 艺术家页：头部内容随折叠整体上移出顶栏，
-                                // 而不是被容器高度压扁/硬切。
+                                
+                                
                                 translationY = -ArtistAvatarBlockExtent.toPx() * progress
                             }
                             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
@@ -505,6 +642,7 @@ private fun ArtistTopBar(
             }
         },
     )
+    }
 }
 
 private fun LazyListScope.songsContent(
@@ -522,7 +660,7 @@ private fun LazyListScope.songsContent(
                     .fillMaxWidth()
                     .graphicsLayer { this.alpha = alpha(0) },
             ) {
-                EmptyHint("暂无歌曲")
+                EmptyHint("暂无歌曲", icon = MiuixIcons.Glass.Music1)
             }
         }
     }
@@ -550,71 +688,6 @@ private fun LazyListScope.songsContent(
     }
     if (loadingMore) {
         item(key = "loading-more-songs") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                RefreshIndicator(text = "正在加载", size = 20.dp, strokeWidth = 2.dp)
-            }
-        }
-    }
-}
-
-private fun LazyListScope.albumsContent(
-    albums: List<StreamApi.ArtistAlbum>,
-    loading: Boolean,
-    columns: Int,
-    alpha: (Int) -> Float,
-    onOpenAlbum: (String, String) -> Unit,
-    loadingMore: Boolean,
-) {
-    if (albums.isEmpty()) {
-        if (!loading) {
-            item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer { this.alpha = alpha(0) },
-                ) {
-                    EmptyHint("没有专辑", icon = MiuixIcons.Album)
-                }
-            }
-        }
-        return
-    }
-    itemsIndexed(
-        albums.chunked(columns),
-        key = { _, row -> "album-row-${row.first().id}" },
-    ) { rowIndex, row ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = 24.dp,
-                    end = 24.dp,
-                    top = if (rowIndex == 0) 4.dp else 18.dp,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            row.forEachIndexed { columnIndex, album ->
-                val index = rowIndex * columns + columnIndex
-                AlbumGridCell(
-                    album = album,
-                    onClick = { onOpenAlbum(album.name, album.id) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer { this.alpha = alpha(index) },
-                )
-            }
-            repeat(columns - row.size) {
-                Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-    if (loadingMore) {
-        item(key = "loading-more-albums") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -735,21 +808,30 @@ private fun AlbumGridCell(
             ),
     ) {
         NetCover(
-            url = StreamApi.sizedCover(album.cover, CoverSize.SMALL.request).ifBlank { null },
+            url = StreamApi.sizedCover(album.cover, CoverSize.MEDIUM.request).ifBlank { null },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            corner = 22.dp,
-            maxSize = CoverSize.SMALL.decode,
+            corner = 16.dp,
+            maxSize = CoverSize.MEDIUM.decode,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = album.name,
             color = MiuixTheme.colorScheme.onSurface,
             fontSize = 14.sp,
-            lineHeight = 18.sp,
-            maxLines = 2,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Start,
         )
+        if (album.size > 0) {
+            Text(
+                text = "${album.size}首",
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
     }
 }

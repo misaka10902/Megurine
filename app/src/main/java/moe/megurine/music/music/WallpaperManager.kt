@@ -1,4 +1,6 @@
 package moe.megurine.music.music
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -15,11 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -63,22 +63,23 @@ data class WallpaperState(
 data class RenderedWallpaper(val version: Int, val image: ImageBitmap?)
 
 object WallpaperManager {
-    private const val PREFS = "wallpaper_prefs"
+    const val PREFS_FILE = "wallpaper_prefs"
+    private const val PREFS = PREFS_FILE
     private const val KEY_BLUR = "blur"
     private const val KEY_DIM = "dim"
     private const val KEY_CARD_OPACITY = "card_opacity"
     private const val KEY_CARD_BLUR = "card_blur"
     private const val FILE_NAME = "wallpaper.jpg"
-    // 壁纸按原分辨率铺满全屏，降采样上限需覆盖常见高分屏（2K/4K）。
-    // 过小（如 1024）会让高分辨率壁纸在设置时就被压低，铺满屏幕时明显掉细节。
+    
+    
     private const val MAX_EDGE = 4096
 
     private const val BLUR_BASE_EDGE = 360
 
-    const val MAX_BLUR = 15f
+    const val MAX_BLUR = 30f
     const val MAX_DIM = 0.85f
     const val MIN_CARD_OPACITY = 0.1f
-    const val MAX_CARD_BLUR = 50f
+    const val MAX_CARD_BLUR = 90f
 
     private val _state = MutableStateFlow(WallpaperState())
     val state: StateFlow<WallpaperState> = _state
@@ -189,6 +190,19 @@ object WallpaperManager {
         val v = value.coerceIn(0f, MAX_CARD_BLUR)
         _state.value = _state.value.copy(cardBlur = v)
         persist(KEY_CARD_BLUR, v)
+    }
+
+    
+    fun reloadSettings() {
+        if (!::appContext.isInitialized || !::prefs.isInitialized) return
+        persistJob?.cancel()
+        _state.value = _state.value.copy(
+            hasImage = file().exists(),
+            blur = prefs.getFloat(KEY_BLUR, 0f).coerceIn(0f, MAX_BLUR),
+            dim = prefs.getFloat(KEY_DIM, 0.2f).coerceIn(0f, MAX_DIM),
+            cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.8f).coerceIn(MIN_CARD_OPACITY, 1f),
+            cardBlur = prefs.getFloat(KEY_CARD_BLUR, 0f).coerceIn(0f, MAX_CARD_BLUR),
+        )
     }
 
     suspend fun setImage(context: Context, uri: Uri): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -482,7 +496,9 @@ val LocalIsWideScreen = staticCompositionLocalOf { false }
 
 
 
-val LocalRailContentInset = staticCompositionLocalOf { 0.dp }
+
+
+val LocalRailContentInset = staticCompositionLocalOf<() -> Dp> { { 0.dp } }
 
 
 

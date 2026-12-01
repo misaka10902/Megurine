@@ -21,6 +21,7 @@
         <package android:name="com.xjcheng.musictageditor" />
         <package android:name="com.musictag.app" />
         <package android:name="com.xuncorp.saltaudioanalyzer" />
+        <package android:name="cn.ykload.flowmix" />
     </queries>
 
     <application

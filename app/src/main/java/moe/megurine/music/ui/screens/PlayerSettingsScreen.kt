@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.app.Activity
 import android.content.SharedPreferences
@@ -23,10 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -129,7 +129,7 @@ fun PlayerSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ThemeModeSelector(
@@ -183,6 +183,15 @@ fun PlayerSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                     SwitchPreference(
+                        title = "高级材质",
+                        summary = "开启后会同时启用歌词模糊",
+                        checked = settings.advancedMaterial,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setAdvancedMaterial(it)
+                        },
+                    )
+                    SwitchPreference(
                         title = "播放栏歌词",
                         checked = settings.playBarLyrics,
                         onCheckedChange = {
@@ -192,7 +201,7 @@ fun PlayerSettingsScreen(
                     )
                     SwitchPreference(
                         title = "歌曲列表隐藏时长数据",
-                        summary = "此设置对JOOX歌曲无效",
+                        summary = "此设置对JOOX和云端歌曲无效",
                         checked = settings.hideSongDuration,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -337,6 +346,7 @@ fun PlayerSettingsScreen(
                     ) {
                         OverlayDropdownMenu(
                             title = "流光样式",
+                            summary = "为保证视觉效果，浅色流光背景下将启用无流光效果的进度条",
                             entry = remember(settings.flowStyle) {
                                 DropdownEntry(
                                     items = listOf(
