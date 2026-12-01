@@ -4,6 +4,8 @@
 
 # [寻音](https://github.com/misaka10902/HyperMusic)
 
+<img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150"> 
+
 ![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc02-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
 **这是你想象中的小米音乐吗？**
@@ -182,8 +184,6 @@ app/build/outputs/apk/release/app-release.apk
 
 [GitHub Releases](https://github.com/misaka10902/HyperMusic/releases)
 
-## 关于 Hyperify Project
-
 ## 致谢
 
 - [GD Studio](https://music.gdstudio.org/) - 音源服务提供（欢迎前往B站关注 [GD Studio](https://space.bilibili.com/13715770)）
@@ -193,8 +193,11 @@ app/build/outputs/apk/release/app-release.apk
 - [Otter Music](https://github.com/DJChanahCJD/otter-music) - 提供API接入思路
 - [Nexio Scheduler](https://github.com/HaoZai000/NexioSchedule) - 项目构建早期参考
 
-----
-
 本项目由 WorkBuddy 协助开发，代码多有错漏之处，敬请见谅。
+
+## 关于 Hyperify Project
+Hyperify Project 致力于为小米澎湃OS内不符合设计规范的部分第一方系统应用开发“替代品”，依托 Miuix 构建并适配与小米澎湃OS设计一致的界面与交互，让小米澎湃OS的界面更加统一；同时，积极适配小米澎湃OS开放的系统能力，让小米用户获得更便捷的体验。
+
+有关 Hyperify Project 的更多信息，请静待后续更新。
 
 作为 Hyperify Project 的首个项目，本项目将投入更多精力维护，欢迎通过 [Issues](https://github.com/misaka10902/HyperMusic/issues) 反馈问题或提交 [Pull Request](https://github.com/misaka10902/HyperMusic/pulls)。
