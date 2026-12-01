@@ -50,29 +50,35 @@
     <td><img src="./assets/11.png" width="200" alt="11"></td>  
     <td><img src="./assets/12.png" width="200" alt="12"></td>  
   </tr>  
-</table>
-
-### 播放页与歌词
-
-<table>  
   <tr>  
     <td><img src="./assets/13.png" width="200" alt="01"></td>  
     <td><img src="./assets/14.png" width="200" alt="02"></td>  
     <td><img src="./assets/15.png" width="200" alt="03"></td>  
     <td><img src="./assets/16.png" width="200" alt="04"></td>  
   </tr>  
+</table>
+
+### 播放页与歌词
+
+<table>  
   <tr>  
     <td><img src="./assets/17.png" width="200" alt="05"></td>  
     <td><img src="./assets/18.png" width="200" alt="06"></td>  
     <td><img src="./assets/19.png" width="200" alt="07"></td>  
     <td><img src="./assets/20.png" width="200" alt="08"></td>  
   </tr>  
+  <tr>  
+    <td><img src="./assets/21.png" width="200" alt="05"></td>  
+    <td><img src="./assets/22.png" width="200" alt="06"></td>  
+    <td><img src="./assets/23.png" width="200" alt="07"></td>  
+    <td><img src="./assets/24.png" width="200" alt="08"></td>  
+  </tr>  
 </table>
 
 <table>  
   <tr>  
-    <td><img src="./assets/21.jpg" width="400" alt="09"></td>  
-    <td><img src="./assets/22.jpg" width="400" alt="10"></td>  
+    <td><img src="./assets/25.jpg" width="400" alt="09"></td>  
+    <td><img src="./assets/26.jpg" width="400" alt="10"></td>  
   </tr>  
 </table>
 
