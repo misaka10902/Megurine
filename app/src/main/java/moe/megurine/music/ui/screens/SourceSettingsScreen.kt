@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -6,10 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -58,13 +58,13 @@ fun SourceSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingsSection(title = "聚合音源") {
                     OverlayDropdownMenu(
                         title = "搜索音源",
-                        summary = "JOOX音源只支持歌曲搜索，且会拖慢搜索速度，建议仅临时开启",
+                        summary = "JOOX音源只支持歌曲搜索和播放，且会拖慢搜索速度，建议按需开启",
                         entry = searchSourceEntry,
                         backdrop = dropdownBackdrop,
                     )

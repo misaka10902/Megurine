@@ -1,33 +1,44 @@
 package moe.megurine.music.ui.components
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -37,13 +48,16 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.ListenMoeController
+import moe.megurine.music.music.ListenMoeStation
+import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.Song
@@ -52,15 +66,19 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Location
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.Redo
 import top.yukonga.miuix.kmp.icon.extended.Undo
+import top.yukonga.miuix.kmp.icon.extended.WorldClock
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.glass.OpenWithOtherApp
+import top.yukonga.miuix.kmp.icon.glass.SoundWave
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val QueueArtworkSize = 48.dp
@@ -72,36 +90,92 @@ fun PlaybackQueueSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
 
-    backdrop: Backdrop? = null,
+    backdrop: Backdrop,
 ) {
     val state by PlaybackController.state.collectAsState()
     val radio by ListenMoeController.state.collectAsState()
+    val history by MusicLibrary.history.collectAsState()
 
     val uiState = state
     val radioState = radio
     val queueIds = uiState.queue.map { it.id }
-    val radioIds = radioState.queue.map { it.id }
-    val scheme = MiuixTheme.colorScheme
+    val historyIds = history.map { it.id }
+    val radioQueues = listOf(
+        radioState.queueFor(ListenMoeStation.JPOP),
+        radioState.queueFor(ListenMoeStation.KPOP),
+    )
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val radioListState = rememberLazyListState()
+    val radioListStates = listOf(rememberLazyListState(), rememberLazyListState())
+    val historyListState = rememberLazyListState()
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    var selectedTab by remember { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
     var switchingId by remember { mutableStateOf<String?>(null) }
+    
+    var removingQueueId by remember { mutableStateOf<String?>(null) }
 
     val listMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.75f
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     LaunchedEffect(visible, radioState.active, uiState.queue.size) {
         if (visible && !radioState.active && uiState.index in uiState.queue.indices) {
             listState.scrollToItem(uiState.index)
         }
     }
+    LaunchedEffect(visible) {
+        if (visible) {
+            selectedTab = 0
+            pagerState.scrollToPage(0)
+        }
+    }
+    LaunchedEffect(visible, radioState.active) {
+        if (visible && radioState.active) ListenMoeController.ensureStationGateways()
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.targetPage }.collect { selectedTab = it }
+    }
+    LaunchedEffect(removingQueueId) {
+        val id = removingQueueId ?: return@LaunchedEffect
+        delay(220)
+        PlaybackController.removeFromQueue(id)
+        removingQueueId = null
+    }
 
-    val subtitle = when {
-        radioState.active -> "LISTEN.moe · ${radioState.station.label}"
-        uiState.queue.isNotEmpty() -> "${uiState.index + 1} / ${uiState.queue.size}"
-        else -> ""
+    val scrollOffsetForPage = { page: Int ->
+        when {
+            radioState.active -> {
+                val items = radioQueues.getOrNull(page).orEmpty()
+                val stateForPage = radioListStates[page]
+                when {
+                    items.isEmpty() -> 0f
+                    stateForPage.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                    else -> stateForPage.firstVisibleItemScrollOffset.toFloat()
+                }
+            }
+            page == 0 -> when {
+                uiState.queue.isEmpty() -> 0f
+                listState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                else -> listState.firstVisibleItemScrollOffset.toFloat()
+            }
+            else -> when {
+                history.isEmpty() -> 0f
+                historyListState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                else -> historyListState.firstVisibleItemScrollOffset.toFloat()
+            }
+        }
+    }
+    val activeScrollOffset by derivedStateOf { scrollOffsetForPage(pagerState.currentPage) }
+
+    val tabLabels = when {
+        radioState.active -> listOf("日语流行歌曲", "韩语流行歌曲")
+        else -> listOf(
+            "列表 ${if (uiState.queue.isEmpty()) 0 else uiState.index + 1}/${uiState.queue.size}",
+            "历史 ${history.size}",
+        )
     }
 
     HyperSheet(
@@ -113,18 +187,7 @@ fun PlaybackQueueSheet(
 
         progressiveBlur = true,
 
-        scrollOffset = {
-            when {
-                radioState.active -> when {
-                    radioState.queue.isEmpty() -> 0f
-                    radioListState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
-                    else -> radioListState.firstVisibleItemScrollOffset.toFloat()
-                }
-                uiState.queue.isEmpty() -> 0f
-                listState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
-                else -> listState.firstVisibleItemScrollOffset.toFloat()
-            }
-        },
+        scrollOffset = { activeScrollOffset },
 
         title = "播放队列",
         startAction = {
@@ -142,97 +205,132 @@ fun PlaybackQueueSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    QueueGlassAction(
-                        icon = MiuixIcons.Location,
-                        description = "定位当前歌曲",
-                        enabled = uiState.index in uiState.queue.indices,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            scope.launch { listState.animateScrollToItem(uiState.index) }
-                        },
-                    )
-                    QueueGlassAction(
-                        icon = MiuixIcons.Delete,
-                        description = "清空队列",
-                        enabled = uiState.queue.isNotEmpty(),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            confirmClear = true
-                        },
-                    )
+                    if (selectedTab == 0) {
+                        QueueGlassAction(
+                            icon = MiuixIcons.Location,
+                            description = "定位当前歌曲",
+                            enabled = uiState.index in uiState.queue.indices,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                scope.launch { listState.animateScrollToItem(uiState.index) }
+                            },
+                        )
+                        QueueGlassAction(
+                            icon = MiuixIcons.Delete,
+                            description = "清空队列",
+                            enabled = uiState.queue.isNotEmpty(),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                confirmClear = true
+                            },
+                        )
+                    } else {
+                        QueueGlassAction(
+                            icon = MiuixIcons.Delete,
+                            description = "清空历史记录",
+                            enabled = history.isNotEmpty(),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                confirmClearHistory = true
+                            },
+                        )
+                    }
                 }
             }
         },
         headerBottomContent = {
-            if (subtitle.isNotEmpty()) {
-                Box(
-
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(y = (-17).dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = subtitle,
-                        color = scheme.onSurfaceSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+            GlassSegmentedTabRow(
+                tabs = tabLabels,
+                selectedIndex = selectedTab,
+                onSelect = { index ->
+                    if (index != selectedTab) {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    }
+                },
+                backdrop = backdrop,
+                surfaceAlpha = if (advancedMaterial && activeScrollOffset > 0f) 1f else 0f,
+                trackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            )
         },
     ) { innerPadding ->
 
         val listTopPadding = innerPadding.calculateTopPadding()
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (radioState.active) {
-                if (radioState.queue.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = listTopPadding)
-                            .height(listMaxHeight),
-                    ) {
-                        EmptyHint(
-                            text = if (radioState.loading) "正在获取播放队列" else "队列还是空的",
-                            icon = MiuixIcons.Playlist,
-                            centered = true,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        state = radioListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(listMaxHeight + listTopPadding),
-
-                        contentPadding = PaddingValues(
-                            top = listTopPadding + QueueListVerticalPadding,
-                            bottom = QueueListVerticalPadding,
-                        ),
-                    ) {
-                        itemsIndexed(
-                            radioState.queue,
-                            key = { index, item -> queueSlotKeyAt(radioIds, index, item.id) },
-                        ) { _, item ->
-                            val isCurrent = item.id == radioState.song?.id
-                            QueueRow(
-                                song = item.toSong(),
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = tween(200),
-                                    placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
-                                    fadeOutSpec = tween(260),
-                                ),
-                                isCurrent = isCurrent,
-                                moveAction = null,
-                                showRemove = false,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onDismiss()
+        
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            when {
+                radioState.active -> {
+                    val station = if (page == 0) ListenMoeStation.JPOP else ListenMoeStation.KPOP
+                    val items = radioQueues[page]
+                    val pageListState = radioListStates[page]
+                    val ids = items.map { it.id }
+                    if (items.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = listTopPadding)
+                                .height(listMaxHeight),
+                        ) {
+                            EmptyHint(
+                                text = if (radioState.station == station && radioState.loading) {
+                                    "正在获取播放队列"
+                                } else {
+                                    "队列还是空的"
                                 },
-                                onRemove = {},
-                                onSwitchOnline = if (isCurrent) null else {
-                                    {
+                                icon = MiuixIcons.Playlist,
+                                centered = true,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = pageListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(listMaxHeight + listTopPadding),
+                            contentPadding = PaddingValues(
+                                top = listTopPadding + QueueListVerticalPadding,
+                                bottom = QueueListBottomPadding,
+                            ),
+                        ) {
+                            itemsIndexed(
+                                items,
+                                key = { index, item -> queueSlotKeyAt(ids, index, item.id) },
+                            ) { index, item ->
+                                // 每个电台的队列头部始终是它在播的歌曲：两条队列都要提示，
+                                // 而不是只在正在播放的那个电台里提示。
+                                val stationNowId = if (radioState.station == station) {
+                                    radioState.song?.id ?: items.firstOrNull()?.id
+                                } else {
+                                    items.firstOrNull()?.id
+                                }
+                                val isCurrent = stationNowId != null && item.id == stationNowId
+                                QueueRow(
+                                    song = item.toSong(),
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(200),
+                                        placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
+                                        fadeOutSpec = tween(260),
+                                    ),
+                                    isCurrent = isCurrent,
+                                    showCurrentMarker = isCurrent,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        
+                                        if (index == 0 && station != radioState.station) {
+                                            ListenMoeController.enter(station)
+                                        } else {
+                                            onDismiss()
+                                        }
+                                    },
+                                    onRemove = {},
+                                    showRemove = false,
+                                    onSwitchOnline = {
                                         if (switchingId == null) {
                                             switchingId = item.id
                                             scope.launch {
@@ -252,68 +350,134 @@ fun PlaybackQueueSheet(
                                                 }
                                             }
                                         }
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            } else if (uiState.queue.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = listTopPadding)
-                        .height(listMaxHeight),
-                ) {
-                    EmptyHint(
-                        text = "队列还是空的",
-                        icon = MiuixIcons.Playlist,
-                        centered = true,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(listMaxHeight + listTopPadding),
-                    contentPadding = PaddingValues(
-                        top = listTopPadding + QueueListVerticalPadding,
-                        bottom = QueueListVerticalPadding,
-                    ),
-                ) {
-                    itemsIndexed(
-                        uiState.queue,
-                        key = { index, song -> queueSlotKeyAt(queueIds, index, song.id) },
-                    ) { index, song ->
-                        val isCurrent = index == uiState.index
-                        QueueRow(
-                            song = song,
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = tween(200),
-                                placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
-                                fadeOutSpec = tween(260),
+                page == 0 -> {
+                    if (uiState.queue.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = listTopPadding)
+                                .height(listMaxHeight),
+                        ) {
+                            EmptyHint(
+                                text = "队列还是空的",
+                                icon = MiuixIcons.Playlist,
+                                centered = true,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(listMaxHeight + listTopPadding),
+                            contentPadding = PaddingValues(
+                                top = listTopPadding + QueueListVerticalPadding,
+                                bottom = QueueListBottomPadding,
                             ),
-                            isCurrent = isCurrent,
-                            moveAction = when {
-                                isCurrent -> null
-                                index > uiState.index -> QueueMoveAction.Up
-                                else -> QueueMoveAction.Down
-                            },
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                PlaybackController.playAt(index)
-                            },
-                            onMove = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val target = if (index > uiState.index) index - 1 else index + 1
-                                PlaybackController.moveInQueue(index, target)
-                            },
-                            onRemove = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PlaybackController.removeFromQueue(song.id)
-                            },
-                        )
+                        ) {
+                            itemsIndexed(
+                                uiState.queue,
+                                key = { index, song -> queueSlotKeyAt(queueIds, index, song.id) },
+                            ) { index, song ->
+                                val isCurrent = index == uiState.index
+                                AnimatedVisibility(
+                                    visible = removingQueueId != song.id,
+                                    enter = EnterTransition.None,
+                                    exit = fadeOut(tween(200)) +
+                                        shrinkVertically(tween(220), shrinkTowards = Alignment.Top),
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(200),
+                                        placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
+                                        fadeOutSpec = tween(260),
+                                    ),
+                                ) {
+                                    QueueRow(
+                                        song = song,
+                                        isCurrent = isCurrent,
+                                        moveAction = when {
+                                            isCurrent -> null
+                                            index > uiState.index -> QueueMoveAction.Up
+                                            else -> QueueMoveAction.Down
+                                        },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            PlaybackController.playAt(index)
+                                        },
+                                        onMove = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val target = if (index > uiState.index) index - 1 else index + 1
+                                            PlaybackController.moveInQueue(index, target)
+                                        },
+                                        onRemove = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (removingQueueId == null) removingQueueId = song.id
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    if (history.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = listTopPadding)
+                                .height(listMaxHeight),
+                        ) {
+                            EmptyHint(
+                                text = "没有历史记录",
+                                icon = MiuixIcons.WorldClock,
+                                centered = true,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = historyListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(listMaxHeight + listTopPadding),
+                            contentPadding = PaddingValues(
+                                top = listTopPadding + QueueListVerticalPadding,
+                                bottom = QueueListBottomPadding,
+                            ),
+                        ) {
+                            itemsIndexed(
+                                history,
+                                key = { index, song -> queueSlotKeyAt(historyIds, index, song.id) },
+                            ) { index, song ->
+                                QueueRow(
+                                    song = song,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(200),
+                                        placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
+                                        fadeOutSpec = tween(260),
+                                    ),
+                                    isCurrent = false,
+                                    removeIcon = MiuixIcons.Close,
+                                    removeDescription = "从历史记录中删除",
+                                    enqueueAction = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        PlaybackController.addToQueue(song)
+                                    },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        PlaybackController.playSongs(history, index)
+                                    },
+                                    onRemove = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        MusicLibrary.removeHistory(song.id)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -331,6 +495,19 @@ fun PlaybackQueueSheet(
             onDismiss()
         },
         onDismiss = { confirmClear = false },
+    )
+
+    ConfirmDialog(
+        show = confirmClearHistory,
+        title = "清空历史记录",
+        summary = "确定要清空全部历史播放记录吗？",
+        confirmText = "清空",
+        onConfirm = {
+            confirmClearHistory = false
+            MusicLibrary.clearHistory()
+        },
+        onDismiss = { confirmClearHistory = false },
+        backdrop = backdrop,
     )
 }
 
@@ -361,6 +538,11 @@ private fun QueueGlassAction(
 
 private val QueueListVerticalPadding = 4.dp
 
+
+
+private val QueueListBottomPadding
+    @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+
 private enum class QueueMoveAction { Up, Down }
 
 private fun queueSlotKeyAt(ids: List<String>, index: Int, id: String): String {
@@ -376,12 +558,16 @@ private fun QueueRow(
     song: Song,
     modifier: Modifier = Modifier,
     isCurrent: Boolean,
-    moveAction: QueueMoveAction?,
+    moveAction: QueueMoveAction? = null,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     onMove: () -> Unit = {},
     showRemove: Boolean = true,
+    removeIcon: ImageVector = MiuixIcons.Close,
+    removeDescription: String = "从播放列表移除",
     onSwitchOnline: (() -> Unit)? = null,
+    enqueueAction: (() -> Unit)? = null,
+    showCurrentMarker: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
 
@@ -400,6 +586,20 @@ private fun QueueRow(
             }
         },
         endActions = {
+            
+            if (showCurrentMarker) {
+                Box(
+                    modifier = Modifier.size(40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Glass.SoundWave,
+                        contentDescription = "正在播放",
+                        modifier = Modifier.size(22.dp),
+                        tint = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
             if (onSwitchOnline != null) {
                 QueueRowIcon(
                     icon = MiuixIcons.Glass.OpenWithOtherApp,
@@ -418,10 +618,17 @@ private fun QueueRow(
                     onClick = onMove,
                 )
             }
+            if (enqueueAction != null) {
+                QueueRowIcon(
+                    icon = MiuixIcons.Add,
+                    description = "加入播放列表",
+                    onClick = enqueueAction,
+                )
+            }
             if (showRemove) {
                 QueueRowIcon(
-                    icon = MiuixIcons.Close,
-                    description = "从播放列表移除",
+                    icon = removeIcon,
+                    description = removeDescription,
                     onClick = onRemove,
                 )
             }

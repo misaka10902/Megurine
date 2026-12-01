@@ -11,6 +11,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -36,6 +37,7 @@ fun ConfirmDialog(
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        material = glassSurfaceMaterial(),
         title = title,
         summary = summary,
     ) {

@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.widget.Toast
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.takeOrElse
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,12 +53,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +89,9 @@ import moe.megurine.music.music.LocalRailContentInset
 import moe.megurine.music.music.LocalRailObstructionStart
 import moe.megurine.music.music.fixedWallpaperRegion
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.components.GlassTopBarBandDefaults
+import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
@@ -131,7 +134,9 @@ import top.yukonga.miuix.kmp.icon.glass.More
 import top.yukonga.miuix.kmp.icon.glass.PasteEditPoint
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.glass.Play
+import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.SelectAll
+import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -191,6 +196,7 @@ internal fun DetailPage(
     compactTitle: Boolean = false,
 
     autoHideTitle: Boolean = false,
+    autoHideTitleInWideScreen: Boolean = false,
     subtitle: String? = null,
     listState: LazyListState = rememberLazyListState(),
 
@@ -215,9 +221,9 @@ internal fun DetailPage(
     topBarBottomContent: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     pullRefresh: PullRefreshSpec? = null,
-    // 音乐库这类「顶栏 + tab 行」页面：按 miuix demo 的 GlassTopAppBar + GlassTabRow
-    // 组合重写为固定玻璃顶栏（不折叠），tab 行放进 bottomContent。
-    // 默认 false，其它详情页仍用原来的可折叠大标题顶栏。
+    
+    
+    
     glassTabBar: Boolean = false,
     list: LazyListScope.() -> Unit = {},
 ) {
@@ -231,10 +237,11 @@ internal fun DetailPage(
     val railObstructionStart = LocalRailObstructionStart.current()
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
 
-    val cutoutStart = WindowInsets.displayCutout.asPaddingValues()
-        .calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
 
-    val contentStartInset = LocalRailContentInset.current + cutoutStart
+    val contentStartInset = LocalRailContentInset.current() + cutoutStart
 
     val wallpaperBackdrop = rememberLayerBackdrop()
 
@@ -261,6 +268,17 @@ internal fun DetailPage(
         }
     }
 
+    /**
+     * Visibility of the selection title ("已选择 N 项").
+     *
+     * Entering multi-select used to force [collapsedTitleAlpha] to 1 on the same frame the flag
+     * flipped, while the title text only swapped a frame later — that frame drew the page title at
+     * full alpha even though the bar was not collapsed (so it was invisible a frame before), which
+     * read as the top bar title jittering. The selection title now fades in from zero instead, so a
+     * long press while the bar is expanded simply brings it up gradually.
+     */
+    val selectionTitleAlpha = remember { Animatable(0f) }
+
     val collapsedTitleAlpha = remember(listState, autoHideTitle, multiSelect, pagerState, pagerStates, pagerHeaderScroll) {
         derivedStateOf {
             val total = headerHeightPx.coerceAtLeast(1).toFloat()
@@ -274,7 +292,8 @@ internal fun DetailPage(
                 return (scrolled / (total * 0.7f)).coerceIn(0f, 1f)
             }
             when {
-                !autoHideTitle || multiSelect -> 1f
+                !autoHideTitle -> 1f
+                multiSelect || selectionTitleAlpha.value > 0f -> selectionTitleAlpha.value
                 pagerHeaderScroll != null ->
                     (pagerHeaderScroll.value / (total * 0.8f)).coerceIn(0f, 1f)
                 else -> progressOf(listState)
@@ -294,8 +313,8 @@ internal fun DetailPage(
         }
     }
 
-    // 固定玻璃顶栏模式下，顶栏只跟随「当前页列表是否已滚动」切换毛玻璃/描边，
-    // 不做高度折叠，因此不存在 tab 行与内容响应先后不一致的问题。
+    
+    
     val pageScrolled by remember(pagerState, pagerStates, listState) {
         derivedStateOf {
             val state = pagerStates.getOrNull(pagerState?.currentPage ?: 0) ?: listState
@@ -314,16 +333,26 @@ internal fun DetailPage(
     LaunchedEffect(barTitle, multiSelect) {
         val selectionChanged = multiSelect != prevSelecting
         prevSelecting = multiSelect
-        if (shownTitle == barTitle) return@LaunchedEffect
+        if (shownTitle == barTitle && !selectionChanged) return@LaunchedEffect
         if (selectionChanged && multiSelect) {
-
+            // Fade the selection title up from nothing. Nothing is swapped while it is invisible,
+            // so the page title can never be drawn at full alpha for a frame before the swap.
+            selectionTitleAlpha.snapTo(0f)
+            shownTitle = barTitle
+            selectionTitleAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
+        } else if (selectionChanged) {
+            if (selectionTitleAlpha.value > 0f) {
+                selectionTitleAlpha.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
+            }
+            // Snap the swap at zero alpha, then bring the page title back only if the bar is
+            // actually collapsed (otherwise it stays hidden, as it was before the selection).
             titleSwap.snapTo(0f)
             shownTitle = barTitle
-            titleSwap.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
-        } else if (selectionChanged) {
-            titleSwap.animateTo(0f, tween(90, easing = FastOutSlowInEasing))
-            shownTitle = barTitle
-            titleSwap.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+            if (collapsedTitleAlpha.value > 0f) {
+                titleSwap.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+            } else {
+                titleSwap.snapTo(1f)
+            }
         } else {
             shownTitle = barTitle
         }
@@ -373,20 +402,32 @@ internal fun DetailPage(
             MiuixTheme.colorScheme.surface
         },
         topBar = {
+            val bandStrength = rememberGlassTopBarBandStrength(
+                scrollBehavior = if (glassTabBar) null else scrollBehavior,
+                expandable = !glassTabBar && !compactTitle && !isWideScreen,
+                isContentScrolled = pageScrolled,
+            )
+            GlassTopBarBandHost(
+                backdrop = backdrop,
+                advanced = advancedMaterial,
+                strength = bandStrength,
+            ) {
             if (glassTabBar) {
-                // miuix demo 的 GlassTopAppBar + GlassTabRow 组合：紧凑标题行常驻，
-                // tab 行作为 bottomContent 一起包在同一块玻璃里，整条顶栏固定高度，
-                // 内容从下方滚过。没有折叠就不再需要 scrollBehavior 驱动，
-                // 也就不存在 tab 行先动、内容后动的问题。
+                
+                
+                
+                
                 GlassTopAppBar(
                     title = shownTitle,
                     largeTitle = "",
-                    contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+                    contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
                     subtitle = "",
                     expandable = false,
                     isContentScrolled = pageScrolled,
                     backdrop = backdrop,
-                    progressiveBlur = advancedMaterial,
+                    progressiveBlur = false,
+                    bandBrush = GlassTopBarBandDefaults.TransparentBrush,
+                    bandOverhang = 0.dp,
                     titleAlpha = { 1f },
                     centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
                     navigationIcon = navIcon,
@@ -398,17 +439,23 @@ internal fun DetailPage(
                     title = shownTitle,
                     largeTitle = shownTitle,
 
-                    contentModifier = Modifier.padding(start = LocalRailContentInset.current),
+                    contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
 
                     subtitle = if (isWideScreen) "" else subtitle.orEmpty(),
 
                     expandable = !compactTitle && !isWideScreen,
                     backdrop = backdrop,
-                    progressiveBlur = advancedMaterial,
+                    progressiveBlur = false,
+                    bandBrush = GlassTopBarBandDefaults.TransparentBrush,
+                    bandOverhang = 0.dp,
                     scrollBehavior = scrollBehavior,
 
                     titleAlpha = {
-                        titleSwap.value * if (isWideScreen) 1f else collapsedTitleAlpha.value
+                        titleSwap.value * if (isWideScreen && !autoHideTitleInWideScreen) {
+                            1f
+                        } else {
+                            collapsedTitleAlpha.value
+                        }
                     },
 
                     centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
@@ -416,6 +463,7 @@ internal fun DetailPage(
                     actions = barActions,
                     bottomContent = topBarBottomContent,
                 )
+            }
             }
         },
     ) { contentPadding ->
@@ -551,14 +599,14 @@ internal fun DetailPage(
                         onRefresh = refresh.onRefresh,
                         contentPadding = PaddingValues(top = topBarHeightDp + refresh.topInset),
                         refreshTexts = refresh.texts,
-                        modifier = Modifier.fillMaxSize().padding(start = contentStartInset),
+                        modifier = Modifier.fillMaxSize().padding(start = contentStartInset, end = cutoutEnd),
                     ) {
                         Box(Modifier.fillMaxSize().then(listModifier)) {
                             listBody()
                         }
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().padding(start = contentStartInset).then(listModifier)) {
+                    Box(Modifier.fillMaxSize().padding(start = contentStartInset, end = cutoutEnd).then(listModifier)) {
                         listBody()
                     }
                 }
@@ -567,7 +615,7 @@ internal fun DetailPage(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = contentStartInset)
+                        .padding(start = contentStartInset, end = cutoutEnd)
                         .padding(top = topBarHeightDp + headerHeightDp, bottom = 96.dp),
                 ) {
                     overlay()
@@ -586,6 +634,8 @@ fun PlaylistDetailScreen(
     onMore: (Song, Boolean) -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onExport: (() -> Unit)? = null,
+    onBatchAddToPlaylist: (List<Song>) -> Unit = {},
+    onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
     val playlists by MusicLibrary.playlists.collectAsState()
     val playlist = playlists.firstOrNull { it.id == playlistId }
@@ -594,6 +644,7 @@ fun PlaylistDetailScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val pickCover = rememberPlaylistCoverPick()
+    val columns = songColumns()
     val cover = remember(playlist?.cover, songs) {
         playlist?.cover?.ifBlank { null }
             ?: songs.firstOrNull()?.let { StreamApi.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
@@ -616,6 +667,17 @@ fun PlaylistDetailScreen(
                 SelectionBarState(
                     count = picked.size,
                     actions = listOf(
+                        SelectionAction(
+                            label = "添加到",
+                            icon = MiuixIcons.AddCircle,
+                        ) { onBatchAddToPlaylist(picked) },
+                        SelectionAction(
+                            label = "加入队列",
+                            icon = MiuixIcons.Playlist,
+                        ) {
+                            onBatchAddToQueue(picked)
+                            selectedIds = emptySet()
+                        },
                         SelectionAction(
                             label = "删除",
                             icon = MiuixIcons.Delete,
@@ -696,6 +758,7 @@ fun PlaylistDetailScreen(
         backdrop = backdrop,
         compactTitle = true,
         autoHideTitle = true,
+        autoHideTitleInWideScreen = true,
         listState = listState,
 
         listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() },
@@ -769,6 +832,29 @@ fun PlaylistDetailScreen(
                     LibraryEmptyState(
                         icon = MiuixIcons.Glass.Music1,
                         text = "歌单还没有歌曲",
+                    )
+                }
+            }
+        } else if (columns > 1 && !multiSelect) {
+            
+            itemsIndexed(
+                songs.chunked(columns),
+                key = { _, group -> group.first().id },
+            ) { groupIndex, group ->
+                SongPairRow(
+                    pair = group,
+                    startIndex = groupIndex * columns,
+                    columns = columns,
+                ) { index, song ->
+                    TrackRow(
+                        song = song,
+                        onClick = { onPlay(songs, index) },
+                        onMore = { onMore(song, true) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        onLongPress = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedIds = selectedIds + song.id
+                        },
                     )
                 }
             }
@@ -891,8 +977,11 @@ fun FavoritesScreen(
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
+    onBatchAddToPlaylist: (List<Song>) -> Unit = {},
+    onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
     val songs by MusicLibrary.favorites.collectAsState()
+    val favoriteColumns = songColumns()
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
@@ -910,6 +999,17 @@ fun FavoritesScreen(
                 SelectionBarState(
                     count = picked.size,
                     actions = listOf(
+                        SelectionAction(
+                            label = "添加到",
+                            icon = MiuixIcons.AddCircle,
+                        ) { onBatchAddToPlaylist(picked) },
+                        SelectionAction(
+                            label = "加入队列",
+                            icon = MiuixIcons.Playlist,
+                        ) {
+                            onBatchAddToQueue(picked)
+                            selectedIds = emptySet()
+                        },
                         SelectionAction(
                             label = "删除",
                             icon = MiuixIcons.Delete,
@@ -938,6 +1038,7 @@ fun FavoritesScreen(
         backdrop = backdrop,
         compactTitle = true,
         autoHideTitle = true,
+        autoHideTitleInWideScreen = true,
         multiSelect = multiSelect,
         selectionCount = selectedIds.size,
         onExitMultiSelect = { selectedIds = emptySet() },
@@ -1002,6 +1103,28 @@ fun FavoritesScreen(
                     LibraryEmptyState(
                         icon = MiuixIcons.FavoritesFill,
                         text = "暂无收藏的歌曲",
+                    )
+                }
+            }
+        } else if (favoriteColumns > 1 && !multiSelect) {
+            itemsIndexed(
+                songs.chunked(favoriteColumns),
+                key = { _, group -> group.first().id },
+            ) { groupIndex, group ->
+                SongPairRow(
+                    pair = group,
+                    startIndex = groupIndex * favoriteColumns,
+                    columns = favoriteColumns,
+                ) { index, song ->
+                    TrackRow(
+                        song = song,
+                        onClick = { onPlay(songs, index) },
+                        onMore = { onMore(song) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        onLongPress = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedIds = selectedIds + song.id
+                        },
                     )
                 }
             }
@@ -1174,6 +1297,7 @@ fun AlbumScreen(
         backdrop = backdrop,
         compactTitle = true,
         autoHideTitle = true,
+        autoHideTitleInWideScreen = true,
         endAction = {
             GlassIconButton(
                 onClick = {

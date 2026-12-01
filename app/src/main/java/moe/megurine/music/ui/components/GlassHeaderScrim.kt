@@ -25,6 +25,7 @@ fun GlassHeaderScrim(
     advanced: Boolean,
     strength: Float,
     modifier: Modifier = Modifier,
+    gradient: ProgressiveBlur = ProgressiveBlur.Top.copy(curve = 0.5f),
 ) {
     val scheme = MiuixTheme.colorScheme
     if (advanced) {
@@ -38,7 +39,7 @@ fun GlassHeaderScrim(
                 .progressiveTextureBlur(
                     backdrop = backdrop,
                     shape = RectangleShape,
-                    gradient = ProgressiveBlur.Top.copy(curve = 0.5f),
+                    gradient = gradient,
                     blurRadius = HeaderScrimBlurRadius,
                     colors = colors,
                     enabled = strength > 0.01f,

@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
 import android.app.Activity
@@ -20,7 +22,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import kotlin.math.min
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.ui.components.floatingBarGlass
@@ -94,9 +94,9 @@ fun HyperPlayerLayer(
             with(density) { windowWidthPx.toDp() * MiniPlayerWidthFraction }
         }
         val barCornerPx = if (bar.height > 0f) minOf(bar.height, bar.width) / 2f else 0f
-        // 飞行封面的起点圆角取播放条封面的真实圆角，与终点 pageArtworkCorner 同一套形状语义：
-        // 圆形设置取封面半径，圆角矩形设置取播放条写死的 6dp。避免圆角矩形模式下
-        // 进入/退出播放界面时封面先变圆再变圆角矩形的形状突变（对齐 Melox collapsedCornerRadius）。
+        
+        
+        
         val barArtworkCornerPx = if (settings.coverCircular) {
             barCornerPx
         } else {
@@ -212,9 +212,9 @@ fun HyperPlayerLayer(
                             .graphicsLayer {
                                 val p = sheet.progress.coerceIn(0f, 1f)
                                 alpha = 1f - easeOutCubic(p / PlayerSheetSpec.MiniContentEnd)
-                                // 展开时迷你条内容随容器顶边上移（对齐 Melox sharedMiniPlayerContentOffset：
-                                // y = contentBounds.top - sourcePlayerBounds.top）。收起静止/初始时偏移为 0，
-                                // 不影响静止态，也不碰独立飞行的封面层。
+                                
+                                
+                                
                                 translationY = sheet.containerRect(p).top - bar.top
                             },
                         coverAlpha = { if (artwork != null) 0f else 1f },
