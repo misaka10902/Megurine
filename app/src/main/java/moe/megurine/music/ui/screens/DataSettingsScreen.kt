@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
@@ -548,6 +549,9 @@ private fun WebDavConfigDialog(
         hideIme()
         onDismiss()
     }
+
+    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起），落在第一栏「服务器地址」上。
+    AutoFocusImeEffect(urlHandle, show)
 
     GlassDialog(
         show = show,

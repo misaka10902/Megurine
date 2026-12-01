@@ -34,7 +34,9 @@ import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -159,11 +161,15 @@ internal fun PlaylistLinkImportDialog(
     val focusManager = LocalFocusManager.current
 
     var link by remember { mutableStateOf("") }
+    val fieldHandle = rememberNativeTextFieldHandle()
     LaunchedEffect(show) {
         if (show) link = ""
     }
+    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起）。
+    AutoFocusImeEffect(fieldHandle, show && !busy)
 
     val dismiss: () -> Unit = {
+        fieldHandle.hideIme()
         keyboard?.hide()
         focusManager.clearFocus()
         onDismiss()
@@ -196,6 +202,7 @@ internal fun PlaylistLinkImportDialog(
                         color = scheme.onSurface,
                     ),
                     singleLine = true,
+                    handle = fieldHandle,
                 )
             }
 

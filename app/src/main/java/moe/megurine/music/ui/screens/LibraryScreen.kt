@@ -172,7 +172,7 @@ fun LibraryScreen(
                     count = picked.size,
                     actions = listOf(
                         SelectionAction(
-                            label = "加入歌单",
+                            label = "添加到",
                             icon = MiuixIcons.AddCircle,
                         ) { onBatchAddToPlaylist(picked) },
                         SelectionAction(

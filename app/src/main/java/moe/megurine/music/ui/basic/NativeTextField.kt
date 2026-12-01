@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -33,6 +34,9 @@ class NativeTextFieldHandle {
     fun requestFocusAndShowIme() {
         val view = editText ?: return
         view.requestFocus()
+        // 光标直接落到文末，弹输入法的同时就处在可输入状态。
+        val end = view.text?.length ?: 0
+        if (view.selectionStart != end || view.selectionEnd != end) runCatching { view.setSelection(end) }
         view.post {
             val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(view, 0)
@@ -49,6 +53,28 @@ class NativeTextFieldHandle {
 
 @Composable
 fun rememberNativeTextFieldHandle(): NativeTextFieldHandle = remember { NativeTextFieldHandle() }
+
+/**
+ * 弹窗一出现就让里面的输入框进入输入状态：拿焦点 + 弹输入法，二者同时发生。
+ *
+ * 弹窗刚显示时窗口还没稳定，第一次 showSoftInput 常常被系统吞掉，所以这里在几百毫秒内
+ * 重复尝试，直到输入框真正拿到焦点并且有窗口焦点（输入法已经挂上）为止。
+ */
+@Composable
+fun AutoFocusImeEffect(
+    handle: NativeTextFieldHandle,
+    active: Boolean,
+) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        repeat(10) { attempt ->
+            handle.requestFocusAndShowIme()
+            kotlinx.coroutines.delay(60)
+            val field = handle.editText ?: return@LaunchedEffect
+            if (attempt >= 3 && field.isFocused && field.hasWindowFocus()) return@LaunchedEffect
+        }
+    }
+}
 
 @Composable
 fun NativeTextField(
