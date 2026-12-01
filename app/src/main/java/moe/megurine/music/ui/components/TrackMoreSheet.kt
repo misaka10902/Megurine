@@ -1,7 +1,10 @@
 package moe.megurine.music.ui.components
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,12 +31,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -71,6 +74,7 @@ import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -84,17 +88,16 @@ import top.yukonga.miuix.kmp.icon.glass.Video
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.icon.extended.Album
-import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.Music
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.ReplyAll
 import top.yukonga.miuix.kmp.icon.extended.Share
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -107,8 +110,16 @@ import kotlinx.coroutines.launch
 
 private val ArtistPickerRowHeight = 52.dp
 
-/** 全局 bottomsheet 内容卡片固定不透明度（半透明卡片）。 */
+
 internal const val SheetCardAlpha = 0.4f
+
+
+
+
+
+
+
+val LocalSheetContentBottomInset = staticCompositionLocalOf { 0.dp }
 
 @Composable
 fun HyperSheet(
@@ -121,6 +132,19 @@ fun HyperSheet(
 
     immersive: Boolean = false,
 
+    
+    bodyScroll: Boolean = false,
+
+    
+    
+    
+    innerScroll: Boolean = false,
+
+    /**
+     * Legacy hint for sheets whose content scrolls inside itself (comments, artist picker): they
+     * keep the plain bottom inset instead of the extra gesture-bar gap, exactly as before the
+     * sheet bodies were reworked.
+     */
     contentScrolls: Boolean = false,
 
     backdrop: Backdrop? = null,
@@ -143,9 +167,10 @@ fun HyperSheet(
             Settings.Secure.getInt(context.contentResolver, "navigation_mode", 2) == 2
         }.getOrDefault(true)
     }
+    
+    
     val bottomGap = when {
         navBottom <= 0.dp -> 0.dp
-
         contentScrolls -> navBottom
         gestureNavigation -> navBottom + 12.dp
         else -> navBottom
@@ -169,18 +194,46 @@ fun HyperSheet(
         endAction = endAction,
         headerBottomContent = headerBottomContent ?: {},
         cornerRadius = 32.dp,
+        material = glassSurfaceMaterial(),
         insideMargin = insideMargin,
         outsideMargin = DpSize(0.dp, 0.dp),
 
         defaultWindowInsetsPadding = followIme,
         content = { innerPadding ->
+            when {
+                immersive -> Column(modifier = Modifier.fillMaxWidth()) { content(innerPadding) }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (immersive) Modifier else Modifier.padding(bottom = bottomGap)),
-            ) {
-                content(innerPadding)
+                innerScroll -> CompositionLocalProvider(
+                    LocalSheetContentBottomInset provides bottomGap,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) { content(innerPadding) }
+                }
+
+                bodyScroll -> {
+                    
+                    val scrollState = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .overScrollVertical(isEnabled = { scrollState.maxValue > 0 })
+                            .verticalScroll(scrollState, overscrollEffect = null)
+                            // Inside the scroll container, so the body starts below the header but
+                            // slides underneath it (and the header band) as the content scrolls.
+                            .padding(innerPadding)
+                            .padding(bottom = bottomGap),
+                    ) {
+                        content(innerPadding)
+                    }
+                }
+
+                else -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = innerPadding.calculateTopPadding())
+                        .padding(bottom = bottomGap),
+                ) {
+                    content(innerPadding)
+                }
             }
         },
     )
@@ -257,12 +310,44 @@ fun TrackMoreSheet(
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     val settings by MusicLibrary.settings.collectAsState()
-    val quality = settings.quality
     val favorites by MusicLibrary.favorites.collectAsState()
     var showComments by remember { mutableStateOf(false) }
     LaunchedEffect(song) { if (song != null) showComments = false }
 
-    HyperSheet(visible = song != null, onDismiss = onDismiss, contentScrolls = true) {
+    
+    
+    
+    fun copyToClipboard(label: String, text: String) {
+        if (text.isBlank()) return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
+    }
+
+    HyperSheet(
+        visible = song != null,
+        onDismiss = onDismiss,
+        innerScroll = true,
+        // The song summary below is the sheet header (Melox style): it stays pinned as a top bar
+        // and the option list scrolls underneath it behind the header's progressive blur band.
+        // The comments view has its own scrolling list (and its own edge fade + title row), so it
+        // keeps the plain layout instead of getting a header band it would have to scroll under.
+        progressiveBlur = !showComments,
+        contentScrolls = showComments,
+        startAction = if (showComments) {
+            null
+        } else {
+            {
+                val headerSong = song ?: lastSong
+                if (headerSong != null) {
+                    TrackSummaryHeader(
+                        target = headerSong,
+                        showSourceTags = settings.showSourceTags,
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
         val target = lastSong ?: return@HyperSheet
         val isFavorite = favorites.any { it.id == target.id }
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -284,73 +369,42 @@ fun TrackMoreSheet(
         if (inComments) {
             CommentsContent(song = target, onBack = { showComments = false })
         } else {
+        val scrollState = rememberScrollState()
+        val sheetBottomInset = LocalSheetContentBottomInset.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .overScrollVertical(isEnabled = { scrollState.maxValue > 0 })
+                .verticalScroll(scrollState, overscrollEffect = null)
+                // Applied inside the scroll container so the list starts below the pinned summary
+                // header but slides underneath it (and its progressive blur band) while scrolling.
+                .padding(innerPadding)
+                .padding(bottom = sheetBottomInset),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
-                    .pointerInput(target.name) {
-                        detectTapGestures(
-                            onLongPress = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("歌曲名称", target.name))
-                                Toast.makeText(context, "已复制歌曲名称", Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                    }
-                    .padding(16.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NetCover(
-                        url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
-                        modifier = Modifier.size(56.dp),
-                        maxSize = CoverSize.SMALL.decode,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = target.name,
-                            color = scheme.onSurface,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (target.isBili && settings.showSourceTags) {
-                                SourceBadge(text = "B站", container = SourceColorBili)
-                                Spacer(Modifier.width(5.dp))
-                            } else if (target.isJoox && settings.showSourceTags) {
-                                SourceBadge(text = "JOOX", container = SourceColorJoox)
-                                Spacer(Modifier.width(5.dp))
-                            } else if (target.isCloud) {
-                                SourceBadge(text = "云端", container = SourceColorCloud)
-                                Spacer(Modifier.width(5.dp))
-                            } else if (target.isLocal) {
-                                SourceBadge(text = "本地", container = SourceColorLocal)
-                                Spacer(Modifier.width(5.dp))
-                            } else if (settings.showSourceTags) {
-                                SourceBadge(text = "网易", container = SourceColorNetease)
-                                Spacer(Modifier.width(5.dp))
-                            }
-                            Text(
-                                text = if (target.isBili) target.artistText else target.subtitle,
-                                color = scheme.onSurfaceSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
 
-            Spacer(Modifier.height(12.dp))
+            
+            if (!target.isLocal && !target.isBili && !target.isJoox && !target.isCloud) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TrackInfoTile(
+                        icon = MiuixIcons.ContactsCircle,
+                        label = "艺术家",
+                        value = target.artistText,
+                        modifier = Modifier.weight(1f),
+                        onLongClick = { copyToClipboard("歌手名称", target.artistText) },
+                    ) { onDismiss(); onOpenArtist(target) }
+                    TrackInfoTile(
+                        icon = MiuixIcons.Album,
+                        label = "专辑",
+                        value = target.albumText,
+                        modifier = Modifier.weight(1f),
+                        onLongClick = { copyToClipboard("专辑名称", target.albumText) },
+                    ) { onDismiss(); onOpenAlbum(target) }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
 
             Column(
                 modifier = Modifier
@@ -401,11 +455,6 @@ fun TrackMoreSheet(
                 } else if (!target.isLocal) {
 
                     if (!target.isJoox) {
-                        MenuEntry(MiuixIcons.Album, "专辑：${target.albumText}") { onDismiss(); onOpenAlbum(target) }
-                        MenuEntry(MiuixIcons.Contacts, "艺术家：${target.artistText}") { onDismiss(); onOpenArtist(target) }
-                    }
-                    MenuEntry(MiuixIcons.Music, "音质：${quality.label} · ${quality.bitrateText}") { onDismiss(); onChangeQuality(target) }
-                    if (!target.isJoox) {
                         MenuEntry(MiuixIcons.ReplyAll, "查看评论") { showComments = true }
                     }
                     MenuEntry(MiuixIcons.Download, "下载到本地") { onDismiss(); onDownload(target) }
@@ -426,9 +475,82 @@ fun TrackMoreSheet(
     }
 }
 
-enum class AppPickerKind { OpenWith, Metadata }
-
+/**
+ * Song summary used as the "更多选项" sheet header (its top bar): the sheet keeps it pinned while
+ * the option list scrolls behind it, so the summary does not scroll away with the menu.
+ */
 @Composable
+private fun TrackSummaryHeader(
+    target: Song,
+    showSourceTags: Boolean,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            // Cancels the header row's own top padding so the card keeps its original inset.
+            .offset(y = (-6).dp)
+            .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
+            .pointerInput(target.name) {
+                detectTapGestures(
+                    onLongPress = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("歌曲名称", target.name))
+                        Toast.makeText(context, "已复制歌曲名称", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NetCover(
+                url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
+                modifier = Modifier.size(56.dp),
+                maxSize = CoverSize.SMALL.decode,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = target.name,
+                    color = scheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (target.isBili && showSourceTags) {
+                        SourceBadge(text = "B站", container = SourceColorBili)
+                        Spacer(Modifier.width(5.dp))
+                    } else if (target.isJoox && showSourceTags) {
+                        SourceBadge(text = "JOOX", container = SourceColorJoox)
+                        Spacer(Modifier.width(5.dp))
+                    } else if (target.isCloud) {
+                        SourceBadge(text = "云端", container = SourceColorCloud)
+                        Spacer(Modifier.width(5.dp))
+                    } else if (target.isLocal) {
+                        SourceBadge(text = "本地", container = SourceColorLocal)
+                        Spacer(Modifier.width(5.dp))
+                    } else if (showSourceTags) {
+                        SourceBadge(text = "网易", container = SourceColorNetease)
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(
+                        text = if (target.isBili) target.artistText else target.subtitle,
+                        color = scheme.onSurfaceSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+enum class AppPickerKind { OpenWith, Metadata }@Composable
 fun AppPickerSheet(
     visible: Boolean,
     kind: AppPickerKind,
@@ -436,7 +558,7 @@ fun AppPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    HyperSheet(visible = visible && song != null, onDismiss = onDismiss) {
+    HyperSheet(visible = visible && song != null, onDismiss = onDismiss, bodyScroll = true) {
         val target = song
         SheetHeader("选择应用", standardTitle = true)
         SheetCard {
@@ -504,38 +626,46 @@ private fun launchEditor(context: Context, song: Song, target: MetadataEditBridg
 }
 
 @Composable
-private fun AppEntry(
+internal fun AppEntry(
     icon: ImageVector,
     text: String,
     iconSize: Dp = AppIconSize,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    AppEntry(rememberVectorPainter(icon), text, iconSize, onClick)
+    AppEntry(rememberVectorPainter(icon), text, iconSize, enabled, onClick)
 }
 
 @Composable
-private fun AppEntry(
+internal fun AppEntry(
     icon: androidx.compose.ui.graphics.painter.Painter,
     text: String,
     iconSize: Dp = AppIconSize,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    AppEntryContent(text, onClick) {
+    val tint = if (enabled) {
+        MiuixTheme.colorScheme.onSurface
+    } else {
+        MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+    }
+    AppEntryContent(text, onClick, enabled) {
         androidx.compose.foundation.Image(
             painter = icon,
             contentDescription = null,
             modifier = Modifier.size(iconSize),
-            colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
+            colorFilter = ColorFilter.tint(tint),
         )
     }
 }
 
-private val AppIconSize = 24.dp
+internal val AppIconSize = 24.dp
 
 @Composable
-private fun AppEntryContent(
+internal fun AppEntryContent(
     text: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     icon: @Composable () -> Unit,
 ) {
     Row(
@@ -544,6 +674,7 @@ private fun AppEntryContent(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = enabled,
                 onClick = onClick,
             )
             .padding(horizontal = 4.dp, vertical = 14.dp),
@@ -553,9 +684,63 @@ private fun AppEntryContent(
         Spacer(Modifier.width(16.dp))
         Text(
             text = text,
-            color = MiuixTheme.colorScheme.onSurface,
+            color = if (enabled) {
+                MiuixTheme.colorScheme.onSurface
+            } else {
+                MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+            },
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+
+@Composable
+private fun TrackInfoTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                color = scheme.onSurfaceSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = value.ifBlank { "未知" },
+            color = scheme.onSurface,
+            fontSize = 15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -615,10 +800,13 @@ fun PlaylistPickerSheet(
     val list by MusicLibrary.playlists.collectAsState()
     val scheme = MiuixTheme.colorScheme
 
-    HyperSheet(visible = songs.isNotEmpty(), onDismiss = onDismiss, contentScrolls = true) {
+    HyperSheet(
+        visible = songs.isNotEmpty(),
+        onDismiss = onDismiss,
+        title = "加入歌单",
+    ) {
         val target = lastSongs
         Column(modifier = Modifier.fillMaxWidth()) {
-            SheetHeader("加入歌单")
             SheetCard {
                 MenuEntry(MiuixIcons.Add, "新建歌单", fontSize = 17.sp) {
                     onDismiss(); onCreateNew(target)
@@ -676,7 +864,12 @@ fun ArtistPickerSheet(
     if (song != null) lastSong = song
     val scheme = MiuixTheme.colorScheme
 
-    HyperSheet(visible = song != null, onDismiss = onDismiss, backdrop = backdrop, contentScrolls = true) {
+    HyperSheet(
+        visible = song != null,
+        onDismiss = onDismiss,
+        backdrop = backdrop,
+        contentScrolls = true,
+    ) {
         val target = lastSong ?: return@HyperSheet
         val visible = song != null
         val listState = rememberLazyListState()

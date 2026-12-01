@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.components
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,18 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,12 +90,18 @@ fun SleepTimerSheet(
     val overlayAlpha = 1f - pickerAlpha
     val selectedFraction = ((1f - collapse) / 0.75f).coerceIn(0f, 1f)
 
-    HyperSheet(visible = visible, onDismiss = onDismiss, title = "睡眠定时") {
+    HyperSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        title = "睡眠定时",
+        // The title is the sheet's top bar: it stays pinned and the body scrolls behind it with
+        // the header's progressive blur band, instead of the hand-rolled scroll container.
+        progressiveBlur = true,
+        bodyScroll = true,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp)
                 .padding(top = 4.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

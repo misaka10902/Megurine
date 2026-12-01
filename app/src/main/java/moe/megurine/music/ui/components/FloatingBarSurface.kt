@@ -44,7 +44,7 @@ internal fun Modifier.floatingBarGlass(
 
 @Composable
 internal fun Modifier.floatingBarShadow(alphaScale: Float = 1f): Modifier {
-    // 统一为 miuix demo 官方推荐的浮层阴影：radius 10.dp、无偏移、暗 0.2 / 亮 0.1。
+    
     val shadowAlpha = (if (isAppDarkTheme()) 0.2f else 0.1f) * alphaScale
     return this.dropShadow(
         shape = RoundedCornerShape(percent = 50),

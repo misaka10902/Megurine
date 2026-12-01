@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -24,12 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +59,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.CloudFill
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.FileDownloads
-import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Playlist
+import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
@@ -173,11 +173,11 @@ fun LibraryScreen(
                     actions = listOf(
                         SelectionAction(
                             label = "加入歌单",
-                            icon = MiuixIcons.Playlist,
+                            icon = MiuixIcons.AddCircle,
                         ) { onBatchAddToPlaylist(picked) },
                         SelectionAction(
                             label = "加入队列",
-                            icon = MiuixIcons.ListView,
+                            icon = MiuixIcons.Playlist,
                         ) {
                             onBatchAddToQueue(picked)
                             selectedIds = emptySet()
@@ -321,7 +321,7 @@ private fun LazyListScope.libraryPage(
         Box(Modifier.fillMaxWidth().padding(top = TabRowBottomGap))
     }
     if (songs.isNotEmpty()) {
-        // 与历史页一致：按可用宽度自适应分列，宽屏（横屏/平板）自动双列或更多。
+        
         itemsIndexed(
             songs.chunked(columns),
             key = { _, group -> "$page-${group.first().id}" },

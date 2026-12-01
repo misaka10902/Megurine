@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,12 +26,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +59,7 @@ import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.components.SheetHeader
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.player.PlayerArtwork
 import java.util.Locale
@@ -184,7 +185,7 @@ fun DataSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingsSection(title = "备份和恢复") {
@@ -386,7 +387,7 @@ fun DataSettingsScreen(
     ConfirmDialog(
         show = showClearCloudCacheDialog,
         title = "清理云端歌曲缓存",
-        summary = "是否清理已缓存到本机的云端歌曲？再次播放时需要重新下载",
+        summary = "是否清理已缓存到本机的云端歌曲？",
         confirmText = "清理",
         onConfirm = {
             showClearCloudCacheDialog = false
@@ -553,6 +554,7 @@ private fun WebDavConfigDialog(
         onDismissRequest = { if (!connecting) close() },
         title = "WebDAV 服务器",
         backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             FieldLabel(text = "服务器地址")

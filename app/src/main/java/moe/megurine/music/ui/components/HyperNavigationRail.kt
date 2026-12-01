@@ -10,8 +10,8 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.Recording
-import top.yukonga.miuix.kmp.icon.extended.WorldClock
 import top.yukonga.miuix.kmp.icon.extended.Search as ThickSearch
+import top.yukonga.miuix.kmp.icon.glass.InsuranceFinance
 import top.yukonga.miuix.kmp.icon.glass.Item
 import top.yukonga.miuix.kmp.icon.glass.OuterScreenApps
 import top.yukonga.miuix.kmp.icon.glass.SettingsFill
@@ -36,8 +36,8 @@ internal fun HyperNavigationRail(
     val tabs = remember {
         listOf(
             MiuixIcons.Recording to "探索",
+            MiuixIcons.Glass.InsuranceFinance to "趋势",
             MiuixIcons.Glass.Item to "歌单",
-            MiuixIcons.WorldClock to "历史",
             MiuixIcons.Glass.SettingsFill to "设置",
             MiuixIcons.ThickSearch to "搜索",
         )

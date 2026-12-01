@@ -1,11 +1,12 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -17,11 +18,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -39,11 +38,14 @@ import moe.megurine.music.music.StreamApi.OnlinePlaylistInfo
 import moe.megurine.music.music.PlaylistCoverStore
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.TrendStore
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
 import moe.megurine.music.ui.components.RefreshIndicator
+import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -94,6 +96,7 @@ internal suspend fun addOnlinePlaylistToLibrary(
 fun OnlinePlaylistScreen(
     playlistId: String,
     playlistName: String,
+    fromTrendRanking: Boolean = false,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -113,6 +116,7 @@ fun OnlinePlaylistScreen(
     var cover by remember(playlistId) { mutableStateOf("") }
     var loading by remember(playlistId) { mutableStateOf(true) }
     var adding by remember(playlistId) { mutableStateOf(false) }
+    val columns = songColumns()
 
     LaunchedEffect(playlistId) {
         loading = true
@@ -121,6 +125,10 @@ fun OnlinePlaylistScreen(
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
         songs = info.songs
+        
+        if (fromTrendRanking && info.songs.isNotEmpty()) {
+            TrendStore.markRankingSongs(info.songs.map { it.id })
+        }
         loading = false
     }
 
@@ -152,6 +160,7 @@ fun OnlinePlaylistScreen(
         backdrop = backdrop,
         compactTitle = true,
         autoHideTitle = true,
+        autoHideTitleInWideScreen = true,
         listState = listState,
         endAction = {
             GlassIconButton(
@@ -227,15 +236,24 @@ fun OnlinePlaylistScreen(
         if (songs.isEmpty()) {
             if (!loading) item { EmptyHint("歌单没有歌曲") }
         } else {
-            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                Box(modifier = Modifier.fillMaxWidth()) {
+            itemsIndexed(
+                songs.chunked(columns),
+                key = { _, group -> group.first().id },
+            ) { groupIndex, group ->
+                SongPairRow(
+                    pair = group,
+                    startIndex = groupIndex * columns,
+                    columns = columns,
+                ) { index, song ->
                     TrackRow(
                         song = song,
                         onClick = { onPlay(songs, index) },
                         onMore = { onMore(song) },
-                        contentPadding = PaddingValues(
-                            start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp,
-                        ),
+                        contentPadding = if (columns == 2) {
+                            PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        } else {
+                            PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                        },
                     )
                 }
             }

@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -9,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
@@ -98,6 +99,19 @@ private fun CoverBlurLayer(
     val blurPx = with(LocalDensity.current) { 48.dp.toPx() }
 
     Box(Modifier.fillMaxSize()) {
+        
+        
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to topColor.copy(alpha = 1f),
+                        0.42f to middleColor.copy(alpha = 1f),
+                        1f to bottomColor.copy(alpha = 1f),
+                    )
+                ),
+        )
         Crossfade(
             targetState = coverBitmap,
             animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),

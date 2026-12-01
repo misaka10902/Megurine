@@ -1,9 +1,12 @@
 package moe.megurine.music.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -22,7 +25,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,6 +39,9 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -49,20 +54,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -81,12 +80,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.R
 import moe.megurine.music.music.CloudTags
 import moe.megurine.music.music.ListenMoeController
-import moe.megurine.music.music.ListenMoeStation
 import moe.megurine.music.music.LocalLyrics
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.MusicLibrary
@@ -104,6 +103,7 @@ import moe.megurine.music.ui.screens.LyricsSettingsRows
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isCompactWindow
+import moe.megurine.music.ui.utils.isLandscapeOrTablet
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -116,7 +116,6 @@ import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Timer
 import top.yukonga.miuix.kmp.icon.glass.EditSubtitle
 import top.yukonga.miuix.kmp.icon.glass.OpenWithOtherApp
@@ -154,6 +153,12 @@ private val PageSideInset = 18.dp
 
 private val LyricsActionsHeight = 30.dp
 
+
+private val LandscapeSideInset = 24.dp
+private val LandscapePaneSpacing = 16.dp
+private val LandscapeLyricInset = 24.dp
+private const val LandscapeArtworkWeight = 0.45f
+private const val LandscapeCoverFraction = 0.92f
 
 private const val ChromeFadeMs = 220
 
@@ -281,12 +286,6 @@ fun HyperPlayerPageContent(
     val shownIndex = currentLineIndex(shownLyrics, state.positionMs)
 
     val chromeVisible = !state.immersiveMode
-    val onToggleImmersive: () -> Unit = {
-        if (state.toggleImmersiveMode()) {
-            systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            Toast.makeText(context, "沉浸模式", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     val artworkState = remember {
         mutableStateOf<Pair<ImageBitmap?, AlbumPalette?>>(
@@ -349,6 +348,17 @@ fun HyperPlayerPageContent(
         }
 
         val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
+        
+        val immersiveAllowed = !isLandscape || isTablet
+        LaunchedEffect(immersiveAllowed) {
+            if (!immersiveAllowed && state.immersiveMode) state.exitImmersiveMode()
+        }
+        val toggleImmersiveHere: () -> Unit = {
+            if (immersiveAllowed && state.toggleImmersiveMode()) {
+                systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                Toast.makeText(context, "沉浸模式", Toast.LENGTH_SHORT).show()
+            }
+        }
         val compact = !isLandscape && !isTablet &&
             (maxHeight < 720.dp || isCompactWindow(windowSize))
         val scale = if (compact) {
@@ -391,12 +401,10 @@ fun HyperPlayerPageContent(
                 onOpenSleepTimer = onOpenSleepTimer,
                 haptic = haptic,
                 radioMode = radioActive,
-                radioStation = radio.station,
-                onSwitchStation = { ListenMoeController.switchStation() },
                 onFetchOnline = onFetchOnline,
                 fetchingOnline = fetchingOnline,
                 chromeVisible = chromeVisible,
-                onToggleImmersive = onToggleImmersive,
+                onToggleImmersive = toggleImmersiveHere,
                 onOpenLyricsSettings = { showLyricsSheet = true },
             )
         } else if (isLandscape) {
@@ -412,20 +420,16 @@ fun HyperPlayerPageContent(
                 lyrics = shownLyrics,
                 lyricIndex = shownIndex,
                 lyricsLoading = lyricsLoading,
-                showLyrics = showLyrics && !radioActive,
-                onShowLyricsChange = { showLyrics = it },
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
                 haptic = haptic,
                 radioMode = radioActive,
-                radioStation = radio.station,
-                onSwitchStation = { ListenMoeController.switchStation() },
                 onFetchOnline = onFetchOnline,
                 fetchingOnline = fetchingOnline,
                 chromeVisible = chromeVisible,
-                onToggleImmersive = onToggleImmersive,
+                onToggleImmersive = toggleImmersiveHere,
                 onOpenLyricsSettings = { showLyricsSheet = true },
             )
         } else {
@@ -453,17 +457,15 @@ fun HyperPlayerPageContent(
                 contentTopPadding = contentTopPadding,
                 navBarPadding = navBarPadding,
                 radioMode = radioActive,
-                radioStation = radio.station,
-                onSwitchStation = { ListenMoeController.switchStation() },
                 onFetchOnline = onFetchOnline,
                 fetchingOnline = fetchingOnline,
                 chromeVisible = chromeVisible,
-                onToggleImmersive = onToggleImmersive,
+                onToggleImmersive = toggleImmersiveHere,
                 onOpenLyricsSettings = { showLyricsSheet = true },
             )
         }
 
-        HyperSheet(visible = showLyricsSheet, onDismiss = { showLyricsSheet = false }) {
+        HyperSheet(visible = showLyricsSheet, onDismiss = { showLyricsSheet = false }, bodyScroll = true) {
             SheetHeader("歌词设置", standardTitle = true)
             Column(
                 modifier = Modifier
@@ -471,7 +473,10 @@ fun HyperPlayerPageContent(
                     .clip(RoundedCornerShape(20.dp))
                     .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
             ) {
-                LyricsSettingsRows(includeTranslation = false)
+                LyricsSettingsRows(
+                    includeTranslation = false,
+                    lyricSwitchEnabled = !isLandscapeOrTablet(windowSize),
+                )
             }
         }
     }
@@ -496,8 +501,6 @@ private fun TabletPlayerUi(
     onOpenSleepTimer: () -> Unit,
     haptic: HapticFeedback,
     radioMode: Boolean,
-    radioStation: ListenMoeStation,
-    onSwitchStation: () -> Unit,
     onFetchOnline: () -> Unit,
     fetchingOnline: Boolean,
     chromeVisible: Boolean,
@@ -592,8 +595,6 @@ private fun TabletPlayerUi(
                     scale = 0.95f,
                     chromeVisible = chromeVisible,
                     radioMode = radioMode,
-                    radioStation = radioStation,
-                    onSwitchStation = onSwitchStation,
                     onFetchOnline = onFetchOnline,
                     fetchingOnline = fetchingOnline,
                     onToggleImmersive = onToggleImmersive,
@@ -648,8 +649,6 @@ private fun PortraitPlayerUi(
     contentTopPadding: Dp,
     navBarPadding: Dp,
     radioMode: Boolean,
-    radioStation: ListenMoeStation,
-    onSwitchStation: () -> Unit,
     onFetchOnline: () -> Unit,
     fetchingOnline: Boolean,
     chromeVisible: Boolean,
@@ -757,7 +756,8 @@ private fun PortraitPlayerUi(
                     },
                 )
 
-                if (!compact) {
+                
+                if (!compact && !radioMode) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = chromeVisible,
                         modifier = Modifier
@@ -801,8 +801,6 @@ private fun PortraitPlayerUi(
                 topSpacer = 0.dp,
                 modifier = Modifier.padding(horizontal = PageSideInset),
                 radioMode = radioMode,
-                radioStation = radioStation,
-                onSwitchStation = onSwitchStation,
                 onFetchOnline = onFetchOnline,
                 fetchingOnline = fetchingOnline,
                 onToggleImmersive = onToggleImmersive,
@@ -828,109 +826,145 @@ private fun LandscapePlayerUi(
     lyrics: List<LyricLine>,
     lyricIndex: Int,
     lyricsLoading: Boolean,
-    showLyrics: Boolean,
-    onShowLyricsChange: (Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     haptic: HapticFeedback,
     radioMode: Boolean,
-    radioStation: ListenMoeStation,
-    onSwitchStation: () -> Unit,
     onFetchOnline: () -> Unit,
     fetchingOnline: Boolean,
     chromeVisible: Boolean,
     onToggleImmersive: () -> Unit,
     onOpenLyricsSettings: () -> Unit,
 ) {
-    var lyricSlide by remember { mutableFloatStateOf(if (showLyrics) 1f else 0f) }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    
+    val cutoutStart = cutout.calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutEnd = cutout.calculateEndPadding(LayoutDirection.Ltr)
+
+    
+    LaunchedEffect(Unit) { state.sheet.pageProgress = 0f }
+    var chromeRevealed by remember { mutableStateOf(false) }
+    
+    val toggleChrome: () -> Unit = { if (!radioMode) chromeRevealed = !chromeRevealed }
+    val chromeTarget = radioMode || (chromeRevealed && chromeVisible)
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 28.dp, end = 28.dp, top = statusTop, bottom = navBottom),
+            .padding(
+                start = LandscapeSideInset + cutoutStart,
+                end = LandscapeSideInset + cutoutEnd,
+                top = statusTop,
+                bottom = navBottom,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerStage(
-            state = state,
-            track = track,
-            circular = circular,
-            pageCorner = pageCorner,
-            coverFraction = 0.86f,
-            coverScale = coverScale,
-            showLyrics = showLyrics,
-            onShowLyricsChange = onShowLyricsChange,
-            lines = lyrics,
-            currentIndex = lyricIndex,
-            lyricsLoading = lyricsLoading,
-            showTranslation = settings.showLyricsTranslation,
-            lyricCentered = settings.lyricCentered,
-            lyricSwitchOnTap = settings.lyricSwitchOnTap,
-            allowLyricSwitch = !radioMode,
-            lyricInset = null,
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(end = 24.dp),
-            onPageProgress = {
-                lyricSlide = it
-                state.sheet.pageProgress = it
-            },
-        )
-
-        PlayerTransport(
-            state = state,
-            track = track,
-            isFavorite = isFavorite,
-            onToggleFavorite = onToggleFavorite,
-            onOpenQueue = onOpenQueue,
-            onMore = onMore,
-            onOpenSleepTimer = onOpenSleepTimer,
-            haptic = haptic,
-            modifier = Modifier
-                .weight(1f)
+                .weight(LandscapeArtworkWeight)
                 .fillMaxHeight(),
-            centerVertically = true,
-            chromeVisible = chromeVisible,
-            radioMode = radioMode,
-            radioStation = radioStation,
-            onSwitchStation = onSwitchStation,
-            onFetchOnline = onFetchOnline,
-            fetchingOnline = fetchingOnline,
-            onToggleImmersive = onToggleImmersive,
-            lyricSlide = lyricSlide,
-            lyricsActionsPersistent = true,
-            onOpenLyricsSettings = onOpenLyricsSettings,
-            sheet = state.sheet,
-            title = {
-                AnimatedVisibility(
-                    visible = chromeVisible,
-                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-                        expandVertically(
-                            animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                            expandFrom = Alignment.Top,
-                        ),
-                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-                        shrinkVertically(
-                            animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                            shrinkTowards = Alignment.Top,
-                        ),
-                ) {
-                    PlayerTitle(
-                        track = track,
-                        revealHeader = reveal.header,
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerCoverLayer(
+                state = state,
+                track = track,
+                circular = circular,
+                pageCorner = pageCorner,
+                coverFraction = LandscapeCoverFraction,
+                coverScale = coverScale,
+                contentInset = 0.dp,
+                alignment = Alignment.Center,
+                onTap = toggleChrome,
+            )
+        }
+
+        Spacer(Modifier.width(LandscapePaneSpacing))
+
+        Box(
+            modifier = Modifier
+                .weight(1f - LandscapeArtworkWeight)
+                .fillMaxHeight(),
+        ) {
+            
+            
+            Crossfade(
+                targetState = chromeTarget,
+                animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                label = "landscapePlayerChrome",
+            ) { revealed ->
+                if (revealed) {
+                    
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 20.dp),
-                        centered = settings.titleCentered,
-                        sheet = state.sheet,
-                    )
+                            .fillMaxSize()
+                            .clickable(
+                                enabled = !radioMode,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { chromeRevealed = false },
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            PlayerTitle(
+                                track = track,
+                                revealHeader = reveal.header,
+                                centered = settings.titleCentered,
+                                sheet = state.sheet,
+                            )
+                            PlayerTransport(
+                                state = state,
+                                track = track,
+                                isFavorite = isFavorite,
+                                onToggleFavorite = onToggleFavorite,
+                                onOpenQueue = onOpenQueue,
+                                onMore = onMore,
+                                onOpenSleepTimer = onOpenSleepTimer,
+                                haptic = haptic,
+                                modifier = Modifier.fillMaxWidth(),
+                                chromeVisible = true,
+                                radioMode = radioMode,
+                                onFetchOnline = onFetchOnline,
+                                fetchingOnline = fetchingOnline,
+                                onToggleImmersive = onToggleImmersive,
+                                lyricsActionsPersistent = true,
+                                onOpenLyricsSettings = onOpenLyricsSettings,
+                                sheet = state.sheet,
+                            )
+                        }
+                    }
+                } else {
+                    
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { toggleChrome() })
+                            },
+                    ) {
+                        PlayerLyricLayer(
+                            state = state,
+                            lines = lyrics,
+                            currentIndex = lyricIndex,
+                            lyricsLoading = lyricsLoading,
+                            showTranslation = settings.showLyricsTranslation,
+                            lyricCentered = settings.lyricCentered,
+                            lyricInset = LandscapeLyricInset,
+                            onDismiss = toggleChrome,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -955,8 +989,6 @@ private fun PlayerTransport(
     topSpacer: Dp = 0.dp,
     centerVertically: Boolean = false,
     radioMode: Boolean = false,
-    radioStation: ListenMoeStation = ListenMoeStation.JPOP,
-    onSwitchStation: () -> Unit = {},
     onFetchOnline: () -> Unit = {},
     fetchingOnline: Boolean = false,
     onToggleImmersive: () -> Unit = {},
@@ -1019,11 +1051,11 @@ private fun PlayerTransport(
         title?.invoke()
         if (topSpacer > 0.dp) Spacer(Modifier.height(topSpacer))
 
+        
+        val showLyricsActions = !radioMode
         val lyricsActions: @Composable () -> Unit = {
             val p = if (lyricsActionsPersistent) {
                 lyricsActionsAlpha
-            } else if (radioMode) {
-                0f
             } else {
                 lyricSlide.coerceIn(0f, 1f)
             }
@@ -1034,7 +1066,7 @@ private fun PlayerTransport(
                 onOpenLyricsSettings = onOpenLyricsSettings,
             )
         }
-        if (lyricsActionsPersistent) {
+        if (lyricsActionsPersistent && showLyricsActions) {
             lyricsActions()
             Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
         }
@@ -1045,8 +1077,8 @@ private fun PlayerTransport(
         ) {
             Column {
                 if (!lyricsActionsPersistent) {
-                    if (lyricsActionsInFlow) lyricsActions()
-                    Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
+                    if (lyricsActionsInFlow && showLyricsActions) lyricsActions()
+                    if (showLyricsActions) Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
                 }
                 HandoffProgressBar(
                     target = targetProgress,
@@ -1157,12 +1189,10 @@ private fun PlayerTransport(
                 ) { radio ->
                     if (radio) {
                         RadioActionsRow(
-                            station = radioStation,
                             haptic = haptic,
                             scale = scale,
                             fetching = fetchingOnline,
                             onOpenQueue = onOpenQueue,
-                            onSwitchStation = onSwitchStation,
                             onFetchOnline = onFetchOnline,
                         )
                     } else {
@@ -1240,12 +1270,10 @@ private fun PlayerTransport(
 
 @Composable
 private fun RadioActionsRow(
-    station: ListenMoeStation,
     haptic: HapticFeedback,
     scale: Float,
     fetching: Boolean,
     onOpenQueue: () -> Unit,
-    onSwitchStation: () -> Unit,
     onFetchOnline: () -> Unit,
 ) {
     val box = 44.dp * scale
@@ -1263,18 +1291,6 @@ private fun RadioActionsRow(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 onOpenQueue()
-            },
-        )
-        Spacer(Modifier.width(14.dp))
-        PageIconButton(
-            imageVector = MiuixIcons.Refresh,
-            description = "切换到${station.other.label}",
-            iconSize = 22.dp,
-            tint = ControlTintDim,
-            boxSize = box,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                onSwitchStation()
             },
         )
         Spacer(Modifier.width(14.dp))
@@ -1323,9 +1339,9 @@ private fun PlayerTitle(
             .fillMaxWidth()
             .graphicsLayer {
                 val e = revealHeader.coerceIn(0f, 1f)
-                // 对齐 Melox：标题属于整窗内容层，展开时随容器顶边一起上移，
-                // 并从 p=0.1 起按 easeInCubic 淡入（playerSheetContentAlpha 同款曲线）。
-                // 位移量与其它控件同源，都是容器的绝对像素漂移 contentDriftY。
+                
+                
+                
                 val p = sheet?.progress?.coerceIn(0f, 1f) ?: 1f
                 val contentAlpha = if (sheet != null) easeInCubic((p - 0.1f) / 0.5f) else 1f
                 alpha = e * contentAlpha
@@ -1483,7 +1499,7 @@ private fun LyricsActionsRow(
             imageVector = MiuixIcons.Glass.Translate,
             description = "歌词翻译",
             iconSize = 26.dp,
-            tint = if (lyricsSettings.showLyricsTranslation) ControlTint else ControlTintDim,
+            tint = if (lyricsSettings.showLyricsTranslation) ControlTint else ControlTint.copy(alpha = 0.45f),
             boxSize = LyricsActionsHeight,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -1583,12 +1599,22 @@ private fun HyperProgressBar(
         pending != null -> pending!!
         else -> if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
     }
-    val trackColor = PageTextPrimary.copy(alpha = 0.30f)
-    val playedColor = PageTextPrimary
+    
+    
+    val progressSettings by MusicLibrary.settings.collectAsState()
+    val lightFlow = progressSettings.playerBackground == "flow" && when (progressSettings.flowStyle) {
+        "dark" -> false
+        "light" -> true
+        else -> !isAppDarkTheme()
+    }
+    
+    val trackColor = PageTextPrimary.copy(alpha = 0.19f)
+    val fallbackColor = PageTextPrimary.copy(alpha = 0.82f)
 
     Box(
         modifier = modifier
-            .height(34.dp)
+            
+            .height(36.dp)
             .then(if (enabled) Modifier.pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val value = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -1613,30 +1639,20 @@ private fun HyperProgressBar(
                     change.consume()
                     scrubValue = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                 }
-            } else Modifier)
-            .drawBehind {
-                val trackHeight = (7.dp + 8.dp * expand).toPx()
-                val radius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
-                val top = (size.height - trackHeight) / 2f
-
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(0f, top),
-                    size = Size(size.width, trackHeight),
-                    cornerRadius = radius,
-                )
-
-                val playedWidth = size.width * shown
-                if (playedWidth > 0f) {
-                    drawRoundRect(
-                        color = playedColor,
-                        topLeft = Offset(0f, top),
-                        size = Size(playedWidth.coerceAtLeast(trackHeight), trackHeight),
-                        cornerRadius = radius,
-                    )
-                }
-            },
-    )
+            } else Modifier),
+    ) {
+        
+        
+        GlowProgress(
+            progress = shown,
+            modifier = Modifier.fillMaxSize(),
+            trackHeightDp = 4.5f + 5f * expand,
+            content = PageTextPrimary,
+            track = trackColor,
+            fallback = fallbackColor,
+            glow = !lightFlow,
+        )
+    }
 }
 
 private fun safeProgress(positionMs: Long, durationMs: Long): Float {
