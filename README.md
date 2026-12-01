@@ -86,10 +86,12 @@
 
 <table>  
   <tr>  
-    <td><img src="./assets/27.png" width="200" alt="01"></td>  
-    <td><img src="./assets/28.png" width="200" alt="02"></td>  
-    <td><img src="./assets/29.png" width="200" alt="03"></td>  
-    <td><img src="./assets/30.png" width="200" alt="04"></td>  
+    <td><img src="./assets/27.png" width="400" alt="01"></td>  
+    <td><img src="./assets/28.png" width="400" alt="02"></td> 
+  </tr> 
+  <tr>  
+    <td><img src="./assets/29.png" width="400" alt="03"></td>  
+    <td><img src="./assets/30.png" width="400" alt="04"></td>  
   </tr>   
 </table>
 
