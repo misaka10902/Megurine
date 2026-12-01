@@ -119,14 +119,16 @@
 - 沉浸模式，长按播放键隐藏控件，视觉更沉浸
 - 深度适配横屏布局及平板等大屏设备
 
+*流光进度条在浅色流光背景下不可用。
+
+**部分设置项在特定场景下不生效，是基于 UI/UX 的考量，在此致歉。
+
 ### 外部应用接入
 - 支持跳转到 [Melox](https://github.com/Inefy-03/Melox)、[Halycon](https://github.com/Kifranei/Halcyon/)、[椒盐音乐](https://saltplayer.com/)播放本地歌曲
-- 支持在 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger)修改本地歌曲的元数据
+- 支持跳转到 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger)修改本地歌曲的元数据
 - 支持跳转到 [Flowmix](https://docs.flowmix.ykload.com/) 调节均衡器
 
 **如果您想让开发者在应用内接入您的音乐类应用，欢迎提 issue 或 PR**
-
-*流光进度条在浅色流光背景下不可用
 
 ## TODO
 
@@ -136,6 +138,7 @@
 
 - **Monet 取色、Monochrome 图标、预测返回**等原生特性，以及**液态玻璃效果**<br>由于加入以上这些效果会破坏应用UI/UX体验上与小米澎湃OS的一致性、在一定程度上影响较低端手机的性能，故决定不做，在此表示抱歉。本仓库亦**不接受**相关 request，如有需求，请自行 fork 该仓库。
 - **账号登录功能**<br>开发者无此方面需求，并且由于本项目几乎所有代码均由AI撰写，本人无法完全保证隐私保护的可靠性，因此决定不做账号登录功能。
+- **适配 LX Music 音源**<br>接入 LX Music 音源会引来大量冗余，并且，[洛雪音乐](https://github.com/lyswhut/lx-music-mobile)开发者有言道：“为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标”。如果本项目适配 LX Music 音源功能，就是在和开发者的意志背道而驰，因此不考虑接入 LX Music 自定义音源。
 
 ## 运行要求
 
