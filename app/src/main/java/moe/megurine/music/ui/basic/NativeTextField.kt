@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.basic
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.content.Context
 import android.graphics.Typeface
@@ -11,7 +13,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier

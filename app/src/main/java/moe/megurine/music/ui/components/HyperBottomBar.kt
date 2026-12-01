@@ -19,7 +19,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Recording
-import top.yukonga.miuix.kmp.icon.extended.WorldClock
+import top.yukonga.miuix.kmp.icon.glass.InsuranceFinance
 import top.yukonga.miuix.kmp.icon.glass.Item
 import top.yukonga.miuix.kmp.icon.glass.SettingsFill
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -41,8 +41,8 @@ internal fun HyperBottomBar(
     val items = remember {
         listOf(
             GlassNavigationItem(icon = MiuixIcons.Recording, label = "探索", contentDescription = "探索"),
+            GlassNavigationItem(icon = MiuixIcons.Glass.InsuranceFinance, label = "趋势", contentDescription = "趋势"),
             GlassNavigationItem(icon = MiuixIcons.Glass.Item, label = "歌单", contentDescription = "歌单"),
-            GlassNavigationItem(icon = MiuixIcons.WorldClock, label = "历史", contentDescription = "历史"),
             GlassNavigationItem(icon = MiuixIcons.Glass.SettingsFill, label = "设置", contentDescription = "设置"),
         )
     }

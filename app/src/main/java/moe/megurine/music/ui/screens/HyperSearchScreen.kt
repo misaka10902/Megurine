@@ -1,7 +1,10 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -12,10 +15,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,17 +32,21 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import moe.megurine.music.music.StreamApi.SearchAlbum
@@ -44,6 +54,8 @@ import moe.megurine.music.music.StreamApi.SearchArtist
 import moe.megurine.music.music.StreamApi.SearchPlaylist
 import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.LocalFixedWallpaperBackdrop
+import moe.megurine.music.music.LocalIsWideScreen
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.WallpaperManager
 import moe.megurine.music.music.StreamApi
@@ -52,12 +64,16 @@ import moe.megurine.music.ui.components.GlassHeaderScrim
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
+import moe.megurine.music.music.LocalRailContentInset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -110,7 +126,28 @@ fun ColumnScope.HyperSearchScreen(
     val wallpaperState by WallpaperManager.state.collectAsState()
 
     val density = LocalDensity.current
-    val searchBarBottom = with(density) { WindowInsets.statusBars.getTop(density).toDp() } + 52.dp
+    val wideScreen = LocalIsWideScreen.current
+    // Landscape with the rail collapsed: the rail capsule sits in the status bar strip, so the
+    // search chrome starts below it. Added to content padding instead of shrinking the content
+    // (the old behaviour), so results still scroll all the way through the top of the screen.
+    val railTopShift = if (wideScreen) {
+        val railProgress = (
+            LocalRailContentInset.current() /
+                (GlassNavigationRailDefaults.Margin + GlassNavigationRailDefaults.ExpandedWidth)
+            ).coerceIn(0f, 1f)
+        (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight + 4.dp) *
+            (1f - railProgress)
+    } else {
+        0.dp
+    }
+    val searchBarBottom =
+        with(density) { WindowInsets.statusBars.getTop(density).toDp() } + 52.dp + railTopShift
+
+    val searchCutout = WindowInsets.displayCutout.asPaddingValues()
+    val searchCutoutStart = searchCutout.calculateStartPadding(LayoutDirection.Ltr)
+    val searchCutoutEnd = searchCutout.calculateEndPadding(LayoutDirection.Ltr)
+    val contentStartPadding = LocalRailContentInset.current() + searchCutoutStart
+    val contentEndPadding = searchCutoutEnd
 
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var clearingHistory by remember { mutableStateOf(false) }
@@ -298,14 +335,20 @@ fun ColumnScope.HyperSearchScreen(
         targetState = stage,
         modifier = modifier.fillMaxWidth().weight(1f),
         transitionSpec = {
-            fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160))
+            (fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160)))
+                .using(SizeTransform(clip = false))
         },
         label = "searchStage",
     ) { current ->
         when (current) {
         SearchStage.History -> {
 
-            Box(modifier = Modifier.fillMaxSize().imePadding()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(start = contentStartPadding, end = contentEndPadding),
+            ) {
                 SearchHistorySection(
                     history = searchHistory,
                     topPadding = searchBarBottom + 12.dp,
@@ -328,16 +371,42 @@ fun ColumnScope.HyperSearchScreen(
                 )
             }
         }
-        SearchStage.Loading -> Box(modifier = Modifier.fillMaxSize().imePadding()) { SearchLoadingView() }
+        SearchStage.Loading -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .padding(start = contentStartPadding, end = contentEndPadding),
+        ) { SearchLoadingView() }
         SearchStage.Results -> {
             val advancedHeader = LocalAdvancedMaterialEnabled.current
 
             val tabTop = searchBarBottom + 12.dp
             val listTop = tabTop + GlassTabRowDefaults.Height + 12.dp
 
-            val scrimHeight = tabTop + GlassTabRowDefaults.Height + 24.dp
-            val headerBackdrop = rememberLayerBackdrop { drawContent() }
-
+            val scrimHeight = listTop
+            val scrimGradient = remember(scrimHeight) {
+                ProgressiveBlur.Top.copy(curve = 0.5f)
+            }
+            val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
+            var contentCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val wallpaperUnderlay: (DrawScope.() -> Unit)? = remember(wideScreen, fixedWallpaperBackdrop) {
+                val wallpaper = fixedWallpaperBackdrop
+                if (wideScreen && wallpaper != null) {
+                    {
+                        val scope = this
+                        val coordinates = contentCoordinates
+                        if (coordinates != null && coordinates.isAttached) {
+                            with(wallpaper) {
+                                scope.drawBackdrop(density = scope, coordinates = coordinates)
+                            }
+                        }
+                    }
+                } else {
+                    null
+                }
+            }
+            val headerBackdrop = rememberLayerBackdrop(onDrawUnderlay = wallpaperUnderlay)
+            val scrimBackdrop: Backdrop = headerBackdrop
             val rampPx = with(density) { 48.dp.toPx() }
             val scrolled by remember(pagerState, listStates) {
                 derivedStateOf {
@@ -367,22 +436,28 @@ fun ColumnScope.HyperSearchScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { contentCoordinates = it }
                         .layerBackdrop(headerBackdrop),
                 ) {
 
-                    if (wallpaperState.hasImage) {
-                        WallpaperBackground()
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(MiuixTheme.colorScheme.surface),
-                        )
+                    if (!wideScreen) {
+                        if (wallpaperState.hasImage) {
+                            WallpaperBackground()
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(MiuixTheme.colorScheme.surface),
+                            )
+                        }
                     }
                     HorizontalPager(
                         state = pagerState,
 
-                        modifier = Modifier.fillMaxSize().imePadding(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .padding(start = contentStartPadding, end = contentEndPadding),
                         beyondViewportPageCount = 1,
                     ) { page ->
                         SearchResults(
@@ -410,19 +485,24 @@ fun ColumnScope.HyperSearchScreen(
                 }
 
                 GlassHeaderScrim(
-                    backdrop = headerBackdrop,
+                    backdrop = scrimBackdrop,
                     advanced = advancedHeader,
+                    // The band lives inside the overlay's own alpha layer, so it already leaves
+                    // together with the rest of the overlay; fading it a second time here made it
+                    // vanish measurably earlier than everything around it.
                     strength = headerStrength,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(scrimHeight),
+                    gradient = scrimGradient,
+                    modifier = Modifier.headerScrimSpan(scrimHeight, 0.dp),
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = tabTop)
-                        .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                        .padding(
+                            start = contentStartPadding + GlassTopAppBarDefaults.HorizontalPadding,
+                            end = contentEndPadding + GlassTopAppBarDefaults.HorizontalPadding,
+                        )
                         .zIndex(2f),
                 ) {
                     GlassTabRow(
@@ -432,7 +512,7 @@ fun ColumnScope.HyperSearchScreen(
 
                             scope.launch { pagerState.animateScrollToPage(index) }
                         },
-                        backdrop = if (advancedHeader) headerBackdrop else null,
+                        backdrop = if (advancedHeader) scrimBackdrop else null,
                         modifier = Modifier.fillMaxWidth(),
                         colors = GlassTabRowDefaults.primaryColors(),
                     )
@@ -457,6 +537,17 @@ fun ColumnScope.HyperSearchScreen(
 }
 
 private enum class SearchStage { History, Loading, Results }
+
+private fun Modifier.headerScrimSpan(body: Dp, top: Dp): Modifier = layout { measurable, constraints ->
+    val bodyPx = body.roundToPx()
+    val topPx = top.roundToPx().coerceAtLeast(0)
+    val heightPx = bodyPx + topPx
+    val widthPx = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = widthPx, maxWidth = widthPx, minHeight = heightPx, maxHeight = heightPx),
+    )
+    layout(widthPx, heightPx) { placeable.placeRelative(0, -topPx) }
+}
 
 @Composable
 private fun SearchLoadingView() {

@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.components
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -12,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,11 +31,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,7 +112,17 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
         else -> 2
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    
+    
+    
+    val bottomInset = LocalSheetContentBottomInset.current
+    val listMax = if (maxHeight.value.isFinite()) {
+        (maxHeight - 58.dp - bottomInset).coerceAtLeast(150.dp)
+    } else {
+        460.dp
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = bottomInset)) {
         Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp)) {
             Text(
                 text = "评论",
@@ -141,6 +152,12 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
                 )
             }
         }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp)),
+        ) {
         AnimatedContent(
             targetState = state,
             transitionSpec = {
@@ -180,17 +197,11 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
                     }
                 }
 
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp)),
-                ) {
-                    LazyColumn(
+                else -> LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 460.dp)
+                            .heightIn(max = listMax)
                             .verticalEdgeFade(22.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
                     ) {
@@ -206,7 +217,7 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
                                 ) {
                                     if (endReached) {
                                         Text(
-                                            text = "没有更多评论 · 共 ${comments.size} 条",
+                                            text = "没有更多评论",
                                             color = scheme.onSurfaceSecondary,
                                             fontSize = 12.sp,
                                         )
@@ -220,9 +231,10 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
                             }
                         }
                     }
-                }
             }
         }
+        }
+    }
     }
 }
 

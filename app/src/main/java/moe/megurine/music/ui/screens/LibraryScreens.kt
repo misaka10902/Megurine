@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -21,27 +23,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,15 +65,11 @@ import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
-import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
-import moe.megurine.music.ui.components.SongPairRow
-import moe.megurine.music.ui.components.ConfirmDialog
-import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.components.dragReorderItem
 import moe.megurine.music.ui.components.dragReorderSurface
 import moe.megurine.music.ui.components.rememberDragReorderState
@@ -86,8 +79,6 @@ import moe.megurine.music.ui.utils.isLargeScreen
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import moe.megurine.music.ui.utils.playlistColumns
-import moe.megurine.music.ui.utils.songColumns
-import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import top.yukonga.miuix.kmp.basic.Card
@@ -96,190 +87,14 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Image
-import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.glass.Item
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.Rename
 import top.yukonga.miuix.kmp.icon.extended.SelectAll
-import top.yukonga.miuix.kmp.icon.extended.WorldClock
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val ContentBottomReserve = 145.dp
-
-@Composable
-fun HistoryScreen(
-    onPlay: (List<Song>, Int) -> Unit,
-    onMore: (Song) -> Unit,
-    modifier: Modifier = Modifier,
-    topInset: Dp = 0.dp,
-    scrollBehavior: ScrollBehavior? = null,
-    onSelectionChange: (SelectionBarState?) -> Unit = {},
-    onBatchAddToPlaylist: (List<Song>) -> Unit = {},
-    onBatchAddToQueue: (List<Song>) -> Unit = {},
-    onBatchRemoveHistory: (List<Song>) -> Unit = {},
-) {
-    val history by MusicLibrary.history.collectAsState()
-    val listState = rememberLazyListState()
-    val scheme = MiuixTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
-
-    val columns = songColumns()
-
-    var displayItems by remember { mutableStateOf(history) }
-    var showEmpty by remember { mutableStateOf(history.isEmpty()) }
-    val listAlpha = remember { Animatable(1f) }
-    val emptyAlpha by animateFloatAsState(
-        targetValue = if (showEmpty) 1f else 0f,
-        animationSpec = tween(260, easing = FastOutSlowInEasing),
-        label = "historyEmptyAlpha",
-    )
-    LaunchedEffect(history) {
-        if (history.isNotEmpty()) {
-            displayItems = history
-            showEmpty = false
-            listAlpha.snapTo(1f)
-        } else if (!showEmpty) {
-            listAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
-            showEmpty = true
-        }
-    }
-
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val multiSelect = selectedIds.isNotEmpty()
-    BackHandler(enabled = multiSelect) { selectedIds = emptySet() }
-
-    var confirmDelete by remember { mutableStateOf<List<Song>?>(null) }
-
-    LaunchedEffect(selectedIds, history) {
-        val picked = history.filter { it.id in selectedIds }
-        if (picked.isEmpty()) {
-            onSelectionChange(null)
-        } else {
-            onSelectionChange(
-                SelectionBarState(
-                    count = picked.size,
-                    actions = listOf(
-                        SelectionAction(
-                            label = "加入歌单",
-                            icon = MiuixIcons.Playlist,
-                        ) { onBatchAddToPlaylist(picked) },
-                        SelectionAction(
-                            label = "加入队列",
-                            icon = MiuixIcons.ListView,
-                        ) {
-                            onBatchAddToQueue(picked)
-                            selectedIds = emptySet()
-                        },
-                        SelectionAction(
-                            label = "删除",
-                            icon = MiuixIcons.Delete,
-                            tint = scheme.error,
-                        ) { confirmDelete = picked },
-                    ),
-                    onExit = { selectedIds = emptySet() },
-                )
-            )
-        }
-    }
-    DisposableEffect(Unit) {
-        onDispose { onSelectionChange(null) }
-    }
-
-    if (showEmpty) {
-
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = emptyAlpha },
-            contentAlignment = Alignment.Center,
-        ) {
-            LibraryEmptyState(
-                icon = MiuixIcons.WorldClock,
-                text = "没有历史记录",
-            )
-        }
-        return
-    }
-
-    Box(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = listAlpha.value }
-                .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
-                .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
-                .then(
-                    scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) }
-                        ?: Modifier
-                ),
-            contentPadding = PaddingValues(top = topInset, bottom = ContentBottomReserve),
-        ) {
-
-            itemsIndexed(displayItems.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
-                SongPairRow(
-                    pair = group,
-                    startIndex = groupIndex * columns,
-                    columns = columns,
-
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = tween(200),
-                        placementSpec = spring<IntOffset>(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        fadeOutSpec = tween(260),
-                    ),
-                ) { index, song ->
-                    TrackRow(
-                        song = song,
-                        onClick = {
-                            if (multiSelect) {
-                                selectedIds = if (song.id in selectedIds) {
-                                    selectedIds - song.id
-                                } else {
-                                    selectedIds + song.id
-                                }
-                            } else {
-                                onPlay(displayItems, index)
-                            }
-                        },
-                        onMore = { onMore(song) },
-                        selectionMode = multiSelect,
-                        selected = song.id in selectedIds,
-                        contentPadding = if (columns == 2) {
-                            PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        } else {
-                            PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-                        },
-                        onLongPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedIds = selectedIds + song.id
-                        },
-                    )
-                }
-            }
-        }
-
-    }
-
-    ConfirmDialog(
-        show = confirmDelete != null,
-        title = "删除历史",
-        summary = "确认从历史记录中删除 ${confirmDelete?.size ?: 0} 首歌曲吗？",
-        confirmText = "删除",
-        onConfirm = {
-            confirmDelete?.let { onBatchRemoveHistory(it) }
-            selectedIds = emptySet()
-            confirmDelete = null
-        },
-        onDismiss = { confirmDelete = null },
-        backdrop = rememberPopupBackdrop(),
-    )
-}
 
 @Composable
 fun PlaylistScreen(

@@ -1,12 +1,12 @@
 package moe.megurine.music.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackController
@@ -29,8 +29,6 @@ class HyperPlayerState(
     private val coroutineScope: CoroutineScope,
 ) {
     internal val sheet = PlayerSheetState(coroutineScope)
-
-    val expandProgress: Float get() = sheet.progress
 
     var isExpanded: Boolean
         get() = sheet.targetOpen
@@ -72,6 +70,10 @@ class HyperPlayerState(
     fun toggleImmersiveMode(): Boolean {
         immersiveMode = !immersiveMode
         return immersiveMode
+    }
+
+    fun exitImmersiveMode() {
+        immersiveMode = false
     }
 
     val playMode: PlayMode get() = playback.mode
