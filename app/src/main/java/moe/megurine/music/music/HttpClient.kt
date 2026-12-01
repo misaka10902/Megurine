@@ -1,28 +1,61 @@
 package moe.megurine.music.music
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.Response
+
+
+
+
+
+
+
+
+
+
+
 
 internal object HttpClient {
     const val DEFAULT_CONNECT_MS = 12_000
     const val DEFAULT_READ_MS = 15_000
 
-    private fun open(
-        url: String,
-        method: String,
-        connectMs: Int,
-        readMs: Int,
-        headers: Map<String, String>,
-    ): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        requestMethod = method
-        connectTimeout = connectMs
-        readTimeout = readMs
-        instanceFollowRedirects = true
-        headers.forEach { (k, v) -> setRequestProperty(k, v) }
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            
+            .connectionPool(ConnectionPool(8, 5L, TimeUnit.MINUTES))
+            .connectTimeout(DEFAULT_CONNECT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(DEFAULT_READ_MS.toLong(), TimeUnit.MILLISECONDS)
+            .writeTimeout(DEFAULT_READ_MS.toLong(), TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
     }
 
-    private inline fun <T> withConnection(
+    private fun clientFor(connectMs: Int, readMs: Int): OkHttpClient =
+        if (connectMs == DEFAULT_CONNECT_MS && readMs == DEFAULT_READ_MS) {
+            client
+        } else {
+            client.newBuilder()
+                .connectTimeout(connectMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(readMs.toLong(), TimeUnit.MILLISECONDS)
+                .build()
+        }
+
+    private fun mediaTypeOf(headers: Map<String, String>): MediaType? =
+        headers.entries
+            .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+            ?.value
+            ?.let { runCatching { MediaType.parse(it) }.getOrNull() }
+
+    private inline fun <T> execute(
         url: String,
         method: String,
         connectMs: Int,
@@ -30,32 +63,30 @@ internal object HttpClient {
         headers: Map<String, String>,
         body: String? = null,
         onError: T,
-        block: (HttpURLConnection) -> T,
+        block: (Response) -> T,
     ): T {
-        var conn: HttpURLConnection? = null
+        if (url.isBlank()) return onError
         return try {
-            conn = open(url, method, connectMs, readMs, headers).apply {
-                if (body != null) doOutput = true
+            val builder = Request.Builder().url(url).method(
+                method,
+                body?.let { RequestBody.create(mediaTypeOf(headers), it) },
+            )
+            headers.forEach { (k, v) -> builder.header(k, v) }
+            clientFor(connectMs, readMs).newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) block(response) else onError
             }
-            if (body != null) conn.outputStream.bufferedWriter().use { it.write(body) }
-            block(conn)
         } catch (_: Throwable) {
             onError
-        } finally {
-            conn?.disconnect()
         }
     }
-
-    private fun HttpURLConnection.readOkText(): String? =
-        if (responseCode in 200..299) inputStream.bufferedReader().use { it.readText() } else null
 
     fun text(
         url: String,
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): String? = withConnection(url, "GET", connectMs, readMs, headers, onError = null) {
-        it.readOkText()
+    ): String? = execute(url, "GET", connectMs, readMs, headers, onError = null) { response ->
+        response.body()?.string()
     }
 
     fun post(
@@ -64,8 +95,8 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): String? = withConnection(url, "POST", connectMs, readMs, headers, body = body, onError = null) {
-        it.readOkText()
+    ): String? = execute(url, "POST", connectMs, readMs, headers, body = body, onError = null) { response ->
+        response.body()?.string()
     }
 
     fun bytes(
@@ -73,8 +104,8 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): ByteArray? = withConnection(url, "GET", connectMs, readMs, headers, onError = null) { conn ->
-        if (conn.responseCode in 200..299) conn.inputStream.use { it.readBytes() } else null
+    ): ByteArray? = execute(url, "GET", connectMs, readMs, headers, onError = null) { response ->
+        response.body()?.bytes()
     }
 
     fun downloadTo(
@@ -83,14 +114,19 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): Int = withConnection(url, "GET", connectMs, readMs, headers, onError = -1) { conn ->
-        val code = conn.responseCode
-        if (code in 200..299) {
-            target.outputStream().use { out ->
-                conn.inputStream.use { it.copyTo(out, 64 * 1024) }
+    ): Int = try {
+        val builder = Request.Builder().url(url).get()
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        clientFor(connectMs, readMs).newCall(builder.build()).execute().use { response ->
+            if (response.isSuccessful) {
+                response.body()?.byteStream()?.use { input ->
+                    target.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+                }
             }
+            response.code()
         }
-        code
+    } catch (_: Throwable) {
+        -1
     }
 
     fun finalUrl(
@@ -98,8 +134,16 @@ internal object HttpClient {
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,
         headers: Map<String, String> = emptyMap(),
-    ): String? = withConnection(url, "GET", connectMs, readMs, headers, onError = null) { conn ->
-        conn.responseCode
-        conn.url?.toString()
+    ): String? {
+        if (url.isBlank()) return null
+        return try {
+            val builder = Request.Builder().url(url).get()
+            headers.forEach { (k, v) -> builder.header(k, v) }
+            clientFor(connectMs, readMs).newCall(builder.build()).execute().use { response ->
+                response.request().url().toString()
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 }

@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,24 +10,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
+import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -39,8 +41,9 @@ fun WallpaperScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by WallpaperManager.state.collectAsState()
-    val cardShape = RoundedCornerShape(20.dp)
-    val buttonShape = RoundedCornerShape(16.dp)
+    val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val scheme = MiuixTheme.colorScheme
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -65,7 +68,7 @@ fun WallpaperScreen(
     ) {
         item {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Card(
@@ -75,20 +78,25 @@ fun WallpaperScreen(
                     colors = cardGlassColors(),
                 ) {
                     ArrowPreference(
-                        title = "选择壁纸",
-                        summary = if (state.hasImage) "已设置，点击可更换" else "在系统相册里选择一张图片",
+                        title = if (state.hasImage) "更改壁纸" else "选择壁纸",
                         onClick = { picker.launch("image/*") },
                     )
+                    if (state.hasImage) {
+                        BasicComponent(
+                            title = "删除壁纸",
+                            titleColor = BasicComponentDefaults.titleColor(color = scheme.primary),
+                            onClick = { showDeleteDialog = true },
+                        )
+                    }
                 }
             }
         }
         if (state.hasImage) {
             item {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-
                     Card(
                         cornerRadius = 20.dp,
                         modifier = Modifier.fillMaxWidth().cardGlass(cardShape),
@@ -124,30 +132,28 @@ fun WallpaperScreen(
                             value = state.cardBlur,
                             onValueChange = { WallpaperManager.setCardBlur(it) },
                             title = "卡片模糊",
-                            summary = "调节卡片模糊可能会降低性能",
                             valueText = "${state.cardBlur.toInt()}dp",
                             valueRange = 0f..WallpaperManager.MAX_CARD_BLUR,
-                            steps = 24,
+                            steps = 29,
                             enabled = LocalAdvancedMaterialEnabled.current,
                         )
                     }
                 }
             }
-            item {
-                Button(
-                    onClick = {
-                        WallpaperManager.clear()
-                        Toast.makeText(context, "壁纸已删除", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .cardGlass(buttonShape),
-                    colors = ButtonDefaults.buttonColors(color = Color.Transparent),
-                ) {
-                    Text(text = "删除壁纸", color = MiuixTheme.colorScheme.error)
-                }
-            }
         }
     }
+
+    ConfirmDialog(
+        show = showDeleteDialog,
+        title = "移除壁纸",
+        summary = "是否确认移除壁纸？",
+        confirmText = "移除",
+        onConfirm = {
+            showDeleteDialog = false
+            WallpaperManager.clear()
+            Toast.makeText(context, "壁纸已删除", Toast.LENGTH_SHORT).show()
+        },
+        onDismiss = { showDeleteDialog = false },
+        backdrop = rememberPopupBackdrop(),
+    )
 }

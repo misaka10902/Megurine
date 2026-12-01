@@ -49,8 +49,8 @@ object PlaybackController {
 
     private const val ERROR_RETRY_LIMIT = 3
 
-    // 位置看门狗参数：正常播放 400ms 内的前进量远小于 TOLERANCE，
-    // 只有缓存空洞/坏段造成的整体前跳才会越界。
+    
+    
     private const val POSITION_JUMP_TOLERANCE_MS = 4_000L
     private const val POSITION_JUMP_FRESH_MS = 2_500L
     private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
@@ -74,8 +74,8 @@ object PlaybackController {
 
     private var bufferWatchSongHasPlayed = false
 
-    // 播放位置看门狗：缓存出现空洞/坏段时播放器会瞬间前跳（跳回已缓存段或直接跳到曲末）。
-    // 这里记住正常播放时的位置，发现异常前跳就拉回去并清缓存重连。
+    
+    
     private var watchPosMs = -1L
     private var watchAtMs = 0L
     private var watchSuppressUntilMs = 0L
@@ -84,7 +84,7 @@ object PlaybackController {
 
     private var errorRetryCount = 0
 
-    // 仅用于让暂停按键的 UI 图标立即响应：音频淡出仍走原逻辑，不改。
+    
     @Volatile private var uiPausePending = false
 
     private val _playBarLyric = MutableStateFlow("")
@@ -292,12 +292,12 @@ object PlaybackController {
         bufferWatchFired = false
     }
 
-    /**
-     * 播放位置看门狗。缓存出现空洞或坏段时，下层的读取/续传会把播放位置整体前移，
-     * 表现为「播到中间突然跳到曲末」或「跳回之前已缓存的一段」。这里在正常播放期间
-     * 记录位置，一旦相邻两次采样之间出现远超正常步进的前跳，就把位置拉回跳变点、
-     * 清掉该曲可能损坏的缓存段并重新解析直链重连。本地文件不走缓存，直接跳过。
-     */
+    
+
+
+
+
+
     private fun watchPositionJump(p: Player) {
         val now = SystemClock.elapsedRealtime()
         val pos = p.currentPosition.coerceAtLeast(0L)
@@ -335,19 +335,19 @@ object PlaybackController {
         }
     }
 
-    /** 用户/切歌等主动跳转后，短暂免检，避免看门狗把我们自己的 seek 当成异常前跳。 */
+    
     private fun markExternalSeek(positionMs: Long) {
         watchPosMs = positionMs.coerceAtLeast(0L)
         watchAtMs = SystemClock.elapsedRealtime()
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
     }
 
-    /**
-     * 缓冲/加载失败重连前，清掉当前曲目在 SimpleCache 里可能已损坏的缓存段，
-     * 并失效 StreamApi 直链缓存强制重新解析。否则重试会命中失败前写入的旧片段，
-     * 表现为「播到之前卡住的地方跳到之前加载出的某一段」。
-     * 仅作用于走 GdStreamDataSource + SimpleCache 的网络虚拟流，本地/云端/WebDAV 不碰。
-     */
+    
+
+
+
+
+
     private fun invalidateCurrentCache(p: Player) {
         val uri = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
         if (!uri.contains("types=url", ignoreCase = true)) return
@@ -653,8 +653,8 @@ object PlaybackController {
         val p = player ?: return
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
-        // 按键 UI 立即响应：先置标志并同步一次，图标立刻切到播放态；
-        // 音频淡出仍按原 fadeSteps/fadeStepMs 走，p.pause() 时机不变。
+        
+        
         uiPausePending = true
         sync()
         if (!MusicLibrary.settings.value.audioFade) {

@@ -2,7 +2,6 @@
 
 package moe.megurine.music.ui.search
 
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -17,6 +16,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +33,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -47,8 +53,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -78,6 +87,22 @@ import kotlin.math.sqrt
 
 private const val SEARCH_TOP_BAR_BLUR_RADIUS = 50f
 
+/**
+ * Fade progress of the overlay (0 = closed, 1 = fully shown).
+ *
+ * Hoisted by the caller and shared with the page underneath, which runs on the exact complement
+ * (`1 - progress`). Both blurred bands then cross-fade on the same curve, frame by frame, instead
+ * of one of them snapping away while the other is still on screen.
+ */
+@Composable
+internal fun rememberGlassSearchProgress(expanded: Boolean): State<Float> {
+    val transition = updateTransition(expanded, label = "glassSearchProgress")
+    return transition.animateFloat(
+        transitionSpec = { tween(400, easing = SearchModeEasing) },
+        label = "glassSearchProgress",
+    ) { if (it) 1f else 0f }
+}
+
 private val SearchModeEasing: Easing = run {
     val omega = 2.0 * PI / 0.75f
     val stiffness = (omega * omega).toFloat()
@@ -94,6 +119,18 @@ private val SearchModeEasing: Easing = run {
 }
 
 @Composable
+private fun Modifier.searchTopSpacing(searchTopPadding: () -> Dp): Modifier {
+    val density = LocalDensity.current
+    return layout { measurable, constraints ->
+        val top = with(density) { searchTopPadding().roundToPx() }.coerceIn(0, constraints.maxHeight)
+        val placeable = measurable.measure(constraints.offset(vertical = -top))
+        layout(placeable.width, placeable.height + top) {
+            placeable.placeRelative(0, top)
+        }
+    }
+}
+
+@Composable
 internal fun GlassSearchOverlay(
     onDismissRequest: () -> Unit,
     backdrop: LayerBackdrop,
@@ -103,10 +140,13 @@ internal fun GlassSearchOverlay(
     query: String,
     onQueryChange: (String) -> Unit,
     backEnabled: Boolean = true,
+    progressState: State<Float>? = null,
+    searchTopPadding: () -> Dp = { 0.dp },
+    contentStartInset: Dp = 0.dp,
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) {
     val transition = updateTransition(expanded, label = "glassSearch")
-    val progress = transition.animateFloat(
+    val progress = progressState ?: transition.animateFloat(
         transitionSpec = { tween(400, easing = SearchModeEasing) },
         label = "glassSearchGeometry",
     ) { if (it) 1f else 0f }
@@ -118,7 +158,14 @@ internal fun GlassSearchOverlay(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val topInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top)
-    val active = expanded || transition.currentState || transition.isRunning
+    
+    val cutoutInsets = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutStart = cutoutInsets.calculateStartPadding(LayoutDirection.Ltr)
+    val cutoutEnd = cutoutInsets.calculateEndPadding(LayoutDirection.Ltr)
+    // Stays composed until the fade has actually finished, so the layer is never torn down on a
+    // frame where it is still (partially) visible.
+    val stillFading by remember(progress) { derivedStateOf { progress.value > 1f / 255f } }
+    val active = expanded || stillFading
     LaunchedEffect(expanded) {
 
         if (expanded) {
@@ -129,7 +176,7 @@ internal fun GlassSearchOverlay(
                 delay(50)
                 if (attempt >= 2 && fieldHandle.editText?.isFocused == true) return@LaunchedEffect
             }
-        } else if (active) {
+        } else {
             focusManager.clearFocus()
             fieldHandle.clearFocus()
             keyboard?.hide()
@@ -160,10 +207,12 @@ internal fun GlassSearchOverlay(
                 .clickable(interactionSource = null, indication = null) { keyboard?.hide() },
         )
 
+        // Full height: the results have to be able to scroll through the top strip (status bar and
+        // the collapsed rail). Only the chrome below is pushed down by [searchTopPadding]; the
+        // content itself just receives it as extra top padding from the host.
         Column(
             modifier = Modifier
                 .fillMaxSize()
-
                 .layerBackdrop(backdrop)
                 .zIndex(1f)
                 .graphicsLayer { alpha = progress.value },
@@ -172,7 +221,9 @@ internal fun GlassSearchOverlay(
         }
         Column(
             modifier = Modifier
+                .searchTopSpacing(searchTopPadding)
                 .fillMaxSize()
+                .padding(start = cutoutStart + contentStartInset, end = cutoutEnd)
                 .zIndex(2f)
                 .graphicsLayer { alpha = progress.value }
                 .windowInsetsPadding(topInsets)
@@ -250,17 +301,6 @@ internal fun GlassSearchOverlay(
             }
         }
     }
-}
-
-@Composable
-internal fun rememberGlassSearchBarAlpha(expanded: Boolean): State<Float> {
-    val transition = updateTransition(expanded, label = "glassSearchTopBarOpacity")
-    return transition.animateFloat(
-        transitionSpec = {
-            tween(150, easing = if (targetState) CubicBezierEasing(0f, 0f, 0.67f, 1f) else CubicBezierEasing(0.26f, 0f, 0.6f, 0.2f))
-        },
-        label = "glassSearchTopBarAlpha",
-    ) { if (it) 0f else 1f }
 }
 
 @Composable

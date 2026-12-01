@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -10,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,12 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +45,9 @@ import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
+import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -56,8 +59,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.CloudFill
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.FileDownloads
-import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Playlist
+import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
@@ -152,6 +155,7 @@ fun LibraryScreen(
     }
 
     val songs = if (tab == 0) localSongs else cloudSongs
+    val libraryColumns = songColumns()
 
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val multiSelect = selectedIds.isNotEmpty()
@@ -168,12 +172,12 @@ fun LibraryScreen(
                     count = picked.size,
                     actions = listOf(
                         SelectionAction(
-                            label = "加入歌单",
-                            icon = MiuixIcons.Playlist,
+                            label = "添加到",
+                            icon = MiuixIcons.AddCircle,
                         ) { onBatchAddToPlaylist(picked) },
                         SelectionAction(
                             label = "加入队列",
-                            icon = MiuixIcons.ListView,
+                            icon = MiuixIcons.Playlist,
                         ) {
                             onBatchAddToQueue(picked)
                             selectedIds = emptySet()
@@ -263,6 +267,7 @@ fun LibraryScreen(
                 page = page,
                 songs = if (page == 0) localSongs else cloudSongs,
                 loading = if (page == 0) localLoading else cloudLoading,
+                columns = libraryColumns,
                 multiSelect = multiSelect,
                 selectedIds = selectedIds,
                 onToggleSelect = { song ->
@@ -304,6 +309,7 @@ private fun LazyListScope.libraryPage(
     page: Int,
     songs: List<Song>,
     loading: Boolean,
+    columns: Int,
     multiSelect: Boolean,
     selectedIds: Set<String>,
     onToggleSelect: (Song) -> Unit,
@@ -315,24 +321,39 @@ private fun LazyListScope.libraryPage(
         Box(Modifier.fillMaxWidth().padding(top = TabRowBottomGap))
     }
     if (songs.isNotEmpty()) {
-        itemsIndexed(songs, key = { _, song -> "$page-${song.id}" }) { index, song ->
-            TrackRow(
+        
+        itemsIndexed(
+            songs.chunked(columns),
+            key = { _, group -> "$page-${group.first().id}" },
+        ) { groupIndex, group ->
+            SongPairRow(
+                pair = group,
+                startIndex = groupIndex * columns,
+                columns = columns,
                 modifier = Modifier.animateItem(
                     fadeInSpec = tween(200),
                     placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
                     fadeOutSpec = tween(260),
                 ),
-                song = song,
-                onClick = {
-                    if (multiSelect) onToggleSelect(song) else onPlay(songs, index)
-                },
-                onMore = { onMore(song) },
-                selectionMode = multiSelect,
-                showLocalBadge = false,
-                showCloudBadge = false,
-                selected = song.id in selectedIds,
-                onLongPress = { onLongPress(song) },
-            )
+            ) { index, song ->
+                TrackRow(
+                    song = song,
+                    onClick = {
+                        if (multiSelect) onToggleSelect(song) else onPlay(songs, index)
+                    },
+                    onMore = { onMore(song) },
+                    selectionMode = multiSelect,
+                    showLocalBadge = false,
+                    showCloudBadge = false,
+                    selected = song.id in selectedIds,
+                    onLongPress = { onLongPress(song) },
+                    contentPadding = if (columns >= 2) {
+                        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    } else {
+                        PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                    },
+                )
+            }
         }
     }
 }

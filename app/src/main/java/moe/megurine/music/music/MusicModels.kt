@@ -23,6 +23,7 @@ data class Song(
     val isBili: Boolean get() = source == StreamApi.BILI_SOURCE
     val isJoox: Boolean get() = source == StreamApi.JOOX
     val isCloud: Boolean get() = source == WebDavApi.SOURCE
+    val isRadio: Boolean get() = source == ListenMoeSong.SOURCE
     val artistText: String get() = artists.joinToString(" / ").ifBlank { "未知艺术家" }
     val albumText: String get() = album.ifBlank { "未知专辑" }
     val subtitle: String get() = "$artistText · $albumText"

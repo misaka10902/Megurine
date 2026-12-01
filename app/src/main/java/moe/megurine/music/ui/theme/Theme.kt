@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.theme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.content.SharedPreferences
 import androidx.compose.animation.core.Animatable
@@ -8,10 +10,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -159,8 +159,8 @@ fun HyperTheme(
     }
 
     val systemDark = isSystemInDarkTheme()
-    val targetColors = remember(themeMode.value, themeColor.value, systemDark) {
-        val dark = resolveDarkTheme(themeMode.value, systemDark)
+    val dark = resolveDarkTheme(themeMode.value, systemDark)
+    val targetColors = remember(themeMode.value, themeColor.value, dark) {
         when (themeColor.value) {
             THEME_COLOR_MIKU -> if (dark) mikuDarkColors() else mikuLightColors()
             THEME_COLOR_LUKA -> {
@@ -175,7 +175,7 @@ fun HyperTheme(
         }
     }
 
-    val themeKey = "${themeMode.value}|${themeColor.value}|${targetColors.primary.toArgb()}"
+    val themeKey = "${themeMode.value}|${themeColor.value}|$dark|${targetColors.primary.toArgb()}"
     var displayColors by remember { mutableStateOf(targetColors) }
     LaunchedEffect(themeKey) {
         val start = displayColors
