@@ -222,7 +222,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                         )
                         ArrowPreference(
                             title = "OkHttp3",
-                            summary = "云端服务器连接框架",
+                            summary = "网络数据框架",
                             onClick = {
                                 openUrl(context, "https://okhttp.org/")
                             },

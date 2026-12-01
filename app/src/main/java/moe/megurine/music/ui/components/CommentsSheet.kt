@@ -11,8 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -48,18 +46,42 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.SongComment
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.utils.verticalEdgeFade
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val COMMENT_PAGE_SIZE = 20
 private const val MAX_COMMENTS = 2000
 
+/**
+ * 评论是一个独立的 bottom sheet（和「选择歌手」一致）：从更多选项点进来时，
+ * 更多选项自己收起，这个 sheet 再升起，两个 sheet 各自走自己的出场/入场动画。
+ */
 @Composable
-fun CommentsContent(song: Song, onBack: () -> Unit) {
+fun CommentsSheet(
+    song: Song?,
+    backdrop: Backdrop?,
+    onDismiss: () -> Unit,
+) {
+    var lastSong by remember { mutableStateOf<Song?>(null) }
+    if (song != null) lastSong = song
+    val target = lastSong
+    HyperSheet(
+        visible = song != null && target != null,
+        onDismiss = onDismiss,
+        backdrop = backdrop,
+    ) {
+        if (target != null) {
+            CommentsContent(song = target)
+        }
+    }
+}
+
+@Composable
+fun CommentsContent(song: Song) {
     val scheme = MiuixTheme.colorScheme
     var comments by remember { mutableStateOf<List<SongComment>>(emptyList()) }
     var cursor by remember { mutableStateOf(0L) }
@@ -133,24 +155,6 @@ fun CommentsContent(song: Song, onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(40.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onBack,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    imageVector = MiuixIcons.ChevronBackward,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary),
-                )
-            }
         }
         Column(
             modifier = Modifier

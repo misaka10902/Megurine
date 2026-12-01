@@ -113,7 +113,10 @@ fun PlaybackSettingsScreen(
                         valueText = "${(musicSettings.volume * 100).toInt()}%",
                         valueRange = 0f..1f,
                         steps = 99,
-                        startAction = { SettingsItemIcon(MiuixIcons.Glass.SoundVibration) },
+                        startAction = {
+                            // 与「选择均衡器」里的 AppEntry 保持同一图标-文字间距（24dp 图标 + 16dp）。
+                            SettingsItemIcon(MiuixIcons.Glass.SoundVibration, endPadding = 16.dp)
+                        },
                     )
                 }
 
