@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,10 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
@@ -42,33 +42,35 @@ import moe.megurine.music.music.AudioQuality
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
-import moe.megurine.music.ui.utils.horizontalContentPadding
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.NativeTextField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun SettingsScreen(
+    modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
     hyperBackdrop: Backdrop? = null,
@@ -84,7 +86,7 @@ fun SettingsScreen(
     val musicSettings by MusicLibrary.settings.collectAsState()
 
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .overScrollVertical()
             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
@@ -92,8 +94,8 @@ fun SettingsScreen(
                 scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
             ),
         contentPadding = PaddingValues(
-            start = horizontalContentPadding(),
-            end = horizontalContentPadding(),
+            start = 12.dp,
+            end = 12.dp,
             top = topInset,
             bottom = WindowInsets.navigationBars.asPaddingValues()
                 .calculateBottomPadding() + MiniPlayerHeight + MiniPlayerToNavBarSpacing +
@@ -111,14 +113,26 @@ fun SettingsScreen(
         }
         item {
             SettingsSection(title = "个性化") {
-                SwitchPreference(
-                    title = "高级材质",
-                    summary = "开启后会同时启用歌词模糊",
-                    checked = musicSettings.advancedMaterial,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setAdvancedMaterial(it)
+                val homeTab = MusicLibrary.defaultHomeTab.collectAsState().value
+                OverlayDropdownMenu(
+                    title = "默认主页",
+                    entry = remember(homeTab) {
+                        DropdownEntry(
+                            items = listOf(
+                                DropdownItem(
+                                    text = "探索",
+                                    selected = homeTab == 0,
+                                    onClick = { MusicLibrary.setDefaultHomeTab(0) },
+                                ),
+                                DropdownItem(
+                                    text = "趋势",
+                                    selected = homeTab == 1,
+                                    onClick = { MusicLibrary.setDefaultHomeTab(1) },
+                                ),
+                            ),
+                        )
                     },
+                    backdrop = hyperBackdrop,
                 )
                 ArrowPreference(title = "更换背景", onClick = onOpenWallpaper)
                 ArrowPreference(title = "界面设置", onClick = onOpenPlayerSettings)
@@ -133,11 +147,11 @@ fun SettingsScreen(
 }
 
 @Composable
-internal fun SettingsItemIcon(icon: ImageVector) {
+internal fun SettingsItemIcon(icon: ImageVector, endPadding: Dp = 12.dp) {
     Image(
         imageVector = icon,
         contentDescription = null,
-        modifier = Modifier.padding(end = 12.dp).size(24.dp),
+        modifier = Modifier.padding(end = endPadding).size(24.dp),
         colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
     )
 }
@@ -150,7 +164,7 @@ internal fun SettingsSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (title != null) {
-            SmallTitle(text = title, modifier = Modifier.offset(x = (-15).dp))
+            SmallTitle(text = title, modifier = Modifier.offset(x = (-12).dp))
         }
         Card(
             cornerRadius = 20.dp,
@@ -168,7 +182,7 @@ internal fun SettingsSection(
                 text = footnote,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
@@ -219,6 +233,8 @@ internal fun BiliKeywordDialog(
     val keyboard = LocalSoftwareKeyboardController.current
     val fieldHandle = rememberNativeTextFieldHandle()
     val scheme = MiuixTheme.colorScheme
+    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起）。
+    AutoFocusImeEffect(fieldHandle, show)
     GlassDialog(
         show = show,
         onDismissRequest = {
@@ -228,16 +244,9 @@ internal fun BiliKeywordDialog(
         },
         title = "设置关键词",
         backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "用空格将关键词分隔开",
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                color = scheme.onSurfaceSecondary,
-            )
-            Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -249,7 +258,7 @@ internal fun BiliKeywordDialog(
                     value = text,
                     onValueChange = { text = it },
                     modifier = Modifier.fillMaxWidth(),
-                    hint = "输入关键词",
+                    hint = "用空格将关键词分隔开",
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontSize = 16.sp,
                         color = scheme.onSurface,

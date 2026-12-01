@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -37,11 +39,9 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,9 +133,9 @@ fun HyperMiniPlayer(
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
                 .onGloballyPositioned { coords ->
-                    // 收起动画期间也要实时刷新：进二级界面时导航条隐藏会把播放条下移，
-                    // 若此时冻结在旧（高）位置，收起落点会悬空、归零后再突然跳到新位置。
-                    // 拖拽中与展开动画中仍冻结，避免封面飞行起点随容器形变漂移。
+                    
+                    
+                    
                     if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
                         sheet.barBounds = coords.boundsInRoot()
                     }
@@ -170,8 +170,8 @@ internal fun MiniPlayerBarContent(
     val showBarLyric = settings.playBarLyrics && track.hasSong && barLyric.isNotBlank()
 
     val miniSize = barHeight - 16.dp
-    // 形状切换过渡：圆角半径在 6dp（圆角矩形）与半径（圆形）之间插值，
-    // 只影响播放条封面，不影响播放页 / 飞行封面的形状逻辑。
+    
+    
     val coverShapeCorner by animateDpAsState(
         targetValue = if (settings.coverCircular) miniSize / 2 else CoverRoundedCorner,
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
@@ -277,11 +277,11 @@ internal fun MiniPlayerBarContent(
                 .clip(RoundedCornerShape(coverShapeCorner))
                 .coverPlaceholder()
                 .onGloballyPositioned { coords ->
-                    // 只有真实迷你条（interactive 实例）是起点的唯一写入者。
-                    // 播放层里那份镜像副本的 offset 读的是上一帧的 barBounds，若它也写，
-                    // 就会用旧值覆盖新值，让飞行起点每帧回跳 —— 表现为收回时专辑跳变。
-                    // 展开动画中冻结（避免起点随容器形变漂移），收起动画期实时刷新
-                    // （进二级界面导航条隐藏会把播放条下移，冻结会让封面飞回悬空旧位）。
+                    
+                    
+                    
+                    
+                    
                     if (interactive && !sheet.isDragging &&
                         (!sheet.isTransitionActive || !sheet.targetOpen)
                     ) {

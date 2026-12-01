@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.player
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -7,10 +9,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -97,9 +97,6 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
         get() = isDragging ||
             (renderedProgress > 0.0005f && !(targetOpen && renderedProgress > PlayerSheetSpec.Settled))
 
-    val isSettledOpen: Boolean
-        get() = targetOpen && !isDragging && renderedProgress > PlayerSheetSpec.Settled
-
     fun open() {
         if (targetOpen) return
         targetOpen = true
@@ -157,8 +154,8 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
         return lerpRect(source, full, progress.coerceIn(0f, 1f))
     }
 
-    // 专辑下方控件随界面上下移动：等同 Melox 整窗内容层的 translate(top)，
-    // 收起时容器顶边下沉多少，控件就跟着下沉多少；展开时反向归零。
+    
+    
     fun contentDriftY(progress: Float): Float =
         containerRect(progress).top - containerRect(1f).top
 

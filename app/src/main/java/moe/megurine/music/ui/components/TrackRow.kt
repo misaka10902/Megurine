@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.components
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +79,7 @@ fun TrackRow(
     val settings by MusicLibrary.settings.collectAsState()
     val coverUrl = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
 
-    val showDuration = !settings.hideSongDuration && !song.isJoox
+    val showDuration = !settings.hideSongDuration && !song.isJoox && !song.isCloud
 
     Row(
         modifier = modifier

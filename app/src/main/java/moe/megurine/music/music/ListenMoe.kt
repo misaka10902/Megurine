@@ -14,10 +14,14 @@ import java.time.Instant
 import java.util.Base64
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -43,7 +47,6 @@ enum class ListenMoeStation(
         gatewayUrl = "wss://listen.moe/kpop/gateway_v2",
     );
 
-    val other: ListenMoeStation get() = if (this == JPOP) KPOP else JPOP
 }
 
 private const val STREAM_LATENCY_MS = 2250L
@@ -79,9 +82,11 @@ data class ListenMoeState(
     val station: ListenMoeStation = ListenMoeStation.JPOP,
     val song: ListenMoeSong? = null,
     val queue: List<ListenMoeSong> = emptyList(),
+    val queues: Map<ListenMoeStation, List<ListenMoeSong>> = emptyMap(),
     val loading: Boolean = false,
     val error: String? = null,
 ) {
+    fun queueFor(station: ListenMoeStation): List<ListenMoeSong> = queues[station].orEmpty()
 }
 
 object ListenMoeController {
@@ -92,8 +97,11 @@ object ListenMoeController {
     @Volatile
     var onSessionInvalidate: (() -> Unit)? = null
 
-    private var gateway: ListenMoeGateway? = null
+    private val gateways = mutableMapOf<ListenMoeStation, ListenMoeGateway>()
     private var neteaseCache: Pair<String, Song>? = null
+
+    private val historyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val historyJobs = mutableMapOf<ListenMoeStation, Job>()
 
     internal fun clearMatchCache() {
         neteaseCache = null
@@ -103,21 +111,144 @@ object ListenMoeController {
         val current = _state.value
         if (current.active && current.station == station) {
             PlaybackController.play()
+            ensureStationGateways()
             return
         }
-        _state.value = ListenMoeState(active = true, station = station, loading = true)
+        
+        val queues = if (current.active) current.queues else emptyMap()
+        val queue = queues[station].orEmpty()
+        _state.value = ListenMoeState(
+            active = true,
+            station = station,
+            song = queue.firstOrNull(),
+            queue = queue,
+            queues = queues,
+            loading = true,
+        )
         PlaybackController.startRadio(station)
-        connect(station)
+        ensureStationGateways()
         onSessionInvalidate?.invoke()
     }
 
-    fun switchStation() {
-        enter(_state.value.station.other)
+    
+    fun ensureStationGateways() {
+        if (!_state.value.active) return
+        ListenMoeStation.values().forEach { target ->
+            if (gateways.containsKey(target)) return@forEach
+            gateways[target] = ListenMoeGateway(
+                station = target,
+                onSong = { song, queue -> onStationSong(target, song, queue) },
+                onFailed = { onStationFailed(target) },
+            ).also { it.start() }
+        }
+    }
+
+    private fun onStationSong(
+        station: ListenMoeStation,
+        song: ListenMoeSong,
+        queue: List<ListenMoeSong>,
+    ) {
+        if (!_state.value.active) return
+        _state.update { state ->
+            val updatedQueues = state.queues + (station to queue)
+            if (state.station == station) {
+                state.copy(
+                    song = song,
+                    queue = queue,
+                    queues = updatedQueues,
+                    loading = false,
+                    error = null,
+                )
+            } else {
+                state.copy(queues = updatedQueues)
+            }
+        }
+        
+        if (_state.value.station == station) {
+            PlaybackController.onRadioSong(song)
+            onSessionInvalidate?.invoke()
+        }
+        
+        
+        refreshPlayHistory(station)
+    }
+
+    
+
+
+
+    private fun refreshPlayHistory(station: ListenMoeStation) {
+        historyJobs[station]?.cancel()
+        historyJobs[station] = historyScope.launch {
+            val list = fetchPlayHistory(station)
+            if (list.isEmpty() || !_state.value.active) return@launch
+            _state.update { state ->
+                val existing = state.queues[station].orEmpty()
+                val merged = (existing + list).distinctBy { it.id }
+                if (merged.size == existing.size) {
+                    state
+                } else {
+                    state.copy(
+                        queues = state.queues + (station to merged),
+                        queue = if (state.station == station) merged else state.queue,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchPlayHistory(station: ListenMoeStation): List<ListenMoeSong> =
+        withContext(Dispatchers.IO) {
+            val kpop = station == ListenMoeStation.KPOP
+            val query = """query {
+                |  playStatistics(offset: 0, count: 10, kpop: $kpop) {
+                |    songs {
+                |      song { id title titleRomaji duration artists { name } albums { name image } }
+                |    }
+                |  }
+                |}
+            """.trimMargin()
+            val payload = JSONObject().put("query", query).toString()
+            val text = runCatching {
+                HttpClient.post(
+                    url = "https://listen.moe/graphql",
+                    body = payload,
+                    connectMs = 8_000,
+                    readMs = 8_000,
+                    headers = mapOf(
+                        "Content-Type" to "application/json",
+                        "Accept" to "application/json",
+                    ),
+                )
+            }.getOrNull() ?: return@withContext emptyList()
+            val songs = runCatching {
+                JSONObject(text)
+                    .getJSONObject("data")
+                    .getJSONObject("playStatistics")
+                    .getJSONArray("songs")
+            }.getOrNull() ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until songs.length()) {
+                    val item = songs.optJSONObject(i)?.optJSONObject("song") ?: continue
+                    parseMoeSong(item, "")?.let { song ->
+                        if (none { it.id == song.id }) add(song)
+                    }
+                }
+            }
+        }
+
+    private fun onStationFailed(station: ListenMoeStation) {
+        val state = _state.value
+        if (state.active && state.station == station && state.song == null) {
+            _state.update { it.copy(error = "LISTEN.moe 连接失败") }
+        }
     }
 
     fun exit() {
-        gateway?.close()
-        gateway = null
+        historyJobs.values.forEach { it.cancel() }
+        historyJobs.clear()
+        gateways.values.forEach { it.close() }
+        gateways.clear()
         if (_state.value.active) _state.value = ListenMoeState()
         onSessionInvalidate?.invoke()
     }
@@ -156,25 +287,50 @@ object ListenMoeController {
             if (_state.value.song?.id == target.id) neteaseCache = target.id to it
         }
     }
+}
 
-    private fun connect(station: ListenMoeStation) {
-        gateway?.close()
-        gateway = ListenMoeGateway(
-            station = station,
-            onSong = { song, queue ->
-                _state.update {
-                    it.copy(song = song, queue = queue, loading = false, error = null)
-                }
-                PlaybackController.onRadioSong(song)
-                onSessionInvalidate?.invoke()
-            },
-            onFailed = {
-                if (_state.value.active && _state.value.song == null) {
-                    _state.update { it.copy(error = "LISTEN.moe 连接失败") }
-                }
-            },
-        ).also { it.start() }
+
+internal fun parseMoeSong(json: JSONObject?, startTime: String): ListenMoeSong? {
+    json ?: return null
+    val title = json.optString("title").ifBlank { json.optString("titleRomaji") }
+    if (title.isBlank()) return null
+    val artist = buildList {
+        val artists = json.optJSONArray("artists")
+        if (artists != null) {
+            for (i in 0 until artists.length()) {
+                val name = artists.optJSONObject(i)?.optString("name").orEmpty()
+                if (name.isNotBlank()) add(name)
+            }
+        }
+    }.joinToString(" / ")
+    val albumJson = json.optJSONArray("albums")?.optJSONObject(0)
+    val album = albumJson?.optString("name").orEmpty()
+    val image = albumJson?.optString("image").orEmpty()
+    val cover = if (image.isBlank()) {
+        ""
+    } else {
+        "https://cdn.listen.moe/covers/${Uri.encode(image)}?param=400y400"
     }
+    val duration = json.optLong("duration", 0L) * 1000L
+    val endAt = if (startTime.isBlank()) {
+        0L
+    } else {
+        runCatching { Instant.parse(startTime).toEpochMilli() }.getOrDefault(0L)
+    }
+    val startedAt = when {
+        endAt <= 0L -> 0L
+        duration > 0L -> (endAt - duration).coerceAtLeast(0L)
+        else -> endAt
+    }
+    return ListenMoeSong(
+        id = json.optLong("id", 0L).toString() + ":" + title,
+        title = title,
+        artist = artist,
+        album = album,
+        cover = cover,
+        durationMs = duration,
+        startedAtMs = startedAt,
+    )
 }
 
 internal class ListenMoeGateway(
@@ -366,62 +522,19 @@ internal class ListenMoeGateway(
             }
             1 -> {
                 val data = message.optJSONObject("d") ?: return
-                val song = parseSong(data.optJSONObject("song"), data.optString("startTime")) ?: return
+                val song = parseMoeSong(data.optJSONObject("song"), data.optString("startTime")) ?: return
                 val queue = ArrayList<ListenMoeSong>()
                 queue.add(song)
                 val recent = data.optJSONArray("lastPlayed")
                 if (recent != null) {
                     for (i in 0 until recent.length()) {
-                        val item = parseSong(recent.optJSONObject(i), "") ?: continue
+                        val item = parseMoeSong(recent.optJSONObject(i), "") ?: continue
                         if (queue.none { it.id == item.id }) queue.add(item)
                     }
                 }
                 onSong(song, queue.take(3))
             }
         }
-    }
-
-    private fun parseSong(json: JSONObject?, startTime: String): ListenMoeSong? {
-        json ?: return null
-        val title = json.optString("title").ifBlank { json.optString("titleRomaji") }
-        if (title.isBlank()) return null
-        val artist = buildList {
-            val artists = json.optJSONArray("artists")
-            if (artists != null) {
-                for (i in 0 until artists.length()) {
-                    val name = artists.optJSONObject(i)?.optString("name").orEmpty()
-                    if (name.isNotBlank()) add(name)
-                }
-            }
-        }.joinToString(" / ")
-        val albumJson = json.optJSONArray("albums")?.optJSONObject(0)
-        val album = albumJson?.optString("name").orEmpty()
-        val image = albumJson?.optString("image").orEmpty()
-        val cover = if (image.isBlank()) {
-            ""
-        } else {
-            "https://cdn.listen.moe/covers/${Uri.encode(image)}?param=400y400"
-        }
-        val duration = json.optLong("duration", 0L) * 1000L
-        val endAt = if (startTime.isBlank()) {
-            0L
-        } else {
-            runCatching { Instant.parse(startTime).toEpochMilli() }.getOrDefault(0L)
-        }
-        val startedAt = when {
-            endAt <= 0L -> 0L
-            duration > 0L -> (endAt - duration).coerceAtLeast(0L)
-            else -> endAt
-        }
-        return ListenMoeSong(
-            id = json.optLong("id", 0L).toString() + ":" + title,
-            title = title,
-            artist = artist,
-            album = album,
-            cover = cover,
-            durationMs = duration,
-            startedAtMs = startedAt,
-        )
     }
 
     private fun readByte(input: InputStream): Int {

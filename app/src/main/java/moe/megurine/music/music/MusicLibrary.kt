@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import moe.megurine.music.ui.utils.ThemePrefsFile
 
 object MusicLibrary {
 
@@ -32,6 +33,7 @@ object MusicLibrary {
     private const val KEY_LYRIC_TRANSLATION = "lyric_translation"
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
     private const val KEY_ADVANCED_MATERIAL = "advanced_material"
+    private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
@@ -63,6 +65,26 @@ object MusicLibrary {
 
     private const val MAX_HISTORY = 200
 
+    
+    private const val SETTINGS_THEME_PREFS = ThemePrefsFile
+    private const val SETTINGS_WALLPAPER_PREFS = WallpaperManager.PREFS_FILE
+
+    
+    
+    private val BACKUP_EXCLUDED_SETTINGS = setOf(
+        KEY_HISTORY,
+        KEY_PLAYLISTS,
+        KEY_FAVORITES,
+        KEY_WEBDAV_URL,
+        KEY_WEBDAV_USERNAME,
+        KEY_WEBDAV_PASSWORD,
+        KEY_SESSION_QUEUE,
+        KEY_SESSION_INDEX,
+        KEY_SESSION_POSITION,
+        KEY_SESSION_MODE,
+    )
+
+    private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
 
     private val _history = MutableStateFlow<List<Song>>(emptyList())
@@ -77,13 +99,19 @@ object MusicLibrary {
     private val _settings = MutableStateFlow(MusicSettings())
     val settings: StateFlow<MusicSettings> = _settings
 
+    
+    private val _defaultHomeTab = MutableStateFlow(0)
+    val defaultHomeTab: StateFlow<Int> = _defaultHomeTab
+
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        appContext = context.applicationContext
+        prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         WebDavApi.init(context)
         _history.value = decodeSongs(prefs.getString(KEY_HISTORY, null))
         _playlists.value = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
         _favorites.value = decodeSongs(prefs.getString(KEY_FAVORITES, null))
         _settings.value = loadSettings()
+        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 1)
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
@@ -146,35 +174,66 @@ object MusicLibrary {
     )
 
     fun exportSettingsJson(): org.json.JSONObject {
-        val excluded = setOf(KEY_HISTORY, KEY_PLAYLISTS, KEY_FAVORITES)
-        return org.json.JSONObject().also { obj ->
+        val obj = org.json.JSONObject().also { target ->
             prefs.all.forEach { (key, value) ->
-                if (key in excluded) return@forEach
-                when {
-                    value is Boolean -> obj.put(key, value)
-                    value is Int -> obj.put(key, value)
-                    value is Long -> obj.put(key, value)
-                    value is Float -> obj.put(key, value)
-                    value is String -> obj.put(key, value)
-                }
+                if (key !in BACKUP_EXCLUDED_SETTINGS) putJsonValue(target, key, value)
             }
         }
+        
+        obj.put(SETTINGS_THEME_PREFS, exportPrefsJson(SETTINGS_THEME_PREFS))
+        obj.put(SETTINGS_WALLPAPER_PREFS, exportPrefsJson(SETTINGS_WALLPAPER_PREFS))
+        return obj
     }
 
     fun importSettingsJson(json: org.json.JSONObject) {
         val editor = prefs.edit()
         json.keys().forEach { key ->
             val value = json.opt(key)
-            when {
-                value is Boolean -> editor.putBoolean(key, value)
-                value is Int -> editor.putInt(key, value)
-                value is Long -> editor.putLong(key, value)
-                value is Double -> editor.putFloat(key, value.toFloat())
-                value is String -> editor.putString(key, value)
-            }
+            
+            if (key in BACKUP_EXCLUDED_SETTINGS || value is org.json.JSONObject) return@forEach
+            applyJsonValue(editor, key, value)
         }
         editor.apply()
+        importPrefsJson(SETTINGS_THEME_PREFS, json.optJSONObject(SETTINGS_THEME_PREFS))
+        importPrefsJson(SETTINGS_WALLPAPER_PREFS, json.optJSONObject(SETTINGS_WALLPAPER_PREFS))
         _settings.value = loadSettings()
+        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 1)
+        WallpaperManager.reloadSettings()
+    }
+
+    private fun exportPrefsJson(name: String): org.json.JSONObject =
+        org.json.JSONObject().also { obj ->
+            appContext.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (key, value) ->
+                putJsonValue(obj, key, value)
+            }
+        }
+
+    private fun importPrefsJson(name: String, json: org.json.JSONObject?) {
+        if (json == null) return
+        val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+        json.keys().forEach { key -> applyJsonValue(editor, key, json.opt(key)) }
+        editor.apply()
+    }
+
+    private fun putJsonValue(obj: org.json.JSONObject, key: String, value: Any?) {
+        when (value) {
+            is Boolean -> obj.put(key, value)
+            is Int -> obj.put(key, value)
+            is Long -> obj.put(key, value)
+            is Float -> obj.put(key, value)
+            is String -> obj.put(key, value)
+        }
+    }
+
+    private fun applyJsonValue(editor: SharedPreferences.Editor, key: String, value: Any?) {
+        when (value) {
+            is Boolean -> editor.putBoolean(key, value)
+            is Int -> editor.putInt(key, value)
+            is Long -> editor.putLong(key, value)
+            is Float -> editor.putFloat(key, value)
+            is Double -> editor.putFloat(key, value.toFloat())
+            is String -> editor.putString(key, value)
+        }
     }
 
     fun setQuality(quality: AudioQuality) {
@@ -357,6 +416,12 @@ object MusicLibrary {
         } ?: MusicSettings.CONTROLLER_ICON_FAVORITE
         _settings.value = _settings.value.copy(controllerRightIcon = normalized)
         prefs.edit().putString(KEY_CONTROLLER_RIGHT_ICON, normalized).apply()
+    }
+
+    fun setDefaultHomeTab(tab: Int) {
+        val normalized = tab.coerceIn(0, 1)
+        _defaultHomeTab.value = normalized
+        prefs.edit().putInt(KEY_DEFAULT_HOME_TAB, normalized).apply()
     }
 
     fun setAdvancedMaterial(enabled: Boolean) {

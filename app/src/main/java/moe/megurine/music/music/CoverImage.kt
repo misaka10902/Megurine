@@ -1,4 +1,6 @@
 package moe.megurine.music.music
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -14,11 +16,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -48,6 +50,10 @@ object CoverLoader {
 
     private val resolved = ConcurrentHashMap<String, String>()
 
+    
+    
+    private val locks = ConcurrentHashMap<String, Mutex>()
+
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
         if (pinned) pinnedCache[key(url, maxSize)] else memory.get(key(url, maxSize))
 
@@ -60,15 +66,20 @@ object CoverLoader {
         if (pinned) pinnedCache[k]?.let { return it }
         memory.get(k)?.let { return it }
         return withContext(Dispatchers.IO) {
-            if (pinned) pinnedCache[k]?.let { return@withContext it }
-            memory.get(k)?.let { return@withContext it }
+            if (locks.size > 1024) locks.clear()
+            val mutex = locks.computeIfAbsent(k) { Mutex() }
+            mutex.withLock {
+                
+                if (pinned) pinnedCache[k]?.let { return@withLock it }
+                memory.get(k)?.let { return@withLock it }
 
-            val image = readDisk(canonical(url), maxSize) ?: run {
-                val target = resolveApiPic(url) ?: url
-                download(target, canonical(url), maxSize)
-            }
-            image?.also {
-                if (pinned) pinnedCache[k] = it else memory.put(k, it)
+                val image = readDisk(canonical(url), maxSize) ?: run {
+                    val target = resolveApiPic(url) ?: url
+                    download(target, canonical(url), maxSize)
+                }
+                image?.also {
+                    if (pinned) pinnedCache[k] = it else memory.put(k, it)
+                }
             }
         }
     }
@@ -145,15 +156,15 @@ object CoverLoader {
             url, 10_000, 15_000,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
         ) ?: return null
-        // 必须解码成功才写盘：否则失败响应（HTML/空数据）落盘后，重启也一直命中坏缓存。
+        
         val image = decodeBytes(bytes, maxSize) ?: return null
         writeDisk(cacheKey, bytes)
         pruneDisk()
         return image
     }
 
-    // 原子写：先写临时文件再改名。多个实例并发加载同一张封面时，
-    // 直接对目标文件 writeBytes 会互相截断，落盘成半截图导致之后一直解码失败。
+    
+    
     private fun writeDisk(cacheKey: String, bytes: ByteArray) {
         runCatching {
             val target = diskFile(cacheKey)
@@ -249,10 +260,10 @@ fun NetCover(
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
     LaunchedEffect(url, maxSize, pinned) {
         if (image != null || url == null) return@LaunchedEffect
-        // 首次失败多半是直链还没解析出来（播放缓冲中才拿到封面），
-        // 本地退避重试几次即可，不需要任何全局刷新信号。
-        repeat(3) { attempt ->
-            if (attempt > 0) kotlinx.coroutines.delay(700L * attempt)
+        
+        
+        repeat(2) { attempt ->
+            if (attempt > 0) kotlinx.coroutines.delay(400L)
             val loaded = CoverLoader.cached(url, maxSize, pinned)
                 ?: CoverLoader.load(url, maxSize, pinned)
             if (loaded != null) {

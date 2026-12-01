@@ -1,8 +1,12 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.audiofx.AudioEffect
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,8 +17,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import moe.megurine.music.ui.components.SheetHeader
+import moe.megurine.music.ui.components.SheetCard
+import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.AppEntry
+import moe.megurine.music.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -28,7 +38,7 @@ import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.AccessControl
+import top.yukonga.miuix.kmp.icon.glass.Music1
 import top.yukonga.miuix.kmp.icon.glass.SoundVibration
 import top.yukonga.miuix.kmp.icon.glass.SoundWave
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -51,10 +61,20 @@ fun PlaybackSettingsScreen(
             .setClassName("com.miui.misound", "com.miui.misound.HeadsetSettingsActivity")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
     val hasMiSound = remember(context) {
         miSoundIntent.resolveActivityInfo(context.packageManager, 0)
             ?.let { it.enabled && it.exported } == true
     }
+    
+    val isHyperOs = remember {
+        runCatching {
+            val systemProperties = Class.forName("android.os.SystemProperties")
+            val get = systemProperties.getMethod("get", String::class.java)
+            (get.invoke(null, "ro.mi.os.version.name") as? String).orEmpty().isNotBlank()
+        }.getOrDefault(false)
+    }
+    val showMiSound = hasMiSound && isHyperOs
 
 
     val effectLauncher = rememberLauncherForActivityResult(
@@ -79,7 +99,7 @@ fun PlaybackSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingsSection {
@@ -93,7 +113,10 @@ fun PlaybackSettingsScreen(
                         valueText = "${(musicSettings.volume * 100).toInt()}%",
                         valueRange = 0f..1f,
                         steps = 99,
-                        startAction = { SettingsItemIcon(MiuixIcons.Glass.SoundVibration) },
+                        startAction = {
+                            // 与「选择均衡器」里的 AppEntry 保持同一图标-文字间距（24dp 图标 + 16dp）。
+                            SettingsItemIcon(MiuixIcons.Glass.SoundVibration, endPadding = 16.dp)
+                        },
                     )
                 }
 
@@ -157,21 +180,8 @@ fun PlaybackSettingsScreen(
 
                 SettingsSection(title = "音频输出") {
                     ArrowPreference(
-                        title = "系统均衡器",
-                        startAction = { SettingsItemIcon(MiuixIcons.Glass.AccessControl) },
-                        onClick = {
-                            openSystemEqualizer(
-                                context = context,
-                                launcher = effectLauncher,
-                                audioSessionId = PlaybackController.audioSessionId(),
-                            )
-                        },
-                    )
-                    ArrowPreference(
-                        title = "小米音质音效设置",
-                        startAction = { SettingsItemIcon(MiuixIcons.Glass.SoundWave) },
-                        enabled = hasMiSound,
-                        onClick = { openActivity(miSoundIntent, "当前设备不支持小米音质音效") },
+                        title = "均衡器",
+                        onClick = { showEqualizerSheet = true },
                     )
                     SwitchPreference(
                         title = "高精度输出",
@@ -204,9 +214,76 @@ fun PlaybackSettingsScreen(
             }
         }
     }
+
+    EqualizerPickerSheet(
+        visible = showEqualizerSheet,
+        showMiSound = showMiSound,
+        onDismiss = { showEqualizerSheet = false },
+        onPickSystem = {
+            showEqualizerSheet = false
+            openSystemEqualizer(
+                context = context,
+                launcher = effectLauncher,
+                audioSessionId = PlaybackController.audioSessionId(),
+            )
+        },
+        onPickMiSound = {
+            showEqualizerSheet = false
+            openActivity(miSoundIntent, "当前设备不支持小米音质音效")
+        },
+        onPickFlowmix = {
+            showEqualizerSheet = false
+            val pm = context.packageManager
+            val installed = runCatching {
+                pm.getPackageInfo(FLOWMIX_PACKAGE, PackageManager.PackageInfoFlags.of(0))
+            }.isSuccess
+            if (!installed) {
+                Toast.makeText(context, "还没有安装 Flowmix", Toast.LENGTH_SHORT).show()
+            } else {
+                
+                val intent = pm.getLaunchIntentForPackage(FLOWMIX_PACKAGE)
+                    ?: Intent().setComponent(
+                        ComponentName(FLOWMIX_PACKAGE, "$FLOWMIX_PACKAGE.MainActivity"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "无法启动 Flowmix", Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
+    )
 }
 
+private const val FLOWMIX_PACKAGE = "cn.ykload.flowmix"
 
+
+@Composable
+private fun EqualizerPickerSheet(
+    visible: Boolean,
+    showMiSound: Boolean,
+    onDismiss: () -> Unit,
+    onPickSystem: () -> Unit,
+    onPickMiSound: () -> Unit,
+    onPickFlowmix: () -> Unit,
+) {
+    HyperSheet(visible = visible, onDismiss = onDismiss, bodyScroll = true) {
+        SheetHeader("选择均衡器", standardTitle = true)
+        SheetCard {
+            AppEntry(MiuixIcons.Glass.SoundWave, "系统均衡器", onClick = onPickSystem)
+            if (showMiSound) {
+                AppEntry(
+                    icon = MiuixIcons.Glass.Music1,
+                    text = "小米音质音效设置",
+                    onClick = onPickMiSound,
+                )
+            }
+            AppEntry(
+                icon = painterResource(R.drawable.ic_app_flowmix),
+                text = "Flowmix",
+                onClick = onPickFlowmix,
+            )
+        }
+    }
+}
 
 private fun openSystemEqualizer(
     context: Context,
