@@ -51,10 +51,10 @@
     <td><img src="./assets/12.png" width="200" alt="12"></td>  
   </tr>  
   <tr>  
-    <td><img src="./assets/13.png" width="200" alt="01"></td>  
-    <td><img src="./assets/14.png" width="200" alt="02"></td>  
-    <td><img src="./assets/15.png" width="200" alt="03"></td>  
-    <td><img src="./assets/16.png" width="200" alt="04"></td>  
+    <td><img src="./assets/13.png" width="200" alt="13"></td>  
+    <td><img src="./assets/14.png" width="200" alt="14"></td>  
+    <td><img src="./assets/15.png" width="200" alt="15"></td>  
+    <td><img src="./assets/16.png" width="200" alt="16"></td>  
   </tr>  
 </table>
 
@@ -62,10 +62,10 @@
 
 <table>  
   <tr>  
-    <td><img src="./assets/17.png" width="200" alt="05"></td>  
-    <td><img src="./assets/18.png" width="200" alt="06"></td>  
-    <td><img src="./assets/19.png" width="200" alt="07"></td>  
-    <td><img src="./assets/20.png" width="200" alt="08"></td>  
+    <td><img src="./assets/17.png" width="200" alt="01"></td>  
+    <td><img src="./assets/18.png" width="200" alt="02"></td>  
+    <td><img src="./assets/19.png" width="200" alt="03"></td>  
+    <td><img src="./assets/20.png" width="200" alt="04"></td>  
   </tr>  
   <tr>  
     <td><img src="./assets/21.png" width="200" alt="05"></td>  
@@ -83,6 +83,15 @@
 </table>
 
 ### 大屏界面
+
+<table>  
+  <tr>  
+    <td><img src="./assets/27.png" width="200" alt="01"></td>  
+    <td><img src="./assets/28.png" width="200" alt="02"></td>  
+    <td><img src="./assets/29.png" width="200" alt="03"></td>  
+    <td><img src="./assets/30.png" width="200" alt="04"></td>  
+  </tr>   
+</table>
 
 ## 特性
 
