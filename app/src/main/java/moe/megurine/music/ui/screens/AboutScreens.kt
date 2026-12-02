@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -37,10 +38,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import moe.megurine.music.R
 import moe.megurine.music.ui.effects.glass.AuroraBackground
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
@@ -62,7 +65,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Recording
+import top.yukonga.miuix.kmp.icon.symbol.Recording
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -279,6 +283,31 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     }
                 }
             }
+            item {
+                // Hyperify Project 徽标：与上方卡片留出间距，图标居中，下面接一行说明。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding)
+                        .padding(top = 28.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_hyperify_mark),
+                        contentDescription = null,
+                        modifier = Modifier.width(200.dp),
+                        colorFilter = ColorFilter.tint(scheme.onBackground),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "本应用是 Hyperify Project 的一部分",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = scheme.onBackgroundVariant,
+                        style = MiuixTheme.textStyles.subtitle,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         },
     )
 }
@@ -311,7 +340,7 @@ private fun AboutLogoIcon(
     val advanced = LocalAdvancedMaterialEnabled.current
     if (advanced) {
         Image(
-            imageVector = MiuixIcons.Glass.Recording,
+            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
             contentDescription = null,
             modifier = modifier.textureBlur(
                 backdrop = backdrop,
@@ -323,7 +352,7 @@ private fun AboutLogoIcon(
         )
     } else {
         Image(
-            imageVector = MiuixIcons.Glass.Recording,
+            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
             contentDescription = null,
             colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onBackground),
             modifier = modifier,

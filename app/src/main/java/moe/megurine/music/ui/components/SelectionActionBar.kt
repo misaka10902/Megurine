@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +39,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.utils.BottomFloatingPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -150,17 +153,23 @@ private fun SelectionBarButton(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // 只有真正按下时才浮出滑块，松开立即收回；未按动时完全不出现。
-    val pillAlpha by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressed) 90 else 160),
-        label = "selectionBarPillAlpha",
+    val active = pressed && enabled
+
+    // 按下时滑块从中心弹开、铺满整个按钮格；最大时滑块边缘距操作条边缘 2px。
+    // 弹开用带过冲的弹簧（先冲出去再回弹落定），松开用短促的收缩淡出，与视频里的按压动画一致。
+    val pillProgress by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = if (active) {
+            spring(dampingRatio = 0.46f, stiffness = 700f)
+        } else {
+            tween(durationMillis = 150, easing = FastOutLinearInEasing)
+        },
+        label = "selectionBarPillProgress",
     )
-    val pillScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1f else 0.86f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
-        label = "selectionBarPillScale",
-    )
+    // 过冲只留给透明度可见度，尺寸最后精确停在 1（否则会顶出 12px 边距）。
+    val pillAlpha = pillProgress.coerceIn(0f, 1f)
+    val pillScale = (0.55f + 0.45f * pillProgress).coerceAtMost(1f)
+    val pillInset = with(LocalDensity.current) { 12.toDp() }
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -179,8 +188,8 @@ private fun SelectionBarButton(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .fillMaxHeight(0.78f)
+                    .fillMaxSize()
+                    .padding(pillInset)
                     .graphicsLayer {
                         alpha = pillAlpha
                         scaleX = pillScale

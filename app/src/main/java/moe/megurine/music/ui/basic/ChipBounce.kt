@@ -3,6 +3,7 @@ package moe.megurine.music.ui.basic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -16,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.anim.folmeSpring
 
 class ChipBounce internal constructor(
     private val anim: Animatable<Float, AnimationVector1D>,
@@ -25,11 +25,15 @@ class ChipBounce internal constructor(
     val scale: State<Float> = derivedStateOf { anim.value }
 }
 
-private const val PressedScale = 0.952f
+// 与 Melox 歌单卡（miuix PressFeedbackType.Sink）一致：0.94 压缩、spring(0.8, 600)。
+private const val PressedScale = 0.94f
 
-private const val TapDipScale = 0.93f
+// 快速点按时在按压值基础上再向下一压，松手回弹，让"点击"也有缩小反馈。
+private const val TapDipScale = 0.90f
 
 private const val TapThresholdMs = 120L
+
+private val PressSpring = spring<Float>(dampingRatio = 0.8f, stiffness = 600f)
 
 @Composable
 fun rememberChipBounce(interactionSource: MutableInteractionSource): ChipBounce {
@@ -42,17 +46,15 @@ fun rememberChipBounce(interactionSource: MutableInteractionSource): ChipBounce 
             when (interaction) {
                 is PressInteraction.Press -> {
                     pressedAt = System.currentTimeMillis()
-
                     scope.launch {
-                        anim.animateTo(PressedScale, folmeSpring(damping = 1f, response = 0.07f))
+                        anim.animateTo(PressedScale, PressSpring)
                     }
                 }
 
                 is PressInteraction.Release -> {
                     val heldMs = System.currentTimeMillis() - pressedAt
                     scope.launch {
-
-                        if (heldMs < TapThresholdMs && anim.value > 0.975f) {
+                        if (heldMs < TapThresholdMs) {
                             anim.animateTo(
                                 targetValue = TapDipScale,
                                 animationSpec = tween(
@@ -61,13 +63,13 @@ fun rememberChipBounce(interactionSource: MutableInteractionSource): ChipBounce 
                                 ),
                             )
                         }
-                        anim.animateTo(1f, folmeSpring(damping = 1f, response = 0.16f))
+                        anim.animateTo(1f, PressSpring)
                     }
                 }
 
                 is PressInteraction.Cancel -> {
                     scope.launch {
-                        anim.animateTo(1f, folmeSpring(damping = 1f, response = 0.16f))
+                        anim.animateTo(1f, PressSpring)
                     }
                 }
             }

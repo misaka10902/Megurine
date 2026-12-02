@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,24 +45,38 @@ import moe.megurine.music.music.LocalSongs
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.GlassMenuOption
+import moe.megurine.music.ui.components.GlassMenuSection
+import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.utils.LibrarySortKey
+import moe.megurine.music.ui.utils.globalTabRowWidth
+import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.songColumns
+import moe.megurine.music.ui.utils.sortedForLibrary
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import moe.megurine.music.ui.glass.GlassContextBridge
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.CloudFill
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.FileDownloads
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
@@ -154,44 +170,77 @@ fun LibraryScreen(
         if (loaded != null) WebDavApi.enrichSongs(loaded) { cloudSongs = it }
     }
 
-    val songs = if (tab == 0) localSongs else cloudSongs
+    // 本地与云端各自独立的排序方式，互不影响。
+    var localSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
+    var localSortDescending by rememberSaveable { mutableStateOf(false) }
+    var cloudSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
+    var cloudSortDescending by rememberSaveable { mutableStateOf(false) }
+    val sortedLocalSongs = remember(localSongs, localSortKey, localSortDescending) {
+        localSongs.sortedForLibrary(localSortKey, localSortDescending)
+    }
+    val sortedCloudSongs = remember(cloudSongs, cloudSortKey, cloudSortDescending) {
+        cloudSongs.sortedForLibrary(cloudSortKey, cloudSortDescending)
+    }
+    val songs = if (tab == 0) sortedLocalSongs else sortedCloudSongs
     val libraryColumns = songColumns()
+    val sortAnchor = rememberGlassPopupAnchor()
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    val currentSortKey = if (tab == 0) localSortKey else cloudSortKey
+    val currentSortDescending = if (tab == 0) localSortDescending else cloudSortDescending
+    fun selectSortKey(key: LibrarySortKey) {
+        if (tab == 0) localSortKey = key else cloudSortKey = key
+    }
+    fun setSortDescending(value: Boolean) {
+        if (tab == 0) localSortDescending = value else cloudSortDescending = value
+    }
 
+    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
+    var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val multiSelect = selectedIds.isNotEmpty()
-    BackHandler(enabled = multiSelect) { selectedIds = emptySet() }
+    val multiSelect = selecting
+    fun exitSelect() {
+        selecting = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = multiSelect) { exitSelect() }
+    // 进选择态时把排序菜单收掉，锚点按钮随之隐藏，不会留下悬空的弹层。
+    LaunchedEffect(multiSelect) { if (multiSelect) sortMenuExpanded = false }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedIds, songs, tab) {
-        val picked = songs.filter { it.id in selectedIds }
-        if (picked.isEmpty()) {
+    LaunchedEffect(selectedIds, songs, tab, selecting) {
+        if (!selecting) {
             onSelectionChange(null)
-        } else {
-            onSelectionChange(
-                SelectionBarState(
-                    count = picked.size,
-                    actions = listOf(
-                        SelectionAction(
-                            label = "添加到",
-                            icon = MiuixIcons.AddCircle,
-                        ) { onBatchAddToPlaylist(picked) },
-                        SelectionAction(
-                            label = "加入队列",
-                            icon = MiuixIcons.Playlist,
-                        ) {
-                            onBatchAddToQueue(picked)
-                            selectedIds = emptySet()
-                        },
-                        SelectionAction(
-                            label = "删除",
-                            icon = MiuixIcons.Delete,
-                            tint = scheme.error,
-                        ) { confirmDelete = true },
-                    ),
-                    onExit = { selectedIds = emptySet() },
-                ),
-            )
+            return@LaunchedEffect
         }
+        val picked = songs.filter { it.id in selectedIds }
+        val hasPicked = picked.isNotEmpty()
+        onSelectionChange(
+            SelectionBarState(
+                count = picked.size,
+                actions = listOf(
+                    SelectionAction(
+                        label = "添加到",
+                        icon = MiuixIcons.Symbol.AddCircle.toImageVector(),
+                        enabled = hasPicked,
+                    ) { onBatchAddToPlaylist(picked) },
+                    SelectionAction(
+                        label = "加入队列",
+                        icon = MiuixIcons.Symbol.Playlist.toImageVector(),
+                        enabled = hasPicked,
+                    ) {
+                        onBatchAddToQueue(picked)
+                        exitSelect()
+                    },
+                    SelectionAction(
+                        label = "删除",
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
+                        tint = scheme.error,
+                        enabled = hasPicked,
+                    ) { confirmDelete = true },
+                ),
+                onExit = { exitSelect() },
+            ),
+        )
     }
     DisposableEffect(Unit) {
         onDispose { onSelectionChange(null) }
@@ -208,8 +257,8 @@ fun LibraryScreen(
         confirmText = "删除",
         onConfirm = {
             val picked = songs.filter { it.id in selectedIds }
-            selectedIds = emptySet()
             confirmDelete = false
+            exitSelect()
             if (tab == 0) onRequestDelete(picked) else onCloudDelete(picked)
         },
         onDismiss = { confirmDelete = false },
@@ -222,14 +271,38 @@ fun LibraryScreen(
         backdrop = backdrop,
         multiSelect = multiSelect,
         selectionCount = selectedIds.size,
-        onExitMultiSelect = { selectedIds = emptySet() },
+        onExitMultiSelect = { exitSelect() },
         listState = localListState,
         pagerState = pagerState,
         pagerStates = pageStates,
         glassTabBar = true,
+        endAction = {
+            // 选择态下顶栏右侧让给多选操作，排序入口隐藏（槽位保留，标题不跳位）。
+            if (!multiSelect) {
+                GlassIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        sortMenuExpanded = !sortMenuExpanded
+                    },
+                    modifier = Modifier.glassPopupAnchor(
+                        anchor = sortAnchor,
+                        cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                        floating = true,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Tune.toImageVector(),
+                        contentDescription = "排序方式",
+                        modifier = Modifier.size(23.dp).glassPopupAnchorContent(sortAnchor),
+                        tint = scheme.onSurface,
+                    )
+                }
+            }
+        },
         header = {},
         topBarBottomContent = {
 
+            val tabRowWidthLimited = isTabRowWidthLimited()
             @Suppress("UNCHECKED_CAST")
             val barContext = GlassContextBridge.localGlassTopAppBarContext()
                     as ProvidableCompositionLocal<Any?>
@@ -245,8 +318,8 @@ fun LibraryScreen(
                     },
                     backdrop = if (advanced) backdrop else null,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                        .globalTabRowWidth(tabRowWidthLimited)
                         .padding(bottom = TabRowBottomGap),
                     colors = GlassTabRowDefaults.primaryColors(),
                 )
@@ -265,7 +338,7 @@ fun LibraryScreen(
         pagerList = { page ->
             libraryPage(
                 page = page,
-                songs = if (page == 0) localSongs else cloudSongs,
+                songs = if (page == 0) sortedLocalSongs else sortedCloudSongs,
                 loading = if (page == 0) localLoading else cloudLoading,
                 columns = libraryColumns,
                 multiSelect = multiSelect,
@@ -281,13 +354,14 @@ fun LibraryScreen(
                 onMore = onMore,
                 onLongPress = { song ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selecting = true
                     selectedIds = selectedIds + song.id
                 },
             )
         },
         overlay = {},
         pagerPageOverlay = { page ->
-            val pageSongs = if (page == 0) localSongs else cloudSongs
+            val pageSongs = if (page == 0) sortedLocalSongs else sortedCloudSongs
             val pageLoading = if (page == 0) localLoading else cloudLoading
 
             if (pageSongs.isEmpty() && !pageLoading) {
@@ -296,12 +370,51 @@ fun LibraryScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     LibraryEmptyState(
-                        icon = if (page == 0) MiuixIcons.FileDownloads else MiuixIcons.CloudFill,
+                        icon = if (page == 0) MiuixIcons.Symbol.FileDownloads.toImageVector() else MiuixIcons.Symbol.CloudFill.toImageVector(),
                         text = if (page == 0) "没有本地歌曲" else "云端还没有歌曲",
                     )
                 }
             }
         },
+    )
+
+    // 排序菜单：上图标的锚点弹层，云端列表不提供「时长」。
+    val sortKeys = if (tab == 0) {
+        LibrarySortKey.values().toList()
+    } else {
+        LibrarySortKey.values().filter { it != LibrarySortKey.DURATION }
+    }
+    GlassMenuSectionsPopup(
+        expanded = sortMenuExpanded,
+        anchor = sortAnchor,
+        anchorContent = {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Tune.toImageVector(),
+                contentDescription = null,
+                modifier = Modifier.size(23.dp),
+                tint = scheme.onSurface,
+            )
+        },
+        backdrop = rememberPopupBackdrop(),
+        onDismiss = { sortMenuExpanded = false },
+        sections = listOf(
+            GlassMenuSection(
+                options = sortKeys.map { key ->
+                    GlassMenuOption(
+                        label = key.label,
+                        selected = key == currentSortKey,
+                    ) { selectSortKey(key) }
+                },
+            ),
+            GlassMenuSection(
+                options = listOf(
+                    GlassMenuOption(
+                        label = "倒序",
+                        selected = currentSortDescending,
+                    ) { setSortDescending(!currentSortDescending) },
+                ),
+            ),
+        ),
     )
 }
 
@@ -348,9 +461,9 @@ private fun LazyListScope.libraryPage(
                     selected = song.id in selectedIds,
                     onLongPress = { onLongPress(song) },
                     contentPadding = if (columns >= 2) {
-                        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        PaddingValues(vertical = 8.dp)
                     } else {
-                        PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                        PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                     },
                 )
             }

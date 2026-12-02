@@ -34,6 +34,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -175,6 +176,7 @@ import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
 import moe.megurine.music.ui.player.rememberHyperPlayerState
 import moe.megurine.music.ui.screens.AlbumScreen
 import moe.megurine.music.ui.screens.AboutAppScreen
+import moe.megurine.music.ui.screens.CheckUpdateScreen
 import moe.megurine.music.ui.screens.ArtistScreen
 import moe.megurine.music.ui.screens.DataSettingsScreen
 import moe.megurine.music.ui.screens.LibraryScreen
@@ -201,13 +203,15 @@ import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.bottomContentFade
+import moe.megurine.music.ui.utils.globalTabRowWidth
+import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.isLargeScreen
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
-import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
@@ -221,13 +225,14 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.NotInterested
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.Help
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Help
+import top.yukonga.miuix.kmp.icon.symbol.NotInterested
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
@@ -275,6 +280,7 @@ private sealed interface MusicRoute : NavKey {
     data class DataSettings(override val navId: Long = 0L) : MusicRoute
     data class Library(override val navId: Long = 0L) : MusicRoute
     data class AboutApp(override val navId: Long = 0L) : MusicRoute
+    data class CheckUpdate(override val navId: Long = 0L) : MusicRoute
 }
 
 private data object RootRoute : NavKey
@@ -433,6 +439,7 @@ fun HyperApp() {
             is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.Library -> target.copy(navId = ++routeSeq)
             is MusicRoute.AboutApp -> target.copy(navId = ++routeSeq)
+            is MusicRoute.CheckUpdate -> target.copy(navId = ++routeSeq)
         }
         navBackStack.add(stamped)
     }
@@ -450,7 +457,7 @@ fun HyperApp() {
     var moreSong by remember { mutableStateOf<Song?>(null) }
     var moreDelete by remember { mutableStateOf<((Song) -> Unit)?>(null) }
     var moreDeleteLabel by remember { mutableStateOf("删除歌曲") }
-    var moreDeleteIcon by remember { mutableStateOf<ImageVector>(MiuixIcons.Delete) }
+    var moreDeleteIcon by remember { mutableStateOf<ImageVector>(MiuixIcons.Symbol.Delete.toImageVector()) }
     var moreFromFavorites by remember { mutableStateOf(false) }
     var commentsSong by remember { mutableStateOf<Song?>(null) }
     var artistPickerSong by remember { mutableStateOf<Song?>(null) }
@@ -529,7 +536,7 @@ fun HyperApp() {
         delete: ((Song) -> Unit)?,
         label: String,
         fromFavorites: Boolean = false,
-        deleteIcon: ImageVector = MiuixIcons.Delete,
+        deleteIcon: ImageVector = MiuixIcons.Symbol.Delete.toImageVector(),
     ) {
         hideKeyboard()
         if (song.isCloud) {
@@ -864,7 +871,7 @@ fun HyperApp() {
                 .graphicsLayer { alpha = 1f - searchOverlayProgress.value }
 
                 .then(
-                    if (route is MusicRoute.AboutApp) {
+                    if (route is MusicRoute.AboutApp || route is MusicRoute.CheckUpdate) {
                         Modifier
                     } else {
                         Modifier.bottomContentFade(
@@ -898,10 +905,10 @@ fun HyperApp() {
         AnimatedContent(
             targetState = selectionActive,
             transitionSpec = {
-                (
-                    fadeIn(animationSpec = tween(200)) +
-                        scaleIn(animationSpec = tween(220), initialScale = 0.9f)
-                    ).togetherWith(fadeOut(animationSpec = tween(140)))
+                // 只做缩放，不做 alpha 淡入淡出：alpha < 1 会把玻璃按钮的圆形阴影
+                // 渲染进按 bounds 裁剪的离屏层，过渡首帧会闪出一个方形灰色阴影。
+                (scaleIn(animationSpec = tween(220), initialScale = 0.9f) togetherWith
+                    scaleOut(animationSpec = tween(140), targetScale = 0.92f))
                     .using(SizeTransform(clip = false) { _, _ -> tween(200, easing = FastOutSlowInEasing) })
             },
             contentAlignment = Alignment.Center,
@@ -967,7 +974,7 @@ fun HyperApp() {
                         ),
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Add,
+                            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                             contentDescription = "添加歌单",
                             modifier = Modifier.size(23.dp).glassPopupAnchorContent(addMenuAnchor),
                             tint = MiuixTheme.colorScheme.onSurface,
@@ -1020,7 +1027,7 @@ fun HyperApp() {
                                 },
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Help,
+                                    imageVector = MiuixIcons.Symbol.Help.toImageVector(),
                                     contentDescription = "操作提示",
                                     modifier = Modifier.size(22.dp),
                                     tint = MiuixTheme.colorScheme.onSurface,
@@ -1042,6 +1049,21 @@ fun HyperApp() {
         } else {
             TAB_TITLES[tab]
         }
+        // 进入/退出编辑时标题淡出再淡入；仅计数变化时直接换字，避免每次勾选都闪一下。
+        var shownTitle by remember { mutableStateOf(title) }
+        val titleFade = remember { Animatable(1f) }
+        var lastSelectionHere by remember { mutableStateOf(selectionHere) }
+        LaunchedEffect(selectionHere, title) {
+            val modeChanged = selectionHere != lastSelectionHere
+            lastSelectionHere = selectionHere
+            if (!modeChanged) {
+                shownTitle = title
+                return@LaunchedEffect
+            }
+            titleFade.animateTo(0f, tween(90, easing = FastOutSlowInEasing))
+            shownTitle = title
+            titleFade.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
+        }
         val pageScrollBehavior = when (tab) {
             0 -> exploreScrollBehavior
             1 -> trendScrollBehavior
@@ -1052,6 +1074,7 @@ fun HyperApp() {
             scrollBehavior = pageScrollBehavior,
             expandable = !wideScreen,
         )
+        val tabRowWidthLimited = isTabRowWidthLimited()
         GlassTopBarBandHost(
             backdrop = glassBackdrop,
             advanced = advancedMaterial,
@@ -1059,8 +1082,8 @@ fun HyperApp() {
             bottomContentHeight = if (tab == 1) GlassTabRowDefaults.Height + 12.dp else 0.dp,
         ) {
         GlassTopAppBar(
-            title = title,
-            largeTitle = title,
+            title = shownTitle,
+            largeTitle = shownTitle,
             contentModifier = Modifier
                 
                 .windowInsetsPadding(railNavInsets)
@@ -1072,21 +1095,21 @@ fun HyperApp() {
             bandBrush = GlassTopBarBandDefaults.TransparentBrush,
             bandOverhang = 0.dp,
             scrollBehavior = pageScrollBehavior,
-            titleAlpha = { if (wideScreen) railState.progress else 1f },
+            titleAlpha = { (if (wideScreen) railState.progress else 1f) * titleFade.value },
             navigationIcon = {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = selectionHere,
-                    enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.8f),
-                    exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.85f),
+                    enter = scaleIn(tween(200), initialScale = 0.8f),
+                    exit = scaleOut(tween(140), targetScale = 0.85f),
                 ) {
                     GlassIconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         exitSelection()
                     }) {
                         Icon(
-                            imageVector = MiuixIcons.Close,
+                            imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
                             contentDescription = "取消多选",
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
@@ -1112,17 +1135,12 @@ fun HyperApp() {
                             },
                             backdrop = if (advancedMaterial) glassBackdrop else null,
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .padding(
-                                    
-                                    
-                                    
-                                    
                                     start = 20.dp,
                                     end = 20.dp,
-                                    
                                     bottom = 12.dp,
-                                ),
+                                )
+                                .globalTabRowWidth(tabRowWidthLimited),
                             colors = GlassTabRowDefaults.primaryColors(),
                         )
                     }
@@ -1319,6 +1337,10 @@ fun HyperApp() {
                                     playerState.collapse()
                                     pushRoute(MusicRoute.AboutApp())
                                 },
+                                onOpenCheckUpdate = {
+                                    playerState.collapse()
+                                    pushRoute(MusicRoute.CheckUpdate())
+                                },
                             )
                             }
                             }
@@ -1482,7 +1504,7 @@ fun HyperApp() {
                                 { s -> MusicLibrary.removeFavorite(s.id) },
                                 "取消收藏",
                                 fromFavorites = true,
-                                deleteIcon = MiuixIcons.Glass.NotInterested,
+                                deleteIcon = MiuixIcons.Symbol.NotInterested.toImageVector(),
                             )
                         },
                         onSelectionChange = { selectionBar = it },
@@ -1543,6 +1565,14 @@ fun HyperApp() {
             entry<MusicRoute.AboutApp> {
                 NavPage { pageBackdrop ->
                     AboutAppScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                    )
+                }
+            }
+            entry<MusicRoute.CheckUpdate> {
+                NavPage { pageBackdrop ->
+                    CheckUpdateScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )
@@ -1643,7 +1673,7 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             AnimatedVisibility(
-                visible = !selectionActive && route !is MusicRoute.Wallpaper,
+                visible = !selectionActive && route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),
@@ -1721,7 +1751,7 @@ fun HyperApp() {
                                     backdrop = if (advancedMaterial) activeBackdrop else null,
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Glass.Search,
+                                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
                                         contentDescription = "搜索",
                                         modifier = Modifier.size(26.dp),
                                         tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
@@ -1935,7 +1965,7 @@ fun HyperApp() {
                 anchor = addMenuAnchor,
                 anchorContent = {
                     Icon(
-                        imageVector = MiuixIcons.Add,
+                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                         contentDescription = null,
                         modifier = Modifier.size(23.dp),
                         tint = MiuixTheme.colorScheme.onSurface,
@@ -2196,26 +2226,16 @@ private fun CreatePlaylistDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MiuixTheme.colorScheme.secondaryContainer)
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
-            ) {
-                NativeTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "歌单名称",
-                    textStyle = TextStyle(
-                        fontSize = 16.sp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    ),
-                    singleLine = true,
-                    handle = fieldHandle,
-                )
-            }
+            DialogTextField(
+                value = name,
+                onValueChange = { name = it },
+                hint = "歌单名称",
+                textStyle = TextStyle(
+                    fontSize = 16.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                ),
+                handle = fieldHandle,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

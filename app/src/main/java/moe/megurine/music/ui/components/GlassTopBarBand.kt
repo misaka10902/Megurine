@@ -42,17 +42,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 object GlassTopBarBandDefaults {
 
-    /** Melox: GlassTopAppBarDefaults.ProgressiveBlurRadius. */
-    const val BlurRadius: Float = 80f
+    /** miuix 0.9.5-rc03: GlassTopAppBarDefaults.ProgressiveBlurRadius。 */
+    const val BlurRadius: Float = 32f
 
-    /** Melox: GlassTopAppBarDefaults.ProgressiveBandCurve. */
-    const val Curve: Float = 0.25f
+    /** miuix 0.9.5-rc03: GlassTopAppBar 内 ProgressiveBlur.Top 的 curve 参数。 */
+    const val Curve: Float = 0.6f
 
     /** Melox: RampDistance used by the fixed (non expandable) bar. */
     val RampDistance = 48.dp
 
-    /** Extra distance the band reaches past the bar before it ends. */
-    val Overhang = 20.dp
+    /** Extra distance the band reaches past the bar before it ends（rc03: BandOverhang）。 */
+    val Overhang = 10.dp
 
     /** Melox multiplies the whole band (content + overhang) by this factor. */
     const val Headroom: Float = 1.2f
@@ -82,9 +82,9 @@ object GlassTopBarBandDefaults {
     @Composable
     fun scrimBrush(surface: Color): Brush = remember(surface) {
         Brush.verticalGradient(
-            0f to surface.copy(alpha = 0.50f),
-            0.25f to surface.copy(alpha = 0.44f),
-            0.5f to surface.copy(alpha = 0.32f),
+            0f to surface.copy(alpha = 0.56f),
+            0.25f to surface.copy(alpha = 0.48f),
+            0.5f to surface.copy(alpha = 0.34f),
             0.75f to surface.copy(alpha = 0.16f),
             0.9f to surface.copy(alpha = 0.05f),
             1f to Color.Transparent,

@@ -11,18 +11,30 @@ import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Stable
@@ -92,8 +104,10 @@ fun NativeTextField(
     handle: NativeTextFieldHandle? = null,
     onDone: (() -> Unit)? = null,
     password: Boolean = false,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
     val currentOnDone by rememberUpdatedState(onDone)
+    val currentOnFocusChanged by rememberUpdatedState(onFocusChanged)
     val textColor = textStyle.color.takeIf { it != Color.Unspecified }
         ?: MiuixTheme.colorScheme.onSurface
     val hintColor = MiuixTheme.colorScheme.onSurfaceVariantActions
@@ -158,6 +172,8 @@ fun NativeTextField(
 
                 addTextChangedListener(textWatcher)
 
+                setOnFocusChangeListener { _, hasFocus -> currentOnFocusChanged?.invoke(hasFocus) }
+
                 setOnEditorActionListener { _, actionId, _ ->
                     if (actionId == EditorInfo.IME_ACTION_DONE) {
                         currentOnDone?.invoke()
@@ -185,4 +201,81 @@ fun NativeTextField(
         },
         modifier = modifier
     )
+}
+
+/** 弹窗输入框的圆角，与 miuix TextFieldDefaults.CornerRadius 一致。 */
+private val DialogFieldCorner = 16.dp
+
+/** 聚焦描边宽度，与 miuix TextFieldDefaults.BorderWidth 一致。 */
+private val DialogFieldBorderWidth = 2.dp
+
+/**
+ * 弹窗输入框的底色：固定中灰，明确不等于纯白/纯黑。
+ *
+ * 不用主题色板里的 surface/secondaryContainer 之类：那些 token 本身带透明度（或以背景色为基准），
+ * 压在玻璃 dialog 上会和弹窗面板混成一片。这里直接给不透明灰阶，和搜索框同一种「灰底」观感，
+ * 且不依赖弹窗背后是什么。
+ */
+private val DialogFieldLightFill = Color(0xFFEBEBEF)
+private val DialogFieldDarkFill = Color(0xFF2E2E33)
+
+/**
+ * 弹窗里的输入框外壳（基于 [NativeTextField] 的轻量封装，不使用 miuix 的 TextField）。
+ *
+ * - 底色是不透明中灰，未聚焦时不画任何描边，只靠灰底与弹窗面板区分；
+ * - 获得焦点时描边从 0 长到 2dp 并取主题色，与 miuix TextField 的聚焦表现一致；
+ *   描边只参与绘制不参与测量，所以长出来的过程不会让内部的输入框位移。
+ */
+@Composable
+fun DialogTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = TextStyle.Default,
+    handle: NativeTextFieldHandle? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = 1,
+    password: Boolean = false,
+    onDone: (() -> Unit)? = null,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val fill = if (isAppDarkTheme()) DialogFieldDarkFill else DialogFieldLightFill
+    var focused by remember { mutableStateOf(false) }
+    val borderWidth by animateDpAsState(
+        targetValue = if (focused) DialogFieldBorderWidth else 0.dp,
+        animationSpec = tween(150),
+        label = "dialogFieldBorderWidth",
+    )
+    val shape = RoundedCornerShape(DialogFieldCorner)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(fill)
+            // 0dp 的 border 在 Compose 里会画成 1px hairline，所以未聚焦时必须整个去掉。
+            .then(
+                if (borderWidth > 0.dp) Modifier.border(borderWidth, scheme.primary, shape) else Modifier
+            )
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+    ) {
+        NativeTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            hint = hint,
+            textStyle = if (textStyle.color == Color.Unspecified) {
+                textStyle.copy(color = scheme.onSurface)
+            } else {
+                textStyle
+            },
+            singleLine = singleLine,
+            maxLines = maxLines,
+            textAlign = TextAlign.Start,
+            handle = handle,
+            onDone = onDone,
+            password = password,
+            onFocusChanged = { focused = it },
+        )
+    }
 }

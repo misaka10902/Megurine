@@ -39,13 +39,22 @@ internal object HttpClient {
             .build()
     }
 
-    private fun clientFor(connectMs: Int, readMs: Int): OkHttpClient =
-        if (connectMs == DEFAULT_CONNECT_MS && readMs == DEFAULT_READ_MS) {
+    /**
+     * 复用同一套连接池与重定向配置，只按需覆盖超时。
+     * 大文件下载（更新包）用更长的 write/read 超时，仍走这个单例派生的 client。
+     */
+    internal fun clientFor(
+        connectMs: Int = DEFAULT_CONNECT_MS,
+        readMs: Int = DEFAULT_READ_MS,
+        writeMs: Int = readMs,
+    ): OkHttpClient =
+        if (connectMs == DEFAULT_CONNECT_MS && readMs == DEFAULT_READ_MS && writeMs == DEFAULT_READ_MS) {
             client
         } else {
             client.newBuilder()
                 .connectTimeout(connectMs.toLong(), TimeUnit.MILLISECONDS)
                 .readTimeout(readMs.toLong(), TimeUnit.MILLISECONDS)
+                .writeTimeout(writeMs.toLong(), TimeUnit.MILLISECONDS)
                 .build()
         }
 

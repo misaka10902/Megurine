@@ -81,6 +81,8 @@ import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.basic.chipBounce
+import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
@@ -90,6 +92,8 @@ import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.glass.GlassContextBridge
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.globalTabRowWidth
+import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
@@ -107,10 +111,11 @@ import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Album
-import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -396,7 +401,7 @@ fun ArtistScreen(
                         if (albums.isEmpty()) {
                             if (!albumLoading) {
                                 item(key = "artist-album-empty", span = { GridItemSpan(maxLineSpan) }) {
-                                    EmptyHint("没有专辑", icon = MiuixIcons.Album)
+                                    EmptyHint("没有专辑", icon = MiuixIcons.Symbol.Album2.toImageVector())
                                 }
                             }
                         } else {
@@ -546,9 +551,9 @@ private fun ArtistTopBar(
                 shadow = if (scrolled) GlassShadows.Regular else null,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.ChevronBackward,
+                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                     contentDescription = "返回",
-                    modifier = Modifier.size(25.dp),
+                    modifier = Modifier.size(24.dp),
                     tint = scheme.onSurface,
                 )
             }
@@ -624,6 +629,7 @@ private fun ArtistTopBar(
                 }
 
 
+                val tabRowWidthLimited = isTabRowWidthLimited()
                 @Suppress("UNCHECKED_CAST")
                 val barContext = GlassContextBridge.localGlassTopAppBarContext()
                         as ProvidableCompositionLocal<Any?>
@@ -634,8 +640,8 @@ private fun ArtistTopBar(
                         onSelect = onSelectTab,
                         backdrop = if (advanced) backdrop else null,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
+                            .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                            .globalTabRowWidth(tabRowWidthLimited),
                         colors = GlassTabRowDefaults.primaryColors(),
                     )
                 }
@@ -660,7 +666,7 @@ private fun LazyListScope.songsContent(
                     .fillMaxWidth()
                     .graphicsLayer { this.alpha = alpha(0) },
             ) {
-                EmptyHint("暂无歌曲", icon = MiuixIcons.Glass.Music1)
+                EmptyHint("暂无歌曲", icon = MiuixIcons.Symbol.Music2.toImageVector())
             }
         }
     }
@@ -678,9 +684,9 @@ private fun LazyListScope.songsContent(
 
                 showSourceTag = false,
                 contentPadding = if (columns == 2) {
-                    PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    PaddingValues(vertical = 8.dp)
                 } else {
-                    PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                    PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                 },
                 modifier = Modifier.graphicsLayer { this.alpha = a },
             )
@@ -713,7 +719,7 @@ private fun LazyListScope.infoContent(
             item(key = "artist-info-empty") {
                 EmptyHint(
                     text = "无歌手信息",
-                    icon = MiuixIcons.ContactsCircle,
+                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
                 )
             }
         }
@@ -799,10 +805,13 @@ private fun AlbumGridCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interactionSource)
     Column(
         modifier = modifier
+            .chipBounce(bounce)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             ),

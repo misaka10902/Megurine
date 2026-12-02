@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.basic.chipBounce
+import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.player.BottomBarAreaHeight
@@ -56,7 +59,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -129,7 +133,7 @@ fun TrendScreen(
                         .padding(top = topInset),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EmptyHint(text = "暂无榜单", icon = MiuixIcons.Playlist)
+                    EmptyHint(text = "暂无榜单", icon = MiuixIcons.Symbol.Playlist.toImageVector())
                 }
             } else {
                 LazyVerticalGrid(
@@ -182,13 +186,20 @@ private fun TrendCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interactionSource)
     val cover = remember(item.cover) {
         StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .chipBounce(bounce)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -222,7 +233,7 @@ private fun TrendCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Playlist,
+                            imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = scheme.onSurfaceContainer.copy(alpha = 0.55f),

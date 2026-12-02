@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +66,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
-import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.DialogTextField
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.basic.Text
@@ -80,8 +77,9 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.glass.Backup
+import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -173,7 +171,7 @@ fun DataSettingsScreen(
                     },
                 ) {
                     top.yukonga.miuix.kmp.basic.Icon(
-                        imageVector = MiuixIcons.Info,
+                        imageVector = MiuixIcons.Symbol.Info.toImageVector(),
                         contentDescription = "说明",
                         modifier = Modifier.size(22.dp),
                         tint = MiuixTheme.colorScheme.onSurface,
@@ -480,7 +478,7 @@ private fun BackupEntry(
     ) {
         Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Image(
-                imageVector = MiuixIcons.Glass.Backup,
+                imageVector = MiuixIcons.Symbol.Backup.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
                 colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
@@ -562,60 +560,54 @@ private fun WebDavConfigDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             FieldLabel(text = "服务器地址")
-            InputBox {
-                NativeTextField(
-                    value = url,
-                    onValueChange = {
-                        url = it
-                        removeArmed = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "https://example.com/dav",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    handle = urlHandle,
-                    onDone = { close() },
-                )
-            }
+            DialogTextField(
+                value = url,
+                onValueChange = {
+                    url = it
+                    removeArmed = false
+                },
+                hint = "https://example.com/dav",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = urlHandle,
+                onDone = { close() },
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
             FieldLabel(text = "用户名")
-            InputBox {
-                NativeTextField(
-                    value = username,
-                    onValueChange = {
-                        username = it
-                        removeArmed = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "用户名由服务商指定",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    handle = userHandle,
-                    onDone = { close() },
-                )
-            }
+            DialogTextField(
+                value = username,
+                onValueChange = {
+                    username = it
+                    removeArmed = false
+                },
+                hint = "用户名由服务商指定",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = userHandle,
+                onDone = { close() },
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
             FieldLabel(text = "密码")
-            InputBox {
-                NativeTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        removeArmed = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "请填写授权密码",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    handle = passHandle,
-                    onDone = { close() },
-                    password = true,
-                )
-            }
+            DialogTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    removeArmed = false
+                },
+                hint = "请填写授权密码",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = passHandle,
+                onDone = { close() },
+                password = true,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -707,18 +699,6 @@ private fun FieldLabel(text: String) {
         fontSize = 12.sp,
         modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
     )
-}
-
-@Composable
-private fun InputBox(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 14.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MiuixTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
-    ) { content() }
 }
 
 private fun formatCacheSize(bytes: Long): String {

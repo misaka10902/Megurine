@@ -46,7 +46,9 @@ import moe.megurine.music.music.NetCover
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.AfterSalesPolicy
+import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
@@ -522,7 +524,7 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false)
         verticalArrangement = Arrangement.Center,
     ) {
         Image(
-            imageVector = MiuixIcons.Glass.AfterSalesPolicy,
+            imageVector = MiuixIcons.Symbol.AfterSalesPolicy.toImageVector(SymbolWeights.Demibold),
             contentDescription = null,
             modifier = Modifier.size(48.dp),
             colorFilter = ColorFilter.tint(PlayerPagePalette.secondary.copy(alpha = 0.7f)),

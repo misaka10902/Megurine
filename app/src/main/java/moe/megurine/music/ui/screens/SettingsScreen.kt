@@ -2,8 +2,6 @@ package moe.megurine.music.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -27,9 +24,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -54,7 +48,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
-import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.DialogTextField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -81,6 +75,7 @@ fun SettingsScreen(
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDataSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenCheckUpdate: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val musicSettings by MusicLibrary.settings.collectAsState()
@@ -141,19 +136,10 @@ fun SettingsScreen(
         item {
             SettingsSection(title = "关于") {
                 ArrowPreference(title = "关于应用", onClick = onOpenAbout)
+                ArrowPreference(title = "检查更新", onClick = onOpenCheckUpdate)
             }
         }
     }
-}
-
-@Composable
-internal fun SettingsItemIcon(icon: ImageVector, endPadding: Dp = 12.dp) {
-    Image(
-        imageVector = icon,
-        contentDescription = null,
-        modifier = Modifier.padding(end = endPadding).size(24.dp),
-        colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
-    )
 }
 
 @Composable
@@ -247,26 +233,16 @@ internal fun BiliKeywordDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(scheme.secondaryContainer)
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
-            ) {
-                NativeTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "用空格将关键词分隔开",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    singleLine = true,
-                    handle = fieldHandle,
-                )
-            }
+            DialogTextField(
+                value = text,
+                onValueChange = { text = it },
+                hint = "用空格将关键词分隔开",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = fieldHandle,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

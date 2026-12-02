@@ -111,15 +111,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Timer
+import top.yukonga.miuix.kmp.icon.symbol.Translate
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Timer
-import top.yukonga.miuix.kmp.icon.glass.EditSubtitle
-import top.yukonga.miuix.kmp.icon.glass.OpenWithOtherApp
-import top.yukonga.miuix.kmp.icon.glass.Translate
 
 internal object PlayerPagePalette {
     var lightMode by mutableStateOf(false)
@@ -465,8 +467,15 @@ fun HyperPlayerPageContent(
             )
         }
 
-        HyperSheet(visible = showLyricsSheet, onDismiss = { showLyricsSheet = false }, bodyScroll = true) {
-            SheetHeader("歌词设置", standardTitle = true)
+        HyperSheet(
+            visible = showLyricsSheet,
+            onDismiss = { showLyricsSheet = false },
+            // 与其他弹层一致：标题交给库顶栏，内容上滑时走顶栏的渐进模糊带。
+            title = "歌词设置",
+            progressiveBlur = true,
+            bodyScroll = true,
+        ) {
+            Spacer(Modifier.height(4.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -535,19 +544,13 @@ private fun TabletPlayerUi(
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AnimatedVisibility(
-                    visible = chromeVisible,
-                    enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-                        expandVertically(
-                            animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                            expandFrom = Alignment.Top,
-                        ),
-                    exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-                        shrinkVertically(
-                            animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                            shrinkTowards = Alignment.Top,
-                        ),
-                ) {
+                // 沉浸模式进出：标题行原地淡入淡出并保留占位，不再上下位移。
+                val titleAlpha by animateFloatAsState(
+                    targetValue = if (chromeVisible) 1f else 0f,
+                    animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                    label = "playerTitleAlpha",
+                )
+                Box(modifier = Modifier.graphicsLayer { alpha = titleAlpha }) {
                     PlayerTitle(
                         track = track,
                         revealHeader = reveal.header,
@@ -667,19 +670,13 @@ private fun PortraitPlayerUi(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AnimatedVisibility(
-                visible = chromeVisible,
-                enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-                    expandVertically(
-                        animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                        expandFrom = Alignment.Top,
-                    ),
-                exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-                    shrinkVertically(
-                        animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                        shrinkTowards = Alignment.Top,
-                    ),
-            ) {
+            // 沉浸模式进出：标题行原地淡入淡出并保留占位，不再上下位移。
+            val titleAlpha by animateFloatAsState(
+                targetValue = if (chromeVisible) 1f else 0f,
+                animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
+                label = "playerTitleAlpha",
+            )
+            Box(modifier = Modifier.graphicsLayer { alpha = titleAlpha }) {
                 PlayerTitle(
                     track = track,
                     revealHeader = reveal.header,
@@ -1216,7 +1213,7 @@ private fun PlayerTransport(
                                 },
                             )
                             PageIconButton(
-                                imageVector = MiuixIcons.Timer,
+                                imageVector = MiuixIcons.Symbol.Timer.toImageVector(SymbolWeights.Demibold),
                                 description = "定时关闭",
                                 iconSize = fnIcon,
                                 tint = ControlTintDim,
@@ -1237,7 +1234,7 @@ private fun PlayerTransport(
                                 },
                             )
                             PageIconButton(
-                                imageVector = MiuixIcons.Playlist,
+                                imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
                                 description = "播放列表",
                                 iconSize = 24.dp,
                                 tint = ControlTintDim,
@@ -1249,7 +1246,7 @@ private fun PlayerTransport(
                                 },
                             )
                             PageIconButton(
-                                imageVector = MiuixIcons.More,
+                                imageVector = MiuixIcons.Symbol.More.toImageVector(SymbolWeights.Demibold),
                                 description = "更多",
                                 iconSize = 22.dp,
                                 tint = ControlTintDim,
@@ -1283,7 +1280,7 @@ private fun RadioActionsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PageIconButton(
-            imageVector = MiuixIcons.Playlist,
+            imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
             description = "播放队列",
             iconSize = 22.dp,
             tint = ControlTintDim,
@@ -1295,7 +1292,7 @@ private fun RadioActionsRow(
         )
         Spacer(Modifier.width(14.dp))
         PageIconButton(
-            imageVector = MiuixIcons.Glass.OpenWithOtherApp,
+            imageVector = MiuixIcons.Symbol.OpenWithOtherApp.toImageVector(SymbolWeights.Demibold),
             description = "切换至内置音源",
             iconSize = 22.dp,
             tint = if (fetching) ControlTintDim.copy(alpha = 0.35f) else ControlTintDim,
@@ -1349,7 +1346,9 @@ private fun PlayerTitle(
                 translationY = (1f - e) * -14.dp.toPx() + drift
             },
     ) {
-        val sideInset = if (centered) 0.dp else PlayerSpacing.ProgressSideInset
+        // 标题行宽度始终与进度条对齐：进度条在 PlayerTransport 内还有一层 ProgressSideInset，
+        // 这里补上同样的内边距，居中/左对齐、竖屏/横屏/单栏三种布局一致。
+        val sideInset = PlayerSpacing.ProgressSideInset
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1455,7 +1454,7 @@ private fun FavoriteButton(
             label = "favoriteIcon",
         ) { liked ->
             Image(
-                imageVector = if (liked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
+                imageVector = if (liked) MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold) else MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold),
                 contentDescription = if (liked) "取消收藏" else "加入收藏",
                 modifier = Modifier.size(iconSize),
                 colorFilter = ColorFilter.tint(if (liked) ControlTint else ControlTintDim),
@@ -1485,7 +1484,7 @@ private fun LyricsActionsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PageIconButton(
-            imageVector = MiuixIcons.Glass.EditSubtitle,
+            imageVector = MiuixIcons.Symbol.EditSubtitle.toImageVector(SymbolWeights.Demibold),
             description = "歌词设置",
             iconSize = 26.dp,
             tint = ControlTintDim,
@@ -1496,7 +1495,7 @@ private fun LyricsActionsRow(
             },
         )
         PageIconButton(
-            imageVector = MiuixIcons.Glass.Translate,
+            imageVector = MiuixIcons.Symbol.Translate.toImageVector(SymbolWeights.Demibold),
             description = "歌词翻译",
             iconSize = 26.dp,
             tint = if (lyricsSettings.showLyricsTranslation) ControlTint else ControlTint.copy(alpha = 0.45f),
