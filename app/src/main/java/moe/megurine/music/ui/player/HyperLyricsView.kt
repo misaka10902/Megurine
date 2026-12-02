@@ -4,8 +4,6 @@ import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -297,6 +295,15 @@ private fun LyricRow(
         line.translation
     }
     val hasTranslation = showTranslation && secondary.isNotBlank()
+    // 翻译文字单独做透明度渐变；原文行的上下移动由下方 AnimatedVisibility 的高度动画保留。
+    val translationAlpha by animateFloatAsState(
+        targetValue = if (hasTranslation) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (hasTranslation) 220 else 160,
+            easing = if (hasTranslation) FastOutSlowInEasing else LinearOutSlowInEasing,
+        ),
+        label = "lyricTranslationAlpha",
+    )
 
     val targetAlpha = if (isCurrent) 1f else when (distance) {
         1 -> 0.58f
@@ -365,24 +372,24 @@ private fun LyricRow(
         }
         AnimatedVisibility(
             visible = hasTranslation && line.text.isNotBlank(),
-            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                expandVertically(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Top,
-                ),
-            exit = fadeOut(tween(160, easing = LinearOutSlowInEasing)) +
-                shrinkVertically(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Top,
-                ),
+            enter = expandVertically(
+                animationSpec = tween(260, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Top,
+            ),
+            exit = shrinkVertically(
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Top,
+            ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(6.dp))
+                val rowAlpha = alpha
                 Text(
                     text = secondary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animatedTextAlignment(secondaryLayout, alignFraction),
+                        .animatedTextAlignment(secondaryLayout, alignFraction)
+                        .graphicsLayer { this.alpha = translationAlpha * rowAlpha },
                     color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
                     fontSize = translationSize,
                     fontWeight = translationWeight,

@@ -50,7 +50,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Messages
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val COMMENT_PAGE_SIZE = 20
@@ -189,7 +190,7 @@ fun CommentsContent(song: Song) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            imageVector = MiuixIcons.Messages,
+                            imageVector = MiuixIcons.Symbol.Messages.toImageVector(),
                             contentDescription = null,
                             modifier = Modifier.size(56.dp),
                             colorFilter = ColorFilter.tint(

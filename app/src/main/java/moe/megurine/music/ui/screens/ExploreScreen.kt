@@ -87,14 +87,18 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Data
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.HealthyPhoneUsage
+import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.CoverSize
 import androidx.compose.ui.text.font.FontWeight
-import top.yukonga.miuix.kmp.icon.extended.Album
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
-import top.yukonga.miuix.kmp.icon.glass.Music1
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.StreamApi.SearchAlbum
@@ -124,9 +128,6 @@ import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
-import top.yukonga.miuix.kmp.icon.glass.HealthyPhoneUsage
-import top.yukonga.miuix.kmp.icon.glass.Data
 
 internal val SectionGap = 12.dp
 
@@ -354,7 +355,7 @@ fun ExploreScreen(
                             colors = cardColors,
                         ) {
                             ExploreEmptyCard(
-                                icon = MiuixIcons.Glass.OverseasMusic,
+                                icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
                                 title = "还没有推荐歌曲",
                                 subtitle = "多听几首歌，我们会为你生成专属推荐",
                             )
@@ -602,7 +603,7 @@ private fun MusicLibraryCard(onOpen: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Image(
-                    imageVector = MiuixIcons.Glass.Data,
+                    imageVector = MiuixIcons.Symbol.Data.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
                     colorFilter = ColorFilter.tint(scheme.disabledOnSecondaryVariant),
@@ -666,7 +667,7 @@ private fun FavoritesCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Image(
-                    imageVector = MiuixIcons.Glass.HealthyPhoneUsage,
+                    imageVector = MiuixIcons.Symbol.HealthyPhoneUsage.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
                     colorFilter = ColorFilter.tint(scheme.disabledOnSecondaryVariant),
@@ -806,11 +807,7 @@ internal fun SearchResults(
     val artistState = listStates.getOrNull(1) ?: rememberLazyListState()
     val albumState = listStates.getOrNull(2) ?: rememberLazyListState()
     val playlistState = listStates.getOrNull(3) ?: rememberLazyListState()
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(start = 24.dp, end = 24.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         when (category) {
             0 -> SongResultList(
                 songs = songs,
@@ -827,7 +824,7 @@ internal fun SearchResults(
                 EmptyHint(
                     text = "没有找到相关歌手",
                     centered = true,
-                    icon = MiuixIcons.ContactsCircle,
+                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
                 )
             } else {
                 LazyColumn(
@@ -845,7 +842,7 @@ internal fun SearchResults(
                 EmptyHint(
                     text = "没有找到相关专辑",
                     centered = true,
-                    icon = MiuixIcons.Album,
+                    icon = MiuixIcons.Symbol.Album2.toImageVector(),
                 )
             } else {
                 LazyColumn(
@@ -863,7 +860,7 @@ internal fun SearchResults(
                 EmptyHint(
                     text = "没有找到相关歌单",
                     centered = true,
-                    icon = MiuixIcons.Album,
+                    icon = MiuixIcons.Symbol.Album2.toImageVector(),
                 )
             } else {
                 LazyColumn(
@@ -911,7 +908,7 @@ internal fun SongResultList(
         EmptyHint(
             text = "没有找到相关歌曲",
             centered = true,
-            icon = MiuixIcons.Glass.Music1,
+            icon = MiuixIcons.Symbol.Music2.toImageVector(),
         )
     } else {
         LazyColumn(
@@ -924,16 +921,18 @@ internal fun SongResultList(
                     pair = group,
                     startIndex = groupIndex * columns,
                     columns = columns,
+                    // 搜索结果列表不再由外层补 24dp，改由行自身与 SongPairRow 的边界补偿给出 16dp / 0dp。
+                    cellHorizontalPadding = 0.dp,
                 ) { index, song ->
                     TrackRow(
                         song = song,
                         onClick = { onPlaySongs(songs, index) },
                         onMore = { onMore(song) },
-                        contentPadding = PaddingValues(
-                            horizontal = if (columns == 2) 8.dp else 0.dp,
-                            vertical = 8.dp,
-                        ),
-                        moreAlignEnd = true,
+                        contentPadding = if (columns == 2) {
+                            PaddingValues(vertical = 8.dp)
+                        } else {
+                            PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                        },
                     )
                 }
             }
@@ -962,7 +961,7 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 0.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
@@ -977,15 +976,16 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
                 text = artist.name,
                 color = scheme.onSurface,
                 fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (artist.songCount > 0) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${artist.songCount} 首歌曲",
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -997,15 +997,18 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
 @Composable
 internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
     val scheme = MiuixTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interactionSource)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .chipBounce(bounce)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 0.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
@@ -1020,14 +1023,15 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
                 text = album.name,
                 color = scheme.onSurface,
                 fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = album.artist.ifBlank { "未知艺人" },
-                color = scheme.onSurfaceSecondary,
-                fontSize = 12.sp,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1065,7 +1069,10 @@ internal fun PlaylistResultRow(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 0.dp, vertical = 8.dp),
+            // 加号图标右边缘对齐搜索框右侧圆形 X 按钮的右边缘：
+            // X 按钮距屏幕 12dp（GlassTopAppBarDefaults.HorizontalPadding），
+            // 加号 24dp 居中于 40dp 槽位，槽位右留 4dp 时图标右边缘正好也是 12dp。
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
@@ -1080,17 +1087,18 @@ internal fun PlaylistResultRow(
                 text = playlist.name,
                 color = scheme.onSurface,
                 fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = buildString {
                     append(playlist.creator.ifBlank { "网易云音乐" })
                     if (playlist.trackCount > 0) append(" · ${playlist.trackCount} 首")
                 },
-                color = scheme.onSurfaceSecondary,
-                fontSize = 12.sp,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1098,7 +1106,7 @@ internal fun PlaylistResultRow(
         Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(40.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1108,10 +1116,10 @@ internal fun PlaylistResultRow(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                imageVector = MiuixIcons.Add,
+                imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                 contentDescription = "添加到歌单",
-                modifier = Modifier.size(22.dp).graphicsLayer { alpha = if (adding) 0.35f else 1f },
-                colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary),
+                modifier = Modifier.size(24.dp).graphicsLayer { alpha = if (adding) 0.35f else 1f },
+                colorFilter = ColorFilter.tint(scheme.onSurface),
             )
         }
     }
@@ -1315,7 +1323,7 @@ internal fun SearchHistorySection(
             Spacer(Modifier.weight(1f))
             val clearInteraction = remember { MutableInteractionSource() }
             Icon(
-                imageVector = MiuixIcons.Delete,
+                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                 contentDescription = "清除搜索历史",
                 tint = headerColor,
                 modifier = Modifier

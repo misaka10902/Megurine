@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import moe.megurine.music.ui.utils.isAppDarkTheme
@@ -104,7 +105,12 @@ private const val AURORA_FRAG = """
 """
 
 @Composable
-fun AuroraBackground(modifier: Modifier = Modifier) {
+fun AuroraBackground(
+    modifier: Modifier = Modifier,
+    static: Boolean = false,
+    cardStyle: Boolean = false,
+    baseColor: Color? = null,
+) {
     val surface = MiuixTheme.colorScheme.surface
     val darkTarget = if (isAppDarkTheme()) 1f else 0f
     val mix by animateFloatAsState(
@@ -114,7 +120,8 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
     )
 
     val colorStage = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(static) {
+        if (static) return@LaunchedEffect
         var target = floor(colorStage.value) + 1f
         while (isActive) {
             val period = AuroraPresets.Light.colorInterpPeriod +
@@ -126,7 +133,8 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
     }
 
     val clock = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(static) {
+        if (static) return@LaunchedEffect
         val origin = withFrameNanos { it }
         var last = origin
         val minDelta = 1_000_000_000L / 60L
@@ -146,12 +154,18 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
     val resolution = remember { FloatArray(2) }
 
     Canvas(modifier = modifier) {
-        drawRect(surface)
+        drawRect(baseColor ?: surface)
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        blendPalette(AuroraPresets.Light, AuroraPresets.Dark, colorStage.value, mix, colors)
+        blendPalette(
+            AuroraPresets.Light,
+            if (cardStyle) AuroraPresets.DarkCard else AuroraPresets.Dark,
+            colorStage.value,
+            mix,
+            colors,
+        )
         val time = clock.floatValue
         val points = AuroraPresets.Light.points
         val offset = AuroraPresets.Light.pointOffset +
@@ -233,6 +247,22 @@ private object AuroraPresets {
         ),
         colors3 = floatArrayOf(
             0.58f, 0.3f, 0.74f, 0.4f, 0.27f, 0.18f, 0.6f, 0.5f, 0.66f, 0.26f, 0.62f, 0.5f, 0.12f, 0.16f, 0.7f, 0.6f,
+        ),
+        colorInterpPeriod = 8.0f,
+        pointOffset = 0.4f,
+    )
+
+    /** 更新卡片专用：深色下偏亮的紫色流光，与「关于」页的紫色极光一致。 */
+    val DarkCard = AuroraPreset(
+        points = floatArrayOf(0.8f, 0.2f, 1.0f, 0.8f, 0.9f, 1.0f, 0.2f, 0.9f, 1.0f, 0.2f, 0.2f, 1.0f),
+        colors1 = floatArrayOf(
+            0.68f, 0.42f, 0.82f, 0.48f, 0.52f, 0.30f, 0.74f, 0.52f, 0.40f, 0.24f, 0.62f, 0.46f, 0.60f, 0.36f, 0.78f, 0.5f,
+        ),
+        colors2 = floatArrayOf(
+            0.62f, 0.36f, 0.80f, 0.5f, 0.48f, 0.26f, 0.70f, 0.5f, 0.58f, 0.32f, 0.76f, 0.5f, 0.42f, 0.24f, 0.64f, 0.5f,
+        ),
+        colors3 = floatArrayOf(
+            0.72f, 0.44f, 0.84f, 0.46f, 0.54f, 0.30f, 0.76f, 0.5f, 0.46f, 0.26f, 0.68f, 0.48f, 0.64f, 0.38f, 0.80f, 0.5f,
         ),
         colorInterpPeriod = 8.0f,
         pointOffset = 0.4f,

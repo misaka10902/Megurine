@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,9 +26,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,11 +46,15 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
-internal val TrackCoverSize = 44.dp
+internal val TrackCoverSize = 48.dp
+
+/** Melox 歌曲行的尾部图标槽宽度（时长文字 / 更多按钮 / 复选框共用）。 */
+private val TrackTrailingSlot = 40.dp
 
 internal val SourceColorNetease = Color(0xFFE53935)
 internal val SourceColorJoox = Color(0xFF8CC63F)
@@ -68,7 +79,7 @@ fun TrackRow(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onLongPress: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp),
     moreAlignEnd: Boolean = false,
     showLocalBadge: Boolean = true,
     showCloudBadge: Boolean = true,
@@ -78,15 +89,25 @@ fun TrackRow(
     val scheme = MiuixTheme.colorScheme
     val settings by MusicLibrary.settings.collectAsState()
     val coverUrl = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
+    // 双列时首列由 SongPairRow 提供外部留白，选中底色要向左蔓延这段留白。
+    val selectionBleedStart = LocalSongCellSelectionBleedStart.current
 
     val showDuration = !settings.hideSongDuration && !song.isJoox && !song.isCloud
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                color = if (selected) scheme.onSurface.copy(alpha = 0.10f) else Color.Transparent,
-            )
+            .drawWithContent {
+                if (selected) {
+                    val bleed = selectionBleedStart.toPx()
+                    drawRect(
+                        color = scheme.onSurface.copy(alpha = 0.10f),
+                        topLeft = Offset(-bleed, 0f),
+                        size = Size(size.width + bleed, size.height),
+                    )
+                }
+                drawContent()
+            }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -94,100 +115,109 @@ fun TrackRow(
                 onLongClick = onLongPress,
             )
             .padding(contentPadding),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showCover) {
-            NetCover(
-                url = coverUrl,
-                modifier = Modifier.size(TrackCoverSize),
-                corner = TrackCoverSize / 2,
-                contentDescription = song.name,
-                maxSize = CoverSize.SMALL.decode,
-            )
-            Spacer(Modifier.width(12.dp))
+        // 封面 + 文字块整体吃剩余宽度；封面与文字之间 12dp（Melox MusicTrackRow）。
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showCover) {
+                NetCover(
+                    url = coverUrl,
+                    modifier = Modifier.size(TrackCoverSize),
+                    corner = TrackCoverSize / 2,
+                    contentDescription = song.name,
+                    maxSize = CoverSize.SMALL.decode,
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = song.name,
+                    color = if (highlight) scheme.primary else scheme.onSurface,
+                    style = MiuixTheme.textStyles.headline2,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (song.isBili && settings.showSourceTags && showSourceTag) {
+                        SourceBadge(text = "B站", container = SourceColorBili)
+                    } else if (song.isJoox && settings.showSourceTags && showSourceTag) {
+                        SourceBadge(text = "JOOX", container = SourceColorJoox)
+                    } else if (song.isCloud && showCloudBadge) {
+                        SourceBadge(text = "云端", container = SourceColorCloud)
+                    } else if (showLocalBadge && song.isLocal) {
+                        SourceBadge(text = "本地", container = SourceColorLocal)
+                    } else if (settings.showSourceTags && showSourceTag && !song.isCloud && !song.isLocal) {
+                        SourceBadge(text = "网易", container = SourceColorNetease)
+                    }
+                    Text(
+                        text = if (showAlbum && !song.isBili) song.subtitle else song.artistText,
+                        modifier = Modifier.weight(1f),
+                        color = scheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = if (showDuration) 32.dp else 0.dp),
-        ) {
-            Text(
-                text = song.name,
-                color = if (highlight) scheme.primary else scheme.onSurface,
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                if (song.isBili && settings.showSourceTags && showSourceTag) {
-                    SourceBadge(text = "B站", container = SourceColorBili)
-                    Spacer(Modifier.width(5.dp))
-                } else if (song.isJoox && settings.showSourceTags && showSourceTag) {
-                    SourceBadge(text = "JOOX", container = SourceColorJoox)
-                    Spacer(Modifier.width(5.dp))
-                } else if (song.isCloud && showCloudBadge) {
-                    SourceBadge(text = "云端", container = SourceColorCloud)
-                    Spacer(Modifier.width(5.dp))
-                } else if (showLocalBadge && song.isLocal) {
-                    SourceBadge(text = "本地", container = SourceColorLocal)
-                    Spacer(Modifier.width(5.dp))
-                } else if (settings.showSourceTags && showSourceTag && !song.isCloud && !song.isLocal) {
-                    SourceBadge(text = "网易", container = SourceColorNetease)
-                    Spacer(Modifier.width(5.dp))
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showDuration) {
                 Text(
-                    text = if (showAlbum && !song.isBili) song.subtitle else song.artistText,
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 12.sp,
+                    text = formatTime(song.durationMs),
+                    modifier = Modifier.width(TrackTrailingSlot),
+                    color = scheme.onSurfaceVariantActions,
+                    style = MiuixTheme.textStyles.footnote2,
+                    textAlign = TextAlign.End,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
 
-        if (showDuration) {
-            Text(
-                text = formatTime(song.durationMs),
-                color = scheme.onSurfaceSecondary,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.width(10.dp))
-        }
-
-        if (selectionMode) {
-            Box(
-                modifier = Modifier.size(36.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Checkbox(
-                    state = if (selected) ToggleableState.On else ToggleableState.Off,
-                    onClick = null,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onMore,
-                    ),
-
-                contentAlignment = if (moreAlignEnd) Alignment.CenterEnd else Alignment.Center,
-            ) {
-                androidx.compose.foundation.Image(
-                    imageVector = MiuixIcons.More,
-                    contentDescription = "更多",
-                    modifier = Modifier.size(20.dp),
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(scheme.onSurfaceSecondary),
-                )
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier.size(TrackTrailingSlot),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Checkbox(
+                        state = if (selected) ToggleableState.On else ToggleableState.Off,
+                        onClick = null,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .scale(20f / 26f),
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(TrackTrailingSlot)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onMore,
+                        ),
+                    contentAlignment = if (moreAlignEnd) Alignment.CenterEnd else Alignment.Center,
+                ) {
+                    androidx.compose.foundation.Image(
+                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                        contentDescription = "更多",
+                        modifier = Modifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(scheme.onSurfaceVariantActions),
+                    )
+                }
             }
         }
     }
@@ -195,18 +225,22 @@ fun TrackRow(
 
 @Composable
 internal fun SourceBadge(text: String, container: Color) {
+    // 参数对齐 Melox 的 ProjectBadge：3dp 圆角、左右 4dp、最小高度 = 次级文字行高、9sp SemiBold。
     Box(
         modifier = Modifier
             .wrapContentSize()
-            .background(color = container.copy(alpha = 0.16f), shape = RoundedCornerShape(4.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .defaultMinSize(minHeight = 13.dp)
+            .background(color = container.copy(alpha = 0.16f), shape = RoundedCornerShape(3.dp))
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = container,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }

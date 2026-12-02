@@ -71,8 +71,9 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Search
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -249,7 +250,7 @@ internal fun GlassSearchOverlay(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Search,
+                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                         contentDescription = null,
                         modifier = Modifier.size(22.dp),
                         tint = colors.disabledOnSurface,
@@ -295,7 +296,7 @@ internal fun GlassSearchOverlay(
                     enabled = expanded,
                     modifier = Modifier.size(44.dp).background(colors.surfaceContainerHigh, CircleShape),
                 ) {
-                    Icon(MiuixIcons.Glass.Close, contentDescription = "Cancel", modifier = Modifier.size(28.dp), tint = colors.onSurface)
+                    Icon(MiuixIcons.Symbol.Close1.toImageVector(), contentDescription = "Cancel", modifier = Modifier.size(28.dp), tint = colors.onSurface)
                 }
             }
             }

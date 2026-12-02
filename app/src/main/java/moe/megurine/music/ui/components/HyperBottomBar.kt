@@ -18,10 +18,11 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Recording
-import top.yukonga.miuix.kmp.icon.glass.InsuranceFinance
-import top.yukonga.miuix.kmp.icon.glass.Item
-import top.yukonga.miuix.kmp.icon.glass.SettingsFill
+import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
+import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.Recording
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -40,10 +41,10 @@ internal fun HyperBottomBar(
 
     val items = remember {
         listOf(
-            GlassNavigationItem(icon = MiuixIcons.Recording, label = "探索", contentDescription = "探索"),
-            GlassNavigationItem(icon = MiuixIcons.Glass.InsuranceFinance, label = "趋势", contentDescription = "趋势"),
-            GlassNavigationItem(icon = MiuixIcons.Glass.Item, label = "歌单", contentDescription = "歌单"),
-            GlassNavigationItem(icon = MiuixIcons.Glass.SettingsFill, label = "设置", contentDescription = "设置"),
+            GlassNavigationItem(icon = MiuixIcons.Symbol.Recording.toImageVector(), label = "探索", contentDescription = "探索"),
+            GlassNavigationItem(icon = MiuixIcons.Symbol.InsuranceFinance.toImageVector(), label = "趋势", contentDescription = "趋势"),
+            GlassNavigationItem(icon = MiuixIcons.Symbol.Item.toImageVector(), label = "歌单", contentDescription = "歌单"),
+            GlassNavigationItem(icon = MiuixIcons.Symbol.AppSettings.toImageVector(), label = "设置", contentDescription = "设置"),
         )
     }
 

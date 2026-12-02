@@ -66,24 +66,34 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Location
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Redo
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Location
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Redo
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.Undo
+import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.miuix.kmp.icon.glass.OpenWithOtherApp
-import top.yukonga.miuix.kmp.icon.glass.SoundWave
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val QueueArtworkSize = 48.dp
 private val QueueRowHorizontalEndPadding = 12.dp
 private val QueueRowIconSize = 24.dp
+// BasicComponent 自己在 startAction 与正文之间塞了 8dp，音乐库列表的封面→文字间距是 12dp，
+// 所以这里只再补 4dp，合计 12dp，文字随之左移。
+private val QueueCoverTextGapExtra = 4.dp
+// 顶栏 GlassIconButton 是 44dp、间距 8dp、右内边距 12dp；行内按钮照抄这套几何，
+// 两列圆心才会和顶栏的「定位」「清空」落在同一条竖线上。
+private val QueueRowIconBox = 44.dp
+// 只放宽不拔高：高度沿用原来的 40dp，行高才不会被撑到 60dp。
+private val QueueRowIconHeight = 40.dp
+private val QueueRowIconSpacing = 8.dp
 
 @Composable
 fun PlaybackQueueSheet(
@@ -192,7 +202,7 @@ fun PlaybackQueueSheet(
         title = "播放队列",
         startAction = {
             QueueGlassAction(
-                icon = MiuixIcons.Close,
+                icon = MiuixIcons.Symbol.Close1.toImageVector(),
                 description = "关闭",
                 onClick = onDismiss,
                 modifier = Modifier.padding(start = 12.dp),
@@ -207,7 +217,7 @@ fun PlaybackQueueSheet(
                 ) {
                     if (selectedTab == 0) {
                         QueueGlassAction(
-                            icon = MiuixIcons.Location,
+                            icon = MiuixIcons.Symbol.Location.toImageVector(),
                             description = "定位当前歌曲",
                             enabled = uiState.index in uiState.queue.indices,
                             onClick = {
@@ -216,7 +226,7 @@ fun PlaybackQueueSheet(
                             },
                         )
                         QueueGlassAction(
-                            icon = MiuixIcons.Delete,
+                            icon = MiuixIcons.Symbol.Delete.toImageVector(),
                             description = "清空队列",
                             enabled = uiState.queue.isNotEmpty(),
                             onClick = {
@@ -226,7 +236,7 @@ fun PlaybackQueueSheet(
                         )
                     } else {
                         QueueGlassAction(
-                            icon = MiuixIcons.Delete,
+                            icon = MiuixIcons.Symbol.Delete.toImageVector(),
                             description = "清空历史记录",
                             enabled = history.isNotEmpty(),
                             onClick = {
@@ -283,7 +293,7 @@ fun PlaybackQueueSheet(
                                 } else {
                                     "队列还是空的"
                                 },
-                                icon = MiuixIcons.Playlist,
+                                icon = MiuixIcons.Symbol.Playlist.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -366,7 +376,7 @@ fun PlaybackQueueSheet(
                         ) {
                             EmptyHint(
                                 text = "队列还是空的",
-                                icon = MiuixIcons.Playlist,
+                                icon = MiuixIcons.Symbol.Playlist.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -434,7 +444,7 @@ fun PlaybackQueueSheet(
                         ) {
                             EmptyHint(
                                 text = "没有历史记录",
-                                icon = MiuixIcons.WorldClock,
+                                icon = MiuixIcons.Symbol.WorldClock.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -461,7 +471,7 @@ fun PlaybackQueueSheet(
                                         fadeOutSpec = tween(260),
                                     ),
                                     isCurrent = false,
-                                    removeIcon = MiuixIcons.Close,
+                                    removeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
                                     removeDescription = "从历史记录中删除",
                                     enqueueAction = {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -563,7 +573,7 @@ private fun QueueRow(
     onRemove: () -> Unit,
     onMove: () -> Unit = {},
     showRemove: Boolean = true,
-    removeIcon: ImageVector = MiuixIcons.Close,
+    removeIcon: ImageVector = MiuixIcons.Symbol.Close1.toImageVector(),
     removeDescription: String = "从播放列表移除",
     onSwitchOnline: (() -> Unit)? = null,
     enqueueAction: (() -> Unit)? = null,
@@ -575,7 +585,7 @@ private fun QueueRow(
         modifier = modifier.fillMaxWidth(),
         holdDownState = isCurrent,
         startAction = {
-            Box(modifier = Modifier.padding(end = 12.dp)) {
+            Box(modifier = Modifier.padding(end = QueueCoverTextGapExtra)) {
                 NetCover(
                     url = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null },
                     modifier = Modifier.size(QueueArtworkSize),
@@ -586,51 +596,55 @@ private fun QueueRow(
             }
         },
         endActions = {
-            
-            if (showCurrentMarker) {
-                Box(
-                    modifier = Modifier.size(40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.SoundWave,
-                        contentDescription = "正在播放",
-                        modifier = Modifier.size(22.dp),
-                        tint = MiuixTheme.colorScheme.primary,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(QueueRowIconSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showCurrentMarker) {
+                    Box(
+                        modifier = Modifier.size(QueueRowIconBox, QueueRowIconHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.SoundWave.toImageVector(),
+                            contentDescription = "正在播放",
+                            modifier = Modifier.size(22.dp),
+                            tint = MiuixTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (onSwitchOnline != null) {
+                    QueueRowIcon(
+                        icon = MiuixIcons.Symbol.OpenWithOtherApp.toImageVector(),
+                        description = "切换至内置音源",
+                        onClick = onSwitchOnline,
                     )
                 }
-            }
-            if (onSwitchOnline != null) {
-                QueueRowIcon(
-                    icon = MiuixIcons.Glass.OpenWithOtherApp,
-                    description = "切换至内置音源",
-                    onClick = onSwitchOnline,
-                )
-            }
-            if (moveAction != null) {
-                QueueRowIcon(
-                    icon = if (moveAction == QueueMoveAction.Up) MiuixIcons.Undo else MiuixIcons.Redo,
-                    description = if (moveAction == QueueMoveAction.Up) {
-                        "上移播放位置"
-                    } else {
-                        "下移播放位置"
-                    },
-                    onClick = onMove,
-                )
-            }
-            if (enqueueAction != null) {
-                QueueRowIcon(
-                    icon = MiuixIcons.Add,
-                    description = "加入播放列表",
-                    onClick = enqueueAction,
-                )
-            }
-            if (showRemove) {
-                QueueRowIcon(
-                    icon = removeIcon,
-                    description = removeDescription,
-                    onClick = onRemove,
-                )
+                if (moveAction != null) {
+                    QueueRowIcon(
+                        icon = if (moveAction == QueueMoveAction.Up) MiuixIcons.Symbol.Undo.toImageVector() else MiuixIcons.Symbol.Redo.toImageVector(),
+                        description = if (moveAction == QueueMoveAction.Up) {
+                            "上移播放位置"
+                        } else {
+                            "下移播放位置"
+                        },
+                        onClick = onMove,
+                    )
+                }
+                if (enqueueAction != null) {
+                    QueueRowIcon(
+                        icon = MiuixIcons.Symbol.Add.toImageVector(),
+                        description = "加入播放列表",
+                        onClick = enqueueAction,
+                    )
+                }
+                if (showRemove) {
+                    QueueRowIcon(
+                        icon = removeIcon,
+                        description = removeDescription,
+                        onClick = onRemove,
+                    )
+                }
             }
         },
         insideMargin = PaddingValues(
@@ -653,8 +667,8 @@ private fun QueueRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = song.artistText,
-                color = scheme.onSurfaceSecondary,
-                fontSize = 12.sp,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -670,7 +684,7 @@ private fun QueueRowIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(QueueRowIconBox, QueueRowIconHeight)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

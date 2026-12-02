@@ -18,6 +18,11 @@ data class Song(
 
     val localUri: String = "",
     val remotePath: String = "",
+
+    /** 文件大小（字节）：本地取文件长度，云端取 WebDAV getcontentlength。 */
+    val fileSizeBytes: Long = 0L,
+    /** 添加时间（毫秒时间戳）：本地取文件修改时间，云端取 getlastmodified。 */
+    val addedAtMs: Long = 0L,
 ) {
     val isLocal: Boolean get() = localUri.isNotBlank()
     val isBili: Boolean get() = source == StreamApi.BILI_SOURCE

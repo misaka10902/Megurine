@@ -38,6 +38,7 @@ object LocalSongs {
         val path: String,
         val size: Long,
         val durationMs: Long,
+        val modifiedMs: Long = 0L,
     )
 
     private fun isAudio(name: String): Boolean =
@@ -86,7 +87,8 @@ object LocalSongs {
             val name = doc.name ?: continue
             if (!doc.isFile || !isAudio(name)) continue
             val size = runCatching { doc.length() }.getOrDefault(0L)
-            put(found, Entry(doc.uri, name, "", size, 0L))
+            val modified = runCatching { doc.lastModified() }.getOrDefault(0L)
+            put(found, Entry(doc.uri, name, "", size, 0L, modified))
         }
     }
 
@@ -103,7 +105,7 @@ object LocalSongs {
             if (f.isDirectory) {
                 walk(f, depth + 1, found)
             } else if (f.isFile && isAudio(f.name)) {
-                put(found, Entry(Uri.fromFile(f), f.name, f.absolutePath, f.length(), 0L))
+                put(found, Entry(Uri.fromFile(f), f.name, f.absolutePath, f.length(), 0L, f.lastModified()))
             }
         }
     }
@@ -120,6 +122,7 @@ object LocalSongs {
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
         val cursor = app.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -135,6 +138,7 @@ object LocalSongs {
             val dataCol = c.getColumnIndex(MediaStore.Audio.Media.DATA)
             val sizeCol = c.getColumnIndex(MediaStore.Audio.Media.SIZE)
             val durCol = c.getColumnIndex(MediaStore.Audio.Media.DURATION)
+            val dateCol = c.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
             while (c.moveToNext()) {
                 val name = c.getString(nameCol) ?: continue
                 if (!isAudio(name)) continue
@@ -147,7 +151,8 @@ object LocalSongs {
                 )
                 val size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L
                 val duration = if (durCol >= 0) c.getLong(durCol) else 0L
-                put(found, Entry(uri, name, data, size, duration))
+                val addedMs = if (dateCol >= 0) c.getLong(dateCol) * 1000L else 0L
+                put(found, Entry(uri, name, data, size, duration, addedMs))
             }
         }
     }
@@ -220,6 +225,8 @@ object LocalSongs {
             source = "local",
             cover = cover,
             localUri = uriText,
+            fileSizeBytes = entry.size,
+            addedAtMs = entry.modifiedMs,
         )
     }
 
