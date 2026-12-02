@@ -176,7 +176,9 @@ object WebDavApi {
                     audioExtensions.contains(
                         relativePath(entry.href).substringAfterLast('.', "").lowercase(Locale.US),
                     )
-            }.map { entry -> songWithTags(relativePath(entry.href)) }
+            }.map { entry ->
+                songWithTags(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs)
+            }
                 .sortedBy { it.name.lowercase(Locale.US) }
         }
     }
@@ -195,8 +197,8 @@ object WebDavApi {
             }
         }
 
-    private fun songWithTags(path: String): Song {
-        val base = songFromPath(path)
+    private fun songWithTags(path: String, sizeBytes: Long = 0L, modifiedMs: Long = 0L): Song {
+        val base = songFromPath(path, sizeBytes, modifiedMs)
         val tags = appContext?.let { CloudTags.read(it, path) } ?: return base
         return CloudTags.apply(base, tags)
     }
@@ -419,7 +421,7 @@ object WebDavApi {
         return decoded.substring(index + marker.length).trim('/')
     }
 
-    private fun songFromPath(path: String): Song {
+    private fun songFromPath(path: String, sizeBytes: Long = 0L, modifiedMs: Long = 0L): Song {
         val fileName = path.substringAfterLast('/')
         val stem = fileName.substringBeforeLast('.', fileName)
         val parts = stem.split(" - ", limit = 2)
@@ -447,10 +449,17 @@ object WebDavApi {
             lyricId = "",
             source = SOURCE,
             remotePath = path,
+            fileSizeBytes = sizeBytes,
+            addedAtMs = modifiedMs,
         )
     }
 
-    private data class DavEntry(val href: String, val isCollection: Boolean)
+    private data class DavEntry(
+        val href: String,
+        val isCollection: Boolean,
+        val sizeBytes: Long = 0L,
+        val modifiedMs: Long = 0L,
+    )
 
     private fun parsePropfind(xml: String): List<DavEntry> {
         if (xml.isBlank()) return emptyList()
@@ -459,6 +468,8 @@ object WebDavApi {
         parser.setInput(StringReader(xml))
         var href = ""
         var collection = false
+        var sizeBytes = 0L
+        var modifiedMs = 0L
         var field = ""
         while (parser.eventType != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -466,21 +477,39 @@ object WebDavApi {
                     "response" -> {
                         href = ""
                         collection = false
+                        sizeBytes = 0L
+                        modifiedMs = 0L
                     }
                     "href" -> field = "href"
+                    "getcontentlength" -> field = "size"
+                    "getlastmodified" -> field = "modified"
                     "collection" -> collection = true
                 }
                 XmlPullParser.TEXT -> {
                     val text = parser.text?.trim().orEmpty()
-                    if (text.isNotBlank() && field == "href" && href.isBlank()) href = text
+                    when {
+                        text.isBlank() -> Unit
+                        field == "href" && href.isBlank() -> href = text
+                        field == "size" -> sizeBytes = text.toLongOrNull() ?: 0L
+                        field == "modified" -> modifiedMs = parseDavTime(text)
+                    }
                 }
                 XmlPullParser.END_TAG -> when (parser.name.substringAfter(':')) {
-                    "href" -> field = ""
-                    "response" -> if (href.isNotBlank()) result.add(DavEntry(href, collection))
+                    "href", "getcontentlength", "getlastmodified" -> field = ""
+                    "response" -> if (href.isNotBlank()) {
+                        result.add(DavEntry(href, collection, sizeBytes, modifiedMs))
+                    }
                 }
             }
             parser.next()
         }
         return result
     }
+
+    /** 解析 WebDAV 的 `getlastmodified`（RFC 1123），失败返回 0。 */
+    private fun parseDavTime(value: String): Long = runCatching {
+        java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant()
+            .toEpochMilli()
+    }.getOrDefault(0L)
 }

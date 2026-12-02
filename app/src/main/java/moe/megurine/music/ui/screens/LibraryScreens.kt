@@ -74,6 +74,8 @@ import moe.megurine.music.ui.components.dragReorderItem
 import moe.megurine.music.ui.components.dragReorderSurface
 import moe.megurine.music.ui.components.rememberDragReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
+import moe.megurine.music.ui.basic.chipBounce
+import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isLargeScreen
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -85,12 +87,12 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Image
-import top.yukonga.miuix.kmp.icon.glass.Item
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Rename
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.Rename
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -154,7 +156,7 @@ fun PlaylistScreen(
 
                     SelectionAction(
                         label = "设置封面",
-                        icon = MiuixIcons.Image,
+                        icon = MiuixIcons.Symbol.Image.toImageVector(),
                         enabled = picked.size == 1,
                     ) {
                         picked.singleOrNull()?.let { pickCover(it.id) }
@@ -162,7 +164,7 @@ fun PlaylistScreen(
                     },
                     SelectionAction(
                         label = "重命名",
-                        icon = MiuixIcons.Rename,
+                        icon = MiuixIcons.Symbol.Rename.toImageVector(),
                         enabled = picked.size == 1,
                     ) {
                         picked.singleOrNull()?.let { onRename(it) }
@@ -170,7 +172,7 @@ fun PlaylistScreen(
                     },
                     SelectionAction(
                         label = "删除",
-                        icon = MiuixIcons.Delete,
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
                         tint = scheme.error,
                         enabled = picked.isNotEmpty(),
                     ) {
@@ -188,7 +190,7 @@ fun PlaylistScreen(
                 ),
                 selectAllAction = SelectionAction(
                     label = if (allSelected) "取消全选" else "全选",
-                    icon = MiuixIcons.SelectAll,
+                    icon = MiuixIcons.Symbol.SelectAll.toImageVector(),
                     tint = if (allSelected) scheme.primary else Color.Unspecified,
                 ) {
 
@@ -249,7 +251,7 @@ fun PlaylistScreen(
             contentAlignment = Alignment.Center,
         ) {
             LibraryEmptyState(
-                icon = MiuixIcons.Glass.Item,
+                icon = MiuixIcons.Symbol.Item.toImageVector(),
                 text = "没有歌单",
             )
         }
@@ -367,7 +369,7 @@ internal fun LibraryEmptyState(
     }
 }
 
-private val PlaylistCoverCorner = 16.dp
+private val PlaylistCoverCorner = 12.dp
 
 @Composable
 private fun PlaylistCard(
@@ -386,20 +388,28 @@ private fun PlaylistCard(
             }.orEmpty()
         }.ifBlank { null }
     }
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(20.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interaction)
+    // 拖动排序靠长按进入，按压反馈若在拖拽期间持续缩放会让被拖卡片和落位影子抖动，
+    // 所以只在非选择态（普通点按）给收缩反馈。
+    val cardModifier = dragModifier
+        .fillMaxWidth()
+        .then(if (selectionMode) Modifier else Modifier.chipBounce(bounce))
+        .cardGlass(cardShape)
+        .combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongPress,
+        )
 
+    // 布局参数对齐 Melox 的 PlaylistGridItem：卡圆角 20、内边距 8、封面 3:2 圆角 12、
+    // 文字左缩进 6（相对 8dp 内边距即距卡片边 14dp），标题上 12、副标题上 2 下 6。
     Card(
-        cornerRadius = 24.dp,
-        modifier = dragModifier
-            .fillMaxWidth()
-            .cardGlass(cardShape)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongPress,
-            ),
-        insideMargin = PaddingValues(12.dp),
+        cornerRadius = 20.dp,
+        modifier = cardModifier,
+        insideMargin = PaddingValues(8.dp),
         colors = cardGlassColors(),
     ) {
         Column(modifier = Modifier.alpha(if (selectionMode && !selected) 0.68f else 1f)) {
@@ -409,7 +419,7 @@ private fun PlaylistCard(
                         url = cover,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(4f / 3f),
+                            .aspectRatio(3f / 2f),
                         corner = PlaylistCoverCorner,
                         maxSize = CoverSize.MEDIUM.decode,
                     )
@@ -427,18 +437,18 @@ private fun PlaylistCard(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
             Text(
                 text = playlist.name,
+                modifier = Modifier.padding(start = 6.dp, top = 12.dp),
                 color = scheme.onSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
             Text(
                 text = "${playlist.songs.size} 首",
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
                 color = scheme.onSurfaceSecondary,
                 fontSize = 12.sp,
             )
@@ -453,7 +463,7 @@ private fun PlaylistCoverPlaceholder(corner: Dp) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .aspectRatio(3f / 2f)
             .clip(RoundedCornerShape(corner))
             .background(placeholderGray),
     )

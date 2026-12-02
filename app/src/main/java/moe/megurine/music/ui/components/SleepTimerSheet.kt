@@ -6,12 +6,12 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +42,7 @@ import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -102,15 +103,17 @@ fun SleepTimerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
+                // 左右边距不接受额外 padding：卡片/按钮的横向内缩完全由 sheet 的 insideMargin
+                // （12dp）决定，与 Melox 的 SleepTimer 一致。
                 .padding(top = 4.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(cardHeight)
-                    .clip(GlassShape(14.dp))
+                    .clip(GlassShape(GlassCardDefaults.CornerRadius))
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
             ) {
                 Row(
@@ -169,12 +172,10 @@ fun SleepTimerSheet(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(GlassShape(14.dp))
+                    .clip(GlassShape(GlassCardDefaults.CornerRadius))
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -187,8 +188,6 @@ fun SleepTimerSheet(
                 )
                 Switch(checked = extendToEnd, onCheckedChange = { extendToEnd = it })
             }
-
-            Spacer(Modifier.height(16.dp))
 
             TextButton(
                 text = if (active) "停止" else "开始",

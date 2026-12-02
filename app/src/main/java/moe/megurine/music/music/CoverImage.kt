@@ -34,7 +34,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object CoverLoader {
@@ -281,7 +282,7 @@ fun NetCover(
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.OverseasMusic,
+            imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize(0.46f)

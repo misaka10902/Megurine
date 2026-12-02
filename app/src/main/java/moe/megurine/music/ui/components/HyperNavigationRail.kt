@@ -8,13 +8,15 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.Recording
-import top.yukonga.miuix.kmp.icon.extended.Search as ThickSearch
-import top.yukonga.miuix.kmp.icon.glass.InsuranceFinance
-import top.yukonga.miuix.kmp.icon.glass.Item
-import top.yukonga.miuix.kmp.icon.glass.OuterScreenApps
-import top.yukonga.miuix.kmp.icon.glass.SettingsFill
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
+import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.OuterScreenApps
+import top.yukonga.miuix.kmp.icon.symbol.Recording
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 
 private const val TAB_COUNT = 4
@@ -35,17 +37,17 @@ internal fun HyperNavigationRail(
 
     val tabs = remember {
         listOf(
-            MiuixIcons.Recording to "探索",
-            MiuixIcons.Glass.InsuranceFinance to "趋势",
-            MiuixIcons.Glass.Item to "歌单",
-            MiuixIcons.Glass.SettingsFill to "设置",
-            MiuixIcons.ThickSearch to "搜索",
+            MiuixIcons.Symbol.Recording.toImageVector() to "探索",
+            MiuixIcons.Symbol.InsuranceFinance.toImageVector() to "趋势",
+            MiuixIcons.Symbol.Item.toImageVector() to "歌单",
+            MiuixIcons.Symbol.AppSettings.toImageVector() to "设置",
+            MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold) to "搜索",
         )
     }
     val secondary = remember {
         listOf(
-            MiuixIcons.FavoritesFill to "收藏",
-            MiuixIcons.Glass.OuterScreenApps to "音乐库",
+            MiuixIcons.Symbol.FavoritesFill.toImageVector() to "收藏",
+            MiuixIcons.Symbol.OuterScreenApps.toImageVector() to "音乐库",
         )
     }
     val items = remember(tabs) {

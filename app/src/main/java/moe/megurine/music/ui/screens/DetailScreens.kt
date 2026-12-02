@@ -13,8 +13,11 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
@@ -123,20 +126,20 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Item
-import top.yukonga.miuix.kmp.icon.glass.Music1
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Cutout
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.PasteEditPoint
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.glass.Play
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
-import top.yukonga.miuix.kmp.icon.extended.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Cutout
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.Forward
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -322,10 +325,10 @@ internal fun DetailPage(
         }
     }
 
-    val barTitle = if (multiSelect && selectionCount > 0) {
-        "已选择 $selectionCount 项"
-    } else {
-        title
+    val barTitle = when {
+        !multiSelect -> title
+        selectionCount > 0 -> "已选择 $selectionCount 项"
+        else -> "请选择项目"
     }
     var shownTitle by remember { mutableStateOf(barTitle) }
     val titleSwap = remember { Animatable(1f) }
@@ -338,17 +341,21 @@ internal fun DetailPage(
             // Fade the selection title up from nothing. Nothing is swapped while it is invisible,
             // so the page title can never be drawn at full alpha for a frame before the swap.
             selectionTitleAlpha.snapTo(0f)
+            titleSwap.snapTo(1f)
             shownTitle = barTitle
             selectionTitleAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
         } else if (selectionChanged) {
-            if (selectionTitleAlpha.value > 0f) {
-                selectionTitleAlpha.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
+            // Fade the selection title out before swapping. `glassTabBar` 的标题常驻显示，
+            // 也必须走淡出，否则退出编辑时标题会瞬间消失再出现。
+            val titleVisible = collapsedTitleAlpha.value > 0f || glassTabBar
+            if (titleVisible) {
+                titleSwap.animateTo(0f, tween(120, easing = FastOutSlowInEasing))
             }
+            selectionTitleAlpha.snapTo(0f)
             // Snap the swap at zero alpha, then bring the page title back only if the bar is
-            // actually collapsed (otherwise it stays hidden, as it was before the selection).
-            titleSwap.snapTo(0f)
+            // actually visible (otherwise it stays hidden, as it was before the selection).
             shownTitle = barTitle
-            if (collapsedTitleAlpha.value > 0f) {
+            if (titleVisible) {
                 titleSwap.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
             } else {
                 titleSwap.snapTo(1f)
@@ -362,7 +369,9 @@ internal fun DetailPage(
         androidx.compose.animation.AnimatedContent(
             targetState = multiSelect,
             transitionSpec = {
-                fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
+                (scaleIn(animationSpec = tween(150), initialScale = 0.9f) togetherWith
+                    scaleOut(animationSpec = tween(120), targetScale = 0.9f))
+                    .using(SizeTransform(clip = false))
             },
             label = "detailNavIcon",
         ) { selecting ->
@@ -372,9 +381,9 @@ internal fun DetailPage(
                 },
             ) {
                 Icon(
-                    imageVector = if (selecting) MiuixIcons.Close else MiuixIcons.Glass.ChevronBackward,
+                    imageVector = if (selecting) MiuixIcons.Symbol.Close1.toImageVector() else MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                     contentDescription = if (selecting) "退出多选" else "返回",
-                    modifier = Modifier.size(if (selecting) 22.dp else 25.dp).offset(x = 1.5.dp, y = 0.dp),
+                    modifier = Modifier.size(24.dp),
                     tint = MiuixTheme.colorScheme.onSurface,
                 )
             }
@@ -386,7 +395,9 @@ internal fun DetailPage(
             targetState = endActionKey ?: title,
             modifier = if (hasAction) Modifier.width(endActionWidth) else Modifier,
             transitionSpec = {
-                fadeIn(animationSpec = tween(190)) togetherWith fadeOut(animationSpec = tween(140))
+                (scaleIn(animationSpec = tween(190), initialScale = 0.92f) togetherWith
+                    scaleOut(animationSpec = tween(140), targetScale = 0.92f))
+                    .using(SizeTransform(clip = false))
             },
             contentAlignment = Alignment.Center,
             label = "detailEndAction",
@@ -428,7 +439,9 @@ internal fun DetailPage(
                     progressiveBlur = false,
                     bandBrush = GlassTopBarBandDefaults.TransparentBrush,
                     bandOverhang = 0.dp,
-                    titleAlpha = { 1f },
+                    titleAlpha = {
+                        titleSwap.value * if (multiSelect) selectionTitleAlpha.value else 1f
+                    },
                     centerObstructionStart = railObstructionStart ?: Dp.Unspecified,
                     navigationIcon = navIcon,
                     actions = barActions,
@@ -650,50 +663,59 @@ fun PlaylistDetailScreen(
             ?: songs.firstOrNull()?.let { StreamApi.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
     }
 
+    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
+    var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val multiSelect = selectedIds.isNotEmpty()
-    BackHandler(enabled = multiSelect) { selectedIds = emptySet() }
+    val multiSelect = selecting
+    fun exitSelect() {
+        selecting = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = multiSelect) { exitSelect() }
     var confirmDelete by remember { mutableStateOf(false) }
     val allSelected = songs.isNotEmpty() && songs.all { it.id in selectedIds }
     fun toggleSelectAll() {
         selectedIds = if (allSelected) emptySet() else songs.map { it.id }.toSet()
     }
-    LaunchedEffect(selectedIds, songs) {
-        val picked = songs.filter { it.id in selectedIds }
-        if (picked.isEmpty()) {
+    LaunchedEffect(selectedIds, songs, selecting) {
+        if (!selecting) {
             onSelectionChange(null)
-        } else {
-            onSelectionChange(
-                SelectionBarState(
-                    count = picked.size,
-                    actions = listOf(
-                        SelectionAction(
-                            label = "添加到",
-                            icon = MiuixIcons.AddCircle,
-                        ) { onBatchAddToPlaylist(picked) },
-                        SelectionAction(
-                            label = "加入队列",
-                            icon = MiuixIcons.Playlist,
-                        ) {
-                            onBatchAddToQueue(picked)
-                            selectedIds = emptySet()
-                        },
-                        SelectionAction(
-                            label = "删除",
-                            icon = MiuixIcons.Delete,
-                            tint = scheme.error,
-                            enabled = picked.isNotEmpty(),
-                        ) { confirmDelete = true },
-                    ),
-                    selectAllAction = SelectionAction(
-                        label = if (allSelected) "取消全选" else "全选",
-                        icon = MiuixIcons.SelectAll,
-                        tint = if (allSelected) scheme.primary else Color.Unspecified,
-                    ) { toggleSelectAll() },
-                    onExit = { selectedIds = emptySet() },
-                )
-            )
+            return@LaunchedEffect
         }
+        val picked = songs.filter { it.id in selectedIds }
+        val hasPicked = picked.isNotEmpty()
+        onSelectionChange(
+            SelectionBarState(
+                count = picked.size,
+                actions = listOf(
+                    SelectionAction(
+                        label = "添加到",
+                        icon = MiuixIcons.Symbol.AddCircle.toImageVector(),
+                        enabled = hasPicked,
+                    ) { onBatchAddToPlaylist(picked) },
+                    SelectionAction(
+                        label = "加入队列",
+                        icon = MiuixIcons.Symbol.Playlist.toImageVector(),
+                        enabled = hasPicked,
+                    ) {
+                        onBatchAddToQueue(picked)
+                        exitSelect()
+                    },
+                    SelectionAction(
+                        label = "删除",
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
+                        tint = scheme.error,
+                        enabled = hasPicked,
+                    ) { confirmDelete = true },
+                ),
+                selectAllAction = SelectionAction(
+                    label = if (allSelected) "取消全选" else "全选",
+                    icon = MiuixIcons.Symbol.SelectAll.toImageVector(),
+                    tint = if (allSelected) scheme.primary else Color.Unspecified,
+                ) { toggleSelectAll() },
+                onExit = { exitSelect() },
+            )
+        )
     }
     DisposableEffect(Unit) {
         onDispose { onSelectionChange(null) }
@@ -718,7 +740,7 @@ fun PlaylistDetailScreen(
                 onClick = { toggleSelectAll() },
             ) {
                 Icon(
-                    imageVector = MiuixIcons.SelectAll,
+                    imageVector = MiuixIcons.Symbol.SelectAll.toImageVector(),
                     contentDescription = if (allSelected) "取消全选" else "全选",
                     modifier = Modifier.size(22.dp),
                     tint = (if (allSelected) scheme.primary else Color.Unspecified).takeOrElse { MiuixTheme.colorScheme.onSurface },
@@ -739,7 +761,7 @@ fun PlaylistDetailScreen(
                 ),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.More,
+                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
                     contentDescription = "更多操作",
                     modifier = Modifier.size(23.dp).glassPopupAnchorContent(menuAnchor),
                     tint = scheme.onSurface,
@@ -753,7 +775,7 @@ fun PlaylistDetailScreen(
     val endActionWidth = 44.dp
 
     DetailPage(
-        title = if (multiSelect) "已选择 ${selectedIds.size} 项" else playlist?.name ?: "歌单",
+        title = playlist?.name ?: "歌单",
         onBack = onBack,
         backdrop = backdrop,
         compactTitle = true,
@@ -767,7 +789,7 @@ fun PlaylistDetailScreen(
         endActionWidth = endActionWidth,
         multiSelect = multiSelect,
         selectionCount = selectedIds.size,
-        onExitMultiSelect = { selectedIds = emptySet() },
+        onExitMultiSelect = { exitSelect() },
         header = {
             Column(
                 modifier = Modifier
@@ -788,7 +810,7 @@ fun PlaylistDetailScreen(
                 ) {
                     if (cover == null) {
                         EmptyCoverCard(
-                            icon = MiuixIcons.Glass.Item,
+                            icon = MiuixIcons.Symbol.Item.toImageVector(),
                             iconAlpha = 0.35f,
                         )
                     } else {
@@ -830,76 +852,34 @@ fun PlaylistDetailScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     LibraryEmptyState(
-                        icon = MiuixIcons.Glass.Music1,
+                        icon = MiuixIcons.Symbol.Music2.toImageVector(),
                         text = "歌单还没有歌曲",
                     )
                 }
             }
-        } else if (columns > 1 && !multiSelect) {
-            
-            itemsIndexed(
-                songs.chunked(columns),
-                key = { _, group -> group.first().id },
-            ) { groupIndex, group ->
-                SongPairRow(
-                    pair = group,
-                    startIndex = groupIndex * columns,
-                    columns = columns,
-                ) { index, song ->
-                    TrackRow(
-                        song = song,
-                        onClick = { onPlay(songs, index) },
-                        onMore = { onMore(song, true) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        onLongPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedIds = selectedIds + song.id
-                        },
-                    )
-                }
-            }
         } else {
-            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                TrackRow(
-                    song = song,
-                    modifier = Modifier
-                        .animateItem(
-                            fadeInSpec = tween(200),
-                            placementSpec = dragState.placementSpec(),
-                            fadeOutSpec = tween(260),
-                        )
-                        .dragReorderItem(
-                            id = song.id,
-                            index = index,
-                            state = dragState,
-                            enabled = multiSelect,
-                            snapshot = { songGeoms() },
-                        ),
-                    onClick = {
-                        if (multiSelect) {
-                            selectedIds = if (song.id in selectedIds) {
-                                selectedIds - song.id
-                            } else {
-                                selectedIds + song.id
-                            }
-                        } else {
-                            onPlay(songs, index)
-                        }
-                    },
-                    onMore = { onMore(song, true) },
-                    selectionMode = multiSelect,
-                    selected = song.id in selectedIds,
-                    contentPadding = PaddingValues(
-                        start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp,
-                    ),
-                    onLongPress = if (multiSelect) null else {
-                        {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedIds = selectedIds + song.id
-                        }
-                    },
-                )
-            }
+            songRows(
+                songs = songs,
+                columns = columns,
+                multiSelect = multiSelect,
+                selectedIds = selectedIds,
+                onToggleSelect = { song ->
+                    selectedIds = if (song.id in selectedIds) {
+                        selectedIds - song.id
+                    } else {
+                        selectedIds + song.id
+                    }
+                },
+                onPlayAt = { index -> onPlay(songs, index) },
+                onMore = { song -> onMore(song, true) },
+                onLongPress = { song ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selecting = true
+                    selectedIds = selectedIds + song.id
+                },
+                dragState = dragState,
+                songGeoms = { songGeoms() },
+            )
         }
     }
 
@@ -908,7 +888,7 @@ fun PlaylistDetailScreen(
         anchor = menuAnchor,
         anchorContent = {
             Icon(
-                imageVector = MiuixIcons.Glass.More,
+                imageVector = MiuixIcons.Symbol.More.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.size(23.dp),
                 tint = scheme.onSurface,
@@ -918,20 +898,20 @@ fun PlaylistDetailScreen(
         onDismiss = { menuExpanded = false },
         items = buildList {
             add(
-                GlassMenuEntry(label = "播放全部", icon = MiuixIcons.Glass.Play) {
+                GlassMenuEntry(label = "播放全部", icon = MiuixIcons.Symbol.Play.toImageVector()) {
                     if (songs.isNotEmpty()) onPlay(songs, 0)
                 },
             )
             if (onExport != null) {
                 add(
-                    GlassMenuEntry(label = "导出歌单", icon = MiuixIcons.Glass.PasteEditPoint) {
+                    GlassMenuEntry(label = "导出歌单", icon = MiuixIcons.Symbol.Forward.toImageVector()) {
                         onExport()
                     },
                 )
             }
             if (hasCustomCover) {
                 add(
-                    GlassMenuEntry(label = "清除封面", icon = MiuixIcons.Glass.Cutout) {
+                    GlassMenuEntry(label = "清除封面", icon = MiuixIcons.Symbol.Cutout.toImageVector()) {
                         confirmRemoveCover = true
                     },
                 )
@@ -947,7 +927,7 @@ fun PlaylistDetailScreen(
             confirmDelete = false
             val targets = songs.filter { it.id in selectedIds }
             targets.forEach { MusicLibrary.removeSongFromPlaylist(playlistId, it.id) }
-            selectedIds = emptySet()
+            exitSelect()
         },
         onDismiss = { confirmDelete = false },
         backdrop = rememberPopupBackdrop(),
@@ -985,41 +965,62 @@ fun FavoritesScreen(
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
+    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
+    var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val multiSelect = selectedIds.isNotEmpty()
-    BackHandler(enabled = multiSelect) { selectedIds = emptySet() }
+    val multiSelect = selecting
+    fun exitSelect() {
+        selecting = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = multiSelect) { exitSelect() }
+
+    // 与本地歌单详情页一致：选择态下右上角切换成「全选」按钮。
+    val allSelected = songs.isNotEmpty() && songs.all { it.id in selectedIds }
+    fun toggleSelectAll() {
+        selectedIds = if (allSelected) emptySet() else songs.map { it.id }.toSet()
+    }
 
     var confirmUnfavorite by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedIds, songs) {
-        val picked = songs.filter { it.id in selectedIds }
-        if (picked.isEmpty()) {
+    LaunchedEffect(selectedIds, songs, selecting) {
+        if (!selecting) {
             onSelectionChange(null)
-        } else {
-            onSelectionChange(
-                SelectionBarState(
-                    count = picked.size,
-                    actions = listOf(
-                        SelectionAction(
-                            label = "添加到",
-                            icon = MiuixIcons.AddCircle,
-                        ) { onBatchAddToPlaylist(picked) },
-                        SelectionAction(
-                            label = "加入队列",
-                            icon = MiuixIcons.Playlist,
-                        ) {
-                            onBatchAddToQueue(picked)
-                            selectedIds = emptySet()
-                        },
-                        SelectionAction(
-                            label = "删除",
-                            icon = MiuixIcons.Delete,
-                            tint = scheme.error,
-                        ) { confirmUnfavorite = true },
-                    ),
-                    onExit = { selectedIds = emptySet() },
-                )
-            )
+            return@LaunchedEffect
         }
+        val picked = songs.filter { it.id in selectedIds }
+        val hasPicked = picked.isNotEmpty()
+        onSelectionChange(
+            SelectionBarState(
+                count = picked.size,
+                actions = listOf(
+                    SelectionAction(
+                        label = "添加到",
+                        icon = MiuixIcons.Symbol.AddCircle.toImageVector(),
+                        enabled = hasPicked,
+                    ) { onBatchAddToPlaylist(picked) },
+                    SelectionAction(
+                        label = "加入队列",
+                        icon = MiuixIcons.Symbol.Playlist.toImageVector(),
+                        enabled = hasPicked,
+                    ) {
+                        onBatchAddToQueue(picked)
+                        exitSelect()
+                    },
+                    SelectionAction(
+                        label = "删除",
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
+                        tint = scheme.error,
+                        enabled = hasPicked,
+                    ) { confirmUnfavorite = true },
+                ),
+                selectAllAction = SelectionAction(
+                    label = if (allSelected) "取消全选" else "全选",
+                    icon = MiuixIcons.Symbol.SelectAll.toImageVector(),
+                    tint = if (allSelected) scheme.primary else Color.Unspecified,
+                ) { toggleSelectAll() },
+                onExit = { exitSelect() },
+            )
+        )
     }
     DisposableEffect(Unit) {
         onDispose { onSelectionChange(null) }
@@ -1041,26 +1042,43 @@ fun FavoritesScreen(
         autoHideTitleInWideScreen = true,
         multiSelect = multiSelect,
         selectionCount = selectedIds.size,
-        onExitMultiSelect = { selectedIds = emptySet() },
+        onExitMultiSelect = { exitSelect() },
         listState = listState,
 
         listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() },
-        endAction = {
-            GlassIconButton(
-                onClick = {
-                    if (songs.isEmpty()) return@GlassIconButton
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onPlay(songs, 0)
-                },
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Play,
-                    contentDescription = "播放全部",
-                    modifier = Modifier.size(23.dp),
-                    tint = scheme.onSurface,
-                )
+        endAction = if (multiSelect) {
+            {
+                GlassIconButton(
+                    onClick = { toggleSelectAll() },
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.SelectAll.toImageVector(),
+                        contentDescription = if (allSelected) "取消全选" else "全选",
+                        modifier = Modifier.size(22.dp),
+                        tint = (if (allSelected) scheme.primary else Color.Unspecified)
+                            .takeOrElse { scheme.onSurface },
+                    )
+                }
+            }
+        } else {
+            {
+                GlassIconButton(
+                    onClick = {
+                        if (songs.isEmpty()) return@GlassIconButton
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onPlay(songs, 0)
+                    },
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                        contentDescription = "播放全部",
+                        modifier = Modifier.size(23.dp),
+                        tint = scheme.onSurface,
+                    )
+                }
             }
         },
+        endActionKey = multiSelect,
         header = {
             Column(
                 modifier = Modifier
@@ -1069,7 +1087,7 @@ fun FavoritesScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 EmptyCoverCard(
-                    icon = MiuixIcons.FavoritesFill,
+                    icon = MiuixIcons.Symbol.FavoritesFill.toImageVector(),
                     iconAlpha = 0.55f,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -1101,73 +1119,34 @@ fun FavoritesScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     LibraryEmptyState(
-                        icon = MiuixIcons.FavoritesFill,
+                        icon = MiuixIcons.Symbol.FavoritesFill.toImageVector(),
                         text = "暂无收藏的歌曲",
                     )
                 }
             }
-        } else if (favoriteColumns > 1 && !multiSelect) {
-            itemsIndexed(
-                songs.chunked(favoriteColumns),
-                key = { _, group -> group.first().id },
-            ) { groupIndex, group ->
-                SongPairRow(
-                    pair = group,
-                    startIndex = groupIndex * favoriteColumns,
-                    columns = favoriteColumns,
-                ) { index, song ->
-                    TrackRow(
-                        song = song,
-                        onClick = { onPlay(songs, index) },
-                        onMore = { onMore(song) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        onLongPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedIds = selectedIds + song.id
-                        },
-                    )
-                }
-            }
         } else {
-            itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
-                TrackRow(
-                    song = song,
-                    modifier = Modifier
-
-                        .animateItem(
-                            fadeInSpec = tween(200),
-                            placementSpec = dragState.placementSpec(),
-                            fadeOutSpec = tween(260),
-                        )
-                        .dragReorderItem(
-                            id = song.id,
-                            index = index,
-                            state = dragState,
-                            enabled = multiSelect,
-                            snapshot = { songGeoms() },
-                        ),
-                    onClick = {
-                        if (multiSelect) {
-                            selectedIds = if (song.id in selectedIds) {
-                                selectedIds - song.id
-                            } else {
-                                selectedIds + song.id
-                            }
-                        } else {
-                            onPlay(songs, index)
-                        }
-                    },
-                    onMore = { onMore(song) },
-                    selectionMode = multiSelect,
-                    selected = song.id in selectedIds,
-                    onLongPress = if (multiSelect) null else {
-                        {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedIds = selectedIds + song.id
-                        }
-                    },
-                )
-            }
+            songRows(
+                songs = songs,
+                columns = favoriteColumns,
+                multiSelect = multiSelect,
+                selectedIds = selectedIds,
+                onToggleSelect = { song ->
+                    selectedIds = if (song.id in selectedIds) {
+                        selectedIds - song.id
+                    } else {
+                        selectedIds + song.id
+                    }
+                },
+                onPlayAt = { index -> onPlay(songs, index) },
+                onMore = { song -> onMore(song) },
+                onLongPress = { song ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selecting = true
+                    selectedIds = selectedIds + song.id
+                },
+                dragState = dragState,
+                songGeoms = { songGeoms() },
+            )
         }
     }
 
@@ -1180,11 +1159,79 @@ fun FavoritesScreen(
             confirmUnfavorite = false
             val targets = songs.filter { it.id in selectedIds }
             targets.forEach { MusicLibrary.removeFavorite(it.id) }
-            selectedIds = emptySet()
+            exitSelect()
         },
         onDismiss = { confirmUnfavorite = false },
         backdrop = rememberPopupBackdrop(),
     )
+}
+
+/**
+ * 收藏页与本地歌单详情页共用的歌曲列表。
+ *
+ * 参数一律以收藏页为准：单列内容内边距 16/0/8/8（时长与三点贴着条目右缘），
+ * 双列交给 [SongPairRow] 的边界补偿与选中底色外扩，左右观感与单列一致。
+ * 两个页面不要再各写一份 itemsIndexed / SongPairRow。
+ */
+private fun LazyListScope.songRows(
+    songs: List<Song>,
+    columns: Int,
+    multiSelect: Boolean,
+    selectedIds: Set<String>,
+    onToggleSelect: (Song) -> Unit,
+    onPlayAt: (Int) -> Unit,
+    onMore: (Song) -> Unit,
+    onLongPress: (Song) -> Unit,
+    dragState: DragReorderState,
+    songGeoms: () -> List<ReorderGeom>,
+) {
+    if (columns > 1) {
+        itemsIndexed(
+            songs.chunked(columns),
+            key = { _, group -> group.first().id },
+        ) { groupIndex, group ->
+            SongPairRow(
+                pair = group,
+                startIndex = groupIndex * columns,
+                columns = columns,
+            ) { index, song ->
+                TrackRow(
+                    song = song,
+                    onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
+                    onMore = { onMore(song) },
+                    selectionMode = multiSelect,
+                    selected = song.id in selectedIds,
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
+                )
+            }
+        }
+    } else {
+        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+            TrackRow(
+                song = song,
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = tween(200),
+                        placementSpec = dragState.placementSpec(),
+                        fadeOutSpec = tween(260),
+                    )
+                    .dragReorderItem(
+                        id = song.id,
+                        index = index,
+                        state = dragState,
+                        enabled = multiSelect,
+                        snapshot = songGeoms,
+                    ),
+                onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
+                onMore = { onMore(song) },
+                selectionMode = multiSelect,
+                selected = song.id in selectedIds,
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp),
+                onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1307,7 +1354,7 @@ fun AlbumScreen(
                 },
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Play,
+                    imageVector = MiuixIcons.Symbol.Play.toImageVector(),
                     contentDescription = "播放全部",
                     modifier = Modifier.size(23.dp),
                     tint = scheme.onSurface,
@@ -1383,9 +1430,9 @@ fun AlbumScreen(
                         showCover = false,
                         showAlbum = false,
                         contentPadding = if (columns == 2) {
-                            PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            PaddingValues(vertical = 8.dp)
                         } else {
-                            PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                            PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                         },
                         modifier = Modifier.graphicsLayer {
                             alpha = a

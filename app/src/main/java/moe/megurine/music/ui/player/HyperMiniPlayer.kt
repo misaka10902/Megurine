@@ -71,8 +71,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.components.floatingBarShadow
 
@@ -306,7 +308,7 @@ internal fun MiniPlayerBarContent(
                 }
             } else {
                 Icon(
-                    imageVector = MiuixIcons.Glass.OverseasMusic,
+                    imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(SymbolWeights.Demibold),
                     contentDescription = null,
                     modifier = Modifier.size(miniSize * 0.56f),
                     tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
@@ -372,7 +374,7 @@ internal fun MiniPlayerBarContent(
             onClick = { state.togglePlayPause() },
         )
         MiniPlayerControl(
-            imageVector = MiuixIcons.Playlist,
+            imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
             description = "播放列表",
             iconSize = 23.dp,
             onClick = { onOpenQueue() },

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,6 +64,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,25 +82,29 @@ import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Edit
-import top.yukonga.miuix.kmp.icon.glass.GridView
-import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
-import top.yukonga.miuix.kmp.icon.glass.UploadCloud
-import top.yukonga.miuix.kmp.icon.glass.Video
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.AddCircle
-import top.yukonga.miuix.kmp.icon.extended.Album
-import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.ReplyAll
-import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.Video
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.Box
@@ -109,6 +117,10 @@ import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.launch
 
 private val ArtistPickerRowHeight = 52.dp
+
+// 信息栏卡片在 sheet header 槽里用 -6dp 的 offset 上提（抵消 TitleAndActionsRow 的 6dp 顶内边距），
+// 所以内容区顶部也要扣掉同样的 6dp，才是「卡片视觉底边 → 首行」的真实间距。
+private val TrackHeaderCardLift = 6.dp
 
 
 internal const val SheetCardAlpha = 0.4f
@@ -169,7 +181,17 @@ fun HyperSheet(
     }
 
     val popupBackdrop = rememberPopupBackdrop()
-    val hyperBackdrop = backdrop ?: popupBackdrop
+    // 弹层下落期间页面可能已经在切换（点"艺术家/专辑"、或"选择歌手"后进详情页）：
+    // 采样源会跟着 activePageLayer 换到刚合成、这一帧还没画出内容的新图层，
+    // 玻璃就会半路失去模糊、发白断层。下落期间冻结最后一次可见时的采样源，
+    // 与 Melox 的根层单一 backdrop 等价——整段退场动画都从同一块内容里取模糊，视觉连续。
+    var heldBackdrop by remember { mutableStateOf<Backdrop?>(null) }
+    SideEffect { if (visible) heldBackdrop = backdrop ?: popupBackdrop }
+    val hyperBackdrop = if (visible) {
+        backdrop ?: popupBackdrop
+    } else {
+        heldBackdrop ?: backdrop ?: popupBackdrop
+    }
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
@@ -293,7 +315,7 @@ fun TrackMoreSheet(
     onOpenOriginalVideo: (Song) -> Unit,
     onDelete: ((Song) -> Unit)? = null,
     deleteLabel: String = "删除歌曲",
-    deleteIcon: ImageVector = MiuixIcons.Delete,
+    deleteIcon: ImageVector = MiuixIcons.Symbol.Delete.toImageVector(),
     showFavoriteOption: Boolean = true,
     onUploadToCloud: (Song) -> Unit = {},
     onOpenComments: (Song) -> Unit = {},
@@ -315,6 +337,11 @@ fun TrackMoreSheet(
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
     }
+
+    // 信息栏（顶栏卡片）本身就是 sheet header 槽的内容，库给的 top padding 等于整个 header 槽高度
+    // （槽底部自带 12dp 内边距），这里再扣掉卡片上提的那 6dp，就是 12dp 的物理间距。
+    // 全部由布局常量决定：不做运行时坐标测量，入场动画期间内容不会先和信息栏叠在一起再跳回原位。
+    val layoutDirection = LocalLayoutDirection.current
 
     HyperSheet(
         visible = song != null,
@@ -342,6 +369,12 @@ fun TrackMoreSheet(
         Column(modifier = Modifier.fillMaxWidth()) {
         val scrollState = rememberScrollState()
         val sheetBottomInset = LocalSheetContentBottomInset.current
+        val contentPadding = PaddingValues(
+            start = innerPadding.calculateStartPadding(layoutDirection),
+            top = (innerPadding.calculateTopPadding() - TrackHeaderCardLift).coerceAtLeast(0.dp),
+            end = innerPadding.calculateEndPadding(layoutDirection),
+            bottom = innerPadding.calculateBottomPadding(),
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -349,7 +382,7 @@ fun TrackMoreSheet(
                 .verticalScroll(scrollState, overscrollEffect = null)
                 // Applied inside the scroll container so the list starts below the pinned summary
                 // header but slides underneath it (and its progressive blur band) while scrolling.
-                .padding(innerPadding)
+                .padding(contentPadding)
                 .padding(bottom = sheetBottomInset),
         ) {
 
@@ -360,14 +393,14 @@ fun TrackMoreSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TrackInfoTile(
-                        icon = MiuixIcons.ContactsCircle,
+                        icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
                         label = "艺术家",
                         value = target.artistText,
                         modifier = Modifier.weight(1f),
                         onLongClick = { copyToClipboard("歌手名称", target.artistText) },
                     ) { onDismiss(); onOpenArtist(target) }
                     TrackInfoTile(
-                        icon = MiuixIcons.Album,
+                        icon = MiuixIcons.Symbol.Album2.toImageVector(),
                         label = "专辑",
                         value = target.albumText,
                         modifier = Modifier.weight(1f),
@@ -383,12 +416,12 @@ fun TrackMoreSheet(
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                MenuEntry(MiuixIcons.Add, "下一首播放") { onDismiss(); onPlayNext(target) }
-                MenuEntry(MiuixIcons.Playlist, "加入队列") { onDismiss(); onAddToQueue(target) }
-                MenuEntry(MiuixIcons.AddCircle, "加入歌单") { onDismiss(); onAddToPlaylist(target) }
+                MenuEntry(MiuixIcons.Symbol.Add.toImageVector(), "下一首播放") { onDismiss(); onPlayNext(target) }
+                MenuEntry(MiuixIcons.Symbol.Playlist.toImageVector(), "加入队列") { onDismiss(); onAddToQueue(target) }
+                MenuEntry(MiuixIcons.Symbol.AddCircle.toImageVector(), "加入歌单") { onDismiss(); onAddToPlaylist(target) }
                 if (showFavoriteOption) {
                     MenuEntry(
-                        icon = if (isFavorite) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
+                        icon = if (isFavorite) MiuixIcons.Symbol.FavoritesFill.toImageVector() else MiuixIcons.Symbol.Favorites.toImageVector(),
                         text = if (isFavorite) "取消收藏" else "加入收藏",
                     ) { onDismiss(); onAddToFavorite(target) }
                 }
@@ -396,7 +429,7 @@ fun TrackMoreSheet(
                 if (target.isLocal) {
                     val cloudReady = settings.webdavUrl.isNotBlank()
                     MenuEntry(
-                        icon = MiuixIcons.Glass.UploadCloud,
+                        icon = MiuixIcons.Symbol.UploadCloud.toImageVector(),
                         text = "上传到云端",
                         tint = if (cloudReady) {
                             scheme.onSurface
@@ -408,11 +441,11 @@ fun TrackMoreSheet(
                         onDismiss()
                         onUploadToCloud(target)
                     }
-                    MenuEntry(MiuixIcons.Glass.GridView, "在其他应用打开") {
+                    MenuEntry(MiuixIcons.Symbol.GridView.toImageVector(), "在其他应用打开") {
                         onDismiss()
                         onOpenWith(target)
                     }
-                    MenuEntry(MiuixIcons.Glass.Edit, "元数据编辑") {
+                    MenuEntry(MiuixIcons.Symbol.Edit.toImageVector(), "元数据编辑") {
                         onDismiss()
                         onEditMetadata(target)
                     }
@@ -421,19 +454,19 @@ fun TrackMoreSheet(
                 if (target.isCloud) {
 
                 } else if (target.isBili) {
-                    MenuEntry(MiuixIcons.Glass.Video, "查看原视频") { onDismiss(); onOpenOriginalVideo(target) }
-                    MenuEntry(MiuixIcons.Share, "分享") { onDismiss(); onShare(target) }
+                    MenuEntry(MiuixIcons.Symbol.Video.toImageVector(), "查看原视频") { onDismiss(); onOpenOriginalVideo(target) }
+                    MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
                 } else if (!target.isLocal) {
 
                     if (!target.isJoox) {
-                        MenuEntry(MiuixIcons.ReplyAll, "查看评论") {
+                        MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
                             // 和「选择歌手」一样：先让更多选项收起，再由外部打开评论 sheet 升起。
                             onDismiss()
                             onOpenComments(target)
                         }
                     }
-                    MenuEntry(MiuixIcons.Download, "下载到本地") { onDismiss(); onDownload(target) }
-                    MenuEntry(MiuixIcons.Share, "分享") { onDismiss(); onShare(target) }
+                    MenuEntry(MiuixIcons.Symbol.Download.toImageVector(), "下载到本地") { onDismiss(); onDownload(target) }
+                    MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
                 }
                 if (onDelete != null) {
                     MenuEntry(deleteIcon, deleteLabel, tint = scheme.error) {
@@ -463,7 +496,7 @@ private fun TrackSummaryHeader(
         modifier = Modifier
             .fillMaxWidth()
             // Cancels the header row's own top padding so the card keeps its original inset.
-            .offset(y = (-6).dp)
+            .offset(y = -TrackHeaderCardLift)
             .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
             .pointerInput(target.name) {
                 detectTapGestures(
@@ -538,7 +571,7 @@ fun AppPickerSheet(
             when (kind) {
                 AppPickerKind.OpenWith -> {
                     AppEntry(
-                        icon = MiuixIcons.Glass.OverseasMusic,
+                        icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
                         text = "Melox",
                         iconSize = AppIconSize * 1.18f,
                     ) {
@@ -777,22 +810,70 @@ fun PlaylistPickerSheet(
         visible = songs.isNotEmpty(),
         onDismiss = onDismiss,
         title = "加入歌单",
+        progressiveBlur = true,
+        bodyScroll = true,
+        startAction = {
+            GlassIconButton(
+                onClick = onDismiss,
+                modifier = Modifier.padding(start = 12.dp),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    contentDescription = "关闭",
+                    modifier = Modifier.size(22.dp),
+                    tint = scheme.onSurface,
+                )
+            }
+        },
+        endAction = {
+            GlassIconButton(
+                onClick = {
+                    onCreateNew(lastSongs)
+                    onDismiss()
+                },
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                    contentDescription = "新建歌单",
+                    modifier = Modifier.size(22.dp),
+                    tint = scheme.onSurface,
+                )
+            }
+        },
     ) {
+        // bodyScroll 已经在滚动容器上铺过一次 innerPadding，这里不再叠加，否则顶栏留白会翻倍。
         val target = lastSongs
         Column(modifier = Modifier.fillMaxWidth()) {
-            SheetCard {
-                MenuEntry(MiuixIcons.Add, "新建歌单", fontSize = 17.sp) {
-                    onDismiss(); onCreateNew(target)
-                }
-                if (list.isEmpty()) {
+            if (list.isEmpty()) {
+                // 空状态：居中一句提示，不做卡片包裹，与 Melox 的「暂无歌单」一致。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = "还没有歌单，先新建一个吧",
-                        color = scheme.onSurfaceSecondary,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
+                        text = "暂无歌单",
+                        color = scheme.onSurfaceVariantSummary,
+                        fontSize = 15.sp,
                     )
-                } else {
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
+                ) {
                     list.forEach { playlist ->
+                        val cover = remember(playlist.cover, playlist.songs) {
+                            playlist.cover.ifBlank {
+                                playlist.songs.firstOrNull()?.let {
+                                    StreamApi.coverUrl(it, CoverSize.SMALL.request)
+                                }.orEmpty()
+                            }.ifBlank { null }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -800,24 +881,44 @@ fun PlaylistPickerSheet(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                 ) { onPick(target, playlist); onDismiss() }
-                                .padding(horizontal = 4.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
-                                text = playlist.name,
-                                color = scheme.onSurface,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            if (cover != null) {
+                                NetCover(
+                                    url = cover,
+                                    modifier = Modifier.size(44.dp),
+                                    corner = 6.dp,
+                                    maxSize = CoverSize.SMALL.decode,
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(scheme.surfaceContainerHighest),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(
                                 modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${playlist.songs.size} 首",
-                                color = scheme.onSurfaceSecondary,
-                                fontSize = 13.sp,
-                            )
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = playlist.name,
+                                    color = scheme.onSurface,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${playlist.songs.size} 首歌曲",
+                                    color = scheme.onSurfaceVariantSummary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -935,7 +1036,7 @@ private fun ArtistPickerAvatar(url: String) {
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Image(
-            imageVector = MiuixIcons.ContactsCircle,
+            imageVector = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
             contentDescription = null,
             modifier = Modifier.size(23.dp),
             colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),

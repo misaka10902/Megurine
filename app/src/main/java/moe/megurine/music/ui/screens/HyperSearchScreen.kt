@@ -64,6 +64,8 @@ import moe.megurine.music.ui.components.GlassHeaderScrim
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
+import moe.megurine.music.ui.utils.globalTabRowWidth
+import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.music.LocalRailContentInset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -495,6 +497,7 @@ fun ColumnScope.HyperSearchScreen(
                     modifier = Modifier.headerScrimSpan(scrimHeight, 0.dp),
                 )
 
+                val tabRowWidthLimited = isTabRowWidthLimited()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -513,7 +516,7 @@ fun ColumnScope.HyperSearchScreen(
                             scope.launch { pagerState.animateScrollToPage(index) }
                         },
                         backdrop = if (advancedHeader) scrimBackdrop else null,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.globalTabRowWidth(tabRowWidthLimited),
                         colors = GlassTabRowDefaults.primaryColors(),
                     )
                 }
