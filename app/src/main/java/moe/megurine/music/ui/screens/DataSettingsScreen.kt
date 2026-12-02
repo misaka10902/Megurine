@@ -623,7 +623,9 @@ private fun WebDavConfigDialog(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                if (current.webdavUrl.isNotBlank() || url.isNotBlank()) {
+                // 只有已经保存过服务器地址（再次编辑）时才显示「移除」，
+                // 首次添加不要出现三个按钮。
+                if (current.webdavUrl.isNotBlank()) {
                     TextButton(
                         text = "移除",
                         enabled = !connecting,
