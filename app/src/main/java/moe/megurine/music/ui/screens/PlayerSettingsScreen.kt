@@ -199,6 +199,21 @@ fun PlayerSettingsScreen(
                             MusicLibrary.setPlayBarLyrics(it)
                         },
                     )
+                    AnimatedVisibility(
+                        visible = settings.playBarLyrics,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    ) {
+                        SwitchPreference(
+                            title = "播放栏显示歌词翻译",
+                            checked = settings.playBarLyricsTranslation,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setPlayBarLyricsTranslation(it)
+                            },
+                        )
+                    }
                     SwitchPreference(
                         title = "歌曲列表隐藏时长数据",
                         summary = "此设置对JOOX和云端歌曲无效",
@@ -260,6 +275,23 @@ fun PlayerSettingsScreen(
 
                 SettingsSection(title = "播放界面") {
                     ArrowPreference(title = "歌词设置", onClick = onOpenLyricsSettings)
+                    SwitchPreference(
+                        title = "沉浸封面",
+                        summary = "实验性功能，仅在竖屏界面生效",
+                        checked = settings.immersiveCover,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setImmersiveCover(it)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "封面翻转动画",
+                        checked = settings.coverFlipAnimation,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setCoverFlipAnimation(it)
+                        },
+                    )
                     OverlayDropdownMenu(
                         title = "标题位置",
                         entry = remember(settings.titleCentered) {
@@ -346,7 +378,6 @@ fun PlayerSettingsScreen(
                     ) {
                         OverlayDropdownMenu(
                             title = "流光样式",
-                            summary = "为保证视觉效果，浅色流光背景下将启用无流光效果的进度条",
                             entry = remember(settings.flowStyle) {
                                 DropdownEntry(
                                     items = listOf(

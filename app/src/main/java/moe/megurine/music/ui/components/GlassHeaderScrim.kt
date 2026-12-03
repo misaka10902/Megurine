@@ -2,6 +2,7 @@ package moe.megurine.music.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -33,6 +34,12 @@ fun GlassHeaderScrim(
             listOf(BlendColorEntry(scheme.surface.copy(alpha = 0.3f)))
         }
         val colors = BlurDefaults.blurColors(blendColors = blendColors)
+        val active = strength > 0.01f
+        // 与 GlassTopBarBand 同理：enabled 反复切换会让 miuix 释放并重建采样图层，
+        // 第二次进场时按旧坐标算出的 padding 会把壁纸切出亮色块。激活后保持启用，
+        // 显隐只由外层 alpha 控制。
+        val everActivated = remember { mutableStateOf(false) }
+        if (active) everActivated.value = true
         Box(
             modifier = modifier
                 .graphicsLayer { alpha = strength }
@@ -42,7 +49,7 @@ fun GlassHeaderScrim(
                     gradient = gradient,
                     blurRadius = HeaderScrimBlurRadius,
                     colors = colors,
-                    enabled = strength > 0.01f,
+                    enabled = active || everActivated.value,
                 ),
         )
     } else {

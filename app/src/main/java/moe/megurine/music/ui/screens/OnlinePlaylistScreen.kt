@@ -43,11 +43,11 @@ import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
 import moe.megurine.music.ui.components.RefreshIndicator
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -174,10 +174,10 @@ fun OnlinePlaylistScreen(
                     floating = true,
                 ),
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多操作",
-                    modifier = Modifier.size(23.dp).glassPopupAnchorContent(menuAnchor),
+                    modifier = Modifier.glassPopupAnchorContent(menuAnchor),
                     tint = scheme.onSurface,
                 )
             }
@@ -194,7 +194,7 @@ fun OnlinePlaylistScreen(
                 NetCover(
                     url = coverUrl,
                     modifier = Modifier.size(96.dp),
-                    corner = 22.dp,
+                    corner = 18.dp,
                     maxSize = CoverSize.SMALL.decode,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -210,8 +210,8 @@ fun OnlinePlaylistScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (loading) "正在加载" else "${songs.size} 首歌曲",
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 13.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -259,10 +259,9 @@ fun OnlinePlaylistScreen(
         expanded = menuExpanded,
         anchor = menuAnchor,
         anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.More,
                 contentDescription = null,
-                modifier = Modifier.size(23.dp),
                 tint = scheme.onSurface,
             )
         },

@@ -3,7 +3,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -58,9 +57,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.music.PlaybackController
-import moe.megurine.music.music.NetCover
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.BottomFloatingHeight
@@ -166,16 +164,28 @@ internal fun MiniPlayerBarContent(
     val sheet = state.sheet
     val track = state.track
     val scope = rememberCoroutineScope()
-    val settings by MusicLibrary.settings.collectAsState()
+    val coverCircular = rememberSetting { it.coverCircular }
+    val coverFlipEnabled = rememberSetting { it.coverFlipAnimation }
+    val playBarLyricsEnabled = rememberSetting { it.playBarLyrics }
+    val barLyricsTranslationEnabled = rememberSetting { it.playBarLyricsTranslation }
     val barLyric by PlaybackController.playBarLyric.collectAsState()
+    val barLyricTranslation by PlaybackController.playBarLyricTranslation.collectAsState()
 
-    val showBarLyric = settings.playBarLyrics && track.hasSong && barLyric.isNotBlank()
+    val showBarLyric = playBarLyricsEnabled && track.hasSong && barLyric.isNotBlank()
+    // 第二行：开启翻译且有译文时显示当前行的译文，没有译文继续显示歌手名。
+    val barSubtitle = if (
+        showBarLyric && barLyricsTranslationEnabled && barLyricTranslation.isNotBlank()
+    ) {
+        barLyricTranslation
+    } else {
+        track.artist
+    }
 
     val miniSize = barHeight - 16.dp
     
     
     val coverShapeCorner by animateDpAsState(
-        targetValue = if (settings.coverCircular) miniSize / 2 else CoverRoundedCorner,
+        targetValue = if (coverCircular) miniSize / 2 else CoverRoundedCorner,
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
         label = "miniCoverShape",
     )
@@ -277,7 +287,11 @@ internal fun MiniPlayerBarContent(
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
                 .clip(RoundedCornerShape(coverShapeCorner))
-                .coverPlaceholder()
+                // 翻转时卡片会缩窄/转过去，底下那层实色垫片就会露出来变成一块黑/白色块，
+                // 所以开启翻转且当前有歌时不垫底（图片本身不透明，不垫也不影响观感）。
+                .then(
+                    if (coverFlipEnabled && track.hasSong) Modifier else Modifier.coverPlaceholder(),
+                )
                 .onGloballyPositioned { coords ->
                     
                     
@@ -293,19 +307,16 @@ internal fun MiniPlayerBarContent(
             contentAlignment = Alignment.Center,
         ) {
             if (track.hasSong) {
-                Crossfade(
-                    targetState = track.coverUrl,
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                    label = "miniCover",
-                ) { url ->
-                    NetCover(
-                        url = url,
-                        modifier = Modifier.fillMaxSize(),
-                        corner = coverShapeCorner,
-                        contentDescription = track.title,
-                        maxSize = CoverSize.LARGE.decode,
-                    )
-                }
+                FlippingCover(
+                    url = track.coverUrl,
+                    enabled = coverFlipEnabled,
+                    direction = state.playback.trackChangeDirection,
+                    circular = coverCircular,
+                    corner = coverShapeCorner,
+                    contentDescription = track.title,
+                    maxSize = CoverSize.LARGE.decode,
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 Icon(
                     imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(SymbolWeights.Demibold),
@@ -356,13 +367,30 @@ internal fun MiniPlayerBarContent(
                         modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,
                     )
                 }
-                Text(
-                    text = track.artist,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AnimatedContent(
+                    targetState = barSubtitle,
+                    transitionSpec = {
+                        (
+                            slideInVertically(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            ) { h -> h } + fadeIn(tween(170))
+                            ).togetherWith(
+                            slideOutVertically(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            ) { h -> -h } + fadeOut(tween(140)),
+                        )
+                    },
+                    label = "miniBarSubtitle",
+                ) { text ->
+                    Text(
+                        text = text,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -376,7 +404,9 @@ internal fun MiniPlayerBarContent(
         MiniPlayerControl(
             imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
             description = "播放列表",
-            iconSize = 23.dp,
+            // 播放键是实心三角（视觉面积大），列表图标是细线（视觉偏轻），
+            // 同尺寸下会显得比播放键小一圈，所以按 Melox 的做法放大到 26dp 才视觉等大。
+            iconSize = 26.dp,
             onClick = { onOpenQueue() },
         )
     }

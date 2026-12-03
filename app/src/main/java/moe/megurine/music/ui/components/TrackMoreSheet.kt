@@ -123,7 +123,7 @@ private val ArtistPickerRowHeight = 52.dp
 private val TrackHeaderCardLift = 6.dp
 
 
-internal const val SheetCardAlpha = 0.4f
+internal const val SheetCardAlpha = 0.45f
 
 
 
@@ -510,9 +510,11 @@ private fun TrackSummaryHeader(
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // 与 TrackRow 一致：48dp 圆形封面。
             NetCover(
                 url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(TrackCoverSize),
+                corner = TrackCoverSize / 2,
                 maxSize = CoverSize.SMALL.decode,
             )
             Spacer(Modifier.width(12.dp))
@@ -520,33 +522,32 @@ private fun TrackSummaryHeader(
                 Text(
                     text = target.name,
                     color = scheme.onSurface,
-                    fontSize = 15.sp,
+                    style = MiuixTheme.textStyles.headline2,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     if (target.isBili && showSourceTags) {
                         SourceBadge(text = "B站", container = SourceColorBili)
-                        Spacer(Modifier.width(5.dp))
                     } else if (target.isJoox && showSourceTags) {
                         SourceBadge(text = "JOOX", container = SourceColorJoox)
-                        Spacer(Modifier.width(5.dp))
                     } else if (target.isCloud) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
-                        Spacer(Modifier.width(5.dp))
                     } else if (target.isLocal) {
                         SourceBadge(text = "本地", container = SourceColorLocal)
-                        Spacer(Modifier.width(5.dp))
                     } else if (showSourceTags) {
                         SourceBadge(text = "网易", container = SourceColorNetease)
-                        Spacer(Modifier.width(5.dp))
                     }
                     Text(
                         text = if (target.isBili) target.artistText else target.subtitle,
-                        color = scheme.onSurfaceSecondary,
-                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                        color = scheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -813,33 +814,23 @@ fun PlaylistPickerSheet(
         progressiveBlur = true,
         bodyScroll = true,
         startAction = {
-            GlassIconButton(
+            TopBarGlassAction(
+                symbol = MiuixIcons.Symbol.Close1,
+                description = "关闭",
                 onClick = onDismiss,
                 modifier = Modifier.padding(start = 12.dp),
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
-                    contentDescription = "关闭",
-                    modifier = Modifier.size(22.dp),
-                    tint = scheme.onSurface,
-                )
-            }
+            )
         },
         endAction = {
-            GlassIconButton(
+            TopBarGlassAction(
+                symbol = MiuixIcons.Symbol.Add,
+                description = "新建歌单",
                 onClick = {
                     onCreateNew(lastSongs)
                     onDismiss()
                 },
                 modifier = Modifier.padding(end = 12.dp),
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                    contentDescription = "新建歌单",
-                    modifier = Modifier.size(22.dp),
-                    tint = scheme.onSurface,
-                )
-            }
+            )
         },
     ) {
         // bodyScroll 已经在滚动容器上铺过一次 innerPadding，这里不再叠加，否则顶栏留白会翻倍。
@@ -864,7 +855,10 @@ fun PlaylistPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
+                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
+                        // 上下各补 8dp，与条目自身 8dp 的垂直内边距相加，
+                        // 让卡片边缘到首/末条内容的距离等于条目之间的距离。
+                        .padding(vertical = 8.dp),
                 ) {
                     list.forEach { playlist ->
                         val cover = remember(playlist.cover, playlist.songs) {

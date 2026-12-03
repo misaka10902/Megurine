@@ -70,6 +70,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
+import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.dragReorderItem
 import moe.megurine.music.ui.components.dragReorderSurface
 import moe.megurine.music.ui.components.rememberDragReorderState
@@ -190,7 +191,7 @@ fun PlaylistScreen(
                 ),
                 selectAllAction = SelectionAction(
                     label = if (allSelected) "取消全选" else "全选",
-                    icon = MiuixIcons.Symbol.SelectAll.toImageVector(),
+                    icon = MiuixIcons.Symbol.SelectAll.toTopBarVector(),
                     tint = if (allSelected) scheme.primary else Color.Unspecified,
                 ) {
 

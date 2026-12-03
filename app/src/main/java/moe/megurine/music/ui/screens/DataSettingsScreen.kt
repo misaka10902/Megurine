@@ -57,6 +57,7 @@ import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.components.SheetHeader
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.player.PlayerArtwork
 import java.util.Locale
@@ -170,10 +171,9 @@ fun DataSettingsScreen(
                         scope.launch { infoTooltip.show() }
                     },
                 ) {
-                    top.yukonga.miuix.kmp.basic.Icon(
-                        imageVector = MiuixIcons.Symbol.Info.toImageVector(),
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.Info,
                         contentDescription = "说明",
-                        modifier = Modifier.size(22.dp),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
@@ -697,8 +697,8 @@ private fun WebDavConfigDialog(
 private fun FieldLabel(text: String) {
     Text(
         text = text,
-        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        fontSize = 12.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = MiuixTheme.textStyles.footnote1,
         modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
     )
 }

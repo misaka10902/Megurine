@@ -24,8 +24,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal object PlayerSheetSpec {
-    const val HandoffEnd = 0.2f
-    const val MiniContentEnd = 0.3f
+    const val HandoffEnd = 0.5f
+    const val MiniContentEnd = 0.5f
     const val Settled = 0.9995f
     const val VelocityThresholdDp = 125f
     const val PositionThresholdDp = 56f
@@ -79,6 +79,13 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     var barArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkCorner by mutableFloatStateOf(0f)
+    // 沉浸封面 + 点击切换：当前是否停在歌词页。点击模式封面不缩放、不锚定小图，
+    // 无法用 pageArtworkAnchored 判断，飞行封面层据此判断收起时是否该停画。
+    var immersiveTapLyrics by mutableStateOf(false)
+    // 沉浸歌词页里，页面封面被缩小锚定成标题行左侧的小图（pageArtworkBounds 就是那个小图）。
+    // 此时它属于标题行：收/展播放页时下落要跟标题行一起漂，而不是直接走
+    // 「播放条 → 页面」那条 easeIn 曲线（那条会让它在动画前半段掉得比标题行快）。
+    var pageArtworkAnchored by mutableStateOf(false)
     var windowWidth by mutableFloatStateOf(0f)
     var windowHeight by mutableFloatStateOf(0f)
     var pageProgress by mutableFloatStateOf(0f)
@@ -96,6 +103,19 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     val isTransitionActive: Boolean
         get() = isDragging ||
             (renderedProgress > 0.0005f && !(targetOpen && renderedProgress > PlayerSheetSpec.Settled))
+
+    /**
+     * 是否处于收起方向。普通开合用 targetOpen 即可；但拖拽期间 targetOpen 要到 dragEnd 松手
+     * 才更新，手势其实已经实时改变了 renderedProgress。若只看 targetOpen，慢速下拉时会被当成
+     * 展开态，飞行封面照常绘制，与随标题淡出的页面封面错位。故拖拽中改用「从展开态起拖且
+     * 进度正在下降」判断方向，松手后自然回落到 targetOpen，衔接一致。
+     */
+    val isCollapsing: Boolean
+        get() = if (isDragging) {
+            dragOriginOpen && renderedProgress < dragOriginProgress
+        } else {
+            !targetOpen
+        }
 
     fun open() {
         if (targetOpen) return

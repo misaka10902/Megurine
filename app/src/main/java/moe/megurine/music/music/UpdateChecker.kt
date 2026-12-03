@@ -154,12 +154,8 @@ object UpdateChecker {
                 }
                 val tag = candidate.optString("tag_name").orEmpty()
                 val releaseName = candidate.optString("name").orEmpty()
-                // tag 不一定是版本号（例如历史上出现过 "Test"），
-                // 优先从 release 名称、APK 文件名提取，tag 兜底。
-                val version = parseVersion(releaseName)
-                    ?: parseVersion(apkName)
-                    ?: parseVersion(tag)
-                    ?: continue
+                // tag 是版本判断的唯一基准：release 名称与 APK 文件名都只是展示信息。
+                val version = parseVersion(tag) ?: continue
                 entries += ReleaseEntry(
                     index = i,
                     version = version,
@@ -173,9 +169,14 @@ object UpdateChecker {
                 )
             }
 
-            // 第一个「开关允许且有 APK」的条目即最靠前的可更新版本。
-            val selected = entries.firstOrNull {
-                (includePrerelease || !it.isPrerelease) && it.downloadUrl.isNotBlank()
+            // 测试版开关打开时优先取 prerelease 条目；没有测试版才回退到稳定版。
+            // 开关关闭时只取稳定版。两者都要求有可下载的 APK。
+            val downloadable = entries.filter { it.downloadUrl.isNotBlank() }
+            val selected = if (includePrerelease) {
+                downloadable.firstOrNull { it.isPrerelease }
+                    ?: downloadable.firstOrNull { !it.isPrerelease }
+            } else {
+                downloadable.firstOrNull { !it.isPrerelease }
             } ?: return@withContext UpdateCheckResult.Failed("未找到更新信息")
 
             val info = UpdateInfo(
@@ -194,6 +195,17 @@ object UpdateChecker {
 
             val current = parseVersion(currentVersion)
                 ?: return@withContext UpdateCheckResult.Available(info)
+
+            // 测试版通道：自定义后缀（Kaito / Miku 等）无法按阶段或发布时间比新旧，
+            // 而测试版通常排在正式版之后，交给 hasUpdate 会误判为「无需更新」。
+            // 这里按「数字版本不低于当前且不是同一个版本」直接推送。
+            if (includePrerelease && selected.isPrerelease) {
+                val byNumbers = compareNumbers(selected.version.numbers, current.numbers)
+                if (byNumbers > 0 || (byNumbers == 0 && !sameVersion(selected.version, current))) {
+                    return@withContext UpdateCheckResult.Available(info)
+                }
+                return@withContext UpdateCheckResult.UpToDate
+            }
 
             if (hasUpdate(selected, current, entries)) {
                 UpdateCheckResult.Available(info)
@@ -252,7 +264,7 @@ object UpdateChecker {
             a.stageIndex == b.stageIndex &&
             a.suffix.equals(b.suffix, ignoreCase = true)
 
-    /** 从名称 / 文件名 / tag 中解析出版本；解析不出返回 null。 */
+    /** 从 release tag 中解析出版本；解析不出返回 null。 */
     private fun parseVersion(source: String): AppVersion? {
         if (source.isBlank()) return null
         val match = VERSION_PATTERN.find(source) ?: return null

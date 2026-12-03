@@ -81,6 +81,8 @@ data class MusicSettings(
 
     val coverCircular: Boolean = false,
     val lyricCentered: Boolean = true,
+    val immersiveCover: Boolean = false,
+    val coverFlipAnimation: Boolean = false,
 
     val lyricSwitchOnTap: Boolean = false,
     val playerBackground: String = "blur",
@@ -93,6 +95,7 @@ data class MusicSettings(
     val showLyricRoman: Boolean = false,
 
     val playBarLyrics: Boolean = false,
+    val playBarLyricsTranslation: Boolean = false,
     val advancedMaterial: Boolean = true,
     val audioFade: Boolean = true,
     val audioFocus: Boolean = false,

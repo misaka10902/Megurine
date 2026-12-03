@@ -223,8 +223,8 @@ fun CommentsContent(song: Song) {
                                     if (endReached) {
                                         Text(
                                             text = "没有更多评论",
-                                            color = scheme.onSurfaceSecondary,
-                                            fontSize = 12.sp,
+                                            color = scheme.onSurfaceVariantSummary,
+                                            style = MiuixTheme.textStyles.footnote1,
                                         )
                                     } else {
                                         InfiniteProgressIndicator(
@@ -262,8 +262,8 @@ private fun CommentRow(comment: SongComment) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = comment.userName,
-                color = scheme.onSurfaceSecondary,
-                fontSize = 13.sp,
+                color = scheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -272,8 +272,8 @@ private fun CommentRow(comment: SongComment) {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = comment.location,
-                    color = scheme.onSurfaceSecondary.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     maxLines = 1,
                 )
             }
@@ -281,8 +281,8 @@ private fun CommentRow(comment: SongComment) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = comment.dateText,
-                    color = scheme.onSurfaceSecondary.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
             }
         }

@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -49,6 +48,8 @@ import moe.megurine.music.ui.components.GlassMenuOption
 import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.components.SelectionAction
+import moe.megurine.music.ui.components.TopBarIcon
+import moe.megurine.music.ui.components.TopBarSlotGlassButton
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
@@ -59,7 +60,6 @@ import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.utils.sortedForLibrary
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTabRow
@@ -277,26 +277,25 @@ fun LibraryScreen(
         pagerStates = pageStates,
         glassTabBar = true,
         endAction = {
-            // 选择态下顶栏右侧让给多选操作，排序入口隐藏（槽位保留，标题不跳位）。
-            if (!multiSelect) {
-                GlassIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        sortMenuExpanded = !sortMenuExpanded
-                    },
-                    modifier = Modifier.glassPopupAnchor(
-                        anchor = sortAnchor,
-                        cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                        floating = true,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Tune.toImageVector(),
-                        contentDescription = "排序方式",
-                        modifier = Modifier.size(23.dp).glassPopupAnchorContent(sortAnchor),
-                        tint = scheme.onSurface,
-                    )
-                }
+            // 选择态下顶栏右侧让给多选操作（这里没有多选动作），排序钮随槽位动画淡出缩没，
+            // 槽位宽度仍在，标题不会跳位。
+            TopBarSlotGlassButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    sortMenuExpanded = !sortMenuExpanded
+                },
+                modifier = Modifier.glassPopupAnchor(
+                    anchor = sortAnchor,
+                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                    floating = true,
+                ),
+            ) {
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.Tune,
+                    contentDescription = "排序方式",
+                    modifier = Modifier.glassPopupAnchorContent(sortAnchor),
+                    tint = scheme.onSurface,
+                )
             }
         },
         header = {},
@@ -318,9 +317,13 @@ fun LibraryScreen(
                     },
                     backdrop = if (advanced) backdrop else null,
                     modifier = Modifier
-                        .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
-                        .globalTabRowWidth(tabRowWidthLimited)
-                        .padding(bottom = TabRowBottomGap),
+                        .padding(
+                            start = GlassTopAppBarDefaults.HorizontalPadding,
+                            end = GlassTopAppBarDefaults.HorizontalPadding,
+                            top = 12.dp,
+                            bottom = 24.dp,
+                        )
+                        .globalTabRowWidth(tabRowWidthLimited),
                     colors = GlassTabRowDefaults.primaryColors(),
                 )
             }
@@ -388,10 +391,9 @@ fun LibraryScreen(
         expanded = sortMenuExpanded,
         anchor = sortAnchor,
         anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Tune.toImageVector(),
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.Tune,
                 contentDescription = null,
-                modifier = Modifier.size(23.dp),
                 tint = scheme.onSurface,
             )
         },
@@ -430,9 +432,6 @@ private fun LazyListScope.libraryPage(
     onMore: (Song) -> Unit,
     onLongPress: (Song) -> Unit,
 ) {
-    item(key = "library-tabs-space-$page") {
-        Box(Modifier.fillMaxWidth().padding(top = TabRowBottomGap))
-    }
     if (songs.isNotEmpty()) {
         
         itemsIndexed(
