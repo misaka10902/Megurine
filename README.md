@@ -1,30 +1,23 @@
-<div align="center">
-
-<img src="assets/icon.png" alt="寻音图标" width="96">  
-
-# [寻音](https://github.com/misaka10902/HyperMusic)
+# 寻音
 
 <picture>
   <source srcset="assets/Hyperify-Project-Logo-White.webp" media="(prefers-color-scheme: dark)">
   <img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150">
 </picture>
 
-![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc02-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
+![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc04-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
-</div>
-
----
-
 ## 项目简介
 
-寻音是一款基于 Jetpack Compose、Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持在线音源、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
+寻音是一款基于 Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持在线音源、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
 
 **不知道这是不是您想象中的“小米音乐”呢？**
 
 ## 声明
 
+- 本软件谢绝任何在国内平台宣传、引流的行为，开发者保留停止更新并删除仓库的权力。
 - 本软件为免费软件，如您在闲鱼等平台发现有商家兜售本项目，请立即向平台举报。
 - 本项目唯一发布渠道为 GitHub，目前无任何社交账号、群组等联系方式，请谨防上当受骗！
 - 本项目不存储任何音频资源，接口均来自互联网公开资料，仅供技术交流。
