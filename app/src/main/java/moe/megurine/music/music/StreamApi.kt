@@ -1624,6 +1624,20 @@ object StreamApi {
     
     private val resolvedSizeCache = ConcurrentHashMap<String, Long>()
 
+    // 同一首曲子在不同时间可能解析到不同文件（码率回退、CDN 转码），文件大小随之改变。
+    // 缓存是按「虚拟 URL」建的，文件换了而键没换，旧字节会被当成新文件解码，
+    // 表现就是中途跳段、尾部无声。把大小落盘，跨进程重启也能识别这种替换。
+    private val sizePrefs by lazy {
+        HyperApp.instance.getSharedPreferences("stream_size_cache", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun storedStreamSize(key: String): Long =
+        runCatching { sizePrefs.getLong(key, 0L) }.getOrDefault(0L)
+
+    private fun storeStreamSize(key: String, size: Long) {
+        runCatching { sizePrefs.edit().putLong(key, size).apply() }
+    }
+
     
     private fun urlTtlMs(source: String): Long = when (source) {
         BILI_SOURCE -> 90 * 60 * 1000L
@@ -1661,6 +1675,7 @@ object StreamApi {
     fun clearStreamCache() {
         urlCache.clear()
         resolvedSizeCache.clear()
+        runCatching { sizePrefs.edit().clear().apply() }
     }
 
     private fun putStreamUrl(id: String, br: Int, source: String, url: String) {
@@ -1701,11 +1716,28 @@ object StreamApi {
                 rememberStreamDuration(id, size, payload.optInt("br", 0))
 
                 val key = urlKey(id, br, source)
-                val lastSize = resolvedSizeCache[key]
-                if (size > 0L && lastSize != null && lastSize > 0L && lastSize != size) {
-                    MediaCache.removeVirtualKey(HyperApp.instance, streamEndpoint(id, br, source))
+                val endpoint = streamEndpoint(id, br, source)
+                val lastSize = resolvedSizeCache[key] ?: storedStreamSize(key).takeIf { it > 0L }
+                val replaced = size > 0L && lastSize != null && lastSize != size
+                if (replaced) {
+                    // 同一个键指向的文件被换掉了：旧段必须清掉，而且不能再相信这条流的缓存。
+                    MediaCache.removeVirtualKey(HyperApp.instance, endpoint)
+                    MediaCache.markSuspect(HyperApp.instance, endpoint)
                 }
-                if (size > 0L) resolvedSizeCache[key] = size
+                if (size > 0L) {
+                    resolvedSizeCache[key] = size
+                    storeStreamSize(key, size)
+                }
+                if (current != br) {
+                    // 回退到别的码率时，文件与「br 键」对应的内容不是同一份。接口没给 size 时
+                    // 上面那道 size 校验是空转，旧字节就会被当成新文件解码（跳段 / 尾段无声），
+                    // 所以这里直接清段并让这条流绕过缓存。
+                    MediaCache.removeVirtualKey(HyperApp.instance, endpoint)
+                    MediaCache.markSuspect(HyperApp.instance, endpoint)
+                } else if (!replaced) {
+                    // 又解析回原本要的那份文件，恢复正常走缓存。
+                    MediaCache.clearSuspect(HyperApp.instance, endpoint)
+                }
                 putStreamUrl(id, current, source, url)
                 if (current != br) putStreamUrl(id, br, source, url)
                 resolved = url

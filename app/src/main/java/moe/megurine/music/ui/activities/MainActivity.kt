@@ -31,9 +31,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -44,8 +42,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
@@ -76,8 +74,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -144,6 +145,7 @@ import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.music.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.LocalIsWideScreen
@@ -158,16 +160,21 @@ import moe.megurine.music.ui.components.PlaylistLinkImportDialog
 import moe.megurine.music.ui.components.HyperBottomBar
 import moe.megurine.music.ui.components.HyperNavigationRail
 import moe.megurine.music.ui.components.SelectionActionBar
+import moe.megurine.music.ui.components.TopBarSlotGlassButton
+import moe.megurine.music.ui.components.TopBarSlotSwap
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SleepTimerSheet
 import moe.megurine.music.ui.components.TrackMoreSheet
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
+import moe.megurine.music.ui.effects.miuix.LocalCardGlassStyle
 import moe.megurine.music.ui.effects.miuix.LocalPageBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.miuix.rememberCardGlassStyleState
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.HyperMiniPlayer
+import moe.megurine.music.ui.player.HyperPlayerState
 import moe.megurine.music.ui.player.HyperPlayerLayer
 import moe.megurine.music.ui.player.PlayerArtwork
 import moe.megurine.music.ui.player.MiniPlayerHeight
@@ -215,6 +222,7 @@ import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -323,7 +331,11 @@ fun HyperApp() {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 1)) }
+    // 用 State 对象而不是 delegated var。切页相关的读取全部收进下面的小组件：
+    // 只要 HyperApp 本体读一次 selectedTab / isNavigating，每次切 tab 就会触发整个
+    // 主界面重组 —— NavDisplay 的 entry 内容 lambda 是新建的，会连带把 pager 的四个
+    // 页面（横屏是宽版多列网格，最贵）全部重新组合一遍，这就是切导航栏卡顿的来源。
+    val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 1)) }
 
 
     val windowSize = rememberWindowSizeDp()
@@ -373,27 +385,24 @@ fun HyperApp() {
         state = pagerState,
         snapAnimationSpec = PagerNavigationSpringSpec,
     )
-    var navJob by remember { mutableStateOf<Job?>(null) }
-    var isNavigating by remember { mutableStateOf(false) }
+    val navJob = remember { mutableStateOf<Job?>(null) }
+    val isNavigating = remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage, isNavigating) {
-        if (!isNavigating && selectedTab != pagerState.currentPage) {
-            selectedTab = pagerState.currentPage
-        }
-    }
+    // pager 回写 selectedTab 的同步副作用在 TabSwitchEffects 里（它的 key 含 currentPage /
+    // isNavigating，写在 HyperApp 里会让主界面在整段切页动画里反复重组）。
     val selectTab: (Int) -> Unit = { index ->
-        if (index != selectedTab) {
-            navJob?.cancel()
-            selectedTab = index
-            isNavigating = true
-            navJob = scope.launch {
+        if (index != selectedTab.intValue) {
+            navJob.value?.cancel()
+            selectedTab.intValue = index
+            isNavigating.value = true
+            navJob.value = scope.launch {
                 val myJob = coroutineContext.job
                 try {
                     pagerState.springAnimateToPage(index)
                 } finally {
-                    if (navJob == myJob) {
-                        isNavigating = false
-                        if (pagerState.currentPage != index) selectedTab = pagerState.currentPage
+                    if (navJob.value == myJob) {
+                        isNavigating.value = false
+                        if (pagerState.currentPage != index) selectedTab.intValue = pagerState.currentPage
                     }
                 }
             }
@@ -415,10 +424,9 @@ fun HyperApp() {
     var trendSelectedTab by remember { mutableIntStateOf(0) }
 
     val playerState = rememberHyperPlayerState()
-    val playerCoverUrl = playerState.track.coverUrl
-    LaunchedEffect(playerCoverUrl) {
-        if (!playerCoverUrl.isNullOrBlank()) PlayerArtwork.prefetch(playerCoverUrl)
-    }
+    // 封面预取订阅 track.coverUrl 收进独立作用域：写在 body 里会让每首歌切换都重组主界面，
+    // 进而把 pager 四页重新组合一次（自动连播时每首都会来一发）。
+    PlayerCoverPrefetch(playerState)
 
     val navBackStack = remember { navBackStackOf(RootRoute) }
     var routeSeq by remember { mutableStateOf(0L) }
@@ -516,9 +524,13 @@ fun HyperApp() {
         downloadDeleteConfirm != null ||
         showLinkImport || showJsonImport || addMenuExpanded
 
-    LaunchedEffect(selectedTab, overlayVisible) {
-        if (selectedTab != 0 || overlayVisible) hideKeyboard()
-    }
+    TabSwitchEffects(
+        selectedTab = selectedTab,
+        isNavigating = isNavigating,
+        pagerState = pagerState,
+        overlayVisible = overlayVisible,
+        onHideKeyboard = { hideKeyboard() },
+    )
 
     DisposableEffect(context) {
         val owner = context as? androidx.lifecycle.LifecycleOwner
@@ -701,7 +713,11 @@ fun HyperApp() {
     }
 
     val backgroundColor = MiuixTheme.colorScheme.surface
-    val wallpaperActive by WallpaperManager.state.collectAsState()
+    // 只订阅「壁纸怎么画」的三项。整份 WallpaperState 还带着卡片不透明度/模糊，
+    // 在壁纸页拖滑杆时会让整个 MainActivity 重组，这里必须收窄。
+    val wallpaperDisplay by WallpaperManager.displayFlow.collectAsState(
+        initial = WallpaperManager.display(),
+    )
 
     val backdrop = rememberLayerBackdrop {
         drawRect(backgroundColor)
@@ -796,9 +812,20 @@ fun HyperApp() {
         }
     }
 
+    // 弹层采样源：播放页展开时始终取播放页图层，搜索浮层只有在播放页收起时才作为采样源。
+    val sheetBackdrop: Backdrop? = when {
+        playerState.isExpanded -> playerPageLayer
+        searchExpanded -> searchPageBackdrop
+        else -> null
+    }
+
+    // 卡片玻璃参数只在这里订阅一次，卡片通过 CompositionLocal 共享同一份快照。
+    val cardGlassStyle = rememberCardGlassStyleState()
+
     CompositionLocalProvider(
         LocalAdvancedMaterialEnabled provides advancedMaterial,
         LocalActiveBackdrop provides wallpaperBackdrop,
+        LocalCardGlassStyle provides cardGlassStyle,
         LocalPageBackdrop provides activePageLayer,
         LocalFixedWallpaperBackdrop provides wallpaperBackdrop,
         LocalIsWideScreen provides wideScreen,
@@ -834,7 +861,6 @@ fun HyperApp() {
         }
         content(pageLayer)
     }
-
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -891,7 +917,7 @@ fun HyperApp() {
 
                 cornerClipRadius = if (wideScreen) 0.dp else navCornerRadius,
                 dimAmount = 0.5f,
-                backdropColor = if (wallpaperActive.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
+                backdropColor = if (wallpaperDisplay.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
             ),
         ) {
             entry<RootRoute> {
@@ -902,35 +928,26 @@ fun HyperApp() {
     }
 
     val topActionsContent: (@Composable () -> Unit) = {
-        AnimatedContent(
-            targetState = selectionActive,
-            transitionSpec = {
-                // 只做缩放，不做 alpha 淡入淡出：alpha < 1 会把玻璃按钮的圆形阴影
-                // 渲染进按 bounds 裁剪的离屏层，过渡首帧会闪出一个方形灰色阴影。
-                (scaleIn(animationSpec = tween(220), initialScale = 0.9f) togetherWith
-                    scaleOut(animationSpec = tween(140), targetScale = 0.92f))
-                    .using(SizeTransform(clip = false) { _, _ -> tween(200, easing = FastOutSlowInEasing) })
-            },
-            contentAlignment = Alignment.Center,
-            label = "topActions",
-        ) { selecting ->
-            if (selecting) {
-
+        // 普通态与选择态共用一个槽位：旧内容整颗淡出缩没，新内容从小弹回原尺寸，
+        // 槽宽同步插值，「一个动作按钮 / 两个动作按钮」之间是容器在收放。
+        TopBarSlotSwap(
+            selecting = selectionActive,
+            align = Alignment.CenterEnd,
+            selectingContent = {
                 val bar = selectionBar ?: actionsSnapshot
                 val extra = bar?.singleAction
                 val selectAll = bar?.selectAllAction
                 Row {
                     if (selectAll != null) {
-                        GlassIconButton(
+                        TopBarSlotGlassButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 selectAll.onClick()
                             },
                         ) {
-                            Icon(
+                            TopBarIcon(
                                 imageVector = selectAll.icon,
                                 contentDescription = selectAll.label,
-                                modifier = Modifier.size(22.dp),
                                 tint = (selectAll.tint).takeOrElse { MiuixTheme.colorScheme.onSurface },
                             )
                         }
@@ -939,30 +956,28 @@ fun HyperApp() {
                     }
 
                     if (extra != null) {
-                        GlassIconButton(
+                        TopBarSlotGlassButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 extra.onClick()
                             },
                         ) {
-                            Icon(
+                            TopBarIcon(
                                 imageVector = extra.icon,
                                 contentDescription = extra.label,
-                                modifier = Modifier.size(22.dp),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }
                     }
                 }
-            } else {
-                when (selectedTab) {
-
-
+            },
+            normal = {
+                when (selectedTab.intValue) {
                     0 -> Unit
 
                     1 -> Unit
 
-                    2 -> GlassIconButton(
+                    2 -> TopBarSlotGlassButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             addMenuExpanded = !addMenuExpanded
@@ -973,10 +988,10 @@ fun HyperApp() {
                             floating = true,
                         ),
                     ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                        TopBarIcon(
+                            symbol = MiuixIcons.Symbol.Add,
                             contentDescription = "添加歌单",
-                            modifier = Modifier.size(23.dp).glassPopupAnchorContent(addMenuAnchor),
+                            modifier = Modifier.glassPopupAnchorContent(addMenuAnchor),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
@@ -1020,30 +1035,32 @@ fun HyperApp() {
                             },
                             state = helpTooltip,
                         ) {
-                            GlassIconButton(
+                            TopBarSlotGlassButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     scope.launch { helpTooltip.show() }
                                 },
                             ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Help.toImageVector(),
+                                TopBarIcon(
+                                    symbol = MiuixIcons.Symbol.Help,
                                     contentDescription = "操作提示",
-                                    modifier = Modifier.size(22.dp),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
-    
     @Composable
     fun HomeTopBar(tab: Int, glassBackdrop: Backdrop) {
-        val selectionHere = selectionActive && tab == selectedTab
+        // 只有本页「选中/未选中」真正翻转时才需要跟着 selectedTab 变。直接读 selectedTab 会让
+        // 四个页面的顶栏在每次切页时全部重组、重新测量玻璃条带与折叠高度，横屏下这一下就是
+        // 切页的第一帧卡顿；换成 per-tab 的 derivedStateOf 后只有进出两页重组。
+        val selectedHere by remember(tab) { derivedStateOf { selectedTab.intValue == tab } }
+        val selectionHere = selectionActive && selectedHere
         val title = if (selectionHere) {
             "已选择 ${selectionBar?.count ?: 0} 项"
         } else {
@@ -1070,16 +1087,43 @@ fun HyperApp() {
             2 -> playlistScrollBehavior
             else -> settingsScrollBehavior
         }
-        val bandStrength = rememberGlassTopBarBandStrength(
+        // miuix glass components demo 的做法：大标题与 bottomContent 共用同一 heightOffset，
+        // 因此折叠态必须靠 TabRow 自身的留白收紧，才不会把折叠后的顶栏撑得过高。
+        // 展开态保留用户确认的 12 / 24dp，折叠态收敛到 demo 的 6 / 12dp。
+        val bottomContentCollapse = remember(pageScrollBehavior, wideScreen) {
+            derivedStateOf {
+                val state = pageScrollBehavior.state
+                if (wideScreen || state.heightOffsetLimit == 0f) {
+                    0f
+                } else {
+                    state.collapsedFraction.coerceIn(0f, 1f)
+                }
+            }
+        }
+        val collapsed = bottomContentCollapse.value
+        val trendTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
+        val trendTabBottomPadding = 24.dp * (1f - collapsed) + 12.dp * collapsed
+        val rawBandStrength = rememberGlassTopBarBandStrength(
             scrollBehavior = pageScrollBehavior,
             expandable = !wideScreen,
         )
+        // pager 会把四个页面全部绘制（只是被裁到视口外），每条条带都是满宽的渐进模糊；切页时
+        // 四条一起合成是横屏下最大的一笔开销。这里在绘制阶段读一次 pager 位置，完全不可见的
+        // 页面直接不画 —— 它本来就看不见，画面没有任何变化。
+        val bandStrength: () -> Float = {
+            val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+            if (kotlin.math.abs(position - tab) < 0.99f) rawBandStrength() else 0f
+        }
         val tabRowWidthLimited = isTabRowWidthLimited()
         GlassTopBarBandHost(
             backdrop = glassBackdrop,
             advanced = advancedMaterial,
             strength = bandStrength,
-            bottomContentHeight = if (tab == 1) GlassTabRowDefaults.Height + 12.dp else 0.dp,
+            bottomContentHeight = when (tab) {
+                1 -> GlassTabRowDefaults.Height + trendTabTopPadding + trendTabBottomPadding
+                2 -> 12.dp
+                else -> 0.dp
+            },
         ) {
         GlassTopAppBar(
             title = shownTitle,
@@ -1097,26 +1141,28 @@ fun HyperApp() {
             scrollBehavior = pageScrollBehavior,
             titleAlpha = { (if (wideScreen) railState.progress else 1f) * titleFade.value },
             navigationIcon = {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = selectionHere,
-                    enter = scaleIn(tween(200), initialScale = 0.8f),
-                    exit = scaleOut(tween(140), targetScale = 0.85f),
-                ) {
-                    GlassIconButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        exitSelection()
-                    }) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
-                            contentDescription = "取消多选",
-                            modifier = Modifier.size(24.dp),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
+                // 普通态这一格是空的：关闭钮整颗从 0.80 弹回原尺寸出现，
+                // 与右侧动作组同一套手感（见 TopBarSlotSwap）。
+                TopBarSlotSwap(
+                    selecting = selectionHere,
+                    align = Alignment.CenterStart,
+                    normal = {},
+                    selectingContent = {
+                        TopBarSlotGlassButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            exitSelection()
+                        }) {
+                            TopBarIcon(
+                                symbol = MiuixIcons.Symbol.Close1,
+                                contentDescription = "取消多选",
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                )
             },
             actions = {
-                if (tab == selectedTab) topActionsContent()
+                if (selectedHere) topActionsContent()
             },
             bottomContent = {
                 if (tab == 1) {
@@ -1138,12 +1184,15 @@ fun HyperApp() {
                                 .padding(
                                     start = 20.dp,
                                     end = 20.dp,
-                                    bottom = 12.dp,
+                                    top = trendTabTopPadding,
+                                    bottom = trendTabBottomPadding,
                                 )
                                 .globalTabRowWidth(tabRowWidthLimited),
                             colors = GlassTabRowDefaults.primaryColors(),
                         )
                     }
+                } else if (tab == 2) {
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
             },
         )
@@ -1153,7 +1202,7 @@ fun HyperApp() {
                 Scaffold(
                     modifier = Modifier
                         .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-                    containerColor = if (wallpaperActive.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
+                    containerColor = if (wallpaperDisplay.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
                 ) { _ ->
                     Box(
                         modifier = Modifier
@@ -1165,7 +1214,7 @@ fun HyperApp() {
                             modifier = Modifier
                                 .matchParentSize()
                                 .background(
-                                    if (wallpaperActive.hasImage) Color.Transparent else backgroundColor,
+                                    if (wallpaperDisplay.hasImage) Color.Transparent else backgroundColor,
                                 ),
                         )
 
@@ -1197,7 +1246,7 @@ fun HyperApp() {
                                 rememberLayerBackdrop(
                                     backgroundColor = backgroundColor,
                                     onDrawUnderlay = underlay@{
-                                        if (!wallpaperActive.hasImage) return@underlay
+                                        if (!wallpaperDisplay.hasImage) return@underlay
                                         with(wallpaperBackdrop) { drawLayer(graphicsLayer) }
                                     },
                                 )
@@ -1650,11 +1699,9 @@ fun HyperApp() {
         }
 
         if (wideScreen) {
-            HyperNavigationRail(
+            RailSlot(
                 selectedTab = selectedTab,
                 onTabSelected = { index ->
-                    
-                    
                     while (navBackStack.size > 1) navBackStack.removeLastOrNull()
                     selectTab(index)
                 },
@@ -1725,8 +1772,7 @@ fun HyperApp() {
                     exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(160)),
                 ) {
 
-                    val showSearchButton = selectedTab == 0 || selectedTab == 1
-                    HyperBottomBar(
+                    DockSlot(
                         selectedTab = selectedTab,
                         onTabSelected = selectTab,
                         hyperBackdrop = activeBackdrop,
@@ -1740,27 +1786,8 @@ fun HyperApp() {
                                 0f
                             }
                         },
-                        trailingAction = if (showSearchButton) {
-                            {
-                                GlassIconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        searchExpanded = true
-                                    },
-                                    size = BottomFloatingHeight,
-                                    backdrop = if (advancedMaterial) activeBackdrop else null,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
-                                        contentDescription = "搜索",
-                                        modifier = Modifier.size(26.dp),
-                                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                        onSearch = { searchExpanded = true },
+                        searchBackdrop = if (advancedMaterial) activeBackdrop else null,
                     )
                 }
 
@@ -1825,7 +1852,7 @@ fun HyperApp() {
             TrackMoreSheet(
                 song = moreSong,
                 onDismiss = { moreSong = null },
-                backdrop = if (searchExpanded) searchPageBackdrop else null,
+                backdrop = sheetBackdrop,
                 showFavoriteOption = !moreFromFavorites,
                 onPlayNext = {
                     PlaybackController.playNext(it)
@@ -1964,10 +1991,9 @@ fun HyperApp() {
                 expanded = addMenuExpanded,
                 anchor = addMenuAnchor,
                 anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(23.dp),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 },
@@ -2064,18 +2090,14 @@ fun HyperApp() {
             
             CommentsSheet(
                 song = commentsSong,
-                backdrop = if (searchExpanded) {
-                    searchPageBackdrop
-                } else {
-                    activePageLayer.value ?: activeBackdrop
-                },
+                backdrop = sheetBackdrop,
                 onDismiss = { commentsSong = null },
             )
 
             ArtistPickerSheet(
                 song = artistPickerSong,
                 onDismiss = { artistPickerSong = null },
-                backdrop = if (searchExpanded) searchPageBackdrop else null,
+                backdrop = sheetBackdrop,
                 onPick = { name, id ->
                     playerState.collapse()
                     pushRoute(MusicRoute.Artist(name, id))
@@ -2179,6 +2201,107 @@ fun HyperApp() {
             },
         )
     }
+    }
+}
+
+/**
+ * 切页相关状态的订阅隔离层。
+ *
+ * 这两个副作用原本写在 [HyperApp] 的 body 里，key 又是 `selectedTab` / `isNavigating` /
+ * `currentPage`：一次切页会让主界面本体重组两次以上，而 `NavDisplay` 的 entry 内容 lambda
+ * 每次重组都是新实例，于是 `pager` 的四个页面会被整棵重新组合一遍（横屏是宽版多列网格，
+ * 代价最大）。把它们关进这个小组件后，只有这里会重组，主界面与 pager 完全不动。
+ */
+@Composable
+private fun TabSwitchEffects(
+    selectedTab: MutableIntState,
+    isNavigating: State<Boolean>,
+    pagerState: PagerState,
+    overlayVisible: Boolean,
+    onHideKeyboard: () -> Unit,
+) {
+    LaunchedEffect(pagerState.currentPage, isNavigating.value) {
+        if (!isNavigating.value && selectedTab.intValue != pagerState.currentPage) {
+            selectedTab.intValue = pagerState.currentPage
+        }
+    }
+    LaunchedEffect(selectedTab.intValue, overlayVisible) {
+        if (selectedTab.intValue != 0 || overlayVisible) onHideKeyboard()
+    }
+}
+
+/** 导航栏（横屏 rail）的 `selectedTab` 读取隔离层，避免主界面订阅切页状态。 */
+@Composable
+private fun RailSlot(
+    selectedTab: MutableIntState,
+    onTabSelected: (Int) -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenSearch: () -> Unit,
+    state: GlassNavigationRailState,
+    backdrop: Backdrop?,
+) {
+    HyperNavigationRail(
+        selectedTab = selectedTab.intValue,
+        onTabSelected = onTabSelected,
+        onOpenFavorites = onOpenFavorites,
+        onOpenLibrary = onOpenLibrary,
+        onOpenSearch = onOpenSearch,
+        state = state,
+        backdrop = backdrop,
+    )
+}
+
+/** 底部导航栏的 `selectedTab` 读取隔离层（顺带把「要不要搜索按钮」也算在这里）。 */
+@Composable
+private fun DockSlot(
+    selectedTab: MutableIntState,
+    onTabSelected: (Int) -> Unit,
+    hyperBackdrop: Backdrop,
+    widthFraction: Float,
+    offsetY: () -> Float,
+    onSearch: () -> Unit,
+    searchBackdrop: Backdrop?,
+) {
+    val tab = selectedTab.intValue
+    val showSearchButton = tab == 0 || tab == 1
+    HyperBottomBar(
+        selectedTab = tab,
+        onTabSelected = onTabSelected,
+        hyperBackdrop = hyperBackdrop,
+        widthFraction = widthFraction,
+        offsetY = offsetY,
+        trailingAction = if (showSearchButton) {
+            {
+                val haptic = LocalHapticFeedback.current
+                GlassIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSearch()
+                    },
+                    size = BottomFloatingHeight,
+                    backdrop = searchBackdrop,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
+                        contentDescription = "搜索",
+                        modifier = Modifier.size(26.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    )
+}
+
+/** 播放封面预取的订阅隔离层：避免每首歌切换都触发主界面重组。 */
+@Composable
+private fun PlayerCoverPrefetch(state: HyperPlayerState) {
+    val url = state.track.coverUrl
+    LaunchedEffect(url) {
+        if (!url.isNullOrBlank()) PlayerArtwork.prefetch(url)
     }
 }
 

@@ -11,14 +11,9 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -94,6 +89,10 @@ import moe.megurine.music.music.fixedWallpaperRegion
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.TopBarSlotGlassButton
+import moe.megurine.music.ui.components.TopBarSlotSwap
+import moe.megurine.music.ui.components.TopBarIcon
+import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassMenuEntry
@@ -140,6 +139,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -214,7 +214,8 @@ internal fun DetailPage(
 
     listModifier: Modifier = Modifier,
     endAction: (@Composable () -> Unit)? = null,
-    endActionKey: Any? = null,
+    /** 多选态下的右侧动作；与 [endAction] 一起交给同一套槽位动画做交叉缩放。 */
+    endActionSelecting: (@Composable () -> Unit)? = null,
     endActionWidth: Dp = 44.dp,
     multiSelect: Boolean = false,
 
@@ -366,42 +367,54 @@ internal fun DetailPage(
     }
 
     val navIcon: @Composable () -> Unit = {
-        androidx.compose.animation.AnimatedContent(
-            targetState = multiSelect,
-            transitionSpec = {
-                (scaleIn(animationSpec = tween(150), initialScale = 0.9f) togetherWith
-                    scaleOut(animationSpec = tween(120), targetScale = 0.9f))
-                    .using(SizeTransform(clip = false))
+        // 整颗圆钮参与切换：返回钮淡出缩没，关闭钮从 0.80 弹回原尺寸。
+        // 之前给按钮加 fadeIn/fadeOut 会把玻璃阴影裁成方影，现在淡出交给
+        // surfaceAlpha（见 TopBarSlotSwap）。
+        TopBarSlotSwap(
+            selecting = multiSelect,
+            align = Alignment.CenterStart,
+            normal = {
+                TopBarSlotGlassButton(onClick = onBack) {
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.ChevronBackward,
+                        contentDescription = "返回",
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
             },
-            label = "detailNavIcon",
-        ) { selecting ->
-            GlassIconButton(
-                onClick = {
-                    if (selecting && onExitMultiSelect != null) onExitMultiSelect() else onBack()
-                },
-            ) {
-                Icon(
-                    imageVector = if (selecting) MiuixIcons.Symbol.Close1.toImageVector() else MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                    contentDescription = if (selecting) "退出多选" else "返回",
-                    modifier = Modifier.size(24.dp),
-                    tint = MiuixTheme.colorScheme.onSurface,
-                )
-            }
-        }
+            selectingContent = {
+                TopBarSlotGlassButton(onClick = { (onExitMultiSelect ?: onBack)() }) {
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.Close1,
+                        contentDescription = "退出多选",
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+            },
+        )
     }
     val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        val hasAction = endAction != null
-        AnimatedContent(
-            targetState = endActionKey ?: title,
-            modifier = if (hasAction) Modifier.width(endActionWidth) else Modifier,
-            transitionSpec = {
-                (scaleIn(animationSpec = tween(190), initialScale = 0.92f) togetherWith
-                    scaleOut(animationSpec = tween(140), targetScale = 0.92f))
-                    .using(SizeTransform(clip = false))
-            },
-            contentAlignment = Alignment.Center,
-            label = "detailEndAction",
-        ) { endAction?.invoke() }
+        // 右侧动作和左侧返回钮用同一套槽位动画：整颗圆钮淡出缩没、再从很小长回来。
+        // 之前这里用 AnimatedContent + scaleIn/scaleOut，淡入淡出走的是 alpha 离屏层，
+        // 玻璃阴影被按 bounds 裁掉，长按进入多选的一瞬间会露出方角，和左边的手感也对不上。
+        if (endAction != null || endActionSelecting != null) {
+            TopBarSlotSwap(
+                selecting = multiSelect,
+                align = Alignment.CenterEnd,
+                normal = {
+                    Box(
+                        modifier = Modifier.width(endActionWidth),
+                        contentAlignment = Alignment.Center,
+                    ) { endAction?.invoke() }
+                },
+                selectingContent = {
+                    Box(
+                        modifier = Modifier.width(endActionWidth),
+                        contentAlignment = Alignment.Center,
+                    ) { endActionSelecting?.invoke() }
+                },
+            )
+        }
     }
 
     Scaffold(
@@ -414,14 +427,15 @@ internal fun DetailPage(
         },
         topBar = {
             val bandStrength = rememberGlassTopBarBandStrength(
-                scrollBehavior = if (glassTabBar) null else scrollBehavior,
-                expandable = !glassTabBar && !compactTitle && !isWideScreen,
+                scrollBehavior = scrollBehavior,
+                expandable = !compactTitle && !isWideScreen,
                 isContentScrolled = pageScrolled,
             )
             GlassTopBarBandHost(
                 backdrop = backdrop,
                 advanced = advancedMaterial,
                 strength = bandStrength,
+                bottomContentHeight = if (glassTabBar) GlassTabRowDefaults.Height + 36.dp else null,
             ) {
             if (glassTabBar) {
                 
@@ -430,15 +444,17 @@ internal fun DetailPage(
                 
                 GlassTopAppBar(
                     title = shownTitle,
-                    largeTitle = "",
+                    largeTitle = shownTitle,
                     contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
                     subtitle = "",
-                    expandable = false,
+                    // 与首页趋势页一致：TabRow 作为 bottomContent 时同样允许大标题折叠。
+                    expandable = !compactTitle && !isWideScreen,
                     isContentScrolled = pageScrolled,
                     backdrop = backdrop,
                     progressiveBlur = false,
                     bandBrush = GlassTopBarBandDefaults.TransparentBrush,
                     bandOverhang = 0.dp,
+                    scrollBehavior = scrollBehavior,
                     titleAlpha = {
                         titleSwap.value * if (multiSelect) selectionTitleAlpha.value else 1f
                     },
@@ -535,7 +551,9 @@ internal fun DetailPage(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
-                                            .then(if (glassTabBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
+                                            // 与首页趋势页一致：pager 页同样连接折叠连接，解除原先
+                                            // glassTabBar 分支的折叠限制（顶栏不再被写死为固定高度）。
+                                            .nestedScroll(scrollBehavior.nestedScrollConnection)
                                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                                         contentPadding = PaddingValues(
                                             bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
@@ -710,7 +728,7 @@ fun PlaylistDetailScreen(
                 ),
                 selectAllAction = SelectionAction(
                     label = if (allSelected) "取消全选" else "全选",
-                    icon = MiuixIcons.Symbol.SelectAll.toImageVector(),
+                    icon = MiuixIcons.Symbol.SelectAll.toTopBarVector(),
                     tint = if (allSelected) scheme.primary else Color.Unspecified,
                 ) { toggleSelectAll() },
                 onExit = { exitSelect() },
@@ -734,22 +752,21 @@ fun PlaylistDetailScreen(
     val menuAnchor = rememberGlassPopupAnchor()
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val topEndAction: (@Composable () -> Unit)? = if (multiSelect) {
-        {
-            GlassIconButton(
-                onClick = { toggleSelectAll() },
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.SelectAll.toImageVector(),
-                    contentDescription = if (allSelected) "取消全选" else "全选",
-                    modifier = Modifier.size(22.dp),
-                    tint = (if (allSelected) scheme.primary else Color.Unspecified).takeOrElse { MiuixTheme.colorScheme.onSurface },
-                )
-            }
+    val topSelectAllAction: @Composable () -> Unit = {
+        TopBarSlotGlassButton(
+            onClick = { toggleSelectAll() },
+        ) {
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.SelectAll,
+                contentDescription = if (allSelected) "取消全选" else "全选",
+                tint = (if (allSelected) scheme.primary else Color.Unspecified).takeOrElse { MiuixTheme.colorScheme.onSurface },
+            )
         }
-    } else if (songs.isNotEmpty()) {
+    }
+
+    val topEndAction: (@Composable () -> Unit)? = if (songs.isNotEmpty()) {
         {
-            GlassIconButton(
+            TopBarSlotGlassButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     menuExpanded = !menuExpanded
@@ -760,10 +777,10 @@ fun PlaylistDetailScreen(
                     floating = true,
                 ),
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多操作",
-                    modifier = Modifier.size(23.dp).glassPopupAnchorContent(menuAnchor),
+                    modifier = Modifier.glassPopupAnchorContent(menuAnchor),
                     tint = scheme.onSurface,
                 )
             }
@@ -785,7 +802,7 @@ fun PlaylistDetailScreen(
 
         listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() },
         endAction = topEndAction,
-        endActionKey = multiSelect,
+        endActionSelecting = topSelectAllAction,
         endActionWidth = endActionWidth,
         multiSelect = multiSelect,
         selectionCount = selectedIds.size,
@@ -817,7 +834,7 @@ fun PlaylistDetailScreen(
                         NetCover(
                             url = cover,
                             modifier = Modifier.size(96.dp),
-                            corner = 22.dp,
+                            corner = 18.dp,
                             maxSize = CoverSize.SMALL.decode,
                         )
                     }
@@ -835,8 +852,8 @@ fun PlaylistDetailScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "${songs.size} 首歌曲",
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 13.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -887,10 +904,9 @@ fun PlaylistDetailScreen(
         expanded = menuExpanded,
         anchor = menuAnchor,
         anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.More,
                 contentDescription = null,
-                modifier = Modifier.size(23.dp),
                 tint = scheme.onSurface,
             )
         },
@@ -1015,7 +1031,7 @@ fun FavoritesScreen(
                 ),
                 selectAllAction = SelectionAction(
                     label = if (allSelected) "取消全选" else "全选",
-                    icon = MiuixIcons.Symbol.SelectAll.toImageVector(),
+                    icon = MiuixIcons.Symbol.SelectAll.toTopBarVector(),
                     tint = if (allSelected) scheme.primary else Color.Unspecified,
                 ) { toggleSelectAll() },
                 onExit = { exitSelect() },
@@ -1046,39 +1062,33 @@ fun FavoritesScreen(
         listState = listState,
 
         listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() },
-        endAction = if (multiSelect) {
-            {
-                GlassIconButton(
-                    onClick = { toggleSelectAll() },
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.SelectAll.toImageVector(),
-                        contentDescription = if (allSelected) "取消全选" else "全选",
-                        modifier = Modifier.size(22.dp),
-                        tint = (if (allSelected) scheme.primary else Color.Unspecified)
-                            .takeOrElse { scheme.onSurface },
-                    )
-                }
-            }
-        } else {
-            {
-                GlassIconButton(
-                    onClick = {
-                        if (songs.isEmpty()) return@GlassIconButton
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onPlay(songs, 0)
-                    },
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Play.toImageVector(),
-                        contentDescription = "播放全部",
-                        modifier = Modifier.size(23.dp),
-                        tint = scheme.onSurface,
-                    )
-                }
+        endAction = {
+            TopBarSlotGlassButton(
+                onClick = {
+                    if (songs.isEmpty()) return@TopBarSlotGlassButton
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onPlay(songs, 0)
+                },
+            ) {
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.Play,
+                    contentDescription = "播放全部",
+                    tint = scheme.onSurface,
+                )
             }
         },
-        endActionKey = multiSelect,
+        endActionSelecting = {
+            TopBarSlotGlassButton(
+                onClick = { toggleSelectAll() },
+            ) {
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.SelectAll,
+                    contentDescription = if (allSelected) "取消全选" else "全选",
+                    tint = (if (allSelected) scheme.primary else Color.Unspecified)
+                        .takeOrElse { scheme.onSurface },
+                )
+            }
+        },
         header = {
             Column(
                 modifier = Modifier
@@ -1102,8 +1112,8 @@ fun FavoritesScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "${songs.size} 首歌曲",
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 13.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -1353,10 +1363,9 @@ fun AlbumScreen(
                     onPlay(songs, 0)
                 },
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.Play,
                     contentDescription = "播放全部",
-                    modifier = Modifier.size(23.dp),
                     tint = scheme.onSurface,
                 )
             }
@@ -1371,7 +1380,7 @@ fun AlbumScreen(
                 NetCover(
                     url = cover,
                     modifier = Modifier.size(96.dp),
-                    corner = 22.dp,
+                    corner = 18.dp,
                     maxSize = CoverSize.MEDIUM.decode,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -1396,8 +1405,8 @@ fun AlbumScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "${songs.size} 首歌曲" + if (publishDate.isNotBlank()) " · $publishDate" else "",
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 13.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -1429,6 +1438,7 @@ fun AlbumScreen(
                         onMore = { onMore(song) },
                         showCover = false,
                         showAlbum = false,
+                        trackNumber = index + 1,
                         contentPadding = if (columns == 2) {
                             PaddingValues(vertical = 8.dp)
                         } else {
@@ -1449,9 +1459,9 @@ internal fun EmptyCoverCard(
     icon: ImageVector,
     iconAlpha: Float,
 ) {
-    val shape = rememberSquircleShape(22.dp)
+    val shape = rememberSquircleShape(18.dp)
     Card(
-        cornerRadius = 22.dp,
+        cornerRadius = 18.dp,
         modifier = Modifier.size(96.dp).cardGlass(shape),
         insideMargin = PaddingValues(0.dp),
         colors = cardGlassColors(),

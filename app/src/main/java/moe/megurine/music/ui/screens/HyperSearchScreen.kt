@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -66,6 +65,8 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
+import moe.megurine.music.ui.utils.searchTopInsets
+import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.music.LocalRailContentInset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -129,6 +130,8 @@ fun ColumnScope.HyperSearchScreen(
 
     val density = LocalDensity.current
     val wideScreen = LocalIsWideScreen.current
+    // 歌曲列表的分页触发要按「行号」比对，行列数得在组合层取，不能放进 LaunchedEffect 里。
+    val searchSongColumns = songColumns()
     // Landscape with the rail collapsed: the rail capsule sits in the status bar strip, so the
     // search chrome starts below it. Added to content padding instead of shrinking the content
     // (the old behaviour), so results still scroll all the way through the top of the screen.
@@ -142,8 +145,10 @@ fun ColumnScope.HyperSearchScreen(
     } else {
         0.dp
     }
-    val searchBarBottom =
-        with(density) { WindowInsets.statusBars.getTop(density).toDp() } + 52.dp + railTopShift
+    // 与浮层的搜索框用同一套顶部避让（系统栏 ∪ 窗口标题栏 ∪ 挖孔），
+    // 小窗 / 平板上结果列表才不会钻到窗口标题栏或搜索框底下。
+    val searchTopInset = with(density) { searchTopInsets().getTop(density).toDp() }
+    val searchBarBottom = searchTopInset + 52.dp + railTopShift
 
     val searchCutout = WindowInsets.displayCutout.asPaddingValues()
     val searchCutoutStart = searchCutout.calculateStartPadding(LayoutDirection.Ltr)
@@ -179,7 +184,10 @@ fun ColumnScope.HyperSearchScreen(
 
             songs = sList
             page = 1
-            noMore = sList.size < 30
+            // 不能拿合并去重后的条数判断「到底」：多源搜索会按「歌名+歌手」去重，
+            // 网易云本身也会把同一首歌的不同版本合并，30 条原始结果去重后常常不到 30，
+            // 一旦在这里写死 noMore，后面就再也翻不了页。真正的末尾由翻页请求返回空来判定。
+            noMore = sList.isEmpty()
             if (kw != searchedKeyword) category = 0
             searchedKeyword = kw
             SearchHistoryStore.add(kw)
@@ -194,7 +202,8 @@ fun ColumnScope.HyperSearchScreen(
             if (my != searchSeq.get()) return
             playlists = pList
             playlistPage = 1
-            playlistsNoMore = pList.size < 30
+            playlistsNoMore = pList.isEmpty()
+            loadingMore = false
             loadingMorePlaylists = false
         } finally {
 
@@ -206,13 +215,20 @@ fun ColumnScope.HyperSearchScreen(
     }
 
     fun loadMoreSongs() {
-        if (loadingMore || loading || noMore || searchedKeyword.isBlank()) return
+        if (loadingMore || loading || noMore) return
+        val kw = searchedKeyword
+        if (kw.isBlank()) return
         loadingMore = true
         scope.launch {
-            val next = runCatching { StreamApi.searchSongs(searchedKeyword, 30, page + 1) }
+            val next = runCatching { StreamApi.searchSongs(kw, 30, page + 1) }
                 .getOrElse { emptyList() }
+            // 请求期间用户可能已经换了关键词：这一页属于旧搜索，不能并进新列表。
+            if (kw != searchedKeyword) {
+                loadingMore = false
+                return@launch
+            }
             val fresh = next.filter { n -> songs.none { it.id == n.id } }
-            if (next.isEmpty() || fresh.isEmpty()) {
+            if (fresh.isEmpty()) {
                 noMore = true
             } else {
                 songs = songs + fresh
@@ -223,12 +239,18 @@ fun ColumnScope.HyperSearchScreen(
     }
 
     fun loadMorePlaylists() {
-        if (loadingMorePlaylists || loading || playlistsNoMore || searchedKeyword.isBlank()) return
+        if (loadingMorePlaylists || loading || playlistsNoMore) return
+        val kw = searchedKeyword
+        if (kw.isBlank()) return
         loadingMorePlaylists = true
         scope.launch {
             val next = runCatching {
-                StreamApi.searchPlaylists(searchedKeyword, 30, playlistPage * 30)
+                StreamApi.searchPlaylists(kw, 30, playlistPage * 30)
             }.getOrElse { emptyList() }
+            if (kw != searchedKeyword) {
+                loadingMorePlaylists = false
+                return@launch
+            }
             val fresh = next.filter { n -> playlists.none { it.id == n.id } }
             if (fresh.isEmpty()) {
                 playlistsNoMore = true
@@ -271,21 +293,21 @@ fun ColumnScope.HyperSearchScreen(
         snapshotFlow { pagerState.currentPage }.collect { category = it }
     }
 
-    LaunchedEffect(songListState, songs.size) {
+    LaunchedEffect(songListState, songs.size, searchSongColumns) {
         snapshotFlow { songListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last ->
-                if (searched && songs.isNotEmpty() && last >= songs.size - 6) {
-                    loadMoreSongs()
-                }
+                // 列表是按 columns 分组后再放进 LazyColumn 的，可见项 index 是「行号」而不是歌号；
+                // 横屏/平板是两列，直接拿行号和歌曲总数比较永远不会触发，分页就此卡死。
+                val rows = (songs.size + searchSongColumns - 1) / searchSongColumns
+                if (rows > 0 && last >= rows - 4) loadMoreSongs()
             }
     }
 
     LaunchedEffect(playlistListState, playlists.size) {
         snapshotFlow { playlistListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last ->
-                if (searched && playlists.isNotEmpty() && last >= playlists.size - 4) {
-                    loadMorePlaylists()
-                }
+                val rows = playlists.size
+                if (rows > 0 && last >= rows - 4) loadMorePlaylists()
             }
     }
 

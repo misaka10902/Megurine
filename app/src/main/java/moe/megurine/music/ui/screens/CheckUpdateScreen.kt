@@ -71,9 +71,9 @@ import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.MarkdownText
 import moe.megurine.music.ui.effects.glass.AuroraBackground
-import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.basic.Button
@@ -122,6 +122,11 @@ fun CheckUpdateScreen(
     val moreAnchor = rememberGlassPopupAnchor()
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var includePrerelease by remember { mutableStateOf(UpdateChecker.includePrerelease(context)) }
+
+    // 更新页本身是纯色 surface，页面层（NavPage 的 pageLayer）里没有任何内容被记录，
+    // 弹层直接采样它会拿到一张空纹理 —— 玻璃只剩阴影、形状整个消失。这里单独录一层
+    // 「surface 底 + 本页内容」，弹层采它才拿得到更新页自己的画面。
+    val popupSourceBackdrop = rememberLayerBackdrop()
 
     var checking by remember { mutableStateOf(true) }
     var result by remember { mutableStateOf<UpdateCheckResult?>(null) }
@@ -199,6 +204,17 @@ fun CheckUpdateScreen(
         }
     }
 
+    // 整页（含顶栏）录进 popupSourceBackdrop：弹层无论落在哪一段采样到的都是本页画面。
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(popupSourceBackdrop),
+    ) {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .background(scheme.surface),
+    )
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = scheme.surface,
@@ -223,12 +239,11 @@ fun CheckUpdateScreen(
                     titleAlpha = { titleAlpha },
                     navigationIcon = {
                         GlassIconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = scheme.onSurface,
-                            )
+                        TopBarIcon(
+                            symbol = MiuixIcons.Symbol.ChevronBackward,
+                            contentDescription = null,
+                            tint = scheme.onSurface,
+                        )
                         }
                     },
                     actions = {
@@ -243,12 +258,10 @@ fun CheckUpdateScreen(
                                 floating = true,
                             ),
                         ) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                            TopBarIcon(
+                                symbol = MiuixIcons.Symbol.More,
                                 contentDescription = null,
-                                modifier = Modifier
-                                    .size(23.dp)
-                                    .glassPopupAnchorContent(moreAnchor),
+                                modifier = Modifier.glassPopupAnchorContent(moreAnchor),
                                 tint = scheme.onSurface,
                             )
                         }
@@ -354,20 +367,20 @@ fun CheckUpdateScreen(
             }
         }
     }
+    }
 
     GlassMenuSectionsPopup(
         expanded = moreMenuExpanded,
         anchor = moreAnchor,
         anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.More,
                 contentDescription = null,
-                modifier = Modifier.size(23.dp),
                 tint = scheme.onSurface,
             )
         },
-        // 与音乐库页同一套弹出逻辑：采样壁纸层（更新页自身是纯 surface，采页面层会是空白）。
-        backdrop = LocalActiveBackdrop.current,
+        // 采样更新页自身（surface + 本页内容），不再采壁纸层。
+        backdrop = popupSourceBackdrop,
         onDismiss = { moreMenuExpanded = false },
         sections = listOf(
             GlassMenuSection(

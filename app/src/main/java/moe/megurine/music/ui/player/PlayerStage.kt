@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.LyricLine
-import moe.megurine.music.music.NetCover
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -53,6 +52,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 private const val CoverFadeSpecMs = 320
+
+/**
+ * 外部指定的封面可见矩形：沉浸封面把封面缩到顶部小图后，
+ * 飞行层要从小图位置起飞，不能再按布局位置（满屏封面）算。
+ */
+internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 private const val CoverPage = 0
 private const val LyricPage = 1
 private const val PagerSnapThreshold = 0.15f
@@ -82,6 +87,8 @@ internal fun PlayerStage(
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit = {},
+    coverFlipEnabled: Boolean = false,
+    coverFlipDirection: Int = 1,
 ) {
 
     Crossfade(
@@ -121,6 +128,8 @@ internal fun PlayerStage(
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
                 onPageProgress = onPageProgress,
+                coverFlipEnabled = coverFlipEnabled,
+                coverFlipDirection = coverFlipDirection,
             )
         } else {
             SwipeSwitchStage(
@@ -146,6 +155,8 @@ internal fun PlayerStage(
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
                 onPageProgress = onPageProgress,
+                coverFlipEnabled = coverFlipEnabled,
+                coverFlipDirection = coverFlipDirection,
             )
         }
     }
@@ -175,6 +186,8 @@ private fun SwipeSwitchStage(
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
+    coverFlipEnabled: Boolean = false,
+    coverFlipDirection: Int = 1,
 ) {
     val pagerState = rememberPagerState(
         initialPage = if (showLyrics) LyricPage else CoverPage,
@@ -223,6 +236,8 @@ private fun SwipeSwitchStage(
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
                 onTap = null,
+                flipEnabled = coverFlipEnabled,
+                flipDirection = coverFlipDirection,
             )
         } else {
             PlayerLyricLayer(
@@ -264,6 +279,8 @@ private fun TapSwitchStage(
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
+    coverFlipEnabled: Boolean = false,
+    coverFlipDirection: Int = 1,
 ) {
     LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
     Crossfade(
@@ -297,6 +314,8 @@ private fun TapSwitchStage(
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
                 onTap = if (allowLyricSwitch) ({ onShowLyricsChange(true) }) else null,
+                flipEnabled = coverFlipEnabled,
+                flipDirection = coverFlipDirection,
             )
         }
     }
@@ -316,6 +335,16 @@ internal fun PlayerCoverLayer(
     fixedSize: Dp? = null,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    boundsOverride: (() -> ArtworkOverride?)? = null,
+    // 页面漂移的「让出比例」：0 = 由本层抵消漂移（原有行为），1 = 完全交给调用方处理。
+    // 沉浸封面的歌词页里封面是标题行的一员，漂移由外层统一给，这里让出抵消，
+    // 否则内层的 -contentDriftY 会把外层补的跟随量抵掉，封面就会比标题行掉得快。
+    pageDriftWeight: () -> Float = { 0f },
+    // 收起播放页时，让页面封面额外叠加「歌词标题」那条淡出曲线。
+    // 沉浸滑动歌词页的小封面属于标题行，必须和标题一起消失，不能只靠内容层淡出。
+    pageFadeWeight: () -> Float = { 0f },
+    flipEnabled: Boolean = false,
+    flipDirection: Int = 1,
 ) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -341,6 +370,16 @@ internal fun PlayerCoverLayer(
         val layoutRect = remember { mutableStateOf(Rect.Zero) }
 
         fun report(scale: Float) {
+            val override = boundsOverride?.invoke()
+            if (override != null) {
+                if (sheet.pageArtworkBounds != override.bounds) {
+                    sheet.pageArtworkBounds = override.bounds
+                }
+                if (abs(sheet.pageArtworkCorner - override.corner) > 0.15f) {
+                    sheet.pageArtworkCorner = override.corner
+                }
+                return
+            }
             val rect = layoutRect.value
             if (rect.width <= 0f || rect.height <= 0f) return
             val applied = scale.coerceIn(0.05f, 1f)
@@ -375,14 +414,14 @@ internal fun PlayerCoverLayer(
                 .graphicsLayer {
                     alpha = if (sharedArtwork) 0f else 1f
                     val p = sheet.progress.coerceIn(0f, 1f)
+                    val fadeWeight = pageFadeWeight().coerceIn(0f, 1f)
+                    if (fadeWeight > 0f) {
+                        alpha *= lerpF(1f, easeInCubic((p - 0.1f) / 0.5f), fadeWeight)
+                    }
                     if (flyable) {
-                        
-                        
-                        
-                        
-                        translationY = -sheet.contentDriftY(p)
+                        val yield = pageDriftWeight().coerceIn(0f, 1f)
+                        translationY = -sheet.contentDriftY(p) * (1f - yield)
                     } else {
-                        
                         alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
@@ -412,6 +451,9 @@ internal fun PlayerCoverLayer(
                 track = track,
                 pageCorner = pageCorner,
                 coverScale = coverScale,
+                circular = circular,
+                flipEnabled = flipEnabled,
+                flipDirection = flipDirection,
                 onTap = onTap,
             )
         }
@@ -470,6 +512,9 @@ private fun CoverArt(
     track: PlayerTrack,
     pageCorner: Dp,
     coverScale: Float,
+    circular: Boolean,
+    flipEnabled: Boolean,
+    flipDirection: Int,
     onTap: (() -> Unit)?,
 ) {
     Box(
@@ -487,19 +532,16 @@ private fun CoverArt(
         contentAlignment = Alignment.Center,
     ) {
         if (track.hasSong) {
-            Crossfade(
-                targetState = track.coverUrl ?: "",
-                animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
-                label = "albumCrossfade",
-            ) { url ->
-                NetCover(
-                    url = url,
-                    modifier = Modifier.fillMaxSize(),
-                    corner = pageCorner,
-                    contentDescription = track.title,
-                    maxSize = CoverSize.LARGE.decode,
-                )
-            }
+            FlippingCover(
+                url = track.coverUrl,
+                enabled = flipEnabled,
+                direction = flipDirection,
+                circular = circular,
+                corner = pageCorner,
+                contentDescription = track.title,
+                maxSize = CoverSize.LARGE.decode,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -526,14 +568,14 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false)
         Image(
             imageVector = MiuixIcons.Symbol.AfterSalesPolicy.toImageVector(SymbolWeights.Demibold),
             contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            colorFilter = ColorFilter.tint(PlayerPagePalette.secondary.copy(alpha = 0.7f)),
+            modifier = Modifier.size(56.dp),
+            colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.disabledOnSecondaryVariant),
         )
         Spacer(Modifier.height(14.dp))
         Text(
             text = if (loading) "加载歌词中..." else "没有歌词",
-            color = PlayerPagePalette.secondary,
-            fontSize = 15.sp,
+            color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
+            fontSize = 17.sp,
         )
     }
 }

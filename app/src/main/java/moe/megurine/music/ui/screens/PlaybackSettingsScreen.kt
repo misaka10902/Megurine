@@ -181,7 +181,6 @@ fun PlaybackSettingsScreen(
                     )
                     SwitchPreference(
                         title = "高精度输出",
-                        summary = "启用32位浮点音频输出，保留低位深信息，切换时播放会短暂中断，且该功能会导致手机功耗增加，请酌情使用",
                         checked = musicSettings.highPrecisionOutput,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)

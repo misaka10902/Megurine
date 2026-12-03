@@ -105,9 +105,22 @@ fun HyperPlayerLayer(
 
         val glassVisible by remember { derivedStateOf { sheet.progress < PlayerSheetSpec.HandoffEnd } }
         val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
-        val artworkAreaReady by remember {
+        val artworkAreaReady by remember(settings.immersiveCover, settings.lyricSwitchOnTap) {
             derivedStateOf {
-                sheet.isTransitionActive &&
+                // 方向判断必须在 derivedStateOf 内部直接读 State。提成外层普通 val 时，
+                // lambda 会把它捕获成首次组合的冻结值，方向再也不随 targetOpen 切换，就变成
+                // 「有飞入就错位 / 不错位就没飞入」的二选一。用 isCollapsing 而非 targetOpen，
+                // 是因为慢速下拉时 targetOpen 要等松手才翻转，期间仍是展开态会让飞行层继续画。
+                // 沉浸封面收起歌词页时停画飞行封面，两种情况：
+                //  - 滑动切换：小图锚定到标题行（pageArtworkAnchored）；
+                //  - 点击切换：封面不缩放不锚定，用 immersiveTapLyrics 标记当前在歌词页。
+                // 两者都不该在收起时另画一张飞入封面盖在歌词上，改由页面封面随内容淡出、
+                // 后半段播放条封面渐显（与非沉浸歌词页下滑关闭一致）。
+                val immersiveLyricsCollapsing = settings.immersiveCover && sheet.isCollapsing &&
+                    ((!settings.lyricSwitchOnTap && sheet.pageArtworkAnchored) ||
+                        (settings.lyricSwitchOnTap && sheet.immersiveTapLyrics))
+                !immersiveLyricsCollapsing &&
+                    sheet.isTransitionActive &&
                     sheet.progress > 0.0005f &&
                     sheet.pageProgress < 0.5f &&
                     sheet.barArtworkBounds.width > 0f &&
@@ -149,6 +162,11 @@ fun HyperPlayerLayer(
                                     CornerSize(corner),
                                     CornerSize(corner),
                                     CornerSize(corner),
+                                    // 默认 smoothing=1 时 shader 会在胶囊展成矩形途中从圆形角
+                                    // 切到连续角（squircle），与下面 Compose 的 circular 裁剪
+                                    // 轮廓对不上，外圈就会在切换那一帧跳一下。固定 0 让玻璃
+                                    // 轮廓全程等于圆形角：胶囊态本来就退化成圆角，不受影响。
+                                    smoothing = 0f,
                                 ),
                                 enabled = advancedMaterial,
                             ),
@@ -247,7 +265,7 @@ private fun rememberDeviceCornerPx(): Float {
 }
 
 @Composable
-private fun rememberUsesScreenCorners(): Boolean {
+internal fun rememberUsesScreenCorners(): Boolean {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     return remember(context, configuration.screenWidthDp, configuration.screenHeightDp) {
@@ -277,6 +295,8 @@ private fun FlyingArtwork(
 ) {
     val bar = sheet.barArtworkBounds
     if (bar.width <= 0f || bar.height <= 0f) return
+    // 在组合期读一次，锚定状态变化时能正常重组；下面的 graphicsLayer 里每帧只重绘。
+    val anchored = sheet.pageArtworkAnchored
     val density = LocalDensity.current
     val width = with(density) { bar.width.toDp() }
     val height = with(density) { bar.height.toDp() }
@@ -292,16 +312,26 @@ private fun FlyingArtwork(
                 .graphicsLayer {
                     val progress = sheet.progress.coerceIn(0f, 1f)
                     val target = sheet.pageArtworkBounds
-                    val centerX = lerpF(bar.center.x, target.center.x, easeOutCubic(progress))
+                    // 歌词页的小图就是标题行的一员：不做任何飞入/下落曲线，
+                    // 位置、尺寸、圆角全部钉在布局位置上，只叠加与标题行同一条 contentDriftY。
+                    val centerX = if (anchored) {
+                        target.center.x
+                    } else {
+                        lerpF(bar.center.x, target.center.x, easeOutCubic(progress))
+                    }
                     val vertical = lerpF(easeInCubic(progress), progress, 0.4f)
-                    val centerY = lerpF(bar.center.y, target.center.y, vertical)
+                    val centerY = if (anchored) {
+                        target.center.y + sheet.contentDriftY(progress)
+                    } else {
+                        lerpF(bar.center.y, target.center.y, vertical)
+                    }
                     val scale = if (target.width > 0f) {
-                        lerpF(1f, target.width / bar.width, progress)
+                        if (anchored) target.width / bar.width else lerpF(1f, target.width / bar.width, progress)
                     } else {
                         1f
                     }
                     val targetCorner = sheet.pageArtworkCorner.takeIf { it > 0f } ?: barCorner
-                    val corner = lerpF(barCorner, targetCorner, progress)
+                    val corner = if (anchored) targetCorner else lerpF(barCorner, targetCorner, progress)
                     scaleX = scale
                     scaleY = scale
                     translationX = centerX - bar.center.x

@@ -79,7 +79,7 @@ object MediaCache {
             .setCache(cache(context))
             .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return LocalAwareDataSource.Factory(cached, upstream)
+        return LocalAwareDataSource.Factory(context.applicationContext, cached, upstream)
     }
 
     fun usageBytes(context: Context): Long {
@@ -105,6 +105,7 @@ object MediaCache {
             val c = cache(context)
             c.keys.toList().forEach { key -> c.removeResource(key) }
         }
+        clearSuspects(context)
         StreamApi.clearStreamCache()
     }
 
@@ -112,7 +113,99 @@ object MediaCache {
 
     fun removeVirtualKey(context: Context, key: String) {
         ensureContext(context)
-        runCatching { cache(context).removeResource(Uri.parse(key).toString()) }
+        runCatching {
+            val c = cache(context)
+            // Cache.removeResource 是 void，只能靠「键还在不在」判断有没有删掉。
+            c.removeResource(key)
+            if (key in c.keys) {
+                // 登记时用的键与这里传来的写法可能不同（编码 / 参数顺序），取一次标准形式再试。
+                val normalized = cacheKeyOf(key)
+                if (normalized != key) c.removeResource(normalized)
+            }
+            if (key in c.keys || cacheKeyOf(key) in c.keys) {
+                // 还是没命中：按键里的 id / br / source 兜底找同一条流的所有缓存段。
+                val target = Uri.parse(key)
+                val id = target.getQueryParameter("id") ?: return@runCatching
+                val br = target.getQueryParameter("br")
+                val source = target.getQueryParameter("source")
+                c.keys.toList().forEach { candidate ->
+                    val parsed = runCatching { Uri.parse(candidate) }.getOrNull() ?: return@forEach
+                    if (parsed.getQueryParameter("id") == id &&
+                        parsed.getQueryParameter("br") == br &&
+                        parsed.getQueryParameter("source") == source
+                    ) {
+                        c.removeResource(candidate)
+                    }
+                }
+            }
+        }
+    }
+
+    // 同一首曲子解析到的文件被换掉（码率回退、CDN 转码、接口没给 size）时，缓存里
+    // 同键的旧字节会被当成新文件解码：可解码格式（MP3/FLAC）会一路重同步跳着播，
+    // 尾部则直接读不到数据，表现为「中途跳段 + 后半段无声」。除了按 size 变化清段，
+    // 还要把这些流记成「可疑」，后续直接走直连，绝不再拿缓存去猜。
+
+    private const val SUSPECT_PREFS = "stream_suspect"
+    private const val SUSPECT_KEY = "keys"
+
+    @Volatile private var suspectKeys: MutableSet<String>? = null
+
+    private fun suspectSet(context: Context): MutableSet<String> {
+        suspectKeys?.let { return it }
+        synchronized(this) {
+            suspectKeys?.let { return it }
+            val stored = context.applicationContext
+                .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
+                .getStringSet(SUSPECT_KEY, null)
+                .orEmpty()
+            val set = HashSet(stored)
+            suspectKeys = set
+            return set
+        }
+    }
+
+    private fun persistSuspects(context: Context, set: MutableSet<String>) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
+                .edit().putStringSet(SUSPECT_KEY, HashSet(set)).apply()
+        }
+    }
+
+    private fun cacheKeyOf(uri: String): String =
+        runCatching { Uri.parse(uri).toString() }.getOrDefault(uri)
+
+    /** 把这条流标记为「缓存不可信」，之后的读取全部直连上游。 */
+    fun markSuspect(context: Context, uri: String) {
+        ensureContext(context)
+        val set = suspectSet(context)
+        synchronized(this) {
+            if (set.add(cacheKeyOf(uri))) persistSuspects(context, set)
+        }
+    }
+
+    /** 重新解析到「原本要的那份文件」时解除标记，恢复走缓存。 */
+    fun clearSuspect(context: Context, uri: String) {
+        ensureContext(context)
+        val set = suspectSet(context)
+        synchronized(this) {
+            if (set.remove(cacheKeyOf(uri))) persistSuspects(context, set)
+        }
+    }
+
+    fun isSuspect(context: Context, uri: String): Boolean =
+        suspectSet(context).contains(cacheKeyOf(uri))
+
+    private fun clearSuspects(context: Context) {
+        synchronized(this) {
+            suspectKeys = HashSet()
+            runCatching {
+                context.applicationContext
+                    .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
+                    .edit().clear().apply()
+            }
+        }
     }
 
     private class GdStreamDataSource(
@@ -158,7 +251,15 @@ object MediaCache {
 
             fun openResolved(real: String, src: String): Long {
                 val ds = attach(factoryFor(src).createDataSource())
-                val length = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
+                val opened = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
+                // 上游偶尔忽略 Range、把整包长度当成本次可读长度返回。
+                // 直接透传会让 CacheDataSource 按「整文件」登记一段缓存，尾部留下永远读不到的
+                // 空洞，表现为中途跳段、结尾无声。这里按请求的 span 长度收敛一次。
+                val length = if (opened >= 0L && dataSpec.length >= 0L) {
+                    minOf(opened, dataSpec.length)
+                } else {
+                    opened
+                }
                 
                 
                 
@@ -213,6 +314,7 @@ object MediaCache {
     }
 
     private class LocalAwareDataSource(
+        private val context: Context,
         private val cachedFactory: DataSource.Factory,
         private val directFactory: DataSource.Factory,
     ) : DataSource {
@@ -233,7 +335,9 @@ object MediaCache {
 
             val offlineCloud = MusicLibrary.settings.value.webdavCacheWhileListening &&
                 WebDavApi.isCloudUrl(dataSpec.uri.toString())
-            val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud) {
+            // 被标记为可疑的流直接绕过缓存：拿可能串味的旧字节去解码，比多耗点流量糟得多。
+            val suspect = MediaCache.isSuspect(context, dataSpec.uri.toString())
+            val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
                 directFactory
             } else {
                 cachedFactory
@@ -259,11 +363,12 @@ object MediaCache {
         }
 
         class Factory(
+            private val context: Context,
             private val cachedFactory: DataSource.Factory,
             private val directFactory: DataSource.Factory,
         ) : DataSource.Factory {
             override fun createDataSource(): DataSource =
-                LocalAwareDataSource(cachedFactory, directFactory)
+                LocalAwareDataSource(context, cachedFactory, directFactory)
         }
     }
 
