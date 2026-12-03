@@ -205,7 +205,7 @@ private fun TrendCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(scheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -213,7 +213,7 @@ private fun TrendCard(
                 NetCover(
                     url = cover,
                     modifier = Modifier.fillMaxSize(),
-                    corner = 16.dp,
+                    corner = 18.dp,
                     maxSize = CoverSize.MEDIUM.decode,
                     contentDescription = item.name,
                 )
@@ -242,11 +242,12 @@ private fun TrendCard(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = item.name,
+            modifier = Modifier.padding(horizontal = 6.dp),
             color = scheme.onSurface,
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -255,8 +256,9 @@ private fun TrendCard(
         if (item.trackCount > 0) {
             Text(
                 text = "${item.trackCount}首",
-                color = scheme.onSurfaceSecondary,
-                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+                color = scheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
                 maxLines = 1,
             )
         }

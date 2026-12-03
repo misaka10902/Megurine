@@ -25,6 +25,8 @@ object MusicLibrary {
     private const val KEY_COVER_CIRCLE = "cover_circle"
     private const val KEY_LYRIC_CENTERED = "lyric_centered"
     private const val KEY_LYRIC_SWITCH_TAP = "lyric_switch_tap"
+    private const val KEY_IMMERSIVE_COVER = "immersive_cover"
+    private const val KEY_COVER_FLIP = "cover_flip_animation"
     private const val KEY_PLAYER_BACKGROUND = "player_background"
     private const val KEY_FLOW_STYLE = "flow_style"
     private const val KEY_LYRIC_FONT_SIZE = "lyric_font_size"
@@ -32,6 +34,7 @@ object MusicLibrary {
     private const val KEY_TITLE_CENTERED = "title_centered"
     private const val KEY_LYRIC_TRANSLATION = "lyric_translation"
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
+    private const val KEY_PLAY_BAR_LYRICS_TRANSLATION = "play_bar_lyrics_translation"
     private const val KEY_ADVANCED_MATERIAL = "advanced_material"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
@@ -62,6 +65,7 @@ object MusicLibrary {
     private const val KEY_SESSION_INDEX = "session_index"
     private const val KEY_SESSION_POSITION = "session_position"
     private const val KEY_SESSION_MODE = "session_mode"
+    private const val KEY_RADIO_SESSION = "radio_session_station"
 
     private const val MAX_HISTORY = 200
 
@@ -82,6 +86,7 @@ object MusicLibrary {
         KEY_SESSION_INDEX,
         KEY_SESSION_POSITION,
         KEY_SESSION_MODE,
+        KEY_RADIO_SESSION,
     )
 
     private lateinit var appContext: Context
@@ -131,6 +136,8 @@ object MusicLibrary {
         coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
         lyricSwitchOnTap = prefs.getBoolean(KEY_LYRIC_SWITCH_TAP, false),
+        immersiveCover = prefs.getBoolean(KEY_IMMERSIVE_COVER, false),
+        coverFlipAnimation = prefs.getBoolean(KEY_COVER_FLIP, false),
         playerBackground = prefs.getString(KEY_PLAYER_BACKGROUND, "blur") ?: "blur",
         flowStyle = prefs.getString(KEY_FLOW_STYLE, "system") ?: "system",
         lyricFontSize = prefs.getFloat(KEY_LYRIC_FONT_SIZE, 24f).coerceIn(14f, 36f),
@@ -138,6 +145,7 @@ object MusicLibrary {
         titleCentered = prefs.getBoolean(KEY_TITLE_CENTERED, true),
         showLyricsTranslation = prefs.getBoolean(KEY_LYRIC_TRANSLATION, true),
         playBarLyrics = prefs.getBoolean(KEY_PLAY_BAR_LYRICS, false),
+        playBarLyricsTranslation = prefs.getBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, false),
         advancedMaterial = readAdvancedMaterial(),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         audioFocus = prefs.getBoolean(KEY_AUDIO_FOCUS, false),
@@ -306,6 +314,16 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_LYRIC_SWITCH_TAP, onTap).apply()
     }
 
+    fun setImmersiveCover(enabled: Boolean) {
+        _settings.value = _settings.value.copy(immersiveCover = enabled)
+        prefs.edit().putBoolean(KEY_IMMERSIVE_COVER, enabled).apply()
+    }
+
+    fun setCoverFlipAnimation(enabled: Boolean) {
+        _settings.value = _settings.value.copy(coverFlipAnimation = enabled)
+        prefs.edit().putBoolean(KEY_COVER_FLIP, enabled).apply()
+    }
+
     fun setPlayerBackground(mode: String) {
         _settings.value = _settings.value.copy(playerBackground = mode)
         prefs.edit().putString(KEY_PLAYER_BACKGROUND, mode).apply()
@@ -347,6 +365,11 @@ object MusicLibrary {
         _settings.value = _settings.value.copy(playBarLyrics = enabled)
         prefs.edit().putBoolean(KEY_PLAY_BAR_LYRICS, enabled).apply()
         PlaybackController.refreshLiveLyric()
+    }
+
+    fun setPlayBarLyricsTranslation(enabled: Boolean) {
+        _settings.value = _settings.value.copy(playBarLyricsTranslation = enabled)
+        prefs.edit().putBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, enabled).apply()
     }
 
     fun setAudioFocus(enabled: Boolean) {
@@ -620,6 +643,17 @@ object MusicLibrary {
             .remove(KEY_SESSION_POSITION)
             .remove(KEY_SESSION_MODE)
             .apply()
+    }
+
+    /** 记下「上次退出时停在电台」。电台没有队列可存，只留一个电台标识，重启后据此恢复。 */
+    fun saveRadioSession(stationKey: String) {
+        prefs.edit().putString(KEY_RADIO_SESSION, stationKey).apply()
+    }
+
+    fun loadRadioSession(): String? = prefs.getString(KEY_RADIO_SESSION, null)
+
+    fun clearRadioSession() {
+        prefs.edit().remove(KEY_RADIO_SESSION).apply()
     }
 
     fun isFavorite(songId: String): Boolean = _favorites.value.any { it.id == songId }

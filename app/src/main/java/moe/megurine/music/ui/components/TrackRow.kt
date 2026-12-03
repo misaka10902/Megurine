@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +43,9 @@ import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.Song
+import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.effects.miuix.cardGlass
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -85,14 +87,17 @@ fun TrackRow(
     showCloudBadge: Boolean = true,
     showSourceTag: Boolean = true,
     showAlbum: Boolean = true,
+    trackNumber: Int? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val settings by MusicLibrary.settings.collectAsState()
+    // 按字段订阅：整份 settings 会让任意一项设置变化都重组每一行。
+    val hideSongDuration = rememberSetting { it.hideSongDuration }
+    val showSourceTags = rememberSetting { it.showSourceTags }
     val coverUrl = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
     // 双列时首列由 SongPairRow 提供外部留白，选中底色要向左蔓延这段留白。
     val selectionBleedStart = LocalSongCellSelectionBleedStart.current
 
-    val showDuration = !settings.hideSongDuration && !song.isJoox && !song.isCloud
+    val showDuration = !hideSongDuration && !song.isJoox && !song.isCloud
 
     Row(
         modifier = modifier
@@ -132,6 +137,8 @@ fun TrackRow(
                     contentDescription = song.name,
                     maxSize = CoverSize.SMALL.decode,
                 )
+            } else if (trackNumber != null) {
+                TrackNumberBadge(number = trackNumber)
             }
 
             Column(
@@ -151,15 +158,15 @@ fun TrackRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (song.isBili && settings.showSourceTags && showSourceTag) {
+                    if (song.isBili && showSourceTags && showSourceTag) {
                         SourceBadge(text = "B站", container = SourceColorBili)
-                    } else if (song.isJoox && settings.showSourceTags && showSourceTag) {
+                    } else if (song.isJoox && showSourceTags && showSourceTag) {
                         SourceBadge(text = "JOOX", container = SourceColorJoox)
                     } else if (song.isCloud && showCloudBadge) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (showLocalBadge && song.isLocal) {
                         SourceBadge(text = "本地", container = SourceColorLocal)
-                    } else if (settings.showSourceTags && showSourceTag && !song.isCloud && !song.isLocal) {
+                    } else if (showSourceTags && showSourceTag && !song.isCloud && !song.isLocal) {
                         SourceBadge(text = "网易", container = SourceColorNetease)
                     }
                     Text(
@@ -220,6 +227,28 @@ fun TrackRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * 专辑曲目的序号圆章：与 [TrackCoverSize] 封面同形同尺寸。
+ * 无壁纸时是跟随深浅模式的中性灰（surfaceContainer）；有壁纸时复用 cardGlass，
+ * 透明度与模糊度分别跟随「卡片透明度调节」和「卡片模糊度调节」。
+ */
+@Composable
+private fun TrackNumberBadge(number: Int) {
+    Box(
+        modifier = Modifier
+            .size(TrackCoverSize)
+            .cardGlass(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = number.toString(),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 

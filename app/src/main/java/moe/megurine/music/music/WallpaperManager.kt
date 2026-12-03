@@ -62,6 +62,16 @@ data class WallpaperState(
 
 data class RenderedWallpaper(val version: Int, val image: ImageBitmap?)
 
+/**
+ * 只影响「壁纸怎么画」的三项。卡片透明度/卡片模糊不在其中：拖动那两个滑杆不该重画壁纸，
+ * 也不该让读取整份 [WallpaperState] 的地方跟着重组。
+ */
+data class WallpaperDisplay(
+    val hasImage: Boolean = false,
+    val version: Int = 0,
+    val dim: Float = 0.2f,
+)
+
 object WallpaperManager {
     const val PREFS_FILE = "wallpaper_prefs"
     private const val PREFS = PREFS_FILE
@@ -87,6 +97,13 @@ object WallpaperManager {
     val cardOpacityFlow = state.map { it.cardOpacity }.distinctUntilChanged()
     val cardBlurFlow = state.map { it.cardBlur }.distinctUntilChanged()
     val hasImageFlow = state.map { it.hasImage }.distinctUntilChanged()
+    val displayFlow = state
+        .map { WallpaperDisplay(it.hasImage, it.version, it.dim) }
+        .distinctUntilChanged()
+
+    fun display(): WallpaperDisplay = _state.value.let {
+        WallpaperDisplay(it.hasImage, it.version, it.dim)
+    }
 
     private val _render = MutableStateFlow<RenderedWallpaper?>(null)
     val render: StateFlow<RenderedWallpaper?> = _render
@@ -372,7 +389,7 @@ object WallpaperManager {
 
 @Composable
 fun WallpaperBackground() {
-    val state by WallpaperManager.state.collectAsState()
+    val display by WallpaperManager.displayFlow.collectAsState(initial = WallpaperManager.display())
     val rendered by WallpaperManager.render.collectAsState()
 
     var front by remember {
@@ -390,10 +407,10 @@ fun WallpaperBackground() {
         )
     }
 
-    val ready = rendered?.image?.takeIf { rendered?.version == state.version }
+    val ready = rendered?.image?.takeIf { rendered?.version == display.version }
 
-    LaunchedEffect(state.hasImage, state.version, ready) {
-        if (!state.hasImage) {
+    LaunchedEffect(display.hasImage, display.version, ready) {
+        if (!display.hasImage) {
 
             back = null
             backAlpha.snapTo(0f)
@@ -410,17 +427,17 @@ fun WallpaperBackground() {
         if (front == null) {
 
             front = ready
-            frontVersion = state.version
-            WallpaperManager.markShown(state.version, ready)
+            frontVersion = display.version
+            WallpaperManager.markShown(display.version, ready)
             return@LaunchedEffect
         }
-        if (state.version == frontVersion) {
+        if (display.version == frontVersion) {
 
             front = ready
             return@LaunchedEffect
         }
         if (ready === front) {
-            frontVersion = state.version
+            frontVersion = display.version
             return@LaunchedEffect
         }
         back = ready
@@ -428,13 +445,13 @@ fun WallpaperBackground() {
         backAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
 
         front = ready
-        frontVersion = state.version
-        WallpaperManager.markShown(state.version, ready)
+        frontVersion = display.version
+        WallpaperManager.markShown(display.version, ready)
         back = null
     }
 
-    LaunchedEffect(state.hasImage, front) {
-        if (state.hasImage) {
+    LaunchedEffect(display.hasImage, front) {
+        if (display.hasImage) {
             if (front != null) {
                 layerAlpha.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
             } else {
@@ -455,14 +472,14 @@ fun WallpaperBackground() {
             .fillMaxSize()
             .graphicsLayer { alpha = layerAlpha.value },
     ) {
-        front?.let { bmp -> WallpaperLayer(bmp, state.dim) }
+        front?.let { bmp -> WallpaperLayer(bmp, display.dim) }
         back?.let { bmp ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = backAlpha.value },
             ) {
-                WallpaperLayer(bmp, state.dim)
+                WallpaperLayer(bmp, display.dim)
             }
         }
     }

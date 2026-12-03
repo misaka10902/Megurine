@@ -3,6 +3,7 @@ package moe.megurine.music.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -42,26 +44,26 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 object GlassTopBarBandDefaults {
 
-    /** miuix 0.9.5-rc03: GlassTopAppBarDefaults.ProgressiveBlurRadius。 */
-    const val BlurRadius: Float = 32f
+    /** Melox: GlassTopAppBarDefaults.ProgressiveBlurRadius（80dp）。 */
+    const val BlurRadius: Float = 80f
 
-    /** miuix 0.9.5-rc03: GlassTopAppBar 内 ProgressiveBlur.Top 的 curve 参数。 */
-    const val Curve: Float = 0.6f
+    /** Melox: ProgressiveBlur.Top.copy(curve = 0.25f)。 */
+    const val Curve: Float = 0.25f
 
     /** Melox: RampDistance used by the fixed (non expandable) bar. */
     val RampDistance = 48.dp
 
-    /** Extra distance the band reaches past the bar before it ends（rc03: BandOverhang）。 */
-    val Overhang = 10.dp
+    /** Melox: 条带越过顶栏底边继续向下延伸的距离。 */
+    val Overhang = 20.dp
 
     /** Melox multiplies the whole band (content + overhang) by this factor. */
     const val Headroom: Float = 1.2f
 
-    /** Where the blurred gradient has fully faded; the rest of the band is plain content. */
-    const val BlurEndFraction: Float = 0.80f
+    /** 模糊按 Melox 的做法一直渐变到条带底部（ProgressiveBlur.Top 的 endFraction = 1）。 */
+    const val BlurEndFraction: Float = 1f
 
     /** Fraction of the band height that stays fully opaque before the alpha tail starts. */
-    private const val FadeMaskStart: Float = 0.66f
+    private const val FadeMaskStart: Float = 0.72f
 
     /** Melox: TopAppBarBandBrush.MAX_ALPHA. */
     private const val FallbackMaxAlpha = 0.90f
@@ -71,25 +73,25 @@ object GlassTopBarBandDefaults {
         listOf(Color.Transparent, Color.Transparent),
     )
 
+    /** Melox 的顶部 scrim：模糊之上再压一层 surface 渐变，让顶栏区域保持可读。 */
+    @Composable
+    fun scrimBrush(surface: Color): Brush = remember(surface) {
+        Brush.verticalGradient(
+            0f to surface.copy(alpha = 0.50f),
+            0.25f to surface.copy(alpha = 0.44f),
+            0.5f to surface.copy(alpha = 0.32f),
+            0.75f to surface.copy(alpha = 0.16f),
+            0.9f to surface.copy(alpha = 0.05f),
+            1f to Color.Transparent,
+        )
+    }
+
     /** Alpha mask that dissolves the bottom of the band so its rect edge is never visible. */
     val FadeMaskBrush: Brush = Brush.verticalGradient(
         0f to Color.Black,
         FadeMaskStart to Color.Black,
         1f to Color.Transparent,
     )
-
-    /** Six-stop scrim painted above the blurred band, identical to Melox's scrimBrush. */
-    @Composable
-    fun scrimBrush(surface: Color): Brush = remember(surface) {
-        Brush.verticalGradient(
-            0f to surface.copy(alpha = 0.56f),
-            0.25f to surface.copy(alpha = 0.48f),
-            0.5f to surface.copy(alpha = 0.34f),
-            0.75f to surface.copy(alpha = 0.16f),
-            0.9f to surface.copy(alpha = 0.05f),
-            1f to Color.Transparent,
-        )
-    }
 
     /** Melox fallback band: 17 stops easing to zero with smootherstep. */
     @Composable
@@ -160,9 +162,16 @@ fun GlassTopBarBand(
                 curve = GlassTopBarBandDefaults.Curve,
             )
         }
-        val scrim = GlassTopBarBandDefaults.scrimBrush(surface)
         val fadeMask = GlassTopBarBandDefaults.FadeMaskBrush
         val active by remember(strength) { derivedStateOf { strength() > 0.001f } }
+        // miuix 的 drawBackdrop 节点在 enabled 从 true 变 false 时会 releaseGraphicsLayers()，
+        // 下次再启用时又用上一次的坐标重建 progressive padding。滚动到顶后再次上滑，
+        // 重建出的采样偏移会让壁纸被切出一块亮色；第一次上滑则是干净的图层，所以正常。
+        // 激活过一次之后就保持启用，显隐完全交给外层 graphicsLayer 的 alpha，
+        // 杜绝反复释放 / 重建带来的一切采样错位（壁纸、横屏 rail 坐标都受影响）。
+        val everActivated = remember { mutableStateOf(false) }
+        if (active) everActivated.value = true
+        val blurEnabled = active || everActivated.value
         Box(
             modifier = modifier
                 .graphicsLayer {
@@ -172,6 +181,10 @@ fun GlassTopBarBand(
                 // The tail mask runs on the *composited* band, after the blurred plate and the
                 // scrim are both on the canvas, so the band rect can never end with a hard edge.
                 .drawWithContent {
+                    // 强度为 0 时整块是不可见的，直接跳过绘制即可：这是横屏最贵的一层
+                    // （整条顶栏宽度 × 80dp 的渐进模糊 + DstIn 掩码 + 离屏层），页面停在顶部
+                    // 时每帧都在为一个 alpha=0 的图层做全宽的模糊合成。跳过不产生任何像素差异。
+                    if (strength() <= 0.0005f) return@drawWithContent
                     drawContent()
                     if (active) drawRect(brush = fadeMask, blendMode = BlendMode.DstIn)
                 },
@@ -185,12 +198,13 @@ fun GlassTopBarBand(
                         gradient = gradient,
                         blurRadius = GlassTopBarBandDefaults.BlurRadius,
                         colors = colors,
-                        enabled = active,
-                    )
-                    .drawWithContent {
-                        drawContent()
-                        if (active) drawRect(brush = scrim)
-                    },
+                        enabled = blurEnabled,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(GlassTopBarBandDefaults.scrimBrush(surface)),
             )
         }
     } else {

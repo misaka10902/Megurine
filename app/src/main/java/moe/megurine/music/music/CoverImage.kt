@@ -15,7 +15,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.megurine.music.ui.utils.rememberSetting
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
@@ -250,8 +250,8 @@ fun NetCover(
     maxSize: Int = CoverSize.MEDIUM.decode,
     pinned: Boolean = false,
 ) {
-    val settings by MusicLibrary.settings.collectAsState()
-    val radius = corner ?: settings.coverCornerRadius.dp
+    // 封面数量级很大，只订阅圆角这一项，避免任意设置变化就让所有封面重组。
+    val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
     val cachedInitial = remember(url, maxSize, pinned) {
         url?.let { CoverLoader.cached(it, maxSize, pinned) }

@@ -107,10 +107,11 @@ object ListenMoeController {
         neteaseCache = null
     }
 
-    fun enter(station: ListenMoeStation = _state.value.station) {
+    fun enter(station: ListenMoeStation = _state.value.station, autoPlay: Boolean = true) {
         val current = _state.value
+        MusicLibrary.saveRadioSession(station.key)
         if (current.active && current.station == station) {
-            PlaybackController.play()
+            if (autoPlay) PlaybackController.play()
             ensureStationGateways()
             return
         }
@@ -125,9 +126,25 @@ object ListenMoeController {
             queues = queues,
             loading = true,
         )
-        PlaybackController.startRadio(station)
+        PlaybackController.startRadio(station, autoPlay)
         ensureStationGateways()
         onSessionInvalidate?.invoke()
+    }
+
+    /**
+     * 上次退出时停在电台的话，把电台会话接回来：
+     * 电台标识存在 prefs 里，进程被杀也不丢。是否直接出声沿用「自动恢复播放」设置。
+     */
+    fun restorePersistedSession(): Boolean {
+        if (_state.value.active) return false
+        val key = MusicLibrary.loadRadioSession() ?: return false
+        val station = ListenMoeStation.values().firstOrNull { it.key == key }
+        if (station == null) {
+            MusicLibrary.clearRadioSession()
+            return false
+        }
+        enter(station, autoPlay = MusicLibrary.settings.value.autoResume)
+        return true
     }
 
     
@@ -244,11 +261,12 @@ object ListenMoeController {
         }
     }
 
-    fun exit() {
+    fun exit(keepSession: Boolean = false) {
         historyJobs.values.forEach { it.cancel() }
         historyJobs.clear()
         gateways.values.forEach { it.close() }
         gateways.clear()
+        if (!keepSession) MusicLibrary.clearRadioSession()
         if (_state.value.active) _state.value = ListenMoeState()
         onSessionInvalidate?.invoke()
     }
