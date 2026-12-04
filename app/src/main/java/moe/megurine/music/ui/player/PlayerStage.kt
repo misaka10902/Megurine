@@ -1,8 +1,16 @@
 package moe.megurine.music.ui.player
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -42,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.LyricLine
+import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -52,6 +60,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 private const val CoverFadeSpecMs = 320
+
+// 歌词内容切歌过渡：与 Melox `LyricContentTransition` 同一套参数
+// （`LYRIC_CONTENT_*`：总时长 400、重叠 100、最小缩放 0.92，
+//  入场 = 250ms 相位 + 150ms 延迟，出场 = 250ms 相位 + Linear。
+private const val LyricContentDurationMs = 400
+private const val LyricContentOverlapMs = 100
+private const val LyricContentPhaseMs = (LyricContentDurationMs + LyricContentOverlapMs) / 2
+private const val LyricContentEnterDelayMs = LyricContentDurationMs - LyricContentPhaseMs
+private const val LyricContentMinScale = 0.92f
 
 /**
  * 外部指定的封面可见矩形：沉浸封面把封面缩到顶部小图后，
@@ -410,7 +427,6 @@ internal fun PlayerCoverLayer(
             modifier = Modifier
                 .offset(y = appliedOffset)
                 .size(coverSize)
-                .coverFrame(circular, pageCorner)
                 .graphicsLayer {
                     alpha = if (sharedArtwork) 0f else 1f
                     val p = sheet.progress.coerceIn(0f, 1f)
@@ -425,6 +441,8 @@ internal fun PlayerCoverLayer(
                         alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
+                // 尺寸 / 漂移的测量必须在缩放图层**之外**：飞行封面用的 pageArtworkBounds
+                // 要的是未缩放的边长再乘 coverScale，落在缩放层里面量到的是缩放后的坐标。
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
@@ -436,6 +454,12 @@ internal fun PlayerCoverLayer(
                     )
                     report(coverScale)
                 }
+                // 播放/暂停的回弹是「整张专辑」在缩放（图片 + 圆角形状一起变）。
+                // 缩放必须落在裁剪之外，否则内容一放大就顶到固定大小的裁剪框上被切掉。
+                .graphicsLayer {
+                    scaleX = coverScale
+                    scaleY = coverScale
+                }
                 .then(
                     if (track.hasSong) {
                         Modifier
@@ -444,13 +468,13 @@ internal fun PlayerCoverLayer(
                             MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
                         )
                     }
-                ),
+                )
+                .coverFrame(circular, pageCorner),
             contentAlignment = Alignment.Center,
         ) {
             CoverArt(
                 track = track,
                 pageCorner = pageCorner,
-                coverScale = coverScale,
                 circular = circular,
                 flipEnabled = flipEnabled,
                 flipDirection = flipDirection,
@@ -487,10 +511,29 @@ internal fun PlayerLyricLayer(
             },
     ) {
         if (hasLyrics) {
-
-            key(lines) {
+            // 切歌时歌词内容做「淡入淡出 + 缩放」过渡（Melox `LyricContentTransition`）：
+            // 旧歌词缩到 0.92 淡出、新歌词从 0.92 淡入，两段共用同一条相位时长，
+            // 入场再延迟一段，交接处故意重叠，避免中间出现一帧空白。
+            // 用 lines 本身当 targetState：同一首歌的歌词对象没变就不触发过渡。
+            AnimatedContent(
+                targetState = lines,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val enter = tween<Float>(
+                        LyricContentPhaseMs,
+                        LyricContentEnterDelayMs,
+                        easing = LinearOutSlowInEasing,
+                    )
+                    val exit = tween<Float>(LyricContentPhaseMs, easing = LinearEasing)
+                    (fadeIn(enter) + scaleIn(enter, LyricContentMinScale)).togetherWith(
+                        fadeOut(exit) + scaleOut(exit, LyricContentMinScale)
+                    ).using(null)
+                },
+                contentAlignment = Alignment.Center,
+                label = "playerLyricContent",
+            ) { targetLines ->
                 HyperLyricsView(
-                    lines = lines,
+                    lines = targetLines,
                     currentIndex = currentIndex,
                     showTranslation = showTranslation,
                     centered = lyricCentered,
@@ -511,19 +554,16 @@ internal fun PlayerLyricLayer(
 private fun CoverArt(
     track: PlayerTrack,
     pageCorner: Dp,
-    coverScale: Float,
     circular: Boolean,
     flipEnabled: Boolean,
     flipDirection: Int,
     onTap: (() -> Unit)?,
 ) {
+    // 圆形封面旋：与播放条 / 飞行层同一判定（圆形 + 开关 + 非沉浸封面）。
+    val spin = circular && rememberSetting { it.coverRotate } && !rememberSetting { it.immersiveCover }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                scaleX = coverScale
-                scaleY = coverScale
-            }
             .saveCoverOnLongPress(
                 url = track.coverUrl,
                 name = track.title,
@@ -535,8 +575,12 @@ private fun CoverArt(
             FlippingCover(
                 url = track.coverUrl,
                 enabled = flipEnabled,
+                // 与播放条 / 飞行层同一判定、同一角度：旋转角在 FlippingCover 内部施加。
+                spin = spin,
                 direction = flipDirection,
                 circular = circular,
+                // 回弹缩放已经挪到外层整个封面节点上（见 PlayerCoverLayer），
+                // 这里用原样圆角，形状跟着一起缩，不再做反向补偿。
                 corner = pageCorner,
                 contentDescription = track.title,
                 maxSize = CoverSize.LARGE.decode,
@@ -569,12 +613,12 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false)
             imageVector = MiuixIcons.Symbol.AfterSalesPolicy.toImageVector(SymbolWeights.Demibold),
             contentDescription = null,
             modifier = Modifier.size(56.dp),
-            colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.disabledOnSecondaryVariant),
+            colorFilter = ColorFilter.tint(PlayerPagePalette.primary.copy(alpha = 0.42f)),
         )
         Spacer(Modifier.height(14.dp))
         Text(
             text = if (loading) "加载歌词中..." else "没有歌词",
-            color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
+            color = PlayerPagePalette.secondary,
             fontSize = 17.sp,
         )
     }

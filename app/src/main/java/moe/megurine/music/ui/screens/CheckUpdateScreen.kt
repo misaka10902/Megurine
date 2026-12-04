@@ -183,7 +183,7 @@ fun CheckUpdateScreen(
             }
             // 未授予「安装未知应用」时先引导到系统设置，否则安装器会被静默拦截。
             if (!context.packageManager.canRequestPackageInstalls()) {
-                runCatching {
+                val _ = runCatching {
                     context.startActivity(
                         Intent(
                             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -193,7 +193,7 @@ fun CheckUpdateScreen(
                 }
                 return@launch
             }
-            runCatching {
+            val _ = runCatching {
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "application/vnd.android.package-archive")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -293,10 +293,15 @@ fun CheckUpdateScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Recording 图标的 ink 在 viewport 里偏上，且左右各留 12.54% 透明边，
+                        // 和 36sp 的 Megurine 并排时看起来又小又高。放大 2dp 后下移 2dp，
+                        // 让图标墨迹的中轴与文字的中轴落在同一条水平线上。
                         Icon(
                             imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
                             contentDescription = null,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .offset(y = 2.dp),
                             tint = scheme.onBackground,
                         )
                         Spacer(Modifier.width(12.dp))

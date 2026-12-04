@@ -79,9 +79,12 @@ import moe.megurine.music.ui.components.floatingBarShadow
 val MiniPlayerHeight = BottomFloatingHeight
 const val MiniPlayerWidthFraction = BottomFloatingWidthFraction
 val MiniPlayerToNavBarSpacing = 8.dp
-val BottomBarAreaHeight = 52.dp + 21.dp
+val BottomBarAreaHeight = MiniPlayerHeight + 21.dp
 
 private const val SwipeCommitFraction = 0.20f
+
+/** 播放条内容的左留白（圆角矩形封面时）。圆形时改由上下留白推导，见 [MiniPlayerBarContent]。 */
+private val MiniPlayerStartInset = 14.dp
 private val SwipeRebound = spring<Float>(
     dampingRatio = 0.72f,
     stiffness = 520f,
@@ -96,6 +99,8 @@ fun HyperMiniPlayer(
     modifier: Modifier = Modifier,
     onOpenQueue: () -> Unit = {},
     widthFraction: Float = MiniPlayerWidthFraction,
+    // 与导航条 / 操作条共用的固定宽度：给了它就不再按比例拉伸，底部三条对齐。
+    width: Dp? = null,
     barHeight: Dp = MiniPlayerHeight,
 ) {
     val sheet = state.sheet
@@ -105,7 +110,13 @@ fun HyperMiniPlayer(
 
     Box(
         modifier = modifier
-            .fillMaxWidth(widthFraction)
+            .then(
+                if (width != null) {
+                    Modifier.width(width)
+                } else {
+                    Modifier.fillMaxWidth(widthFraction)
+                },
+            )
             .graphicsLayer { alpha = if (sheet.isMounted) 0f else 1f }
             .floatingBarShadow(),
         contentAlignment = Alignment.Center,
@@ -165,6 +176,8 @@ internal fun MiniPlayerBarContent(
     val track = state.track
     val scope = rememberCoroutineScope()
     val coverCircular = rememberSetting { it.coverCircular }
+    val coverRotate = rememberSetting { it.coverRotate }
+    val immersiveCover = rememberSetting { it.immersiveCover }
     val coverFlipEnabled = rememberSetting { it.coverFlipAnimation }
     val playBarLyricsEnabled = rememberSetting { it.playBarLyrics }
     val barLyricsTranslationEnabled = rememberSetting { it.playBarLyricsTranslation }
@@ -181,13 +194,28 @@ internal fun MiniPlayerBarContent(
         track.artist
     }
 
-    val miniSize = barHeight - 16.dp
+    // 与导航条同高 52dp：封面 40dp（上下各留 6dp），文字同步放大一档。
+    val miniSize = barHeight - 12.dp
     
     
     val coverShapeCorner by animateDpAsState(
         targetValue = if (coverCircular) miniSize / 2 else CoverRoundedCorner,
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
         label = "miniCoverShape",
+    )
+    // 圆形时封面往左收，收到「左边距 = 上边距」为止：条的上下留白是 (barHeight - miniSize)/2，
+    // 封面正好在这份留白里贴左上等距，圆形才不会看着偏右。圆角矩形的封面宽于高，
+    // 保持原来的 14dp 才与文字、其它首页元素同一竖线。
+    // 这里改的是整行的 start padding，所以「封面 + 歌曲信息」同速左移，右侧控件由 weight 撑住不动；
+    // 与封面圆角用同一条 280ms 曲线，形状与位移同时开始、同时结束。
+    val leadingInset by animateDpAsState(
+        targetValue = if (coverCircular) {
+            ((barHeight - miniSize) / 2).coerceAtLeast(0.dp)
+        } else {
+            MiniPlayerStartInset
+        },
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "miniCoverInset",
     )
 
     val offsetX = remember { Animatable(0f) }
@@ -279,7 +307,8 @@ internal fun MiniPlayerBarContent(
                     Modifier
                 }
             )
-            .padding(start = 14.dp, end = 10.dp),
+            // 左留白随封面形状动画：圆形收到与上下留白相等，圆角矩形回到 14dp。
+            .padding(start = leadingInset, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -310,11 +339,17 @@ internal fun MiniPlayerBarContent(
                 FlippingCover(
                     url = track.coverUrl,
                     enabled = coverFlipEnabled,
+                    // 圆形封面旋转：播放条这里也要转，开合时才与飞行封面/播放页接得上。
+                    // 角度由 FlippingCover 内部施加（翻转时要收敛到 0）。
+                    spin = coverRotate && coverCircular && !immersiveCover,
                     direction = state.playback.trackChangeDirection,
                     circular = coverCircular,
                     corner = coverShapeCorner,
                     contentDescription = track.title,
                     maxSize = CoverSize.LARGE.decode,
+                    // 与外层 Box 同一个动画圆角：圆角矩形 ↔ 圆形之间连续形变，
+                    // 内层不再被 circular 布尔值瞬间切成 CircleShape。
+                    shape = RoundedCornerShape(coverShapeCorner),
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -326,7 +361,8 @@ internal fun MiniPlayerBarContent(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        // 封面与歌曲信息之间的间距：12 → 10，整块文字向左收 2dp（更贴近封面）。
+        Spacer(Modifier.width(10.dp))
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -361,7 +397,7 @@ internal fun MiniPlayerBarContent(
                     Text(
                         text = text,
                         color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,

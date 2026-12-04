@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -88,6 +86,10 @@ fun TrackRow(
     showSourceTag: Boolean = true,
     showAlbum: Boolean = true,
     trackNumber: Int? = null,
+    /** 尾部「更多」按钮；隐藏管理页这类只读列表传 false。 */
+    showMoreButton: Boolean = true,
+    /** 尾部时长；与上面的按钮一起关掉后尾部整块不占位。 */
+    showTrackDuration: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
     // 按字段订阅：整份 settings 会让任意一项设置变化都重组每一行。
@@ -97,7 +99,7 @@ fun TrackRow(
     // 双列时首列由 SongPairRow 提供外部留白，选中底色要向左蔓延这段留白。
     val selectionBleedStart = LocalSongCellSelectionBleedStart.current
 
-    val showDuration = !hideSongDuration && !song.isJoox && !song.isCloud
+    val showDuration = showTrackDuration && !hideSongDuration && !song.isJoox && !song.isCloud
 
     Row(
         modifier = modifier
@@ -181,49 +183,52 @@ fun TrackRow(
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showDuration) {
-                Text(
-                    text = formatTime(song.durationMs),
-                    modifier = Modifier.width(TrackTrailingSlot),
-                    color = scheme.onSurfaceVariantActions,
-                    style = MiuixTheme.textStyles.footnote2,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (selectionMode) {
-                Box(
-                    modifier = Modifier.size(TrackTrailingSlot),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Checkbox(
-                        state = if (selected) ToggleableState.On else ToggleableState.Off,
-                        onClick = null,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .scale(20f / 26f),
+        // 尾部整块（时长 / 复选框 / 更多）全关时不留空位，避免与文字之间多出 6dp 间距。
+        if (showDuration || selectionMode || showMoreButton) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showDuration) {
+                    Text(
+                        text = formatTime(song.durationMs),
+                        modifier = Modifier.width(TrackTrailingSlot),
+                        color = scheme.onSurfaceVariantActions,
+                        style = MiuixTheme.textStyles.footnote2,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(TrackTrailingSlot)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onMore,
-                        ),
-                    contentAlignment = if (moreAlignEnd) Alignment.CenterEnd else Alignment.Center,
-                ) {
-                    androidx.compose.foundation.Image(
-                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                        contentDescription = "更多",
-                        modifier = Modifier.size(24.dp),
-                        colorFilter = ColorFilter.tint(scheme.onSurfaceVariantActions),
-                    )
+
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier.size(TrackTrailingSlot),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Checkbox(
+                            state = if (selected) ToggleableState.On else ToggleableState.Off,
+                            onClick = null,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .scale(20f / 26f),
+                        )
+                    }
+                } else if (showMoreButton) {
+                    Box(
+                        modifier = Modifier
+                            .size(TrackTrailingSlot)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onMore,
+                            ),
+                        contentAlignment = if (moreAlignEnd) Alignment.CenterEnd else Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                            contentDescription = "更多",
+                            modifier = Modifier.size(24.dp),
+                            colorFilter = ColorFilter.tint(scheme.onSurfaceVariantActions),
+                        )
+                    }
                 }
             }
         }
@@ -281,46 +286,11 @@ fun EmptyHint(
     centered: Boolean = false,
     icon: ImageVector? = null,
 ) {
-    if (centered) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            EmptyHintContent(text = text, icon = icon)
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth().padding(top = 120.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            EmptyHintContent(text = text, icon = icon)
-        }
-    }
-}
-
-@Composable
-private fun EmptyHintContent(text: String, icon: ImageVector?) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (icon != null) {
-            androidx.compose.foundation.Image(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                colorFilter = ColorFilter.tint(
-                    MiuixTheme.colorScheme.disabledOnSecondaryVariant
-                ),
-            )
-            Spacer(Modifier.height(14.dp))
-        }
-        EmptyHintText(text)
-    }
-}
-
-@Composable
-private fun EmptyHintText(text: String) {
-    Text(
+    // 规格统一走 EmptyStateSpec：图标 56dp + 灰度 disabled 色 + 17sp 正文。
+    EmptyState(
+        icon = icon,
         text = text,
-        color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
-        fontSize = 17.sp,
+        modifier = modifier,
+        layout = if (centered) EmptyStateLayout.Centered else EmptyStateLayout.Inline,
     )
 }

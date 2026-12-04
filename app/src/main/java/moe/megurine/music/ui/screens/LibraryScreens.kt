@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -46,7 +43,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
+import moe.megurine.music.ui.components.EmptyState
+import moe.megurine.music.ui.effects.contentFade
+import moe.megurine.music.ui.effects.rememberContentFade
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -97,7 +96,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private val ContentBottomReserve = 145.dp
 
 @Composable
 fun PlaylistScreen(
@@ -116,19 +114,9 @@ fun PlaylistScreen(
     val haptic = LocalHapticFeedback.current
     val pickCover = rememberPlaylistCoverPick()
 
-    var shownPlaylists by remember { mutableStateOf(playlists) }
-    val listAlpha = remember { Animatable(1f) }
-    LaunchedEffect(playlists) {
-        if (playlists.isEmpty() && shownPlaylists.isNotEmpty()) {
-            listAlpha.snapTo(1f)
-            listAlpha.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
-            shownPlaylists = emptyList()
-            listAlpha.snapTo(1f)
-        } else if (playlists.isNotEmpty()) {
-            shownPlaylists = playlists
-            listAlpha.snapTo(1f)
-        }
-    }
+    // 内容淡入淡出统一走 ContentFadeState（基准：删除全部歌单的渐隐）。
+    val contentFade = rememberContentFade(playlists)
+    val shownPlaylists = contentFade.shown
 
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -270,7 +258,7 @@ fun PlaylistScreen(
         columns = GridCells.Fixed(playlistCols),
         modifier = insetModifier
             .fillMaxSize()
-            .graphicsLayer { alpha = listAlpha.value }
+            .contentFade(contentFade)
             .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
             .then(
@@ -281,8 +269,7 @@ fun PlaylistScreen(
             start = 16.dp,
             end = 16.dp,
             top = topInset,
-            bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-                .asPaddingValues().calculateBottomPadding() + ContentBottomReserve,
+            bottom = secondaryBottomInset(),
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -350,30 +337,14 @@ internal fun LibraryEmptyState(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        androidx.compose.foundation.Image(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(56.dp),
-            colorFilter = ColorFilter.tint(scheme.disabledOnSecondaryVariant),
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = text,
-            color = scheme.onSurfaceSecondary.copy(alpha = 0.7f),
-            fontSize = 17.sp,
-        )
-    }
+    // 规格统一由 EmptyStateSpec 决定（图标尺寸 / 灰度 / 文字字号字重）。
+    EmptyState(icon = icon, text = text, modifier = modifier)
 }
 
 private val PlaylistCoverCorner = 12.dp
 
 @Composable
-private fun PlaylistCard(
+internal fun PlaylistCard(
     playlist: Playlist,
     selected: Boolean,
     selectionMode: Boolean,

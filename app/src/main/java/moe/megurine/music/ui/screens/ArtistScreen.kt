@@ -3,14 +3,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,8 +80,12 @@ import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.effects.ContentFadeState
+import moe.megurine.music.ui.effects.contentCrossfade
+import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.globalTabRowWidth
+import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.songColumns
@@ -97,13 +101,14 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -130,6 +135,9 @@ fun ArtistScreen(
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    // 加载中 → 歌曲/专辑/百科：走统一状态机的淡入，不再各页自带 180/240ms。
+    val contentFade = remember { ContentFadeState(emptyList<Unit>()) }
+    LaunchedEffect(loading) { if (!loading) contentFade.blink() }
     var artistPic by remember { mutableStateOf("") }
     var resolvedId by remember { mutableStateOf(artistId) }
     var songOffset by remember { mutableIntStateOf(0) }
@@ -367,6 +375,7 @@ fun ArtistScreen(
                         columns = GridCells.Fixed(albumColumns),
                         modifier = Modifier
                             .fillMaxSize()
+                            .contentFade(contentFade)
                             .overScrollVertical(onOffsetChanged = { offset ->
                                 scrollBehavior.state.overscrollOffset = offset
                             })
@@ -428,6 +437,7 @@ fun ArtistScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = infoAlpha }
+                            .contentFade(contentFade)
                             .overScrollVertical(onOffsetChanged = { offset ->
                                 scrollBehavior.state.overscrollOffset = offset
                             })
@@ -469,15 +479,15 @@ fun ArtistScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = loading,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(240)),
+            AnimatedContent(
+                targetState = loading,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(top = topBarHeight),
-            ) {
-                RefreshIndicator(text = "正在刷新")
+                transitionSpec = { contentCrossfade().using(SizeTransform(clip = false)) },
+                label = "artistLoading",
+            ) { busy ->
+                if (busy) RefreshIndicator(text = "正在刷新") else Box(Modifier)
             }
         }
     }
@@ -511,16 +521,52 @@ private fun ArtistTopBar(
             scrollBehavior = scrollBehavior,
             modifier = modifier.padding(start = LocalRailContentInset.current()),
             navigationIcon = {
-                GlassIconButton(
-                    onClick = onBack,
-                    backdrop = backdrop,
-                    shadow = if (scrolled) GlassShadows.Regular else null,
-                ) {
-                    TopBarIcon(
-                        symbol = MiuixIcons.Symbol.ChevronBackward,
-                        contentDescription = "返回",
-                        tint = scheme.onSurface,
-                    )
+                // 与专辑页一致：顶栏未收起时只有一颗纯图标（无玻璃底、无描边、无模糊圈），
+                // 折叠后才浮出玻璃圆钮。
+                // 注意不能用槽位 alpha 去淡图标：TopBarSlotFx 会同时乘到图标本体上，
+                // alpha=0 时整个返回键直接消失。图标必须常驻，只淡化玻璃层。
+                val backAlpha by animateFloatAsState(
+                    targetValue = if (scrolled) 1f else 0f,
+                    animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+                    label = "artistBackGlass",
+                )
+                Box(modifier = Modifier.size(GlassTopAppBarDefaults.ButtonSize)) {
+                    if (backAlpha > 0.002f) {
+                        // 模糊必须由按钮自己采样 backdrop：GlassExpandedTopBar 没有 miuix 的
+                        // header 上下文，拿不到顶栏那层底衬，只套 mask 材质就只剩一块白板。
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer { alpha = backAlpha },
+                        ) {
+                            GlassIconButton(
+                                onClick = onBack,
+                                inheritTopBarMaterial = false,
+                                backdrop = backdrop,
+                                material = GlassMaterials.puredThinGlass(isAppDarkTheme()),
+                                size = GlassTopAppBarDefaults.ButtonSize,
+                                shadow = GlassShadows.Regular,
+                                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                            ) {}
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onBack,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TopBarIcon(
+                            symbol = MiuixIcons.Symbol.ChevronBackward,
+                            contentDescription = "返回",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             },
             bottomContent = {

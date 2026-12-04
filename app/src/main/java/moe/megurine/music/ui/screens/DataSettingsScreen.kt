@@ -89,6 +89,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun DataSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
+    cloudOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -132,11 +133,12 @@ fun DataSettingsScreen(
     }
 
     DetailPage(
-        title = "数据管理",
+        title = if (cloudOnly) "云端服务器" else "数据管理",
         onBack = onBack,
         backdrop = backdrop,
         header = {},
         endAction = {
+            if (cloudOnly) {
 
             val density = LocalDensity.current
             val tooltipProvider = remember(density) {
@@ -177,7 +179,7 @@ fun DataSettingsScreen(
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
-            }
+            }            }
         },
     ) {
         item {
@@ -187,40 +189,8 @@ fun DataSettingsScreen(
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsSection(title = "备份和恢复") {
-                    ArrowPreference(
-                        title = "导出数据",
-                        summary = if (exporting) "正在导出…" else "支持备份歌单、收藏、历史与应用设置",
-                        onClick = {
-                            if (exporting) return@ArrowPreference
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            exporting = true
-                            scope.launch {
-                                val name = withContext(Dispatchers.IO) {
-                                    BackupStore.exportToDownloads(context)
-                                }
-                                exporting = false
-                                Toast.makeText(
-                                    context,
-                                    if (name != null) "已导出到 Download/$name" else "导出失败",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                    )
-                    ArrowPreference(
-                        title = "恢复数据",
-                        summary = "从备份的 JSON 文件恢复",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            restoreLauncher.launch(
-                                arrayOf("application/json", "text/plain", "application/octet-stream"),
-                            )
-                        },
-                    )
-                }
-
-                SettingsSection(title = "云端服务") {
+                if (cloudOnly) {
+                SettingsSection {
                     ArrowPreference(
                         title = "WebDAV 服务器配置",
                         onClick = {
@@ -309,8 +279,41 @@ fun DataSettingsScreen(
                         },
                     )
                 }
+                } else {
+                SettingsSection(title = "备份和恢复") {
+                    ArrowPreference(
+                        title = "导出数据",
+                        summary = if (exporting) "正在导出…" else "支持备份歌单、收藏、历史与应用设置",
+                        onClick = {
+                            if (exporting) return@ArrowPreference
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            exporting = true
+                            scope.launch {
+                                val name = withContext(Dispatchers.IO) {
+                                    BackupStore.exportToDownloads(context)
+                                }
+                                exporting = false
+                                Toast.makeText(
+                                    context,
+                                    if (name != null) "已导出到 Download/$name" else "导出失败",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    )
+                    ArrowPreference(
+                        title = "恢复数据",
+                        summary = "从备份的 JSON 文件恢复",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            restoreLauncher.launch(
+                                arrayOf("application/json", "text/plain", "application/octet-stream"),
+                            )
+                        },
+                    )
+                }
 
-                SettingsSection {
+                SettingsSection(title = "清除数据") {
                     ArrowPreference(
                         title = "清理云端歌曲缓存",
                         titleColor = errorTitleColors(),
@@ -341,6 +344,7 @@ fun DataSettingsScreen(
                             showClearCacheDialog = true
                         },
                     )
+                }
                 }
             }
         }

@@ -41,7 +41,7 @@ fun DownloadSettingsScreen(
 
     val folderLauncher = rememberLauncherForActivityResult(SystemDirectoryPicker()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
+        val _ = runCatching {
             context.contentResolver.takePersistableUriPermission(
                 uri,
                 FLAG_GRANT_READ_URI_PERMISSION or FLAG_GRANT_WRITE_URI_PERMISSION,

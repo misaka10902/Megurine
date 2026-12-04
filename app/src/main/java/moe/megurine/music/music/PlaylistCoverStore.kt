@@ -32,7 +32,7 @@ object PlaylistCoverStore {
 
     fun delete(path: String) {
         if (path.isBlank()) return
-        runCatching {
+        val _ = runCatching {
             val file = File(path)
             if (file.parentFile?.absolutePath == dir().absolutePath) file.delete()
         }

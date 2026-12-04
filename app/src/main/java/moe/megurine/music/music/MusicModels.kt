@@ -19,6 +19,9 @@ data class Song(
     val localUri: String = "",
     val remotePath: String = "",
 
+    /** 本地歌曲所在文件夹的展示路径；云端 / 在线歌曲为空，曲库「文件夹」页据此分组。 */
+    val folderPath: String = "",
+
     /** 文件大小（字节）：本地取文件长度，云端取 WebDAV getcontentlength。 */
     val fileSizeBytes: Long = 0L,
     /** 添加时间（毫秒时间戳）：本地取文件修改时间，云端取 getlastmodified。 */
@@ -80,6 +83,7 @@ data class MusicSettings(
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
+    val coverRotate: Boolean = false,
     val lyricCentered: Boolean = true,
     val immersiveCover: Boolean = false,
     val coverFlipAnimation: Boolean = false,
@@ -97,13 +101,15 @@ data class MusicSettings(
     val playBarLyrics: Boolean = false,
     val playBarLyricsTranslation: Boolean = false,
     val advancedMaterial: Boolean = true,
+    /** 预测性返回手势：开启后返回手势走系统预测动画（miuix 过渡）。 */
+    val predictiveBack: Boolean = false,
     val audioFade: Boolean = true,
     val audioFocus: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
     val searchSource: String = SEARCH_SOURCE_NETEASE,
     val showSourceTags: Boolean = true,
-    val biliEnabled: Boolean = true,
+    val biliEnabled: Boolean = false,
     val biliKeywords: String = "高品质 原曲",
     val biliLyrics: Boolean = false,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
@@ -118,6 +124,12 @@ data class MusicSettings(
     val webdavUsername: String = "",
     val webdavPassword: String = "",
     val webdavCacheWhileListening: Boolean = false,
+    /** 本地扫描：跳过时长过短的音频（铃声、提示音）。 */
+    val skipShortAudio: Boolean = true,
+    /** 本地扫描：短音频判定的最短秒数（15/30/45/60/90）。 */
+    val shortAudioMinSeconds: Int = 30,
+    /** 本地扫描：额外的自定义文件夹（SAF tree uri）。 */
+    val scanFolders: List<String> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_API_BASE = "https://music-api.gdstudio.xyz/api.php"

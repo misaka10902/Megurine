@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import moe.megurine.music.ui.effects.contentFade
+import moe.megurine.music.ui.effects.rememberContentFade
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.ListenMoeController
@@ -149,8 +151,13 @@ fun PlaybackQueueSheet(
 
     val uiState = state
     val radioState = radio
-    val queueIds = uiState.queue.map { it.id }
-    val historyIds = history.map { it.id }
+    // 清空队列/历史：旧列表先渐隐，再切到空状态（统一状态机）。
+    val queueFade = rememberContentFade(uiState.queue)
+    val historyFade = rememberContentFade(history)
+    val shownQueue = queueFade.shown
+    val shownHistory = historyFade.shown
+    val queueIds = shownQueue.map { it.id }
+    val historyIds = shownHistory.map { it.id }
     val radioQueues = listOf(
         radioState.queueFor(ListenMoeStation.JPOP),
         radioState.queueFor(ListenMoeStation.KPOP),
@@ -407,10 +414,11 @@ fun PlaybackQueueSheet(
                     }
                 }
                 page == 0 -> {
-                    if (uiState.queue.isEmpty()) {
+                    if (shownQueue.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(queueFade)
                                 .padding(top = listTopPadding)
                                 .height(listMaxHeight),
                         ) {
@@ -425,6 +433,7 @@ fun PlaybackQueueSheet(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(queueFade)
                                 .height(listMaxHeight + listTopPadding),
                             contentPadding = PaddingValues(
                                 top = listTopPadding + QueueListVerticalPadding,
@@ -432,7 +441,7 @@ fun PlaybackQueueSheet(
                             ),
                         ) {
                             itemsIndexed(
-                                uiState.queue,
+                                shownQueue,
                                 key = { index, song -> queueSlotKeyAt(queueIds, index, song.id) },
                             ) { index, song ->
                                 val isCurrent = index == uiState.index
@@ -467,10 +476,11 @@ fun PlaybackQueueSheet(
                     }
                 }
                 else -> {
-                    if (history.isEmpty()) {
+                    if (shownHistory.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(historyFade)
                                 .padding(top = listTopPadding)
                                 .height(listMaxHeight),
                         ) {
@@ -485,6 +495,7 @@ fun PlaybackQueueSheet(
                             state = historyListState,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(historyFade)
                                 .height(listMaxHeight + listTopPadding),
                             contentPadding = PaddingValues(
                                 top = listTopPadding + QueueListVerticalPadding,
@@ -492,7 +503,7 @@ fun PlaybackQueueSheet(
                             ),
                         ) {
                             itemsIndexed(
-                                history,
+                                shownHistory,
                                 key = { index, song -> queueSlotKeyAt(historyIds, index, song.id) },
                             ) { index, song ->
                                 QueueRow(

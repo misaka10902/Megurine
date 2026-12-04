@@ -86,6 +86,10 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     // 此时它属于标题行：收/展播放页时下落要跟标题行一起漂，而不是直接走
     // 「播放条 → 页面」那条 easeIn 曲线（那条会让它在动画前半段掉得比标题行快）。
     var pageArtworkAnchored by mutableStateOf(false)
+    // 普通模式（沉浸封面关闭）当前是否停在歌词页：由 PortraitPlayerUi 直接写。
+    // 普通模式的歌词页不走 pageProgress / 锚定那套（那两条只有沉浸封面会写），
+    // 飞行封面层只能靠这个标记判断「从歌词页收起」并停画。
+    var pageOnLyricsPage by mutableStateOf(false)
     var windowWidth by mutableFloatStateOf(0f)
     var windowHeight by mutableFloatStateOf(0f)
     var pageProgress by mutableFloatStateOf(0f)

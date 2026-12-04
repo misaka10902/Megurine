@@ -54,6 +54,10 @@ internal fun GlassMenuPopup(
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
+    // 高级材质开关必须在**调用方**的 composition 里读：PopupLayout(renderInRootScaffold = true)
+    // 会把内容组合到根 Scaffold 的子组合里，那里拿不到 MainActivity 下发的这层 CompositionLocal，
+    // 读到的是默认值 true —— 于是关掉高级材质后弹层仍在模糊（文件夹详情页的排序菜单就是这样）。
+    val advanced = LocalAdvancedMaterialEnabled.current
 
     PopupLayout(
         visible = mounted,
@@ -68,7 +72,7 @@ internal fun GlassMenuPopup(
                 expanded = expanded,
                 anchor = anchor,
                 anchorContent = anchorContent,
-                backdrop = backdrop,
+                backdrop = backdrop?.takeIf { advanced },
                 onDismiss = onDismiss,
                 items = items,
             )
@@ -98,7 +102,7 @@ private fun BoxScope.GlassMenuTransformContent(
         show = show.value,
         onDismissRequest = onDismiss,
         anchor = anchor,
-        backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        backdrop = backdrop,
         anchorContent = anchorContent,
     ) {
         items.forEach { item ->
@@ -127,6 +131,8 @@ internal fun GlassMenuSectionsPopup(
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
+    // 同上：开关在调用方读，不能留到根 Scaffold 的子组合里。
+    val advanced = LocalAdvancedMaterialEnabled.current
 
     PopupLayout(
         visible = mounted,
@@ -141,7 +147,7 @@ internal fun GlassMenuSectionsPopup(
                 expanded = expanded,
                 anchor = anchor,
                 anchorContent = anchorContent,
-                backdrop = backdrop,
+                backdrop = backdrop?.takeIf { advanced },
                 onDismiss = onDismiss,
                 sections = sections,
             )
@@ -171,7 +177,7 @@ private fun BoxScope.GlassMenuSectionsContent(
         show = show.value,
         onDismissRequest = onDismiss,
         anchor = anchor,
-        backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        backdrop = backdrop,
         anchorContent = anchorContent,
     ) {
         sections.forEachIndexed { sectionIndex, section ->

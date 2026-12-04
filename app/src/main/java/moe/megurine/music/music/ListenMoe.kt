@@ -377,7 +377,7 @@ internal class ListenMoeGateway(
 
     fun close() {
         running = false
-        runCatching { socket?.close() }
+        val _ = runCatching { socket?.close() }
         socket = null
         output = null
         heartbeat?.interrupt()
@@ -401,10 +401,10 @@ internal class ListenMoeGateway(
                     onFailed()
                 }
                 attempt++
-                runCatching { Thread.sleep((1500L * attempt).coerceAtMost(10_000L)) }
+                val _ = runCatching { Thread.sleep((1500L * attempt).coerceAtMost(10_000L)) }
             } finally {
                 output = null
-                runCatching { socket?.close() }
+                val _ = runCatching { socket?.close() }
                 socket = null
             }
         }
@@ -473,7 +473,7 @@ internal class ListenMoeGateway(
                     break
                 }
                 if (!running) break
-                runCatching { writeFrame(0x1, """{"op":9}""".toByteArray()) }
+                val _ = runCatching { writeFrame(0x1, """{"op":9}""".toByteArray()) }
             }
         }, "listen-moe-heartbeat").apply {
             isDaemon = true
@@ -522,9 +522,11 @@ internal class ListenMoeGateway(
                         builder.reset()
                     }
                 }
-                0x9 -> runCatching { writeFrame(0xA, payload) }
+                0x9 -> {
+                    val _ = runCatching { writeFrame(0xA, payload) }
+                }
                 0x8 -> {
-                    runCatching { writeFrame(0x8, ByteArray(0)) }
+                    val _ = runCatching { writeFrame(0x8, ByteArray(0)) }
                     throw IOException("连接已关闭")
                 }
             }
