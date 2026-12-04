@@ -38,7 +38,7 @@ import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.AccessControl
 import top.yukonga.miuix.kmp.icon.symbol.Xiaomi
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -263,7 +263,7 @@ private fun EqualizerPickerSheet(
     HyperSheet(visible = visible, onDismiss = onDismiss, bodyScroll = true) {
         SheetHeader("选择均衡器", standardTitle = true)
         SheetCard {
-            AppEntry(MiuixIcons.Symbol.SoundWave.toImageVector(), "系统均衡器", onClick = onPickSystem)
+            AppEntry(MiuixIcons.Symbol.AccessControl.toImageVector(), "系统均衡器", onClick = onPickSystem)
             if (showMiSound) {
                 AppEntry(
                     icon = MiuixIcons.Symbol.Xiaomi.toImageVector(),

@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +53,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
 import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.HiddenLibrary
+import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.PlaylistCoverStore
@@ -96,7 +99,10 @@ import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassMenuEntry
+import moe.megurine.music.ui.components.GlassMenuOption
 import moe.megurine.music.ui.components.GlassMenuPopup
+import moe.megurine.music.ui.components.GlassMenuSection
+import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
@@ -116,10 +122,13 @@ import moe.megurine.music.ui.components.dragReorderSurface
 import moe.megurine.music.ui.components.rememberDragReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.songColumns
+import moe.megurine.music.ui.utils.sortedForLibrary
 import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -131,6 +140,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Cutout
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Music2
@@ -138,6 +150,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -152,8 +165,32 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
+import moe.megurine.music.ui.player.BottomBarAreaHeight
+import moe.megurine.music.ui.effects.contentFade
+import moe.megurine.music.ui.effects.rememberContentFade
 
-private val DetailBottomReserve = 76.dp
+/**
+ * 二级页统一的底部让位。
+ *
+ * 播放条位置：底部 padding 为 [BottomBarAreaHeight] + [MiniPlayerToNavBarSpacing]，同时
+ * `miniPlayerShift` 又把它下移了 [MiniPlayerHeight] + [MiniPlayerToNavBarSpacing]，
+ * 净结果就是播放条顶边距屏幕底恰好等于 [BottomBarAreaHeight]。
+ * 播放条位置由这两处决定，**不要用改 [BottomBarAreaHeight] 的方式给内容腾地方**，
+ * 那会连带把播放条本身顶上去。想加大二级页滑到底时的留白，只加 [SecondaryBottomGap]。
+ *
+ * 播放条在二级页恒渲染（MainActivity 的 `AnimatedVisibility(visible = !selectionActive && …)`），
+ * 未播放歌曲时只是显示空态占位、高度不变，所以这里不能按「有没有歌」判定，
+ * 否则无歌时内容会突然掉到底、被播放条压住。
+ */
+private val SecondaryBottomGap = 20.dp
+
+internal fun secondaryBottomInset(): Dp = BottomBarAreaHeight + SecondaryBottomGap
+
+/**
+ * 当前顶栏 TabRow 的折叠进度（0 展开 / 1 折叠）。bottomContent 里的 TabRow
+ * 用它把上下留白从 12/24dp 收敛到 6/12dp，与首页趋势页同一套手感。
+ */
+val LocalTabRowCollapse = staticCompositionLocalOf { 0f }
 
 internal class PullRefreshSpec(
     val isRefreshing: Boolean,
@@ -229,6 +266,8 @@ internal fun DetailPage(
     
     
     glassTabBar: Boolean = false,
+    /** 通用内容槽：与列表互斥，供歌单/设置首页等自带滚动容器的页面复用同一二级页框架。 */
+    body: (@Composable (topInset: Dp, scrollBehavior: ScrollBehavior) -> Unit)? = null,
     list: LazyListScope.() -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
@@ -417,6 +456,19 @@ internal fun DetailPage(
         }
     }
 
+    // 与首页趋势页一致：大标题与 bottomContent 共用同一 heightOffset，
+    // 折叠态必须靠 TabRow 自身的留白收紧，才不会把折叠后的顶栏撑得过高。
+    val tabRowCollapse = remember(scrollBehavior, isWideScreen) {
+        derivedStateOf {
+            val state = scrollBehavior.state
+            if (isWideScreen || state.heightOffsetLimit == 0f) {
+                0f
+            } else {
+                state.collapsedFraction.coerceIn(0f, 1f)
+            }
+        }
+    }
+
     Scaffold(
 
         modifier = modifier.fillMaxSize(),
@@ -426,6 +478,9 @@ internal fun DetailPage(
             MiuixTheme.colorScheme.surface
         },
         topBar = {
+            val tabCollapsed = if (glassTabBar) tabRowCollapse.value else 0f
+            val tabTopPadding = 12.dp * (1f - tabCollapsed) + 6.dp * tabCollapsed
+            val tabBottomPadding = 24.dp * (1f - tabCollapsed) + 12.dp * tabCollapsed
             val bandStrength = rememberGlassTopBarBandStrength(
                 scrollBehavior = scrollBehavior,
                 expandable = !compactTitle && !isWideScreen,
@@ -435,8 +490,13 @@ internal fun DetailPage(
                 backdrop = backdrop,
                 advanced = advancedMaterial,
                 strength = bandStrength,
-                bottomContentHeight = if (glassTabBar) GlassTabRowDefaults.Height + 36.dp else null,
+                bottomContentHeight = if (glassTabBar) {
+                    GlassTabRowDefaults.Height + tabTopPadding + tabBottomPadding
+                } else {
+                    null
+                },
             ) {
+                CompositionLocalProvider(LocalTabRowCollapse provides tabCollapsed) {
             if (glassTabBar) {
                 
                 
@@ -492,6 +552,7 @@ internal fun DetailPage(
                     actions = barActions,
                     bottomContent = topBarBottomContent,
                 )
+            }
             }
             }
         },
@@ -556,8 +617,7 @@ internal fun DetailPage(
                                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                                         contentPadding = PaddingValues(
-                                            bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-                                                .asPaddingValues().calculateBottomPadding() + DetailBottomReserve,
+                                            bottom = secondaryBottomInset(),
                                         ),
                                     ) {
 
@@ -608,8 +668,7 @@ internal fun DetailPage(
                                 .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                             contentPadding = PaddingValues(
                                 top = topBarHeightDp,
-                                bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-                                    .asPaddingValues().calculateBottomPadding() + DetailBottomReserve,
+                                bottom = secondaryBottomInset(),
                             ),
                         ) {
                             item {
@@ -622,8 +681,18 @@ internal fun DetailPage(
                     }
                 }
 
+                val bodyContent = body
                 val refresh = pullRefresh
-                if (refresh != null) {
+                if (bodyContent != null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(start = contentStartInset, end = cutoutEnd)
+                            .then(listModifier),
+                    ) {
+                        bodyContent(topBarHeightDp + 12.dp, scrollBehavior)
+                    }
+                } else if (refresh != null) {
 
                     PullToRefresh(
                         isRefreshing = refresh.isRefreshing,
@@ -670,7 +739,15 @@ fun PlaylistDetailScreen(
 ) {
     val playlists by MusicLibrary.playlists.collectAsState()
     val playlist = playlists.firstOrNull { it.id == playlistId }
-    val songs = playlist?.songs.orEmpty()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    // 歌单里可能存着本地歌曲：被隐藏的本地歌在任何列表里都不出现。
+    val songs = remember(playlist?.songs, hiddenSongIds, hiddenFolderPaths) {
+        HiddenLibrary.visibleSongs(playlist?.songs.orEmpty(), hiddenSongIds, hiddenFolderPaths)
+    }
+    // 删除歌单内全部歌曲时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
+    val listFade = rememberContentFade(songs)
+    val shownSongs = listFade.shown
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -800,7 +877,8 @@ fun PlaylistDetailScreen(
         autoHideTitleInWideScreen = true,
         listState = listState,
 
-        listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() },
+        listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() }
+            .contentFade(listFade),
         endAction = topEndAction,
         endActionSelecting = topSelectAllAction,
         endActionWidth = endActionWidth,
@@ -860,7 +938,7 @@ fun PlaylistDetailScreen(
             }
         },
     ) {
-        if (songs.isEmpty()) {
+        if (shownSongs.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
@@ -876,7 +954,7 @@ fun PlaylistDetailScreen(
             }
         } else {
             songRows(
-                songs = songs,
+                songs = shownSongs,
                 columns = columns,
                 multiSelect = multiSelect,
                 selectedIds = selectedIds,
@@ -887,7 +965,7 @@ fun PlaylistDetailScreen(
                         selectedIds + song.id
                     }
                 },
-                onPlayAt = { index -> onPlay(songs, index) },
+                onPlayAt = { index -> onPlay(shownSongs, index) },
                 onMore = { song -> onMore(song, true) },
                 onLongPress = { song ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -966,6 +1044,310 @@ fun PlaylistDetailScreen(
     )
 }
 
+/**
+ * 本地文件夹详情页：标题就是文件夹名，右上角排序菜单，长按进多选。
+ *
+ * 歌曲直接订阅 [LocalLibrary.songs] 并按 [folderPath] 过滤，删歌后由 ContentFade 渐隐，
+ * 不额外维护一份列表副本；文件夹被删空时退回空状态。
+ */
+@Composable
+fun FolderSongsScreen(
+    folderPath: String,
+    folderName: String,
+    onBack: () -> Unit,
+    backdrop: LayerBackdrop,
+    onPlay: (List<Song>, Int) -> Unit,
+    onMore: (Song) -> Unit,
+    onSelectionChange: (SelectionBarState?) -> Unit = {},
+    onBatchAddToPlaylist: (List<Song>) -> Unit = {},
+    onBatchAddToQueue: (List<Song>) -> Unit = {},
+    onRequestDelete: (List<Song>) -> Unit = {},
+) {
+    val localSongs by LocalLibrary.songs.collectAsState()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val folderSongs = remember(localSongs, folderPath, hiddenSongIds, hiddenFolderPaths) {
+        val target = folderPath.trimEnd('/')
+        localSongs.filter {
+            it.folderPath.trimEnd('/').equals(target, ignoreCase = true) &&
+                !HiddenLibrary.isHidden(it, hiddenSongIds, hiddenFolderPaths)
+        }
+    }
+    var sortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
+    var sortDescending by rememberSaveable { mutableStateOf(false) }
+    val songs = remember(folderSongs, sortKey, sortDescending) {
+        folderSongs.sortedForLibrary(sortKey, sortDescending)
+    }
+    val isDownload = isDownloadFolder(folderPath)
+
+    // 删除全部歌曲时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
+    val listFade = rememberContentFade(songs)
+    val shownSongs = listFade.shown
+    val columns = songColumns()
+    val scheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+
+    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val multiSelect = selecting
+    fun exitSelect() {
+        selecting = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = multiSelect) { exitSelect() }
+    var confirmHide by remember { mutableStateOf(false) }
+
+    val allSelected = songs.isNotEmpty() && songs.all { it.id in selectedIds }
+    fun toggleSelectAll() {
+        selectedIds = if (allSelected) emptySet() else songs.map { it.id }.toSet()
+    }
+
+    LaunchedEffect(selectedIds, songs, selecting) {
+        if (!selecting) {
+            onSelectionChange(null)
+            return@LaunchedEffect
+        }
+        val picked = songs.filter { it.id in selectedIds }
+        val hasPicked = picked.isNotEmpty()
+        onSelectionChange(
+            SelectionBarState(
+                count = picked.size,
+                actions = listOf(
+                    SelectionAction(
+                        label = "添加到",
+                        icon = MiuixIcons.Symbol.AddCircle.toImageVector(),
+                        enabled = hasPicked,
+                    ) { onBatchAddToPlaylist(picked) },
+                    SelectionAction(
+                        label = "加入队列",
+                        icon = MiuixIcons.Symbol.Playlist.toImageVector(),
+                        enabled = hasPicked,
+                    ) {
+                        onBatchAddToQueue(picked)
+                        exitSelect()
+                    },
+                    SelectionAction(
+                        label = "隐藏",
+                        icon = MiuixIcons.Symbol.Hide.toImageVector(),
+                        enabled = hasPicked,
+                    ) {
+                        confirmHide = true
+                    },
+                    SelectionAction(
+                        label = "删除",
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
+                        tint = scheme.error,
+                        enabled = hasPicked,
+                    ) {
+                        onRequestDelete(picked)
+                        exitSelect()
+                    },
+                ),
+                selectAllAction = SelectionAction(
+                    label = if (allSelected) "取消全选" else "全选",
+                    icon = MiuixIcons.Symbol.SelectAll.toTopBarVector(),
+                    tint = if (allSelected) scheme.primary else Color.Unspecified,
+                ) { toggleSelectAll() },
+                onExit = { exitSelect() },
+            )
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionChange(null) }
+    }
+
+    val listState = rememberLazyListState()
+    val sortAnchor = rememberGlassPopupAnchor()
+    var sortExpanded by remember { mutableStateOf(false) }
+
+    // 隐藏歌曲：应用内不再显示，可在「本地曲库 → 隐藏」里恢复。
+    ConfirmDialog(
+        show = confirmHide,
+        title = "隐藏歌曲",
+        summary = "是否要隐藏${selectedIds.size}首歌曲？",
+        confirmText = "隐藏",
+        onConfirm = {
+            val picked = songs.filter { it.id in selectedIds }
+            confirmHide = false
+            exitSelect()
+            HiddenLibrary.hideSongs(picked)
+        },
+        onDismiss = { confirmHide = false },
+        backdrop = rememberPopupBackdrop(),
+    )
+
+    val sortAction: (@Composable () -> Unit)? = if (songs.isEmpty()) {
+        null
+    } else {
+        {
+            TopBarSlotGlassButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    sortExpanded = !sortExpanded
+                },
+                modifier = Modifier.glassPopupAnchor(
+                    anchor = sortAnchor,
+                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                    floating = true,
+                ),
+            ) {
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.Tune,
+                    contentDescription = "排序方式",
+                    modifier = Modifier.glassPopupAnchorContent(sortAnchor),
+                    tint = scheme.onSurface,
+                )
+            }
+        }
+    }
+
+    DetailPage(
+        title = folderName,
+        onBack = onBack,
+        backdrop = backdrop,
+        compactTitle = true,
+        autoHideTitle = true,
+        autoHideTitleInWideScreen = true,
+        listState = listState,
+        listModifier = Modifier.contentFade(listFade),
+        multiSelect = multiSelect,
+        selectionCount = selectedIds.size,
+        onExitMultiSelect = { exitSelect() },
+        endAction = sortAction,
+        endActionSelecting = {
+            TopBarSlotGlassButton(
+                onClick = { toggleSelectAll() },
+            ) {
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.SelectAll,
+                    contentDescription = if (allSelected) "取消全选" else "全选",
+                    tint = (if (allSelected) scheme.primary else Color.Unspecified)
+                        .takeOrElse { scheme.onSurface },
+                )
+            }
+        },
+        header = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                EmptyCoverCard(
+                    icon = if (isDownload) {
+                        MiuixIcons.Symbol.FileDownloads.toImageVector()
+                    } else {
+                        MiuixIcons.Symbol.FolderFill.toImageVector()
+                    },
+                    iconAlpha = 0.45f,
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = folderName,
+                    color = scheme.onSurface,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${songs.size} 首歌曲",
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = folderPath,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+        },
+    ) {
+        if (shownSongs.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 100.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibraryEmptyState(
+                        icon = if (isDownload) {
+                            MiuixIcons.Symbol.FileDownloads.toImageVector()
+                        } else {
+                            MiuixIcons.Symbol.FolderFill.toImageVector()
+                        },
+                        text = "文件夹里还没有歌曲",
+                    )
+                }
+            }
+        } else {
+            songRows(
+                songs = shownSongs,
+                columns = columns,
+                multiSelect = multiSelect,
+                selectedIds = selectedIds,
+                onToggleSelect = { song ->
+                    selectedIds = if (song.id in selectedIds) {
+                        selectedIds - song.id
+                    } else {
+                        selectedIds + song.id
+                    }
+                },
+                onPlayAt = { index -> onPlay(shownSongs, index) },
+                onMore = { song -> onMore(song) },
+                onLongPress = { song ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selecting = true
+                    selectedIds = selectedIds + song.id
+                },
+                showLocalBadge = false,
+            )
+        }
+    }
+
+    GlassMenuSectionsPopup(
+        expanded = sortExpanded,
+        anchor = sortAnchor,
+        anchorContent = {
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.Tune,
+                contentDescription = null,
+                tint = scheme.onSurface,
+            )
+        },
+        backdrop = backdrop,
+        onDismiss = { sortExpanded = false },
+        sections = listOf(
+            GlassMenuSection(
+                options = LibrarySortKey.values().map { key ->
+                    GlassMenuOption(
+                        label = key.label,
+                        selected = key == sortKey,
+                    ) { sortKey = key }
+                },
+            ),
+            GlassMenuSection(
+                options = listOf(
+                    GlassMenuOption(
+                        label = "倒序",
+                        selected = sortDescending,
+                    ) { sortDescending = !sortDescending },
+                ),
+            ),
+        ),
+    )
+}
+
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
@@ -976,7 +1358,16 @@ fun FavoritesScreen(
     onBatchAddToPlaylist: (List<Song>) -> Unit = {},
     onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
-    val songs by MusicLibrary.favorites.collectAsState()
+    val favorites by MusicLibrary.favorites.collectAsState()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    // 收藏里可能存着本地歌曲：被隐藏的本地歌在任何列表里都不出现。
+    val songs = remember(favorites, hiddenSongIds, hiddenFolderPaths) {
+        HiddenLibrary.visibleSongs(favorites, hiddenSongIds, hiddenFolderPaths)
+    }
+    // 取消全部收藏时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
+    val listFade = rememberContentFade(songs)
+    val shownSongs = listFade.shown
     val favoriteColumns = songColumns()
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -1061,7 +1452,8 @@ fun FavoritesScreen(
         onExitMultiSelect = { exitSelect() },
         listState = listState,
 
-        listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() },
+        listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() }
+            .contentFade(listFade),
         endAction = {
             TopBarSlotGlassButton(
                 onClick = {
@@ -1120,7 +1512,7 @@ fun FavoritesScreen(
             }
         },
     ) {
-        if (songs.isEmpty()) {
+        if (shownSongs.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
@@ -1136,7 +1528,7 @@ fun FavoritesScreen(
             }
         } else {
             songRows(
-                songs = songs,
+                songs = shownSongs,
                 columns = favoriteColumns,
                 multiSelect = multiSelect,
                 selectedIds = selectedIds,
@@ -1147,7 +1539,7 @@ fun FavoritesScreen(
                         selectedIds + song.id
                     }
                 },
-                onPlayAt = { index -> onPlay(songs, index) },
+                onPlayAt = { index -> onPlay(shownSongs, index) },
                 onMore = { song -> onMore(song) },
                 onLongPress = { song ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1192,8 +1584,11 @@ private fun LazyListScope.songRows(
     onPlayAt: (Int) -> Unit,
     onMore: (Song) -> Unit,
     onLongPress: (Song) -> Unit,
-    dragState: DragReorderState,
-    songGeoms: () -> List<ReorderGeom>,
+    /** 文件夹页没有拖拽重排，传 null 即整条拖拽链路不挂载。 */
+    dragState: DragReorderState? = null,
+    songGeoms: () -> List<ReorderGeom> = { emptyList() },
+    /** 文件夹详情里的歌全是本地歌，「本地」标签纯属噪音，那里传 false。 */
+    showLocalBadge: Boolean = true,
 ) {
     if (columns > 1) {
         itemsIndexed(
@@ -1213,6 +1608,7 @@ private fun LazyListScope.songRows(
                     selected = song.id in selectedIds,
                     contentPadding = PaddingValues(vertical = 8.dp),
                     onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
+                    showLocalBadge = showLocalBadge,
                 )
             }
         }
@@ -1222,16 +1618,24 @@ private fun LazyListScope.songRows(
                 song = song,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = tween(200),
-                        placementSpec = dragState.placementSpec(),
-                        fadeOutSpec = tween(260),
+                        // 删除/清空由 ContentFade 统一处理；item 自己的 fadeOut 会让旧行
+                        // 在列表变空后继续残留一帧，看起来像「闪回删除前页面」。
+                        fadeInSpec = null,
+                        placementSpec = dragState?.placementSpec(),
+                        fadeOutSpec = null,
                     )
-                    .dragReorderItem(
-                        id = song.id,
-                        index = index,
-                        state = dragState,
-                        enabled = multiSelect,
-                        snapshot = songGeoms,
+                    .then(
+                        if (dragState != null) {
+                            Modifier.dragReorderItem(
+                                id = song.id,
+                                index = index,
+                                state = dragState,
+                                enabled = multiSelect,
+                                snapshot = songGeoms,
+                            )
+                        } else {
+                            Modifier
+                        },
                     ),
                 onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
                 onMore = { onMore(song) },
@@ -1239,6 +1643,7 @@ private fun LazyListScope.songRows(
                 selected = song.id in selectedIds,
                 contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp),
                 onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
+                showLocalBadge = showLocalBadge,
             )
         }
     }

@@ -144,7 +144,7 @@ object CoverLoader {
         if (!file.isFile || file.length() <= 0L) return null
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
 
-        runCatching { file.setLastModified(System.currentTimeMillis()) }
+        val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
         return decodeBytes(bytes, maxSize)
     }
 
@@ -167,7 +167,7 @@ object CoverLoader {
     
     
     private fun writeDisk(cacheKey: String, bytes: ByteArray) {
-        runCatching {
+        val _ = runCatching {
             val target = diskFile(cacheKey)
             val tmp = java.io.File(target.parentFile, target.name + ".tmp")
             tmp.writeBytes(bytes)
@@ -192,7 +192,7 @@ object CoverLoader {
             .apply { if (!exists()) mkdirs() }
 
     private fun pruneDisk() {
-        runCatching {
+        val _ = runCatching {
             val files = diskDir().listFiles()?.sortedBy { it.lastModified() } ?: return
             var total = files.sumOf { it.length() }
             var count = files.size

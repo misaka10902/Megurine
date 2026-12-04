@@ -25,15 +25,7 @@ fun rememberAdvancedMaterialEnabled(): Boolean = rememberSetting { it.advancedMa
 fun rememberPopupBackdrop(): Backdrop? =
     LocalPageBackdrop.current?.value ?: LocalActiveBackdrop.current
 
-
-
-
-
-
-
-
 val GlassSurfaceBlurRadius = 12.dp
-
 
 @Composable
 fun glassSurfaceMaterial(): GlassMaterial {

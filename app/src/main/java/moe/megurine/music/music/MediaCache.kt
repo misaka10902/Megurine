@@ -2,6 +2,7 @@ package moe.megurine.music.music
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -9,11 +10,14 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import moe.megurine.music.HyperApp
 
 object MediaCache {
 
@@ -90,7 +94,7 @@ object MediaCache {
     fun removeByLocalUris(context: Context, uris: Collection<String>) {
         if (uris.isEmpty()) return
         ensureContext(context)
-        runCatching {
+        val _ = runCatching {
             val c = cache(context)
             c.keys.toList().forEach { key ->
                 if (key in uris) c.removeResource(key)
@@ -101,7 +105,7 @@ object MediaCache {
     fun clear(context: Context) {
         ensureContext(context)
 
-        runCatching {
+        val _ = runCatching {
             val c = cache(context)
             c.keys.toList().forEach { key -> c.removeResource(key) }
         }
@@ -113,7 +117,7 @@ object MediaCache {
 
     fun removeVirtualKey(context: Context, key: String) {
         ensureContext(context)
-        runCatching {
+        val _ = runCatching {
             val c = cache(context)
             // Cache.removeResource 是 void，只能靠「键还在不在」判断有没有删掉。
             c.removeResource(key)
@@ -166,7 +170,7 @@ object MediaCache {
     }
 
     private fun persistSuspects(context: Context, set: MutableSet<String>) {
-        runCatching {
+        val _ = runCatching {
             context.applicationContext
                 .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
                 .edit().putStringSet(SUSPECT_KEY, HashSet(set)).apply()
@@ -200,7 +204,7 @@ object MediaCache {
     private fun clearSuspects(context: Context) {
         synchronized(this) {
             suspectKeys = HashSet()
-            runCatching {
+            val _ = runCatching {
                 context.applicationContext
                     .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
                     .edit().clear().apply()
@@ -216,6 +220,11 @@ object MediaCache {
 
         private var delegate: DataSource? = null
         private var listener: TransferListener? = null
+        // 本次 open 若走「虚拟流 → 真实地址」路径，read() 里据此检测上游提前断流。
+        private var streamId: String? = null
+        private var streamBr: Int = 0
+        private var streamSource: String = StreamApi.NETEASE
+        private var bytesRemainingCheck: Long = C.LENGTH_UNSET.toLong()
 
         override fun addTransferListener(listener: TransferListener) {
             this.listener = listener
@@ -229,6 +238,8 @@ object MediaCache {
         }
 
         override fun open(dataSpec: DataSpec): Long {
+            streamId = null
+            bytesRemainingCheck = C.LENGTH_UNSET.toLong()
             val uri = dataSpec.uri
             if (WebDavApi.isCloudUrl(uri.toString())) {
                 val headers = WebDavApi.authorizationHeader()
@@ -249,6 +260,21 @@ object MediaCache {
             fun factoryFor(src: String): DataSource.Factory =
                 if (src == StreamApi.BILI_SOURCE) biliFactory else upstreamFactory
 
+            fun totalAudioSize(ds: DataSource): Long {
+                val headers = ds.responseHeaders
+                for ((k, v) in headers) {
+                    if (k.equals("Content-Range", ignoreCase = true)) {
+                        // "bytes 100-999/12345" → 取总大小
+                        val total = v.firstOrNull()?.substringAfterLast('/')
+                            ?.trim()?.toLongOrNull()
+                        if (total != null && total > 0L) return total
+                    }
+                }
+                return headers.entries
+                    .firstOrNull { it.key.equals("Content-Length", ignoreCase = true) }
+                    ?.value?.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+            }
+
             fun openResolved(real: String, src: String): Long {
                 val ds = attach(factoryFor(src).createDataSource())
                 val opened = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
@@ -260,10 +286,6 @@ object MediaCache {
                 } else {
                     opened
                 }
-                
-                
-                
-                
                 val type = ds.responseHeaders.entries
                     .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
                     ?.value?.firstOrNull().orEmpty()
@@ -271,6 +293,51 @@ object MediaCache {
                     ds.close()
                     delegate = null
                     throw IOException("非音频响应: $type")
+                }
+                // 校验 1：真实文件的 Content-Length / Content-Range 总大小与历史记录不一致，
+                // 说明同一个缓存键背后已经是另一份文件（转码 / 码率回退 / CDN 更换），
+                // 缓存里的旧字节解码出来就是「中途跳段 + 后半段无声」。清段、标记可疑后抛错，
+                // 外层 catch 会重新解析拿新地址；重试时已绕过缓存，用新文件从头读。
+                val total = totalAudioSize(ds)
+                if (total > 0L) {
+                    val stored = StreamApi.storedStreamSizeFor(id, br, source)
+                    if (stored != total) StreamApi.rememberStreamSize(id, br, source, total)
+                    if (stored > 0L && stored != total) {
+                        ds.close()
+                        delegate = null
+                        MediaCache.removeVirtualKey(HyperApp.instance, uri.toString())
+                        MediaCache.markSuspect(HyperApp.instance, uri.toString())
+                        StreamApi.invalidateStreamUrl(id, br, source)
+                        throw IOException("上游文件已更换: $stored -> $total")
+                    }
+                }
+                // 校验 1b：缓存索引里记录的文件总长度与真实大小不一致（上次会话被截断时
+                // 留下的「幽灵长度」），CacheDataSource 会按这个假长度封顶，歌曲提前被判成
+                // 「播完」，正好是跳到末尾 / 无声走完的表现。把坏长度修掉，标记可疑改走直连。
+                if (total > 0L && dataSpec.length == C.LENGTH_UNSET.toLong()) {
+                    val cacheKey = uri.toString()
+                    val indexed = runCatching {
+                        ContentMetadata.getContentLength(
+                            cache(HyperApp.instance).getContentMetadata(cacheKey),
+                        )
+                    }.getOrDefault(C.LENGTH_UNSET.toLong())
+                    if (indexed != C.LENGTH_UNSET.toLong() && indexed != total) {
+                        val _ = runCatching {
+                            val mutations = ContentMetadataMutations()
+                            mutations.remove(ContentMetadata.KEY_CONTENT_LENGTH)
+                            cache(HyperApp.instance)
+                                .applyContentMetadataMutations(cacheKey, mutations)
+                        }
+                        MediaCache.markSuspect(HyperApp.instance, cacheKey)
+                    }
+                }
+                // 校验 2：记下本次承诺要读的长度，read() 里发现提前 EOF 就报错，
+                // 不让 CacheDataSource 把截断当成「资源自然结束」静默吞掉。
+                if (length > 0L) {
+                    streamId = id
+                    streamBr = br
+                    streamSource = source
+                    bytesRemainingCheck = length
                 }
                 return length
             }
@@ -289,9 +356,23 @@ object MediaCache {
             }
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            delegate?.read(buffer, offset, length)
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val result = delegate?.read(buffer, offset, length)
                 ?: throw IOException("DataSource 尚未打开")
+            if (bytesRemainingCheck != C.LENGTH_UNSET.toLong()) {
+                if (result == C.RESULT_END_OF_INPUT) {
+                    // 上游在承诺长度之前就断了。若不报错，CacheDataSource 会把这次截断
+                    // 当成资源自然结束提交缓存 / 通知播放器「播完了」，用户听到的就是
+                    // 「听一半跳到最后，无声走完进度条」。抛错让加载策略重试（重新解析地址）。
+                    val id = streamId
+                    if (id != null) StreamApi.invalidateStreamUrl(id, streamBr, streamSource)
+                    throw IOException("上游提前断流，还差 $bytesRemainingCheck 字节")
+                }
+                bytesRemainingCheck -= result
+                if (bytesRemainingCheck <= 0L) bytesRemainingCheck = C.LENGTH_UNSET.toLong()
+            }
+            return result
+        }
 
         override fun getUri(): Uri = delegate?.uri ?: Uri.EMPTY
 

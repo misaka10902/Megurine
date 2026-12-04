@@ -93,8 +93,9 @@ import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Data
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.HealthyPhoneUsage
+import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Music2
-import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.Album1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.CoverSize
@@ -124,6 +125,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import moe.megurine.music.ui.components.CardInfoSection
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
@@ -158,7 +160,6 @@ fun ExploreScreen(
     onOpenArtist: (String, String) -> Unit,
     onOpenAlbum: (String, String, String) -> Unit,
     onOpenFavorites: () -> Unit,
-    onOpenDownloads: () -> Unit,
     onOpenRadio: () -> Unit = {},
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
@@ -351,11 +352,12 @@ fun ExploreScreen(
                                 .fillMaxWidth()
                                 .padding(start = cardStart, end = cardEnd)
                                 .cardGlass(cardShape),
-                            insideMargin = PaddingValues(16.dp),
+                            // 与「我的」页卡片同一套内容布局：内边距交给 CardInfoSection。
+                            insideMargin = PaddingValues(0.dp),
                             colors = cardColors,
                         ) {
-                            ExploreEmptyCard(
-                                icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
+                            CardInfoSection(
+                                icon = MiuixIcons.Symbol.Album1.toImageVector(),
                                 title = "还没有推荐歌曲",
                                 subtitle = "多听几首歌，我们会为你生成专属推荐",
                             )
@@ -399,53 +401,6 @@ fun ExploreScreen(
                     endPadding = cardEnd,
                 )
 
-                Spacer(Modifier.height(20.dp))
-
-                SectionHeading(
-                    text = "我喜欢的歌曲",
-                    horizontalPadding = 0.dp,
-                    startPadding = titleStart,
-                    endPadding = titleEnd,
-                )
-                Card(
-                    cornerRadius = 20.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = cardStart, end = cardEnd)
-                        .cardGlass(cardShape),
-
-                    insideMargin = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 0.dp),
-                    colors = cardColors,
-                ) {
-                    FavoritesCard(
-                        hasSongs = favorites.isNotEmpty(),
-                        count = favorites.size,
-                        covers = favorites.take(3).mapNotNull {
-                            StreamApi.coverUrl(it, CoverSize.SMALL.request).ifBlank { null }
-                        },
-                        onOpen = onOpenFavorites,
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                SectionHeading(
-                    text = "我的音乐库",
-                    horizontalPadding = 0.dp,
-                    startPadding = titleStart,
-                    endPadding = titleEnd,
-                )
-                Card(
-                    cornerRadius = 20.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = cardStart, end = cardEnd)
-                        .cardGlass(cardShape),
-                    insideMargin = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 0.dp),
-                    colors = cardColors,
-                ) {
-                    MusicLibraryCard(onOpen = onOpenDownloads)
-                }
             }
         }
         }
@@ -486,49 +441,6 @@ private fun SectionHeading(
         modifier = Modifier.padding(start = startPadding, end = endPadding, top = 4.dp, bottom = 12.dp),
     )
 }
-
-@Composable
-private fun ExploreEmptyCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    actionText: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Image(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(28.dp),
-            colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.disabledOnSecondaryVariant),
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(text = title, color = MiuixTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(text = subtitle, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
-        if (actionText != null && onAction != null) {
-            Spacer(Modifier.height(14.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = actionText,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 14.sp,
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onAction,
-                ),
-            )
-        }
-    }
-}
-
 
 @Composable
 private fun RadioModeCard(
@@ -588,188 +500,6 @@ private fun RadioModeCard(
                 text = "不知道听什么？点击收听 LISTEN.moe 吧",
                 color = Color(0xFFF6EADA).copy(alpha = 0.8f),
                 fontSize = 13.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MusicLibraryCard(onOpen: () -> Unit) {
-    val scheme = MiuixTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Image(
-                    imageVector = MiuixIcons.Symbol.Data.toImageVector(),
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    colorFilter = ColorFilter.tint(scheme.disabledOnSecondaryVariant),
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "管理我的音乐库",
-                    color = scheme.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "管理下载文件夹和 WebDAV 服务器里的歌曲",
-                    color = scheme.onSurfaceVariantSummary,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(scheme.onSurface.copy(alpha = 0.12f)),
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onOpen,
-                ),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                text = "查看音乐库",
-                color = scheme.primary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoritesCard(
-    hasSongs: Boolean,
-    count: Int,
-    covers: List<String>,
-    onOpen: () -> Unit,
-) {
-    val scheme = MiuixTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Image(
-                    imageVector = MiuixIcons.Symbol.HealthyPhoneUsage.toImageVector(),
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    colorFilter = ColorFilter.tint(scheme.disabledOnSecondaryVariant),
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = if (hasSongs) "共${count}首收藏歌曲" else "还没有喜欢的歌曲",
-                    color = scheme.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = if (hasSongs) "点击管理收藏的歌曲" else "快收藏几首喜欢的歌曲吧",
-                    color = scheme.onSurfaceVariantSummary,
-                    fontSize = 13.sp,
-                )
-            }
-            if (covers.isNotEmpty()) {
-                Spacer(Modifier.width(12.dp))
-                FavoritesCoverStack(covers)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(scheme.onSurface.copy(alpha = 0.12f)),
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clickable(
-                    enabled = hasSongs,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onOpen,
-                ),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                text = "查看收藏",
-
-                color = if (hasSongs) scheme.primary else scheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoritesCoverStack(covers: List<String>) {
-    if (covers.isEmpty()) return
-
-    val specs = listOf(
-        Triple(64.dp, 84.dp, 0.dp),
-        Triple(53.dp, 70.dp, 22.dp),
-        Triple(43.dp, 57.dp, 18.dp),
-    ).take(covers.size)
-
-    val offsets = specs.indices.map { i ->
-        var x = 0.dp
-        for (k in 1..i) x += specs[k - 1].first - specs[k].first + specs[k].third
-        x
-    }
-    val totalWidth = offsets.last() + specs.last().first
-
-    Box(modifier = Modifier.width(totalWidth).height(84.dp)) {
-
-        for (i in specs.indices.reversed()) {
-            val (w, h, _) = specs[i]
-            StackCover(
-                url = covers.getOrNull(i),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset(x = offsets[i])
-                    .size(w, h),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StackCover(url: String?, modifier: Modifier) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(MiuixTheme.colorScheme.surfaceContainer),
-    ) {
-        if (!url.isNullOrBlank()) {
-            NetCover(
-                url = url,
-                modifier = Modifier.fillMaxSize(),
-                corner = 10.dp,
-                // Same decode size as the song rows, so these thumbnails hit the cache those rows
-                // already filled instead of decoding a fresh, larger copy.
-                maxSize = CoverSize.SMALL.decode,
             )
         }
     }
@@ -860,7 +590,7 @@ internal fun SearchResults(
                 EmptyHint(
                     text = "没有找到相关歌单",
                     centered = true,
-                    icon = MiuixIcons.Symbol.Album2.toImageVector(),
+                    icon = MiuixIcons.Symbol.Item.toImageVector(),
                 )
             } else {
                 LazyColumn(
@@ -1014,7 +744,8 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
         NetCover(
             url = album.cover.ifBlank { null },
             modifier = Modifier.size(48.dp),
-            corner = 100.dp,
+            // 与「歌单」tab 一致的圆角矩形。
+            corner = 12.dp,
             maxSize = CoverSize.SMALL.decode,
         )
         Spacer(Modifier.width(12.dp))

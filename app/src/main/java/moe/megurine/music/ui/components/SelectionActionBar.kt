@@ -80,9 +80,9 @@ fun SelectionActionBar(
         // 长度按竖屏宽度固定：无论横屏、宽屏还是侧栏布局，都不再被拉长或压短。
         val portraitWidth = LocalConfiguration.current.smallestScreenWidthDp.dp
         val maxBarWidth = (portraitWidth * widthFraction).coerceAtMost(maxWidth)
+        val buttonCount = state.actions.size
         val pitch = (maxBarWidth - BottomFloatingPadding * 2) / 4
 
-        val buttonCount = state.actions.size
         val targetWidth = (pitch * buttonCount)
             .coerceIn(BottomFloatingHeight, maxBarWidth)
         val barWidth by animateFloatAsState(
@@ -207,7 +207,7 @@ private fun SelectionBarButton(
                 Image(
                     imageVector = icon,
                     contentDescription = label,
-                    modifier = Modifier.size(23.dp),
+                    modifier = Modifier.size(26.dp),
                     colorFilter = ColorFilter.tint(displayTint),
                 )
                 Text(

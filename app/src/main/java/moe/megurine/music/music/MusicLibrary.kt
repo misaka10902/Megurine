@@ -23,6 +23,7 @@ object MusicLibrary {
     private const val KEY_BUFFER_WAIT = "buffer_wait_seconds"
     private const val KEY_COVER_RADIUS = "cover_corner_radius"
     private const val KEY_COVER_CIRCLE = "cover_circle"
+    private const val KEY_COVER_ROTATE = "cover_rotate"
     private const val KEY_LYRIC_CENTERED = "lyric_centered"
     private const val KEY_LYRIC_SWITCH_TAP = "lyric_switch_tap"
     private const val KEY_IMMERSIVE_COVER = "immersive_cover"
@@ -36,6 +37,7 @@ object MusicLibrary {
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
     private const val KEY_PLAY_BAR_LYRICS_TRANSLATION = "play_bar_lyrics_translation"
     private const val KEY_ADVANCED_MATERIAL = "advanced_material"
+    private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_AUDIO_FADE = "audio_fade"
@@ -61,6 +63,11 @@ object MusicLibrary {
     private const val KEY_WEBDAV_USERNAME = "webdav_username"
     private const val KEY_WEBDAV_PASSWORD = "webdav_password"
     private const val KEY_WEBDAV_CACHE_WHILE_LISTENING = "webdav_cache_while_listening"
+    private const val KEY_SCAN_SKIP_SHORT_AUDIO = "scan_skip_short_audio"
+    private const val KEY_SHORT_AUDIO_MIN_SECONDS = "short_audio_min_seconds"
+    /** 短音频时长档位（秒），slider 的 5 个断点。 */
+    val SHORT_AUDIO_OPTIONS = listOf(15, 30, 45, 60, 90)
+    private const val KEY_SCAN_FOLDERS = "scan_folders"
     private const val KEY_SESSION_QUEUE = "session_queue"
     private const val KEY_SESSION_INDEX = "session_index"
     private const val KEY_SESSION_POSITION = "session_position"
@@ -116,7 +123,7 @@ object MusicLibrary {
         _playlists.value = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
         _favorites.value = decodeSongs(prefs.getString(KEY_FAVORITES, null))
         _settings.value = loadSettings()
-        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 1)
+        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
@@ -134,6 +141,7 @@ object MusicLibrary {
             ?: MusicSettings.DEFAULT_BUFFER_WAIT_SECONDS,
         coverCornerRadius = prefs.getFloat(KEY_COVER_RADIUS, 12f),
         coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, false),
+        coverRotate = prefs.getBoolean(KEY_COVER_ROTATE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
         lyricSwitchOnTap = prefs.getBoolean(KEY_LYRIC_SWITCH_TAP, false),
         immersiveCover = prefs.getBoolean(KEY_IMMERSIVE_COVER, false),
@@ -147,6 +155,7 @@ object MusicLibrary {
         playBarLyrics = prefs.getBoolean(KEY_PLAY_BAR_LYRICS, false),
         playBarLyricsTranslation = prefs.getBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, false),
         advancedMaterial = readAdvancedMaterial(),
+        predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         audioFocus = prefs.getBoolean(KEY_AUDIO_FOCUS, false),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
@@ -156,7 +165,7 @@ object MusicLibrary {
         searchSource = prefs.getString(KEY_SEARCH_SOURCE, null)
             ?.takeIf { it in MusicSettings.SEARCH_SOURCES } ?: MusicSettings.SEARCH_SOURCE_NETEASE,
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
-        biliEnabled = prefs.getBoolean(KEY_BILI_ENABLED, true),
+        biliEnabled = prefs.getBoolean(KEY_BILI_ENABLED, false),
         biliKeywords = prefs.getString(KEY_BILI_KEYWORDS, null)
             ?.takeIf { it.isNotBlank() } ?: MusicSettings.DEFAULT_BILI_KEYWORDS,
         biliLyrics = prefs.getBoolean(KEY_BILI_LYRICS, false),
@@ -179,6 +188,13 @@ object MusicLibrary {
         webdavUsername = prefs.getString(KEY_WEBDAV_USERNAME, null).orEmpty(),
         webdavPassword = prefs.getString(KEY_WEBDAV_PASSWORD, null).orEmpty(),
         webdavCacheWhileListening = prefs.getBoolean(KEY_WEBDAV_CACHE_WHILE_LISTENING, false),
+        skipShortAudio = prefs.getBoolean(KEY_SCAN_SKIP_SHORT_AUDIO, true),
+        shortAudioMinSeconds = prefs.getInt(KEY_SHORT_AUDIO_MIN_SECONDS, 30)
+            .takeIf { it in SHORT_AUDIO_OPTIONS } ?: 30,
+        scanFolders = prefs.getString(KEY_SCAN_FOLDERS, null)
+            ?.split('\n')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList(),
     )
 
     fun exportSettingsJson(): org.json.JSONObject {
@@ -205,7 +221,7 @@ object MusicLibrary {
         importPrefsJson(SETTINGS_THEME_PREFS, json.optJSONObject(SETTINGS_THEME_PREFS))
         importPrefsJson(SETTINGS_WALLPAPER_PREFS, json.optJSONObject(SETTINGS_WALLPAPER_PREFS))
         _settings.value = loadSettings()
-        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 1)
+        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
         WallpaperManager.reloadSettings()
     }
 
@@ -271,6 +287,11 @@ object MusicLibrary {
     fun setCoverCircular(circular: Boolean) {
         _settings.value = _settings.value.copy(coverCircular = circular)
         prefs.edit().putBoolean(KEY_COVER_CIRCLE, circular).apply()
+    }
+
+    fun setCoverRotate(enabled: Boolean) {
+        _settings.value = _settings.value.copy(coverRotate = enabled)
+        prefs.edit().putBoolean(KEY_COVER_ROTATE, enabled).apply()
     }
 
     fun setAudioFade(enabled: Boolean) {
@@ -442,7 +463,7 @@ object MusicLibrary {
     }
 
     fun setDefaultHomeTab(tab: Int) {
-        val normalized = tab.coerceIn(0, 1)
+        val normalized = tab.coerceIn(0, 2)
         _defaultHomeTab.value = normalized
         prefs.edit().putInt(KEY_DEFAULT_HOME_TAB, normalized).apply()
     }
@@ -450,6 +471,11 @@ object MusicLibrary {
     fun setAdvancedMaterial(enabled: Boolean) {
         _settings.value = _settings.value.copy(advancedMaterial = enabled)
         prefs.edit().putBoolean(KEY_ADVANCED_MATERIAL, enabled).apply()
+    }
+
+    fun setPredictiveBack(enabled: Boolean) {
+        _settings.value = _settings.value.copy(predictiveBack = enabled)
+        prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, enabled).apply()
     }
 
     fun setWebDavConfig(url: String, username: String, password: String) {
@@ -469,6 +495,23 @@ object MusicLibrary {
     fun setWebDavCacheWhileListening(enabled: Boolean) {
         _settings.value = _settings.value.copy(webdavCacheWhileListening = enabled)
         prefs.edit().putBoolean(KEY_WEBDAV_CACHE_WHILE_LISTENING, enabled).apply()
+    }
+
+    fun setSkipShortAudio(enabled: Boolean) {
+        _settings.value = _settings.value.copy(skipShortAudio = enabled)
+        prefs.edit().putBoolean(KEY_SCAN_SKIP_SHORT_AUDIO, enabled).apply()
+    }
+
+    fun setShortAudioMinSeconds(seconds: Int) {
+        val normalized = if (seconds in SHORT_AUDIO_OPTIONS) seconds else 30
+        _settings.value = _settings.value.copy(shortAudioMinSeconds = normalized)
+        prefs.edit().putInt(KEY_SHORT_AUDIO_MIN_SECONDS, normalized).apply()
+    }
+
+    fun setScanFolders(folders: List<String>) {
+        val normalized = folders.filter { it.isNotBlank() }.distinct()
+        _settings.value = _settings.value.copy(scanFolders = normalized)
+        prefs.edit().putString(KEY_SCAN_FOLDERS, normalized.joinToString("\n")).apply()
     }
 
     private fun readAdvancedMaterial(): Boolean {
@@ -871,6 +914,7 @@ internal fun Song.toJson(): JSONObject = JSONObject().apply {
     put("cover", cover)
     put("localUri", localUri)
     put("remotePath", remotePath)
+    if (folderPath.isNotEmpty()) put("folderPath", folderPath)
     if (artistIds.isNotEmpty()) put("artistIds", JSONArray().also { a -> artistIds.forEach { a.put(it) } })
     if (popularity != 0) put("popularity", popularity)
 }
@@ -896,5 +940,6 @@ internal fun songFromJson(o: JSONObject): Song {
         popularity = o.optInt("popularity", 0),
         localUri = o.optString("localUri"),
         remotePath = o.optString("remotePath"),
+        folderPath = o.optString("folderPath"),
     )
 }

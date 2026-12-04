@@ -343,7 +343,7 @@ object UpdateChecker {
             resolver.update(uri, values, null, null)
             target
         } catch (_: Throwable) {
-            target?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            target?.let { val _ = runCatching { context.contentResolver.delete(it, null, null) } }
             null
         }
     }

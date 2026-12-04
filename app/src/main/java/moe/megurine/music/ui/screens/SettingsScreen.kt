@@ -1,31 +1,40 @@
 package moe.megurine.music.ui.screens
+
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
@@ -38,11 +47,9 @@ import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
-import moe.megurine.music.ui.player.BottomBarAreaHeight
-import moe.megurine.music.ui.player.MiniPlayerHeight
-import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -57,7 +64,23 @@ import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.BackupData
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.FolderFill
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.MyDevice
+import top.yukonga.miuix.kmp.icon.symbol.Rocket
+import top.yukonga.miuix.kmp.icon.symbol.SoundVibration
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
+import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
+import top.yukonga.miuix.kmp.icon.symbol.WeatherForecastPlay
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -67,18 +90,24 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
-    hyperBackdrop: Backdrop? = null,
     onOpenWallpaper: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
+    onOpenPlayInterfaceSettings: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
     onOpenSourceSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDataSettings: () -> Unit = {},
+    onOpenScanMusic: () -> Unit = {},
+    onOpenCloudServerSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCheckUpdate: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val musicSettings by MusicLibrary.settings.collectAsState()
+    // 下拉浮层的模糊采样源必须是「页面图层」（含卡片等内容），不能是只画了壁纸的
+    // wallpaperBackdrop——否则弹层只有壁纸的模糊，看到的就是一层灰。
+    val dropdownBackdrop = rememberPopupBackdrop().takeIf { LocalAdvancedMaterialEnabled.current }
 
     LazyColumn(
         modifier = modifier
@@ -92,22 +121,26 @@ fun SettingsScreen(
             start = 12.dp,
             end = 12.dp,
             top = topInset,
-            bottom = WindowInsets.navigationBars.asPaddingValues()
-                .calculateBottomPadding() + MiniPlayerHeight + MiniPlayerToNavBarSpacing +
-                BottomBarAreaHeight
+            bottom = secondaryBottomInset()
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            SettingsSection(title = "基础设置") {
-                ArrowPreference(title = "播放与音频", onClick = onOpenPlaybackSettings)
-                ArrowPreference(title = "音源设置", onClick = onOpenSourceSettings)
-                ArrowPreference(title = "下载设置", onClick = onOpenDownloadSettings)
-                ArrowPreference(title = "数据管理", onClick = onOpenDataSettings)
+            SettingsSection {
+                ArrowPreference(
+                    title = "播放与音频",
+                    startAction = { SettingsBadge(SettingsBadgeBlue, MiuixIcons.Symbol.SoundVibration) },
+                    onClick = onOpenPlaybackSettings,
+                )
+                ArrowPreference(
+                    title = "在线音源",
+                    startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.SoundWave) },
+                    onClick = onOpenSourceSettings,
+                )
             }
         }
         item {
-            SettingsSection(title = "个性化") {
+            SettingsSection {
                 val homeTab = MusicLibrary.defaultHomeTab.collectAsState().value
                 OverlayDropdownMenu(
                     title = "默认主页",
@@ -124,23 +157,129 @@ fun SettingsScreen(
                                     selected = homeTab == 1,
                                     onClick = { MusicLibrary.setDefaultHomeTab(1) },
                                 ),
+                                DropdownItem(
+                                    text = "曲库",
+                                    selected = homeTab == 2,
+                                    onClick = { MusicLibrary.setDefaultHomeTab(2) },
+                                ),
                             ),
                         )
                     },
-                    backdrop = hyperBackdrop,
+                    backdrop = dropdownBackdrop,
+                    startAction = { SettingsBadge(SettingsBadgeBlue, MiuixIcons.Symbol.HomeScreen) },
                 )
-                ArrowPreference(title = "更换背景", onClick = onOpenWallpaper)
-                ArrowPreference(title = "界面设置", onClick = onOpenPlayerSettings)
+                ArrowPreference(
+                    title = "更换背景",
+                    startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.Wallpaper) },
+                    onClick = onOpenWallpaper,
+                )
+                ArrowPreference(
+                    title = "主题风格",
+                    startAction = { InterfaceSettingsBadge() },
+                    onClick = onOpenPlayerSettings,
+                )
+                ArrowPreference(
+                    title = "播放界面",
+                    startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.WeatherForecastPlay) },
+                    onClick = onOpenPlayInterfaceSettings,
+                )
             }
         }
         item {
-            SettingsSection(title = "关于") {
-                ArrowPreference(title = "关于应用", onClick = onOpenAbout)
-                ArrowPreference(title = "检查更新", onClick = onOpenCheckUpdate)
+            SettingsSection {
+                ArrowPreference(
+                    title = "下载设置",
+                    startAction = { SettingsBadge(SettingsBadgeGreen, MiuixIcons.Symbol.FileDownloads) },
+                    onClick = onOpenDownloadSettings,
+                )
+                ArrowPreference(
+                    title = "本地曲库",
+                    startAction = { SettingsBadge(SettingsBadgeOrange, MiuixIcons.Symbol.FolderFill) },
+                    onClick = onOpenScanMusic,
+                )
+                ArrowPreference(
+                    title = "云端服务器",
+                    startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.CloudFill) },
+                    onClick = onOpenCloudServerSettings,
+                )
+                ArrowPreference(
+                    title = "数据管理",
+                    startAction = { SettingsBadge(SettingsBadgeBlue, MiuixIcons.Symbol.BackupData) },
+                    onClick = onOpenDataSettings,
+                )
+            }
+        }
+        item {
+            SettingsSection {
+                ArrowPreference(
+                    title = "实验室",
+                    startAction = { SettingsBadge(SettingsBadgeOrange, MiuixIcons.Symbol.Rocket) },
+                    onClick = { Toast.makeText(context, "更多功能，敬请期待", Toast.LENGTH_SHORT).show() },
+                )
+            }
+        }
+        item {
+            SettingsSection {
+                ArrowPreference(
+                    title = "关于应用",
+                    startAction = { SettingsBadge(SettingsBadgeGray, MiuixIcons.Symbol.MyDevice) },
+                    onClick = onOpenAbout,
+                )
+                ArrowPreference(
+                    title = "检查更新",
+                    startAction = { SettingsBadge(SettingsBadgePurple, MiuixIcons.Symbol.SystemUpdate) },
+                    onClick = onOpenCheckUpdate,
+                )
             }
         }
     }
 }
+
+/**
+ * 设置首页通用的前置徽标：固定色圆角方块 + miuix Symbol 白色矢量。
+ * 颜色写死，不读取 MiuixTheme，深浅模式切换时外观不变。
+ * 距离标题的总间距 = 内部 Spacer 8dp + BasicComponent startAction 自带 8dp = 16dp，
+ * 与「选择均衡器」弹层 AppEntryContent 的图标—文字间距一致。
+ */
+@Composable
+private fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
+    val icon = remember(symbol) { symbol.toImageVector() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(SettingsBadgeSize)
+                .clip(RoundedCornerShape(SettingsBadgeCorner))
+                .background(badgeColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = rememberVectorPainter(icon),
+                contentDescription = null,
+                modifier = Modifier.size(SettingsBadgeGlyphSize),
+                colorFilter = ColorFilter.tint(SettingsBadgeGlyphColor),
+            )
+        }
+        Spacer(Modifier.width(SettingsBadgeTextGap - 8.dp))
+    }
+}
+
+@Composable
+private fun InterfaceSettingsBadge() {
+    SettingsBadge(SettingsBadgePurple, MiuixIcons.Symbol.SystemPersonalization)
+}
+
+private val SettingsBadgeSize = 28.dp
+private val SettingsBadgeCorner = 7.5.dp // 按用户指定
+private val SettingsBadgeGlyphSize = 22.4.dp // 方块尺寸的 80%
+private val SettingsBadgeBlue = Color(0xFF4980F7)
+private val SettingsBadgeRed = Color(0xFFE74B3C)
+private val SettingsBadgeGreen = Color(0xFF61CB51)
+private val SettingsBadgeYellow = Color(0xFFF5BF45)
+private val SettingsBadgeOrange = Color(0xFFED722E)
+private val SettingsBadgeGray = Color(0xFF8F9CAD)
+private val SettingsBadgePurple = Color(0xFF7468F0)
+private val SettingsBadgeGlyphColor = Color.White
+private val SettingsBadgeTextGap = 16.dp
 
 @Composable
 internal fun SettingsSection(
