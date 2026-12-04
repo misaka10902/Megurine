@@ -73,12 +73,14 @@ import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.music.MetadataEditBridge
+import moe.megurine.music.music.MiPlayAudioManager
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
+import moe.megurine.music.ui.screens.LibraryEmptyState
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -91,7 +93,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
@@ -99,6 +103,7 @@ import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
+import top.yukonga.miuix.kmp.icon.symbol.SearchDevice
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.Video
@@ -313,6 +318,7 @@ fun TrackMoreSheet(
     onDownload: (Song) -> Unit,
     onShare: (Song) -> Unit,
     onOpenOriginalVideo: (Song) -> Unit,
+    onHide: ((Song) -> Unit)? = null,
     onDelete: ((Song) -> Unit)? = null,
     deleteLabel: String = "删除歌曲",
     deleteIcon: ImageVector = MiuixIcons.Symbol.Delete.toImageVector(),
@@ -416,6 +422,11 @@ fun TrackMoreSheet(
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
+                MenuEntry(MiuixIcons.Symbol.SearchDevice.toImageVector(), "连接设备") {
+                    onDismiss()
+                    // 0 成功 / -1 本机不支持 / -2 无权限；失败静默（内部已含「媒体输出」二级备选）。
+                    val _ = MiPlayAudioManager.create(context).openRoutePicker()
+                }
                 MenuEntry(MiuixIcons.Symbol.Add.toImageVector(), "下一首播放") { onDismiss(); onPlayNext(target) }
                 MenuEntry(MiuixIcons.Symbol.Playlist.toImageVector(), "加入队列") { onDismiss(); onAddToQueue(target) }
                 MenuEntry(MiuixIcons.Symbol.AddCircle.toImageVector(), "加入歌单") { onDismiss(); onAddToPlaylist(target) }
@@ -467,6 +478,13 @@ fun TrackMoreSheet(
                     }
                     MenuEntry(MiuixIcons.Symbol.Download.toImageVector(), "下载到本地") { onDismiss(); onDownload(target) }
                     MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
+                }
+                // 隐藏只对本地歌曲开放：云端/在线歌曲没有本地文件，隐藏没有意义。
+                if (onHide != null && target.isLocal) {
+                    MenuEntry(MiuixIcons.Symbol.Hide.toImageVector(), "隐藏歌曲") {
+                        onDismiss()
+                        onHide(target)
+                    }
                 }
                 if (onDelete != null) {
                     MenuEntry(deleteIcon, deleteLabel, tint = scheme.error) {
@@ -837,17 +855,16 @@ fun PlaylistPickerSheet(
         val target = lastSongs
         Column(modifier = Modifier.fillMaxWidth()) {
             if (list.isEmpty()) {
-                // 空状态：居中一句提示，不做卡片包裹，与 Melox 的「暂无歌单」一致。
+                // 空状态与歌单页一致：Item 图标 + 「没有歌单」。
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp),
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "暂无歌单",
-                        color = scheme.onSurfaceVariantSummary,
-                        fontSize = 15.sp,
+                    LibraryEmptyState(
+                        icon = MiuixIcons.Symbol.Item.toImageVector(),
+                        text = "没有歌单",
                     )
                 }
             } else {

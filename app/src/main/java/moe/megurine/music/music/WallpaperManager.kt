@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -253,7 +254,9 @@ object WallpaperManager {
     }
 
     fun clear() {
-        if (::appContext.isInitialized) runCatching { file().delete() }
+        if (::appContext.isInitialized) {
+            val _ = runCatching { file().delete() }
+        }
         blurBase = null
         blurBaseVersion = -1
         shownImage = null
@@ -524,17 +527,25 @@ val LocalRailObstructionStart = staticCompositionLocalOf<() -> Dp?> { { null } }
 
 
 @Composable
-fun Modifier.fixedWallpaperRegion(backdrop: LayerBackdrop): Modifier {
+fun Modifier.fixedWallpaperRegion(
+    backdrop: LayerBackdrop,
+    refresh: (() -> Float)? = null,
+): Modifier {
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-
     var positionInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val currentRefresh by rememberUpdatedState(refresh)
     return onGloballyPositioned { c ->
         coordinates = c
         if (c.isAttached) positionInRoot = c.positionInRoot()
     }.drawWithCache {
         onDrawBehind {
-            @Suppress("UNUSED_VARIABLE")
-            val motion = positionInRoot
+            // 这一笔必须同时依赖「页面在根坐标里的位置」和外部刷新信号（首页传的是
+            // pager 的 currentPage + offset）。只靠 onGloballyPositioned 是不够的：
+            // pager 拖动改的是图层的平移量、布局位置并不变，坐标回调不触发，
+            // 采样就会一直停在旧的那一份 —— 表现就是壁纸被裁切、错位。
+            // 两者都在绘制阶段读，页面一动这一笔就失效重画，采样纹理逐帧都是新的。
+            val motion = positionInRoot.x + positionInRoot.y + (currentRefresh?.invoke() ?: 0f)
+            if (!motion.isFinite()) return@onDrawBehind
             val current = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind
             clipRect {
                 with(backdrop) {

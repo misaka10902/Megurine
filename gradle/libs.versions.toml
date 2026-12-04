@@ -1,11 +1,11 @@
 [versions]
-agp = "9.2.1"
-kotlin = "2.4.10"
+agp = "9.5.3"
+kotlin = "2.5.0"
 coreKtx = "1.18.0"
 lifecycleRuntimeKtx = "2.9.1"
 activityCompose = "1.13.0"
-composeBom = "2026.05.01"
-miuix = "0.9.5-rc03"
+composeBom = "2026.11.01"
+miuix = "0.9.5-rc04"
 navigationevent = "1.2.0"
 okhttp = "3.14.9"
 

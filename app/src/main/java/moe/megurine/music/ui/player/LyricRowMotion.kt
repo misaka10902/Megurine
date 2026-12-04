@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// 逐行位移补偿（灵动滚动）：移植自 Melox `ui/screen/playback/LyricRowMotion.kt`。
+// 列表瞬移只改滚动位置，行本身不动；这里给每一行一个反向量，再用弹簧归零，
+// 换行时就是逐行错峰的滑动，而不是整块硬跳。
 package moe.megurine.music.ui.player
 
 import androidx.compose.animation.core.AnimationVector1D
@@ -10,31 +14,132 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
-import moe.megurine.music.music.LyricLine
+internal const val LYRIC_ROW_DAMPING_RATIO = 1.1f
+
+internal data class LyricVisualRow(val index: Int, val top: Float, val height: Int)
+
+internal fun lyricVisibleRowOrder(
+    rows: List<LyricVisualRow>,
+    viewportStart: Float,
+    viewportEnd: Float,
+): List<Int> = rows.filter { it.top + it.height > viewportStart && it.top < viewportEnd }
+    .sortedWith(compareBy<LyricVisualRow> { it.top }.thenBy { it.index })
+    .map { it.index }
+
+internal fun lyricCascadeDelays(visibleOrder: List<Int>): Map<Int, Long> {
+    val stepMs = minOf(50.0, 200.0 / (visibleOrder.size - 1).coerceAtLeast(1))
+    return visibleOrder.mapIndexed { rank, index -> index to (rank * stepMs).roundToLong() }.toMap()
+}
+
+internal const val LYRIC_CENTERING_BASE_STIFFNESS = 80f
+internal const val LYRIC_CENTERING_REFERENCE_INTERVAL_MS = 1_000L
+internal const val LYRIC_CENTERING_MAX_STIFFNESS = 1_200f
+
+/** 弹簧刚度只跟相邻两行的时间差走（Melox 原参数）。 */
+internal fun lyricCenteringSpringStiffness(nextTimestampGapMs: Long?): Float {
+    val gapMs = nextTimestampGapMs?.takeIf { it > 0L }
+        ?: return LYRIC_CENTERING_BASE_STIFFNESS
+    val speedRatio = (
+        LYRIC_CENTERING_REFERENCE_INTERVAL_MS.toFloat() / gapMs.toFloat()
+    ).coerceAtLeast(1f)
+    return (
+        LYRIC_CENTERING_BASE_STIFFNESS * speedRatio * speedRatio
+    ).coerceAtMost(LYRIC_CENTERING_MAX_STIFFNESS)
+}
+
+// 以下几何全部逐字移植 Melox `LyricsView.kt`：
+// 视口中心取 `(viewportStartOffset + viewportEndOffset) / 2f`，
+// 锚点取「行内主歌词那一行」相对行顶的位置（本项目行结构简单，直接取行高一半）。
+
+/** 把某行锚点对到视口中心还差多少像素（正数 = 需要往下滚）。 */
+internal fun lyricCenterScrollDelta(
+    itemOffset: Int,
+    anchorFromItemTopPx: Float,
+    viewportStartOffset: Int,
+    viewportEndOffset: Int,
+    centerOffsetPx: Float = 0f,
+): Float = itemOffset + anchorFromItemTopPx -
+    ((viewportStartOffset + viewportEndOffset) / 2f + centerOffsetPx)
+
+/** 把某行锚点对到视口中心所需的 scrollOffset。 */
+internal fun lyricTargetScrollOffset(
+    anchorFromItemTopPx: Float,
+    viewportStartOffset: Int,
+    viewportEndOffset: Int,
+    centerOffsetPx: Float = 0f,
+): Int = -(
+    (viewportStartOffset + viewportEndOffset) / 2f +
+        centerOffsetPx -
+        anchorFromItemTopPx
+    ).roundToInt()
+
+/** 目标行在视口外侧时，它应该从多远处滑进来。 */
+internal fun lyricOffscreenTranslationDistance(
+    viewportStartOffset: Int,
+    viewportEndOffset: Int,
+    itemSize: Int,
+): Float = (viewportEndOffset - viewportStartOffset).coerceAtLeast(0) / 2f +
+    itemSize.coerceAtLeast(0) / 2f
+
+internal fun lyricProgrammaticTranslationStart(
+    currentTranslationY: Float,
+    measuredScrollDelta: Float?,
+    targetRenderIndex: Int,
+    previousRenderIndex: Int,
+    offscreenTravelPx: Float,
+): Float = currentTranslationY + when {
+    measuredScrollDelta != null -> measuredScrollDelta
+    targetRenderIndex > previousRenderIndex -> offscreenTravelPx
+    targetRenderIndex < previousRenderIndex -> -offscreenTravelPx
+    else -> 0f
+}
+
+/** 这次位移需要的总保留量：初始位移 + 弹簧剩余动能。 */
+internal fun lyricRetainedTravelPx(
+    translationStartPx: Float,
+    velocityPxPerSecond: Float,
+    stiffness: Float,
+): Float = abs(translationStartPx) +
+    abs(velocityPxPerSecond) / sqrt(stiffness.coerceAtLeast(1f))
 
 /**
- * 歌词换行的逐行弹簧，**逐字移植自 Melox**
- * `ui/screen/playback/LyricRowMotion.kt`（Apache-2.0）。
+ * 保留区是否已经重测到位。
  *
- * 核心不是给列表滚动加一条更好的曲线，而是根本不让列表动画：
- * 1. 换行时列表瞬时 `snapToItem` 到位（零动画）；
- * 2. 同一帧用 [place] 把「每一行瞬移前的视觉位置」减「瞬移后的布局位置」写进 `translationY`，
- *    所以画面一帧都不会跳；
- * 3. 之后每行跑一段 `spring(dampingRatio = 1.1)` 把这笔 `translationY` 归零。
- *
- * 这里**故意保持 Melox 的原样**：
- * - 用 `TargetBasedAnimation` 采样弹簧，而不是自己写欧拉积分——Compose 的弹簧在
- *   `visibilityThreshold` 处精确结束，不会留下自己积分时那种「越算越慢、迟迟不归零」的尾巴；
- * - 位移来自 `previousVisualOffsets[index] - placedOffsets[index]`，是**每一行自己的**差值，
- *   不是全列共用一个 delta，行高不一致也不会错位；
- * - 被打断时保留速度（`Row.place` 里的 `preservedVelocity`），所以连续换行是同一段运动被续上，
- *   不会重新起步。
+ * 三条必须同时成立：撑高后的测量高度、上下两段留白都跟着 `reservePx` 更新完。
+ * 只等高度的话，padding 可能还差一帧 —— 那一刻瞬移会落在旧窗口里，旧行已经被回收。
  */
-internal class LyricRowMotion {
+internal fun lyricRetentionIsMeasured(
+    viewportHeightPx: Int,
+    reservePx: Int,
+    measuredHeightPx: Int,
+    beforePaddingPx: Int,
+    afterPaddingPx: Int,
+): Boolean {
+    // dp→px 往返会差 1px，这里给 1px 容差；否则判定永远不成立、后面的瞬移一直卡住。
+    val expectedPadding = viewportHeightPx / 2 + reservePx
+    return abs(measuredHeightPx - (viewportHeightPx + reservePx * 2)) <= 1 &&
+        abs(beforePaddingPx - expectedPadding) <= 1 &&
+        abs(afterPaddingPx - expectedPadding) <= 1
+}
 
+/** 瞬移后每行的初始位移：优先用真实落位差，拿不到才退回方向性位移。 */
+internal fun lyricActualPlacementTranslation(
+    previousTranslationPx: Float,
+    previousTargetOffsetPx: Int?,
+    placedTargetOffsetPx: Int?,
+    offscreenTranslationPx: Float,
+): Float = if (previousTargetOffsetPx != null && placedTargetOffsetPx != null) {
+    previousTranslationPx + previousTargetOffsetPx - placedTargetOffsetPx
+} else {
+    offscreenTranslationPx
+}
+
+/** 行对象按 index 常驻（不随 LazyColumn 回收），所有行共用一个帧时钟采样。 */
+internal class LyricRowMotion {
     private class Row {
         val translation = mutableFloatStateOf(0f)
         var velocity = 0f
@@ -66,7 +171,7 @@ internal class LyricRowMotion {
 
         fun sample(elapsedNanos: Long): Boolean {
             if (!switched && elapsedNanos >= waitNanos) {
-                // Sample the old trajectory at the exact deadline, even after a slow frame.
+                // 慢帧也要在截止时刻取旧轨迹，否则会跳一下。
                 row.translation.floatValue = animation.getValueFromNanos(waitNanos)
                 row.velocity = animation.getVelocityVectorFromNanos(waitNanos).value
                 row.target = 0f
@@ -87,7 +192,6 @@ internal class LyricRowMotion {
     fun velocity(index: Int): Float = (rows[index] ?: reference).velocity
 
     fun retainedTravel(stiffness: Float): Float = (rows.values + reference).maxOf { row ->
-        // Include the old target followed during the delay, and its remaining kinetic energy.
         abs(row.target) + abs(row.translation.floatValue - row.target) +
             abs(row.velocity) / sqrt(stiffness.coerceAtLeast(1f))
     }
@@ -108,7 +212,7 @@ internal class LyricRowMotion {
         reference.place(fallbackTranslation, fallbackVelocity, animate)
     }
 
-    /** Positive consumed scroll moves layout upwards; compensate by the same amount. */
+    /** 手动滚动：位移被原生滚动吃掉，直接抵消，别让弹簧再补一次。 */
     fun absorbScroll(consumedPx: Float) {
         for (row in rows.values + reference) {
             row.translation.floatValue += consumedPx
@@ -122,7 +226,6 @@ internal class LyricRowMotion {
         visibleOrder: List<Int> = emptyList(),
         cascade: Boolean = false,
     ) {
-        // Distant seeks can dispose the old visible rows before the spring starts.
         val retainedVisibleOrder = visibleOrder.filter { it in rows }
         val delays = if (cascade) lyricCascadeDelays(retainedVisibleOrder) else emptyMap()
         val lastVisibleIndex = retainedVisibleOrder.maxOrNull()
@@ -141,7 +244,7 @@ internal class LyricRowMotion {
                 for (row in rows.values + reference) row.place(0f, 0f, false)
                 return
             }
-            // Do not short-circuit: every row must be sampled at the same timestamp.
+            // 不能提前短路：每行必须在同一时间戳采样。
             var finished = true
             for (row in running) {
                 if (!row.sample(elapsedNanos)) finished = false
@@ -155,16 +258,4 @@ internal class LyricRowMotion {
             previousFrame = frame
         }
     }
-}
-
-internal const val LYRIC_ROW_DAMPING_RATIO = 1.1f
-
-/** 与 [lyricIndexAt] 同义但不带 120ms 提前量：有逐帧时钟后提前量会让换行明显偏早。 */
-internal fun lyricIndexAt(lines: List<LyricLine>, positionMs: Double): Int {
-    if (lines.isEmpty()) return -1
-    var index = 0
-    for (i in lines.indices) {
-        if (lines[i].timeMs <= positionMs) index = i else break
-    }
-    return index
 }

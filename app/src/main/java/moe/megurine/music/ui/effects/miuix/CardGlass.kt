@@ -71,12 +71,6 @@ fun rememberCardGlassStyleState(): State<CardGlassStyle> {
     return style
 }
 
-@Composable
-fun cardGlassEnabled(): Boolean = LocalCardGlassStyle.current.value.enabled
-
-@Composable
-fun cardGlassAlpha(): Float = LocalCardGlassStyle.current.value.alpha
-
 private class SquircleOutlineShape(
     private val cornerRadius: Dp,
     private val squircleEnabled: Boolean,

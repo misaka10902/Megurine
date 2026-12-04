@@ -2,18 +2,10 @@ package moe.megurine.music.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,18 +17,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.StreamApi
@@ -51,6 +51,8 @@ import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
+import moe.megurine.music.ui.effects.contentFade
+import moe.megurine.music.ui.effects.rememberContentFade
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
@@ -84,38 +86,94 @@ fun TrendScreen(
     var chartItems by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var rankingItems by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    // 「推荐」tab 上滑加载更多（与搜索页同款阈值触发）。
+    var loadingMore by remember { mutableStateOf(false) }
+    var chartNoMore by remember { mutableStateOf(false) }
+    // 后端分页游标：按实际请求到的条数推进，不能用去重后的展示条数（会重复拉同一页）。
+    var chartOffset by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
     val columns = artistAlbumColumns()
 
     val cardStart = 20.dp + contentStartInset
     val cardEnd = 20.dp + contentEndInset
 
-    
-    
+    fun loadMoreChart() {
+        if (loading || loadingMore || chartNoMore) return
+        loadingMore = true
+        scope.launch {
+            val next = runCatching { StreamApi.chartBoards(offset = chartOffset, limit = 30) }
+                .getOrDefault(emptyList())
+            chartOffset += next.size
+            val fresh = next.filter { n -> chartItems.none { it.id == n.id } }
+            if (fresh.isEmpty()) {
+                chartNoMore = true
+            } else {
+                chartItems = chartItems + fresh
+            }
+            if (next.size < 30) chartNoMore = true
+            loadingMore = false
+        }
+    }
+
     LaunchedEffect(Unit) {
         loading = true
-        chartItems = runCatching { StreamApi.chartBoards() }.getOrDefault(emptyList())
+        val first = runCatching { StreamApi.chartBoards(offset = 0) }.getOrDefault(emptyList())
+        chartItems = first
+        chartOffset = first.size
+        chartNoMore = first.size < 30
         rankingItems = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
         loading = false
     }
 
     
-    AnimatedContent(
-        targetState = selectedTab,
-        modifier = modifier.fillMaxSize(),
-        transitionSpec = {
-            val forward = targetState > initialState
-            val enter = slideInHorizontally(
-                animationSpec = tween(320, easing = FastOutSlowInEasing),
-            ) { width -> if (forward) width else -width } + fadeIn(tween(220))
-            val exit = slideOutHorizontally(
-                animationSpec = tween(320, easing = FastOutSlowInEasing),
-            ) { width -> if (forward) -width / 3 else width / 3 } + fadeOut(tween(180))
-            enter togetherWith exit
-        },
-        label = "trendTabSlide",
-    ) { tab ->
-        val items = if (tab == 0) chartItems else rankingItems
+    // 与曲库页同一套切页机制：pager + 整体淡入（见 LibraryScreen 的 tab/pagerState 同步）。
+    var tab by remember { mutableIntStateOf(selectedTab) }
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            if (tab != page) tab = page
+        }
+    }
+    LaunchedEffect(selectedTab) {
+        if (tab != selectedTab) {
+            tab = selectedTab
+            pagerState.animateScrollToPage(selectedTab)
+        }
+    }
+    // 换页瞬间归零后淡入，滑动过程交给 pager 自己画，和曲库页手感一致。
+    val pageFade = rememberContentFade(emptyList<StreamApi.TrendItem>())
+    LaunchedEffect(tab) {
+        pageFade.blink()
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .contentFade(pageFade),
+        beyondViewportPageCount = 1,
+        // 首页态的横向手势归外层四个 tab 的 pager；推荐/排行榜切页只走顶栏 TabRow。
+        userScrollEnabled = false,
+    ) { page ->
+        val items = if (page == 0) chartItems else rankingItems
         val tabGridState = rememberLazyGridState()
+        // 上滑加载更多：倒数第 4 行触发（与搜索页一致），仅「推荐」tab。
+        LaunchedEffect(page, items.size) {
+            if (page != 0) return@LaunchedEffect
+            snapshotFlow { tabGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+                .collect { lastIndex ->
+                    if (lastIndex < 0 || items.isEmpty()) return@collect
+                    // 触底判定必须按「行」比较：lastIndex 是条目下标，rows 是行数，
+                    // 之前拿条目下标直接比行数，双列下一到中段就反复触发，一次滑到底会连着拉好几页。
+                    // 页脚（loadingMore 占位）不是真实条目，按最后一条真实条目算。
+                    val rows = (items.size + columns - 1) / columns
+                    val lastRow = lastIndex.coerceAtMost(items.size - 1) / columns
+                    // 只在离底部 2 行时触发一次；追加 30 条后行数涨了 15 行，
+                    // 旧位置离新底部还很远，不会连续触发，缓存不会无限膨胀。
+                    if (lastRow >= rows - 2) loadMoreChart()
+                }
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             if (loading) {
                 Box(
@@ -143,12 +201,12 @@ fun TrendScreen(
                         .fillMaxSize()
                         .overScrollVertical(onOffsetChanged = { offset ->
                             
-                            if (tab == selectedTab) {
+                            if (page == tab) {
                                 scrollBehavior?.state?.overscrollOffset = offset
                             }
                         })
                         .then(
-                            if (tab == selectedTab && scrollBehavior != null) {
+                            if (page == tab && scrollBehavior != null) {
                                 Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                             } else {
                                 Modifier
@@ -166,12 +224,25 @@ fun TrendScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(items, key = { "$tab#${it.id}" }) { item ->
+                    items(items, key = { "$page#${it.id}" }) { item ->
                         TrendCard(
                             item = item,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
                         )
+                    }
+                    if (page == 0 && loadingMore) {
+                        // 页脚跨整行：不跨列时它会只占左侧一格，看起来像"跑到两侧去"。
+                        item(key = "loadingMore", span = { GridItemSpan(maxLineSpan) }) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 20.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RefreshIndicator(text = "正在获取榜单")
+                            }
+                        }
                     }
                 }
             }

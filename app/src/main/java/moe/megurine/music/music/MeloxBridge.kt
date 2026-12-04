@@ -33,7 +33,7 @@ object MeloxBridge {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             clipData = ClipData.newRawUri("audio", uri)
         }
-        runCatching {
+        val _ = runCatching {
             context.grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return runCatching {

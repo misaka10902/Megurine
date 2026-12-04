@@ -867,7 +867,7 @@ object PlaybackController {
         if (removeIndexes.isEmpty()) return
 
         for (i in removeIndexes.sortedDescending()) {
-            runCatching { p.removeMediaItem(i) }
+            val _ = runCatching { p.removeMediaItem(i) }
         }
         queue = queue.filterNot(matched)
         if (queue.isEmpty()) {

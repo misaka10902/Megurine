@@ -108,16 +108,16 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
 
-    implementation("androidx.compose.foundation:foundation:1.12.0")
-    implementation("androidx.compose.foundation:foundation-layout:1.12.0")
-    implementation("androidx.compose.animation:animation:1.12.0")
-    implementation("androidx.compose.animation:animation-core:1.12.0")
-    implementation("androidx.compose.ui:ui:1.12.0")
-    implementation("androidx.compose.ui:ui-graphics:1.12.0")
-    implementation("androidx.compose.ui:ui-text:1.12.0")
-    implementation("androidx.compose.ui:ui-unit:1.12.0")
-    implementation("androidx.compose.ui:ui-geometry:1.12.0")
-    implementation("androidx.compose.ui:ui-util:1.12.0")
+    implementation("androidx.compose.foundation:foundation:1.13.0")
+    implementation("androidx.compose.foundation:foundation-layout:1.13.0")
+    implementation("androidx.compose.animation:animation:1.13.0")
+    implementation("androidx.compose.animation:animation-core:1.13.0")
+    implementation("androidx.compose.ui:ui:1.13.0")
+    implementation("androidx.compose.ui:ui-graphics:1.13.0")
+    implementation("androidx.compose.ui:ui-text:1.13.0")
+    implementation("androidx.compose.ui:ui-unit:1.13.0")
+    implementation("androidx.compose.ui:ui-geometry:1.13.0")
+    implementation("androidx.compose.ui:ui-util:1.13.0")
 
     implementation(libs.androidx.core.ktx)
 

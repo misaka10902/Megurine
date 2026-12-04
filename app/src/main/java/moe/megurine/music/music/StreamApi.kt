@@ -307,7 +307,9 @@ object StreamApi {
         val mode = settings.searchSource
         val wantNetease = mode != MusicSettings.SEARCH_SOURCE_JOOX
         val wantJoox = mode != MusicSettings.SEARCH_SOURCE_NETEASE
-        val wantBili = mode == MusicSettings.SEARCH_SOURCE_ALL && settings.biliEnabled
+        // B站结果只看「B站音源 → 启用」这一个开关，与「搜索音源」选哪一项无关：
+        // 开关打开就永远参与合并（哪怕搜索音源只选了网易云/JOOX），关掉则永远不出现。
+        val wantBili = settings.biliEnabled
 
         return coroutineScope {
             val neteaseJob = if (wantNetease) {
@@ -1015,26 +1017,37 @@ object StreamApi {
 
 
 
-    suspend fun chartBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
-        trendCache["chart"]?.let { return@withContext it }
-        val disk = TrendStore.load("chart")
+    /**
+     * 趋势页「推荐」tab：与 otter music「精选-官方」同款抓取
+     * （`/weapi/playlist/list`，cat=官方、order=hot、分页 limit/offset）。
+     * 首页（offset=0）落盘 TrendStore 作离线兜底；后续页只走网络。
+     */
+    suspend fun chartBoards(offset: Int = 0, limit: Int = 30): List<TrendItem> = withContext(Dispatchers.IO) {
+        if (offset == 0) {
+            trendCache["recommend"]?.let { return@withContext it }
+        }
+        val disk = if (offset == 0) TrendStore.load("recommend") else emptyList()
         val root = weapiPost(
             "/weapi/playlist/list",
             JSONObject()
-                .put("cat", "榜单")
+                .put("cat", "官方")
                 .put("order", "hot")
-                .put("limit", 30)
-                .put("offset", 0)
+                .put("limit", limit)
+                .put("offset", offset)
                 .put("total", true),
             timeoutMs = 18_000,
         )
         val parsed = if (root != null) parseTrendArray(root.optJSONArray("playlists")) else emptyList()
-        val result = if (parsed.isNotEmpty()) parsed else disk
-        if (parsed.isNotEmpty()) {
-            trendCache["chart"] = parsed
-            TrendStore.save("chart", parsed)
-        } else if (disk.isNotEmpty()) {
-            trendCache["chart"] = disk
+        val result = if (offset == 0) {
+            if (parsed.isNotEmpty()) parsed else disk
+        } else {
+            parsed
+        }
+        if (offset == 0 && parsed.isNotEmpty()) {
+            trendCache["recommend"] = parsed
+            TrendStore.save("recommend", parsed)
+        } else if (offset == 0 && disk.isNotEmpty()) {
+            trendCache["recommend"] = disk
         }
         result
     }
@@ -1109,12 +1122,12 @@ object StreamApi {
         val obj = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val lyric = obj.optString("lyric")
         if (lyric.isBlank()) return null
-        runCatching { file.setLastModified(System.currentTimeMillis()) }
+        val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
         return LyricResult(lyric, obj.optString("translation"), obj.optString("roman"))
     }
 
     private fun writeLyricDisk(song: Song, result: LyricResult) {
-        runCatching {
+        val _ = runCatching {
             val obj = JSONObject()
                 .put("lyric", result.lyric)
                 .put("translation", result.translation)
@@ -1126,7 +1139,7 @@ object StreamApi {
 
     
     private fun pruneLyricDisk() {
-        runCatching {
+        val _ = runCatching {
             val files = lyricDiskDir().listFiles()?.sortedBy { it.lastModified() } ?: return
             var total = files.sumOf { it.length() }
             var count = files.size
@@ -1635,7 +1648,19 @@ object StreamApi {
         runCatching { sizePrefs.getLong(key, 0L) }.getOrDefault(0L)
 
     private fun storeStreamSize(key: String, size: Long) {
-        runCatching { sizePrefs.edit().putLong(key, size).apply() }
+        val _ = runCatching { sizePrefs.edit().putLong(key, size).apply() }
+    }
+
+    /** 某条流上次真实打开时记录的文件总大小；0 表示未知。 */
+    fun storedStreamSizeFor(id: String, br: Int, source: String): Long =
+        storedStreamSize(urlKey(id, br, source)).takeIf { it > 0L } ?: 0L
+
+    /** 记录（或更新）真实打开时得到的文件总大小。 */
+    fun rememberStreamSize(id: String, br: Int, source: String, size: Long) {
+        if (size <= 0L) return
+        val key = urlKey(id, br, source)
+        resolvedSizeCache[key] = size
+        storeStreamSize(key, size)
     }
 
     
@@ -1675,7 +1700,7 @@ object StreamApi {
     fun clearStreamCache() {
         urlCache.clear()
         resolvedSizeCache.clear()
-        runCatching { sizePrefs.edit().clear().apply() }
+        val _ = runCatching { sizePrefs.edit().clear().apply() }
     }
 
     private fun putStreamUrl(id: String, br: Int, source: String, url: String) {
@@ -1773,7 +1798,7 @@ object StreamApi {
         if (song.id.isBlank()) return
         val actualBr = if (song.isBili) 999 else br
         if (cachedStreamUrl(song.id, actualBr, song.source) != null) return
-        runCatching { resolveStreamUrl(song.id, actualBr, song.source) }
+        val _ = runCatching { resolveStreamUrl(song.id, actualBr, song.source) }
     }
 
 

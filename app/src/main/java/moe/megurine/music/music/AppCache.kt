@@ -44,7 +44,7 @@ object AppCache {
     }
 
     internal fun deleteDir(dir: File) {
-        runCatching { dir.deleteRecursively() }
+        val _ = runCatching { dir.deleteRecursively() }
     }
 
     private fun dirSize(file: File): Long = when {

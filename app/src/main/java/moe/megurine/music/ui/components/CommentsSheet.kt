@@ -9,7 +9,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -188,18 +186,11 @@ fun CommentsContent(song: Song) {
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(
-                            imageVector = MiuixIcons.Symbol.Messages.toImageVector(),
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            colorFilter = ColorFilter.tint(
-                                scheme.disabledOnSecondaryVariant,
-                            ),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(text = "没有评论", color = scheme.onSurfaceSecondary, fontSize = 17.sp)
-                    }
+                    // 空状态统一走 EmptyState（图标尺寸 / 灰度 / 文字规格由 EmptyStateSpec 固定）。
+                    EmptyState(
+                        icon = MiuixIcons.Symbol.Messages.toImageVector(),
+                        text = "没有评论",
+                    )
                 }
 
                 else -> LazyColumn(

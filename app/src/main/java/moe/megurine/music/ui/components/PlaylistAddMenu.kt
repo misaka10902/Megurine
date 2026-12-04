@@ -62,6 +62,9 @@ internal fun PlaylistAddMenuPopup(
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
+    // 高级材质开关在调用方读：PopupLayout(renderInRootScaffold = true) 的内容组合在根
+    // Scaffold 里，拿不到 MainActivity 下发的 CompositionLocal，会退回默认值 true。
+    val advanced = LocalAdvancedMaterialEnabled.current
 
     PopupLayout(
         visible = mounted,
@@ -76,7 +79,7 @@ internal fun PlaylistAddMenuPopup(
                 expanded = expanded,
                 anchor = anchor,
                 anchorContent = anchorContent,
-                backdrop = backdrop,
+                backdrop = backdrop?.takeIf { advanced },
                 onDismiss = onDismiss,
                 onImportLink = onImportLink,
                 onImportJson = onImportJson,
@@ -110,7 +113,7 @@ private fun BoxScope.PlaylistAddTransformContent(
         show = show.value,
         onDismissRequest = onDismiss,
         anchor = anchor,
-        backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        backdrop = backdrop,
         anchorContent = anchorContent,
     ) {
         GlassPopupItem(

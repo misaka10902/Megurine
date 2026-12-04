@@ -10,15 +10,14 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -27,6 +26,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -71,15 +72,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -100,6 +106,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.R
@@ -124,7 +131,10 @@ import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isCompactWindow
 import moe.megurine.music.ui.utils.isLandscapeOrTablet
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -384,10 +394,9 @@ fun HyperPlayerPageContent(
 
         val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
         
-        val fullScreen = rememberUsesScreenCorners()
-        // 「沉浸模式」只在竖屏全屏可用；「沉浸封面」在小窗 / 分屏下退回普通播放页，
-        // 但沉浸模式本身仍然可以进入（隐藏 chrome 的观感不受影响）。
-        val immersiveAllowed = !isLandscape && !isTablet && fullScreen
+        // 「沉浸模式」只受横屏 / 平板限制，小窗、分屏下长按播放键同样可以进入；
+        // 「沉浸封面」另有 isCompactWindow 限制，仍会退回普通播放页。
+        val immersiveAllowed = !isLandscape && !isTablet
         val immersiveCoverAllowed = immersiveAllowed && !isCompactWindow(windowSize)
         LaunchedEffect(immersiveAllowed) {
             if (!immersiveAllowed && state.immersiveMode) state.exitImmersiveMode()
@@ -406,9 +415,21 @@ fun HyperPlayerPageContent(
             1f
         }
 
+        // 暂停/继续时专辑封面的回弹，照 Melox 播放页的 `playerArtworkPadding` 那条弹簧：
+        // `spring(dampingRatio = 0.6f, stiffness = 200f)`。Melox 是用内边距表达幅度
+        // （播放 6dp ↔ 暂停 24dp，阻尼比 0.6 欠阻尼 → 继续播放时封面会先弹大一点再落定）；
+        // 本项目封面尺寸由布局直接给出，这里用等价的 scale 表达同一幅度
+        // （播放 1f ↔ 暂停 0.85f、紧凑窗 0.95f），弹簧参数与其逐项一致。
+        // 原来用的 tween(420) 只有缓动、没有回弹，观感是「慢慢缩」，不是 Melox 那种「弹回来」。
+        // visibilityThreshold 收到 0.001：默认 0.01 会让弹簧在离目标 1% 处判定收敛，
+        // 封面会永久停在一个略小于 1 的比例上（差半像素级，但没必要留）。
         val coverScale by animateFloatAsState(
             targetValue = if (state.isPlaying) 1f else if (compact) 0.95f else 0.85f,
-            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+            animationSpec = spring(
+                dampingRatio = 0.6f,
+                stiffness = 200f,
+                visibilityThreshold = 0.001f,
+            ),
             label = "coverScale",
         )
         // 沉浸封面真正生效时播放页不翻转，只在播放栏翻转（小窗退回普通播放页，仍然翻）。
@@ -489,6 +510,7 @@ fun HyperPlayerPageContent(
                 circular = circular,
                 pageCorner = pageCorner,
                 palette = artwork.second,
+                coverBitmap = artwork.first,
                 lyrics = shownLyrics,
                 lyricIndex = shownIndex,
                 lyricsLoading = lyricsLoading,
@@ -637,6 +659,7 @@ private fun TabletPlayerUi(
                             .fillMaxWidth()
                             .padding(bottom = 14.dp),
                         sheet = state.sheet,
+                        direction = state.playback.trackChangeDirection,
                     )
                 }
 
@@ -717,6 +740,7 @@ private fun ImmersivePortraitPlayerUi(
     circular: Boolean,
     pageCorner: Dp,
     palette: AlbumPalette?,
+    coverBitmap: ImageBitmap?,
     lyrics: List<LyricLine>,
     lyricIndex: Int,
     lyricsLoading: Boolean,
@@ -749,9 +773,15 @@ private fun ImmersivePortraitPlayerUi(
         ),
         label = "immersiveCoverGlowAlpha",
     )
+    // 封面下沿融合渐变的入场由播放页开合进度的**尾段**驱动（见下面的 alpha）：
+    // 它画在封面下面，封面没落位时被整块盖住，所以不能用「页面进入」那种一次性状态
+    // （播放页层常驻组合，entered 第一次就永远 true，之后再展开不会重播）。
     // 歌词切换方式：点击 = 点封面后封面淡出、歌词原地顶替封面那块位置（不做左右位移）；
     // 滑动 = 左右拖拽把整页翻过去。
     val tapLyricsMode = settings.lyricSwitchOnTap
+    // 滑动模式下专辑页不再在进度条上方放歌词按钮，改成标题行右侧的两个小图标：
+    // 点封面切换这套手势不需要常驻按钮，而进度条上方那一行会把标题行整体顶得偏高。
+    val inlineLyricActions = !tapLyricsMode && !radioMode
 
     // 专辑页 ↔ 歌词页的横滑进度：0 = 专辑页，1 = 歌词页。
     // 拖拽时直接改状态、不经协程，跟手才顺；松手只跑一条吸附动画，不会停在半路。
@@ -838,6 +868,16 @@ private fun ImmersivePortraitPlayerUi(
         }
     }
 
+    // 封面下沿的模糊渐变（沉浸封面）。两条过渡共用同一套系数：
+    //  - 入场：跟随流光淡入（glowAlpha），播放页落定前不出现；
+    //  - 切歌词页：滑动模式跟 easeOutCubic(lyricProgress)，点击模式跟封面淡出，
+    //    和 Melox 的 `backdropFade = easeOutCubic(lyrics)` 是同一条曲线，
+    //    所以进/出歌词页时模糊层不会和封面各走一条曲线、半路错层。
+    // 写成函数而不是 val：这些量要等到绘制阶段再读，否则横滑时整页每帧重组。
+    val lyricsFadeOf: () -> Float = {
+        if (tapLyricsMode) 1f - coverFade else easeOutCubic(lyricProgress)
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenWidthPx = constraints.maxWidth.toFloat()
         // 封面铺满屏幕上半部分：取「半屏高」为边长做正方形，横向溢出屏幕、由屏幕边缘裁切。
@@ -860,34 +900,84 @@ private fun ImmersivePortraitPlayerUi(
         val thumbCenterX = with(density) { (thumbLeft + thumbSize / 2).toPx() }
         val thumbCenterY = with(density) { (thumbTop + thumbSize / 2).toPx() }
 
-        // 歌词页里封面缩成了顶部小图，收回播放条时的飞行起点要跟着改，
-        // 否则飞行层会从满屏封面那个已经不存在的位置错位飞出。
-        // 点击模式封面不缩、位置不变，仍是满屏正方形，不需要改。
-        LaunchedEffect(showLyrics, tapLyricsMode) {
-            // 点击模式是否停在歌词页（电台模式强制回专辑页）：飞行封面层据此在收起时停画。
+        // 沉浸封面在「播放条 → 播放页」和「专辑页 → 歌词页」两段动画里是同一个图层：
+        // 飞行层必须始终以页面封面「当前」的可见矩形为目标，而不是等横滑过半才突然换成小图。
+        // 这里按父级 graphicsLayer 的 scale/translation 完全复刻页面封面的可见几何，
+        // 横滑进度、播放页开合进度同时变化时目标连续移动，动画中途打断也能无跳变接续。
+        fun immersiveArtworkTarget(p: Float, driftY: Float): Pair<Rect, Float> {
+            val bounded = p.coerceIn(0f, 1f)
+            val scale = lerpF(1f, thumbSizePx / coverSidePx, bounded).coerceAtLeast(0.0001f)
+            val side = coverSidePx * scale
+            val tx = lerpF(0f, thumbCenterX - screenWidthPx / 2f, bounded)
+            val ty = lerpF(0f, thumbCenterY - coverSidePx / 2f, bounded) + driftY * bounded
+            val left = (screenWidthPx - coverSidePx) / 2f + (coverSidePx - side) / 2f + tx
+            val top = (coverSidePx - side) / 2f + ty
+            return Rect(left, top, left + side, top + side) to lerpF(0f, thumbCornerPx, bounded)
+        }
+
+        // 「播放条 → 播放页 / 播放页 → 播放条」这段动画里，肉眼看到的封面是飞行层那张图
+        // （HyperPlayerLayer 里单独绘制、不受整页裁剪）。页面自身的封面要等飞行层停画才露出来。
+        // 所以羽化带必须用这条**飞行几何**：这里与 FlyingArtwork 的插值逐项一致
+        // （X 走 easeOutCubic、Y 走 easeInCubic+p 混合、边长线性）。
+        // 在 p=1 处它与页面封面完全重合，交接无跳变。
+        fun flyingArtworkRect(p: Float, pageRect: Rect): Rect? {
+            val bar = sheet.barArtworkBounds
+            if (bar.width <= 0f || bar.height <= 0f) return null
+            // 终点取飞行层自己用的那一份（pageArtworkBounds），保证两条几何逐项一致。
+            val target = sheet.pageArtworkBounds.takeIf { it.width > 0f } ?: pageRect
+            val bounded = p.coerceIn(0f, 1f)
+            val centerX = lerpF(bar.center.x, target.center.x, easeOutCubic(bounded))
+            val centerY = lerpF(
+                bar.center.y,
+                target.center.y,
+                lerpF(easeInCubic(bounded), bounded, 0.4f),
+            )
+            val side = lerpF(bar.width, target.width, bounded)
+            return Rect(
+                centerX - side / 2f,
+                centerY - side / 2f,
+                centerX + side / 2f,
+                centerY + side / 2f,
+            )
+        }
+
+        LaunchedEffect(showLyrics, tapLyricsMode, radioMode) {
             sheet.immersiveTapLyrics = tapLyricsMode && showLyrics && !radioMode
-            if (tapLyricsMode) {
+            if (tapLyricsMode || radioMode) {
+                // 点击模式封面不缩放；电台模式强制停在专辑页。两者目标都是满屏正方形。
+                settleJob?.cancel()
                 sheet.pageArtworkAnchored = false
-                return@LaunchedEffect
-            }
-            if (showLyrics) {
-                val left = with(density) { thumbLeft.toPx() }
-                val top = with(density) { thumbTop.toPx() }
-                sheet.pageArtworkBounds = Rect(left, top, left + thumbSizePx, top + thumbSizePx)
-                sheet.pageArtworkCorner = thumbCornerPx
-                // 小图是标题行的一员，收起播放页时要跟着标题行一起下落。
-                sheet.pageArtworkAnchored = true
-            } else {
-                val left = (screenWidthPx - coverSidePx) / 2f
-                sheet.pageArtworkBounds = Rect(left, 0f, left + coverSidePx, coverSidePx)
-                sheet.pageArtworkCorner = 0f
-                sheet.pageArtworkAnchored = false
+                sheet.pageProgress = if (tapLyricsMode && showLyrics && !radioMode) 1f else 0f
+                val target = immersiveArtworkTarget(0f, 0f)
+                sheet.pageArtworkBounds = target.first
+                sheet.pageArtworkCorner = target.second
             }
         }
-        // 离开沉浸页（退出播放页 / 关掉沉浸封面）时复位，别把锚定状态留给其他界面。
+
+        // 滑动模式：横滑进度和播放页开合进度都是同一条连续飞行曲线的输入。
+        // 每帧把实时目标写回 sheet，飞行层读到的就是页面封面的当前位置。
+        LaunchedEffect(
+            tapLyricsMode, radioMode, screenWidthPx, coverSidePx,
+            thumbSizePx, thumbCornerPx, thumbCenterX, thumbCenterY,
+        ) {
+            if (tapLyricsMode || radioMode) return@LaunchedEffect
+            snapshotFlow { lyricProgress to sheet.progress }.collect { (page, progress) ->
+                val target = immersiveArtworkTarget(page, sheet.contentDriftY(progress))
+                sheet.pageProgress = page
+                sheet.pageArtworkBounds = target.first
+                sheet.pageArtworkCorner = target.second
+                // 小图是否属于标题行：收起播放页时据此停画飞行封面，交给标题行一起淡出。
+                sheet.pageArtworkAnchored = page >= 0.5f
+            }
+        }
+
+        // 离开沉浸页（退出播放页 / 关掉沉浸封面）时复位，别把状态留给其他界面。
         DisposableEffect(sheet) {
             onDispose {
                 sheet.pageArtworkAnchored = false
+                sheet.pageArtworkBounds = Rect.Zero
+                sheet.pageArtworkCorner = 0f
+                sheet.pageProgress = 0f
                 sheet.immersiveTapLyrics = false
             }
         }
@@ -937,6 +1027,54 @@ private fun ImmersivePortraitPlayerUi(
                     .graphicsLayer { alpha = glowAlpha },
             )
 
+            // 封面下沿 → 背景的模糊渐变。几何直接取飞行封面用的那条实时曲线
+            // （immersiveArtworkTarget），所以「播放条 → 播放页」「专辑页 → 歌词页」
+            // 两段动画里它始终贴着封面，缩成歌词页小图时一起淡掉。
+            // 画在流光之上、所有控件之下：歌词与传输控件都盖在它上面。
+            ImmersiveCoverBleed(
+                bitmap = coverBitmap,
+                bounds = {
+                    val p = sheet.progress.coerceIn(0f, 1f)
+                    val pageRect = immersiveArtworkTarget(
+                        lyricProgress,
+                        sheet.contentDriftY(p),
+                    ).first
+                    // 开合途中贴着飞行封面走（那才是屏幕上唯一看得见的封面），
+                    // 落定后回到页面封面。之前一直钉在页面封面（终点）上：飞行途中它停在
+                    // 终点不动，被整页裁剪的上沿慢慢扫出来 —— 所以总在 f=1 才「突然出现」。
+                    // 歌词页小图已锚定标题行、或没有飞行层时，直接用页面封面。
+                    val flying = if (sheet.isTransitionActive && !sheet.pageArtworkAnchored) {
+                        flyingArtworkRect(p, pageRect)
+                    } else {
+                        null
+                    }
+                    flying ?: pageRect
+                },
+                // coverFade：点击切歌词时封面整块淡出，羽化层必须同步退场，
+                // 否则它会留在原地变成一整块灰白蒙版（截图里那层灰就是它）。
+                alpha = {
+                    // 羽化层是画在播放页"背景"上的，所以它从展开的第一帧就存在，不再单独淡入：
+                    // 展开/收起时整个内容层自带一条 alpha（easeInCubic(progress / HandoffEnd)），
+                    // 羽化层跟着背景一起被这条曲线带进来、带出去；露出多少由外层容器裁剪决定。
+                    // 之前等封面落位（progress > 0.8）才淡入，封面下沿就会在落位那一刻突然
+                    // 长出一条渐变 —— 那一下"生硬"就是它。
+                    // 收起态（progress≈0）整页 alpha 本来就是 0，这里直接归零，省掉那层常驻的
+                    // 44dp 模糊；0.02 之后恒为 1，于是它只是"背景的一部分"。
+                    val p = sheet.progress.coerceIn(0f, 1f)
+                    val visible = if (p < 0.02f) 0f else 1f
+                    // 点封面切歌词时封面淡出，这层必须同步退场，否则它会留在原地变成
+                    // 一整块灰白蒙版。但**必须与封面共用同一条曲线**：
+                    // 点击模式的 `1 - lyricsFadeOf()` 就是 coverFade，两个相乘等于
+                    // coverFade²，模糊带比封面退得快，封面末端会先「露底」；
+                    // 滑动模式没有 coverFade，保持原来的 1 - easeOutCubic(lyricProgress)。
+                    if (tapLyricsMode) {
+                        visible * coverFade
+                    } else {
+                        visible * (1f - lyricsFadeOf())
+                    }
+                },
+            )
+
             // 歌词页（仅滑动模式）：整块从屏幕右端滑入，顶部信息行 + 歌词占满信息行以下的整屏。
             // 收起时跟着容器上下移动，和普通模式歌词页一致，不闪回专辑页。
             if (!tapLyricsMode) Column(
@@ -952,6 +1090,9 @@ private fun ImmersivePortraitPlayerUi(
                     topInset = thumbTop,
                     inset = itemInset,
                     thumbSize = thumbSize,
+                    haptic = haptic,
+                    onOpenLyricsSettings = onOpenLyricsSettings,
+                    showActions = inlineLyricActions,
                 )
                 PlayerLyricLayer(
                     state = state,
@@ -999,7 +1140,8 @@ private fun ImmersivePortraitPlayerUi(
                     onFetchOnline = onFetchOnline,
                     fetchingOnline = fetchingOnline,
                     onToggleImmersive = onToggleImmersive,
-                    lyricsActionsPersistent = true,
+                    lyricsActionsPersistent = !inlineLyricActions,
+                    lyricsActionsInFlow = false,
                     onOpenLyricsSettings = onOpenLyricsSettings,
                     sheet = state.sheet,
                     title = {
@@ -1010,11 +1152,14 @@ private fun ImmersivePortraitPlayerUi(
                         ) {
                             // sheet 传空：外层 PlayerTransport 已统一处理弹出层的位移，
                             // 这里再传会让标题在过渡期间双重漂移。
+                            // 歌词控制按钮不再放专辑页标题行（要求专辑页不显示），
+                            // 滑动模式下它们位于歌词页标题行右侧（见 ImmersiveLyricsHeader）。
                             PlayerTitle(
                                 track = track,
                                 revealHeader = reveal.header,
                                 centered = settings.titleCentered,
                                 sheet = null,
+                                direction = state.playback.trackChangeDirection,
                             )
                             Spacer(Modifier.height(8.dp))
                         }
@@ -1058,6 +1203,29 @@ private fun ImmersivePortraitPlayerUi(
                         clip = true
                         // 点击模式下封面整块淡出，让位给歌词。
                         alpha = coverFade
+                        // 下面要按 DstIn 给封面做下沿羽化，必须先落进独立图层里再混合。
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    // 下沿羽化：把封面最下面 14% 按 Melox 的 smoothstep 化到透明，
+                    // 下面那层模糊渐变（ImmersiveCoverBleed）正好铺满这一段，于是封面是
+                    // 「溶解」进背景的，而不是一条硬切边。系数在绘制阶段读，横滑只重绘不重组。
+                    .drawWithContent {
+                        drawContent()
+                        // 羽化比例只跟「封面缩成歌词页小图」的横滑进度走。
+                        // 点击模式下封面不缩小、只是整块淡出，羽化必须保持常量：
+                        // 若让它随 coverFade 一起收窄，羽化带会从下沿往上「闭合」，
+                        // 封面末端就被自上而下扫描吃掉 —— 与整块渐隐的观感完全不同。
+                        val feather = if (tapLyricsMode) {
+                            ImmersiveCoverFeather
+                        } else {
+                            ImmersiveCoverFeather * (1f - lyricsFadeOf())
+                        }
+                        if (feather > 0.001f) {
+                            drawRect(
+                                brush = immersiveFeatherBrush(feather),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
                     },
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -1082,16 +1250,11 @@ private fun ImmersivePortraitPlayerUi(
                     // 收起时小封面要跟歌词标题一起淡出，不能只跟着内容层淡出后半段才消失。
                     pageFadeWeight = { lyricProgress.coerceIn(0f, 1f) },
                     boundsOverride = {
-                        if (lyricProgress >= 0.5f) {
-                            val left = with(density) { thumbLeft.toPx() }
-                            val top = with(density) { thumbTop.toPx() }
-                            ArtworkOverride(
-                                bounds = Rect(left, top, left + thumbSizePx, top + thumbSizePx),
-                                corner = thumbCornerPx,
-                            )
-                        } else {
-                            null
-                        }
+                        val target = immersiveArtworkTarget(
+                            lyricProgress,
+                            sheet.contentDriftY(sheet.progress),
+                        )
+                        ArtworkOverride(bounds = target.first, corner = target.second)
                     },
                 )
             }
@@ -1114,7 +1277,11 @@ private fun ImmersivePortraitPlayerUi(
                             indication = null,
                             onClick = { onShowLyricsChange(false) },
                         )
-                        .graphicsLayer { alpha = 1f - coverFade },
+                        .graphicsLayer {
+                            alpha = 1f - coverFade
+                            // 与滑动歌词页一致：收起播放页时跟着容器一起下落，不能原地不动。
+                            translationY = sheet.contentDriftY(sheet.progress.coerceIn(0f, 1f))
+                        },
                 ) {
                     PlayerLyricLayer(
                         state = state,
@@ -1144,6 +1311,9 @@ private fun ImmersiveLyricsHeader(
     topInset: Dp,
     inset: Dp,
     thumbSize: Dp,
+    haptic: HapticFeedback,
+    onOpenLyricsSettings: () -> Unit,
+    showActions: Boolean,
 ) {
     // 字号在原有基础上加大 4px（按屏幕密度换算，不是加大 4sp）。
     val titleFontSize = with(LocalDensity.current) { (18.sp.toPx() + 4f).toSp() }
@@ -1176,6 +1346,19 @@ private fun ImmersiveLyricsHeader(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        // 滑动模式下歌词控制按钮在歌词页标题行右侧；本行 end padding 已是
+        // PageSideInset + ProgressSideInset = 35dp，右图标距屏幕右边即 35dp。
+        // 标题文字与左侧第一个控制按钮之间固定留 5px。
+        if (showActions) {
+            Spacer(Modifier.width(5.dp))
+            LyricsActionsRow(
+                alpha = 1f,
+                slideFraction = 0f,
+                haptic = haptic,
+                onOpenLyricsSettings = onOpenLyricsSettings,
+                compact = true,
+            )
+        }
     }
 }
 
@@ -1187,18 +1370,22 @@ private fun ImmersiveCoverGlow(
 ) {
     val accent = palette?.accent ?: MiuixTheme.colorScheme.primary
     val base = palette?.middle ?: Color(0xFF6E6E73)
-    val transition = rememberInfiniteTransition(label = "immersiveCoverFlow")
-    val animatedPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 15000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "immersiveCoverFlowPhase",
-    )
-    // 暂停时把流光停在固定相位，避免静止画面里还有明显运动。
-    val phase = if (playing) animatedPhase else 0.3f
+    // 相位由逐帧累加的连续时钟驱动：播放时前进、暂停时停在当前相位（不跳回固定值），
+    // 光斑位置用 sin/cos 计算，相位无限增长也始终连续 —— 不再用 infiniteRepeatable 的
+    // Restart 回卷（15 秒一到光斑瞬移回另一端，肉眼看就是「播一段、停一下、跳另一端」）。
+    val playingState = rememberUpdatedState(playing)
+    var phase by remember { mutableFloatStateOf(0.9f) }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val delta = (now - last) / 1_000_000_000f
+            last = now
+            if (playingState.value) {
+                phase += delta * (2f * PI.toFloat() / GlowCycleSeconds)
+            }
+        }
+    }
 
     Canvas(modifier = modifier.clipToBounds()) {
         // 整屏铺设，封面淡出后这块颜色就是歌词的底色；往下渐隐到透明，别染到控制区。
@@ -1215,8 +1402,8 @@ private fun ImmersiveCoverGlow(
         val h = size.height
         val firstRadius = w * 0.72f
         val firstCenter = Offset(
-            x = w * (0.16f + 0.68f * phase),
-            y = h * (0.06f + 0.14f * phase),
+            x = w * (0.50f + 0.34f * sin(phase)),
+            y = h * (0.13f + 0.07f * cos(phase * 0.7f + 1.1f)),
         )
         drawCircle(
             brush = Brush.radialGradient(
@@ -1229,8 +1416,8 @@ private fun ImmersiveCoverGlow(
         )
         val secondRadius = w * 0.60f
         val secondCenter = Offset(
-            x = w * (0.84f - 0.58f * phase),
-            y = h * (0.18f - 0.06f * phase),
+            x = w * (0.55f + 0.29f * sin(phase * 1.3f + 0.6f)),
+            y = h * (0.15f + 0.03f * cos(phase * 1.1f + 2.3f)),
         )
         drawCircle(
             brush = Brush.radialGradient(
@@ -1243,6 +1430,9 @@ private fun ImmersiveCoverGlow(
         )
     }
 }
+
+/** 流光相位完成一个 2π 周期的秒数，决定光斑漂移的整体节奏。 */
+private const val GlowCycleSeconds = 22f
 
 @Composable
 private fun PortraitPlayerUi(
@@ -1278,6 +1468,9 @@ private fun PortraitPlayerUi(
     coverFlipDirection: Int = 1,
 ) {
     var lyricSlide by remember { mutableFloatStateOf(if (showLyrics) 1f else 0f) }
+    // 普通模式（沉浸封面关闭）停在歌词页时，收起播放页不画飞行封面（历史行为：
+    // 页面封面随内容淡出、后半段播放条封面自己渐显）。飞行封面层读这个标记停画。
+    SideEffect { state.sheet.pageOnLyricsPage = showLyrics }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val frameHeight = maxHeight
         Column(
@@ -1302,6 +1495,7 @@ private fun PortraitPlayerUi(
                     centered = settings.titleCentered,
                     modifier = Modifier.padding(horizontal = PageSideInset),
                     sheet = state.sheet,
+                    direction = state.playback.trackChangeDirection,
                 )
             }
 
@@ -1543,6 +1737,7 @@ private fun LandscapePlayerUi(
                                 revealHeader = reveal.header,
                                 centered = settings.titleCentered,
                                 sheet = state.sheet,
+                                direction = state.playback.trackChangeDirection,
                             )
                             PlayerTransport(
                                 state = state,
@@ -1956,9 +2151,18 @@ private fun PlayerTitle(
     modifier: Modifier = Modifier,
     centered: Boolean = true,
     sheet: PlayerSheetState? = null,
+    // 切歌方向（<0 = 上一首）：标题行左右平移的方向，与封面翻转共用同一个值。
+    direction: Int = 1,
 ) {
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centered) TextAlign.Center else TextAlign.Start
+    // 字号按物理像素微调（不是 sp）：标题 −2px、歌手 +2px，与「按屏幕密度换算」的要求一致。
+    val density = LocalDensity.current
+    val titleFontSize = with(density) { (23.sp.toPx() - 2f).toSp() }
+    val artistFontSize = with(density) {
+        val base = MiuixTheme.textStyles.footnote1.fontSize
+        if (base == TextUnit.Unspecified) 13.sp else (base.toPx() + 2f).toSp()
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -1978,35 +2182,128 @@ private fun PlayerTitle(
         // 标题行宽度始终与进度条对齐：进度条在 PlayerTransport 内还有一层 ProgressSideInset，
         // 这里补上同样的内边距，居中/左对齐、竖屏/横屏/单栏三种布局一致。
         val sideInset = PlayerSpacing.ProgressSideInset
-        Column(
+        val header = PlayerTitleContent(
+            key = track.coverUrl ?: (track.title + "\u0000" + track.artist),
+            title = track.title,
+            artist = track.artist,
+            direction = direction,
+        )
+        // 切歌平移时给两端做渐变淡出（Melox `playerHeaderEdgeMask` 同一套 DstIn 遮罩），
+        // 边界是「淡出」而不是硬切。遮罩只在平移进行中为 1，静止时归 0：
+        // 静止时若一直淡边，左对齐标题的第一个字、长标题末尾的省略号都会被吃掉。
+        var maskOn by remember { mutableStateOf(false) }
+        var maskArmed by remember { mutableStateOf(false) }
+        LaunchedEffect(header.key) {
+            if (!maskArmed) {
+                // 首次组合（进播放页）不是切歌，不该闪一下遮罩。
+                maskArmed = true
+                return@LaunchedEffect
+            }
+            maskOn = true
+            delay(PlayerTitleSlideMs.toLong())
+            maskOn = false
+        }
+        val maskStrength = animateFloatAsState(
+            targetValue = if (maskOn) 1f else 0f,
+            animationSpec = tween(if (maskOn) 90 else 160),
+            label = "playerTitleEdgeMask",
+        )
+        AnimatedContent(
+            targetState = header,
+            contentKey = { it.key },
+            transitionSpec = {
+                // 与 Melox 的 PlayerHeader 同一套：新标题从切歌方向滑进来，旧标题朝反方向滑出去。
+                // using(null) 关掉尺寸动画，两条宽度不同的文本不会在过渡里互相挤压；
+                // 外层 clipToBounds 保证平移只在标题行自己的范围内发生，不会越界压到封面/控件上。
+                slideInHorizontally(tween(PlayerTitleSlideMs)) {
+                    it * targetState.direction
+                }.togetherWith(
+                    slideOutHorizontally(tween(PlayerTitleSlideMs)) {
+                        -it * targetState.direction
+                    },
+                ).using(null)
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = sideInset),
-            horizontalAlignment = align,
-        ) {
-            Text(
-                text = track.title,
-                color = PageTextPrimary,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = textAlign,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                .padding(horizontal = sideInset)
+                .clipToBounds()
+                .playerTitleEdgeMask { maskStrength.value },
+            label = "playerTitleTrack",
+        ) { target ->
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = track.artist,
-                color = PageTextSecondary,
-                style = MiuixTheme.textStyles.footnote1,
-                textAlign = textAlign,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalAlignment = align,
+            ) {
+                Text(
+                    text = target.title,
+                    color = PageTextPrimary,
+                    fontSize = titleFontSize,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = target.artist,
+                    color = PageTextSecondary,
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontSize = artistFontSize,
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
+
+/** 切歌时标题行的平移时长，与 Melox `PLAYER_TRACK_ARTWORK_CROSSFADE_DURATION_MILLIS` 一致。 */
+private const val PlayerTitleSlideMs = 400
+
+/** 标题行两端的渐变淡出宽度，与 Melox `PLAYER_HEADER_TITLE_EDGE_FADE_WIDTH` 一致。 */
+private val PlayerTitleEdgeFadeWidth = 12.dp
+
+/**
+ * Melox `Modifier.playerHeaderEdgeMask` 的移植：整层先离屏合成，再用水平渐变做 `DstIn`，
+ * 把左右两端按 [PlayerTitleEdgeFadeWidth] 渐变到透明 —— 切歌平移的边界是「淡出」而不是「切边」。
+ *
+ * [strength] 在绘制阶段读（0 = 不遮罩，1 = 全遮罩），所以强度变化只重绘、不重组。
+ */
+private fun Modifier.playerTitleEdgeMask(strength: () -> Float): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val fadeWidth = PlayerTitleEdgeFadeWidth.toPx()
+        val edgeFraction = (fadeWidth / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.18f)
+        onDrawWithContent {
+            drawContent()
+            val s = strength().coerceIn(0f, 1f)
+            if (s > 0.001f) {
+                // DstIn 是「目的地 alpha 乘上源 alpha」：强度 0 时源必须处处 alpha=1（等于不遮罩），
+                // 强度 1 时两端 alpha=0。两端 alpha 按强度线性插值即可。
+                val clear = Color.Black.copy(alpha = 1f - s)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to clear,
+                        edgeFraction to Color.Black,
+                        1f - edgeFraction to Color.Black,
+                        1f to clear,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
+    }
+
+/** 标题行的一块内容：切歌时按 [key] 判断是否换了歌，按 [direction] 决定滑动方向。 */
+private data class PlayerTitleContent(
+    val key: String,
+    val title: String,
+    val artist: String,
+    val direction: Int,
+)
 
 private val PlayModeVectorIconSize = 25.dp
 
@@ -2092,6 +2389,9 @@ private fun FavoriteButton(
     }
 }
 
+/** 紧凑歌词按钮之间的盒间距：图标 26dp 居中在 30dp 盒里，两侧各留 2dp，合计净间距 8dp。 */
+private val LyricsInlineIconGap = 10.dp
+
 @Composable
 private fun LyricsActionsRow(
     alpha: Float,
@@ -2099,17 +2399,21 @@ private fun LyricsActionsRow(
     haptic: HapticFeedback,
     onOpenLyricsSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val lyricsSettings by MusicLibrary.settings.collectAsState()
     Row(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (compact) Modifier else Modifier.fillMaxWidth())
             .graphicsLayer {
                 this.alpha = alpha
-                translationX = slideFraction * size.width
+                // 紧凑形态挤在标题行右侧，不参与整行滑入。
+                if (!compact) translationX = slideFraction * size.width
             }
-            .padding(horizontal = PlayerSpacing.ProgressSideInset),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .then(
+                if (compact) Modifier else Modifier.padding(horizontal = PlayerSpacing.ProgressSideInset),
+            ),
+        horizontalArrangement = if (compact) Arrangement.End else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PageIconButton(
@@ -2123,6 +2427,7 @@ private fun LyricsActionsRow(
                 onOpenLyricsSettings()
             },
         )
+        Spacer(Modifier.width(LyricsInlineIconGap))
         PageIconButton(
             description = "歌词翻译",
             content = {

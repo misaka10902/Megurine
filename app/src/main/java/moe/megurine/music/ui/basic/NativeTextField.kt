@@ -48,7 +48,9 @@ class NativeTextFieldHandle {
         view.requestFocus()
         // 光标直接落到文末，弹输入法的同时就处在可输入状态。
         val end = view.text?.length ?: 0
-        if (view.selectionStart != end || view.selectionEnd != end) runCatching { view.setSelection(end) }
+        if (view.selectionStart != end || view.selectionEnd != end) {
+            val _ = runCatching { view.setSelection(end) }
+        }
         view.post {
             val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(view, 0)

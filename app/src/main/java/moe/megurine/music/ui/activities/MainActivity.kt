@@ -35,11 +35,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.pager.HorizontalPager
@@ -85,11 +84,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -116,11 +117,13 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import moe.megurine.music.music.AudioQuality
 import moe.megurine.music.music.Downloader
+import moe.megurine.music.music.MiPlayAudioManager
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.PlaylistCoverStore
 import moe.megurine.music.music.ListenMoeController
@@ -132,6 +135,8 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.WallpaperManager
 import moe.megurine.music.music.CoverLoader
+import moe.megurine.music.music.LocalLibrary
+import moe.megurine.music.music.fixedWallpaperRegion
 import moe.megurine.music.music.LocalSongs
 import moe.megurine.music.music.MediaCache
 import moe.megurine.music.music.WebDavApi
@@ -145,6 +150,9 @@ import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.GlassMenuOption
+import moe.megurine.music.ui.components.GlassMenuSection
+import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.music.LocalFixedWallpaperBackdrop
@@ -172,6 +180,7 @@ import moe.megurine.music.ui.effects.miuix.LocalPageBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberCardGlassStyleState
+import moe.megurine.music.ui.oobe.OobeHost
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.HyperMiniPlayer
 import moe.megurine.music.ui.player.HyperPlayerState
@@ -186,9 +195,16 @@ import moe.megurine.music.ui.screens.AboutAppScreen
 import moe.megurine.music.ui.screens.CheckUpdateScreen
 import moe.megurine.music.ui.screens.ArtistScreen
 import moe.megurine.music.ui.screens.DataSettingsScreen
+import moe.megurine.music.ui.screens.ScanMusicScreen
+import moe.megurine.music.ui.screens.DetailPage
 import moe.megurine.music.ui.screens.LibraryScreen
+import moe.megurine.music.ui.screens.ProfileScreen
 import moe.megurine.music.ui.screens.ExploreScreen
 import moe.megurine.music.ui.screens.FavoritesScreen
+import moe.megurine.music.ui.screens.HiddenSongsScreen
+import moe.megurine.music.ui.screens.HiddenFoldersScreen
+import moe.megurine.music.ui.screens.FolderSongsScreen
+import moe.megurine.music.music.HiddenLibrary
 import moe.megurine.music.ui.screens.TrendScreen
 import moe.megurine.music.ui.screens.HyperSearchScreen
 import moe.megurine.music.ui.screens.PlaylistDetailScreen
@@ -197,10 +213,10 @@ import moe.megurine.music.ui.search.GlassSearchOverlay
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.screens.PlaylistScreen
+import moe.megurine.music.ui.screens.PlayInterfaceSettingsScreen
 import moe.megurine.music.ui.screens.PlayerSettingsScreen
 import moe.megurine.music.ui.screens.SourceSettingsScreen
 import moe.megurine.music.ui.screens.DownloadSettingsScreen
-import moe.megurine.music.ui.screens.LyricsSettingsScreen
 import moe.megurine.music.ui.screens.PlaybackSettingsScreen
 import moe.megurine.music.ui.glass.GlassContextBridge
 import moe.megurine.music.ui.screens.SettingsScreen
@@ -208,6 +224,7 @@ import moe.megurine.music.ui.screens.WallpaperScreen
 import moe.megurine.music.ui.theme.HyperTheme
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
+import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.bottomContentFade
 import moe.megurine.music.ui.utils.globalTabRowWidth
@@ -239,9 +256,13 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Help
 import top.yukonga.miuix.kmp.icon.symbol.NotInterested
 import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -259,7 +280,7 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
 import moe.megurine.music.ui.components.SheetCard
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
-private val TAB_TITLES = listOf("探索", "趋势", "歌单", "设置")
+private val TAB_TITLES = listOf("探索", "发现", "曲库", "我的")
 
 private sealed interface MusicRoute : NavKey {
     val navId: Long
@@ -272,6 +293,14 @@ private sealed interface MusicRoute : NavKey {
         override val navId: Long = 0L,
     ) : MusicRoute
     data class PlaylistDetail(val playlistId: String, override val navId: Long = 0L) : MusicRoute
+    /** 本地文件夹详情页：标题是文件夹名。 */
+    data class FolderSongs(
+        val path: String,
+        val name: String,
+        override val navId: Long = 0L,
+    ) : MusicRoute
+    data class Playlists(override val navId: Long = 0L) : MusicRoute
+    data class SettingsHome(override val navId: Long = 0L) : MusicRoute
     data class OnlinePlaylist(
         val playlistId: String,
         val playlistName: String,
@@ -279,14 +308,18 @@ private sealed interface MusicRoute : NavKey {
         override val navId: Long = 0L,
     ) : MusicRoute
     data class Favorites(override val navId: Long = 0L) : MusicRoute
+    /** 本地曲库「隐藏」管理：被隐藏的歌曲 / 被隐藏的文件夹。 */
+    data class HiddenSongs(override val navId: Long = 0L) : MusicRoute
+    data class HiddenFolders(override val navId: Long = 0L) : MusicRoute
     data class Wallpaper(override val navId: Long = 0L) : MusicRoute
     data class PlayerSettings(override val navId: Long = 0L) : MusicRoute
+    data class PlayInterfaceSettings(override val navId: Long = 0L) : MusicRoute
     data class PlaybackSettings(override val navId: Long = 0L) : MusicRoute
     data class SourceSettings(override val navId: Long = 0L) : MusicRoute
     data class DownloadSettings(override val navId: Long = 0L) : MusicRoute
-    data class LyricsSettings(override val navId: Long = 0L) : MusicRoute
     data class DataSettings(override val navId: Long = 0L) : MusicRoute
-    data class Library(override val navId: Long = 0L) : MusicRoute
+    data class ScanMusic(override val navId: Long = 0L) : MusicRoute
+    data class CloudServerSettings(override val navId: Long = 0L) : MusicRoute
     data class AboutApp(override val navId: Long = 0L) : MusicRoute
     data class CheckUpdate(override val navId: Long = 0L) : MusicRoute
 }
@@ -294,6 +327,11 @@ private sealed interface MusicRoute : NavKey {
 private data object RootRoute : NavKey
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        /** 其他应用通过「打开方式」送进来的音频 URI，由 Compose 侧消费后清空。 */
+        val pendingOpenUris = MutableStateFlow<List<String>>(emptyList())
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -306,11 +344,39 @@ class MainActivity : ComponentActivity() {
         )
         applyThemeAwareSystemBars()
         WallpaperManager.init(this)
+        captureOpenIntent(intent)
         setContent {
             HyperTheme {
-                HyperApp()
+                // OOBE 盖在应用之上：安装 / 版本升级后的首次启动先走引导，
+                // 底下照常组合真实界面（玻璃要采样一层真内容）。配置见 ui/oobe/OobeConfig.kt。
+                OobeHost {
+                    HyperApp()
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureOpenIntent(intent)
+    }
+
+    /** ACTION_VIEW / ACTION_SEND 的音频交给播放器；没有音频就直接忽略。 */
+    @Suppress("DEPRECATION")
+    private fun captureOpenIntent(intent: Intent?) {
+        if (intent == null) return
+        val uris = buildList {
+            when (intent.action) {
+                Intent.ACTION_VIEW -> intent.data?.let { add(it.toString()) }
+                Intent.ACTION_SEND ->
+                    intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { add(it.toString()) }
+                Intent.ACTION_SEND_MULTIPLE ->
+                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                        ?.forEach { add(it.toString()) }
+            }
+        }
+        if (uris.isNotEmpty()) pendingOpenUris.value = uris
     }
 
     override fun onStop() {
@@ -319,7 +385,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-
+        // 小米妙播要求「退出相关页面时调用 release」，这里随宿主页销毁释放。
+        MiPlayAudioManager.releaseShared()
         CoverLoader.clearPinned()
         super.onDestroy()
     }
@@ -335,7 +402,7 @@ fun HyperApp() {
     // 只要 HyperApp 本体读一次 selectedTab / isNavigating，每次切 tab 就会触发整个
     // 主界面重组 —— NavDisplay 的 entry 内容 lambda 是新建的，会连带把 pager 的四个
     // 页面（横屏是宽版多列网格，最贵）全部重新组合一遍，这就是切导航栏卡顿的来源。
-    val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 1)) }
+    val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 2)) }
 
 
     val windowSize = rememberWindowSizeDp()
@@ -378,7 +445,7 @@ fun HyperApp() {
     val navCornerRadius = rememberNavSystemCornerRadius()
 
     val pagerState = rememberPagerState(
-        initialPage = MusicLibrary.defaultHomeTab.value.coerceIn(0, 1),
+        initialPage = MusicLibrary.defaultHomeTab.value.coerceIn(0, 2),
         pageCount = { 4 },
     )
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
@@ -411,14 +478,16 @@ fun HyperApp() {
 
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    // 搜索框 / 渐变带的材质强度由结果页实际上滑量驱动，历史页与未上滑时必须为 0。
+    val searchScrollStrength = remember { mutableStateOf(0f) }
     // One shared fade: the page runs on the exact complement of the overlay's progress, so the
     // page's top bar band (status bar) and the overlay's band cross-fade frame by frame instead of
     // one of them leaving before the other.
     val searchOverlayProgress = rememberGlassSearchProgress(searchExpanded)
     val exploreScrollBehavior = MiuixScrollBehavior()
     val trendScrollBehavior = MiuixScrollBehavior()
-    val playlistScrollBehavior = MiuixScrollBehavior()
-    val settingsScrollBehavior = MiuixScrollBehavior()
+    val libraryScrollBehavior = MiuixScrollBehavior()
+    val profileScrollBehavior = MiuixScrollBehavior()
 
     
     var trendSelectedTab by remember { mutableIntStateOf(0) }
@@ -430,22 +499,33 @@ fun HyperApp() {
 
     val navBackStack = remember { navBackStackOf(RootRoute) }
     var routeSeq by remember { mutableStateOf(0L) }
+    // 关于 / 更新页没有底部播放入口，页面存在期间（含退场动画）要关掉 NavDisplay 的底部渐隐。
+    // 不能用 route 判断：pop 时路由已经切到上一页，而正在退出的那页还在播动画，
+    // 渐隐会在同一帧加回来，把退出中的页面底部先变成半透明（露出壁纸）。
+    // 计数由这两个页面的 DisposableEffect 维护：进场 +1、真正离场（动画结束）才 -1。
+    var bottomFadeDepth by remember { mutableIntStateOf(0) }
     val route = navBackStack.lastOrNull() as? MusicRoute
     fun pushRoute(target: MusicRoute) {
         val stamped = when (target) {
             is MusicRoute.Artist -> target.copy(navId = ++routeSeq)
             is MusicRoute.Album -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlaylistDetail -> target.copy(navId = ++routeSeq)
+            is MusicRoute.FolderSongs -> target.copy(navId = ++routeSeq)
+            is MusicRoute.Playlists -> target.copy(navId = ++routeSeq)
+            is MusicRoute.SettingsHome -> target.copy(navId = ++routeSeq)
             is MusicRoute.OnlinePlaylist -> target.copy(navId = ++routeSeq)
             is MusicRoute.Favorites -> target.copy(navId = ++routeSeq)
+            is MusicRoute.HiddenSongs -> target.copy(navId = ++routeSeq)
+            is MusicRoute.HiddenFolders -> target.copy(navId = ++routeSeq)
             is MusicRoute.Wallpaper -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlayerSettings -> target.copy(navId = ++routeSeq)
+            is MusicRoute.PlayInterfaceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlaybackSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.SourceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.LyricsSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.Library -> target.copy(navId = ++routeSeq)
+            is MusicRoute.ScanMusic -> target.copy(navId = ++routeSeq)
+            is MusicRoute.CloudServerSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.AboutApp -> target.copy(navId = ++routeSeq)
             is MusicRoute.CheckUpdate -> target.copy(navId = ++routeSeq)
         }
@@ -488,6 +568,18 @@ fun HyperApp() {
 
     var addMenuExpanded by remember { mutableStateOf(false) }
     val addMenuAnchor = rememberGlassPopupAnchor()
+
+    // 曲库页状态提升到首页顶栏：TabRow、排序菜单与内容页共用同一份状态。
+    var libraryTab by rememberSaveable { mutableIntStateOf(0) }
+    var libraryLocalSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
+    var libraryLocalSortDescending by rememberSaveable { mutableStateOf(false) }
+    var libraryCloudSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
+    var libraryCloudSortDescending by rememberSaveable { mutableStateOf(false) }
+    val librarySortAnchor = rememberGlassPopupAnchor()
+    var librarySortMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedTab.intValue, selectionActive) {
+        if (selectedTab.intValue != 2 || selectionActive) librarySortMenuExpanded = false
+    }
     var showLinkImport by remember { mutableStateOf(false) }
     var linkImportBusy by remember { mutableStateOf(false) }
     var linkImportStatus by remember { mutableStateOf<String?>(null) }
@@ -502,9 +594,10 @@ fun HyperApp() {
     var confirmDeletePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
 
     var downloadDeleteConfirm by remember { mutableStateOf<List<Song>?>(null) }
+    /** 「隐藏歌曲」确认：来自更多选项的入口，统一走一个确认框。 */
+    var hideSongsConfirm by remember { mutableStateOf(emptyList<Song>()) }
     var pendingDirectDelete by remember { mutableStateOf(emptyList<Song>()) }
     var pendingMediaDelete by remember { mutableStateOf(emptyList<Song>()) }
-    var downloadsRefreshKey by remember { mutableIntStateOf(0) }
 
     val rootView = LocalView.current
     val focusManager = LocalFocusManager.current
@@ -559,7 +652,6 @@ fun HyperApp() {
                         onFailure = { it.message ?: "删除失败" },
                     )
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                    downloadsRefreshKey++
                 }
             }
             moreDeleteLabel = "从云端删除歌曲"
@@ -587,11 +679,11 @@ fun HyperApp() {
                 PlaybackController.removeByLocalUri(uris)
                 MediaCache.removeByLocalUris(context, uris)
                 LocalSongs.notifyChanged()
+                LocalLibrary.removeByUris(context, uris)
             }
             pendingDirectDelete = emptyList()
             pendingMediaDelete = emptyList()
             downloadDeleteConfirm = null
-            downloadsRefreshKey++
             val total = actuallyDeleted.size
             Toast.makeText(
                 context,
@@ -643,7 +735,7 @@ fun HyperApp() {
             ContextCompat.getMainExecutor(context),
         )
         onDispose {
-            runCatching { if (future.isDone) future.get().release() }
+            val _ = runCatching { if (future.isDone) future.get().release() }
         }
     }
 
@@ -719,11 +811,6 @@ fun HyperApp() {
         initial = WallpaperManager.display(),
     )
 
-    val backdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
-
     val wallpaperBackdrop = key(wideScreen) {
         rememberLayerBackdrop {
             drawRect(backgroundColor)
@@ -731,16 +818,32 @@ fun HyperApp() {
         }
     }
 
+    val backdrop = rememberLayerBackdrop {
+        drawRect(backgroundColor)
+        drawContent()
+    }
+
+    // 首页弹层的采样源用这一层：它从全屏原点开始录，包含壁纸 + 导航内容。
+    // 首页页面本身在壁纸模式下是透明的（壁纸画在更外层），拿只录页面内容的图层
+    // 当采样源，弹层采到的就是一块几乎全透明的图 —— 表现就是「全透明、零模糊」。
     val navDisplayBackdrop = rememberLayerBackdrop {
         drawRect(backgroundColor)
         drawContent()
     }
 
 
-    val searchPageBackdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
+    // 搜索页图层：浮层把搜索结果录进这一层，搜索框 / 渐变带作为兄弟节点采样；
+    // 宿主的 sheet / dialog 也用它当采样源。所以这一层必须真的挂进树（浮层内
+    // `.layerBackdrop(searchPageBackdrop)`），并且垫上壁纸，否则弹层只能采到一层纯底色。
+    val searchPageBackdrop = rememberLayerBackdrop(
+        backgroundColor = backgroundColor,
+        onDrawUnderlay = underlay@{
+            if (!wallpaperDisplay.hasImage) return@underlay
+            with(wallpaperBackdrop) { drawLayer(graphicsLayer) }
+        },
+    )
+    // 浮层内部再起的 dialog（如「清除搜索历史」）采样壁纸层：它在浮层内容里，
+    // 不能再去采外层正在录制的搜索图层（会自引用，反而画不出东西）。
     val searchPageBackdropState = rememberUpdatedState<Backdrop?>(wallpaperBackdrop)
 
     val activeBackdrop: Backdrop = navDisplayBackdrop
@@ -789,8 +892,27 @@ fun HyperApp() {
         }
     }
 
+    // 「打开方式」进来的音频：转成 Song 后直接起播。
+    val openUris by MainActivity.pendingOpenUris.collectAsState()
+    LaunchedEffect(openUris) {
+        if (openUris.isEmpty()) return@LaunchedEffect
+        val incoming = withContext(Dispatchers.IO) {
+            openUris.mapNotNull { raw ->
+                runCatching { LocalLibrary.songFromUri(context, Uri.parse(raw)) }.getOrNull()
+            }
+        }
+        MainActivity.pendingOpenUris.value = emptyList()
+        if (incoming.isNotEmpty()) playList(incoming, 0, hapticFeedback = false)
+    }
+
+    // 「预测性返回手势」：开启时把系统分发器交给 NavDisplay（返回手势走系统预测动画），
+    // 关闭时塞一个 isEnabled=false 的空壳，返回事件退回下面这条普通 BackHandler（原有行为）。
+    val predictiveBack = MusicLibrary.settings.collectAsState().value.predictiveBack
+
     BackHandler(enabled = selectionActive) { exitSelection() }
-    BackHandler(enabled = navBackStack.size > 1 && !selectionActive) { popRoute() }
+    // 预测性返回开启时，二级页的退栈由 NavDisplay 自己的预测处理器接管，
+    // 这里再挂一条会重复 pop（一次手势退两层）。
+    BackHandler(enabled = !predictiveBack && navBackStack.size > 1 && !selectionActive) { popRoute() }
 
     BackHandler(enabled = searchExpanded && !selectionActive && !playerState.isExpanded) {
         searchExpanded = false
@@ -798,7 +920,7 @@ fun HyperApp() {
 
     val advancedMaterial = rememberAdvancedMaterialEnabled()
 
-    val activePageLayer = remember { mutableStateOf<Backdrop?>(backdrop) }
+    val activePageLayer = remember { mutableStateOf<Backdrop?>(navDisplayBackdrop) }
     val pageLayerStack = remember { mutableStateListOf<Backdrop>() }
 
     val playerPageLayer = rememberLayerBackdrop { drawContent() }
@@ -808,7 +930,7 @@ fun HyperApp() {
             pageLayerBeforePlayer = activePageLayer.value
             activePageLayer.value = playerPageLayer
         } else if (activePageLayer.value === playerPageLayer) {
-            activePageLayer.value = pageLayerBeforePlayer ?: backdrop
+            activePageLayer.value = pageLayerBeforePlayer ?: navDisplayBackdrop
         }
     }
 
@@ -855,12 +977,13 @@ fun HyperApp() {
 
                 pageLayerStack.remove(pageLayer)
                 if (activePageLayer.value === pageLayer) {
-                    activePageLayer.value = pageLayerStack.lastOrNull() ?: backdrop
+                    activePageLayer.value = pageLayerStack.lastOrNull() ?: navDisplayBackdrop
                 }
             }
         }
         content(pageLayer)
     }
+
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -873,6 +996,16 @@ fun HyperApp() {
                     NavigationEventDispatcher().also { it.isEnabled = false }
             }
         }
+        // 与 Melox 的 PredictiveNavDisplay 同一套开关：预测性返回开启就把系统分发器
+        // 原样交给 NavDisplay（过渡本来就是 miuix 那套 → 系统预测动画即 miuix 过渡），
+        // 关闭则用禁用分发器，走上面的普通 BackHandler。
+        // 页内还有更靠前的返回消费者（多选操作条 / 搜索浮层 / 展开的播放页）时，
+        // 同样交回禁用分发器：这些状态必须走同步 BackHandler，不能被预测手势抢走。
+        val withinPageBack = selectionActive || searchExpanded || playerState.isExpanded
+        val systemNavEventOwner = LocalNavigationEventDispatcherOwner.current
+        val navEventOwner = systemNavEventOwner
+            ?.takeIf { predictiveBack && !withinPageBack }
+            ?: noPredictiveBackOwner
 
         Box(
             modifier = Modifier
@@ -888,7 +1021,7 @@ fun HyperApp() {
         ) {
             WallpaperBackground()
         }
-        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides noPredictiveBackOwner) {
+        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides navEventOwner) {
         val navDisplay: @Composable (Modifier) -> Unit = { navModifier ->
         NavDisplay(
             backStack = navBackStack,
@@ -897,7 +1030,11 @@ fun HyperApp() {
                 .graphicsLayer { alpha = 1f - searchOverlayProgress.value }
 
                 .then(
-                    if (route is MusicRoute.AboutApp || route is MusicRoute.CheckUpdate) {
+                    if (
+                        bottomFadeDepth > 0 ||
+                        route is MusicRoute.AboutApp ||
+                        route is MusicRoute.CheckUpdate
+                    ) {
                         Modifier
                     } else {
                         Modifier.bottomContentFade(
@@ -921,6 +1058,13 @@ fun HyperApp() {
             ),
         ) {
             entry<RootRoute> {
+
+    // 回到首页时把弹层采样源交还首页图层。二级页的 NavPage 图层在退栈后可能已经
+    // 不在树里，继续拿它当采样源，sheet / dialog 就会采到一块空图层（全透明、无模糊）。
+    DisposableEffect(Unit) {
+        if (!playerState.isExpanded) activePageLayer.value = navDisplayBackdrop
+        onDispose { }
+    }
 
     var actionsSnapshot by remember { mutableStateOf<SelectionBarState?>(null) }
     LaunchedEffect(selectionBar) {
@@ -977,77 +1121,37 @@ fun HyperApp() {
 
                     1 -> Unit
 
-                    2 -> TopBarSlotGlassButton(
+                    2 -> if (libraryTab != 2) TopBarSlotGlassButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            addMenuExpanded = !addMenuExpanded
+                            librarySortMenuExpanded = !librarySortMenuExpanded
                         },
                         modifier = Modifier.glassPopupAnchor(
-                            anchor = addMenuAnchor,
+                            anchor = librarySortAnchor,
                             cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
                             floating = true,
                         ),
                     ) {
                         TopBarIcon(
-                            symbol = MiuixIcons.Symbol.Add,
-                            contentDescription = "添加歌单",
-                            modifier = Modifier.glassPopupAnchorContent(addMenuAnchor),
+                            symbol = MiuixIcons.Symbol.Tune,
+                            contentDescription = "排序方式",
+                            modifier = Modifier.glassPopupAnchorContent(librarySortAnchor),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
 
-                    3 -> {
-                        val helpTooltip = rememberTooltipState()
-                        val density = LocalDensity.current
-                        val helpTooltipProvider = remember(density) {
-                            object : PopupPositionProvider {
-                                override fun calculatePosition(
-                                    anchorBounds: IntRect,
-                                    windowSize: IntSize,
-                                    layoutDirection: LayoutDirection,
-                                    popupContentSize: IntSize,
-                                ): IntOffset {
-                                    val marginPx = with(density) { 8.dp.roundToPx() }
-                                    val spacingPx = with(density) { 8.dp.roundToPx() }
-                                    val x = (windowSize.width - popupContentSize.width - marginPx)
-                                        .coerceAtLeast(marginPx)
-                                    val y = (anchorBounds.bottom + spacingPx)
-                                        .coerceAtMost(windowSize.height - popupContentSize.height - marginPx)
-                                        .coerceAtLeast(marginPx)
-                                    return IntOffset(x, y)
-                                }
-                            }
-                        }
-                        TooltipBox(
-                            positionProvider = helpTooltipProvider,
-                            tooltip = {
-                                AppTooltip(
-                                    title = "操作提示",
-                                    lines = listOf(
-                                        "长按播放界面的专辑图片可将图片保存到相册",
-                                        "长按更多选项顶部的信息可复制对应的名称",
-                                        "长按播放键可进入沉浸模式",
-                                        "左右滑动播放栏中部可切换歌曲",
-                                        "长按歌单详情页的图片区域可更换歌单封面",
-                                    ),
-                                    maxWidth = 336.dp,
-                                )
-                            },
-                            state = helpTooltip,
-                        ) {
-                            TopBarSlotGlassButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    scope.launch { helpTooltip.show() }
-                                },
-                            ) {
-                                TopBarIcon(
-                                    symbol = MiuixIcons.Symbol.Help,
-                                    contentDescription = "操作提示",
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
+                    3 -> TopBarSlotGlassButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            playerState.collapse()
+                            pushRoute(MusicRoute.SettingsHome())
+                        },
+                    ) {
+                        TopBarIcon(
+                            symbol = MiuixIcons.Symbol.Settings,
+                            contentDescription = "设置",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             },
@@ -1084,8 +1188,8 @@ fun HyperApp() {
         val pageScrollBehavior = when (tab) {
             0 -> exploreScrollBehavior
             1 -> trendScrollBehavior
-            2 -> playlistScrollBehavior
-            else -> settingsScrollBehavior
+            2 -> libraryScrollBehavior
+            else -> profileScrollBehavior
         }
         // miuix glass components demo 的做法：大标题与 bottomContent 共用同一 heightOffset，
         // 因此折叠态必须靠 TabRow 自身的留白收紧，才不会把折叠后的顶栏撑得过高。
@@ -1103,16 +1207,32 @@ fun HyperApp() {
         val collapsed = bottomContentCollapse.value
         val trendTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
         val trendTabBottomPadding = 24.dp * (1f - collapsed) + 12.dp * collapsed
+        // 曲库页改用分段式 TabRow，与内容的间距固定 12dp（不再用 24→12 的折叠公式）。
+        val libraryTabTopPadding = trendTabTopPadding
+        val libraryTabBottomPadding = 12.dp
         val rawBandStrength = rememberGlassTopBarBandStrength(
             scrollBehavior = pageScrollBehavior,
             expandable = !wideScreen,
         )
-        // pager 会把四个页面全部绘制（只是被裁到视口外），每条条带都是满宽的渐进模糊；切页时
-        // 四条一起合成是横屏下最大的一笔开销。这里在绘制阶段读一次 pager 位置，完全不可见的
-        // 页面直接不画 —— 它本来就看不见，画面没有任何变化。
+        // 与搜索页切 tab 对齐：条带强度不做硬切，进出各页都按 200ms 连续过渡。
+        // 搜索页那边是 `scrolled -> animateFloatAsState(tween(200))`，这里把「本页是否在
+        // 视口内」也走同一条曲线：页面滑出/滑入时条带淡出淡入，而不是在 0.99 阈值处
+        // 突然从满强度跳到 0，看起来像顶栏的一层模糊被抽走。
+        // 完全不可见的页面（pager 会同时绘制 4 页）依旧归零，横屏下的那笔合成开销不变。
+        val pageInViewport by remember(tab) {
+            derivedStateOf {
+                kotlin.math.abs(
+                    pagerState.currentPage + pagerState.currentPageOffsetFraction - tab,
+                ) < 0.99f
+            }
+        }
+        val pageBandFade = animateFloatAsState(
+            targetValue = if (pageInViewport) 1f else 0f,
+            animationSpec = tween(200),
+            label = "homeTopBarBandFade",
+        )
         val bandStrength: () -> Float = {
-            val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
-            if (kotlin.math.abs(position - tab) < 0.99f) rawBandStrength() else 0f
+            rawBandStrength() * pageBandFade.value
         }
         val tabRowWidthLimited = isTabRowWidthLimited()
         GlassTopBarBandHost(
@@ -1121,7 +1241,8 @@ fun HyperApp() {
             strength = bandStrength,
             bottomContentHeight = when (tab) {
                 1 -> GlassTabRowDefaults.Height + trendTabTopPadding + trendTabBottomPadding
-                2 -> 12.dp
+                2 -> GlassSegmentedTabRowDefaults.Height + libraryTabTopPadding + libraryTabBottomPadding
+                3 -> 12.dp
                 else -> 0.dp
             },
         ) {
@@ -1171,7 +1292,7 @@ fun HyperApp() {
                             as ProvidableCompositionLocal<Any?>
                     CompositionLocalProvider(barContext provides null) {
                         GlassTabRow(
-                            tabs = listOf("榜单", "排行榜"),
+                            tabs = listOf("推荐", "排行榜"),
                             selectedIndex = trendSelectedTab,
                             onSelect = { index ->
                                 if (index != trendSelectedTab) {
@@ -1192,7 +1313,36 @@ fun HyperApp() {
                         )
                     }
                 } else if (tab == 2) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    // 和发现页同一套写法（tab == 1 上面那段）：TabRow 在 GlassTopAppBar 的
+                    // bottomContent 里，会继承顶栏的玻璃 header context。而本页顶栏用了
+                    // progressiveBlur = false + 透明 bandBrush（模糊带交给 GlassTopBarBandHost），
+                    // 继承下来的表面就画不出模糊。把 context 置空，TabRow 才自己建一面玻璃、
+                    // 用传进来的 backdrop 采样。
+                    @Suppress("UNCHECKED_CAST")
+                    val barContext = GlassContextBridge.localGlassTopAppBarContext()
+                            as ProvidableCompositionLocal<Any?>
+                    CompositionLocalProvider(barContext provides null) {
+                        GlassSegmentedTabRow(
+                            tabs = listOf("本地", "云端", "文件夹"),
+                            selectedIndex = libraryTab,
+                            onSelect = { index ->
+                                if (index != libraryTab) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    libraryTab = index
+                                }
+                            },
+                            backdrop = glassBackdrop,
+                            surfaceAlpha = if (advancedMaterial) 1f else 0f,
+                            trackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                            modifier = Modifier
+                                .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                                .padding(
+                                    top = libraryTabTopPadding,
+                                    bottom = libraryTabBottomPadding,
+                                )
+                                .globalTabRowWidth(tabRowWidthLimited),
+                        )
+                    }
                 }
             },
         )
@@ -1219,11 +1369,9 @@ fun HyperApp() {
                         )
 
 
-                        // No second wallpaper copy here: `wallpaperBackdrop` already drew the one
-                        // real wallpaper underneath this whole subtree. Redrawing it through
-                        // fixedWallpaperRegion stacked a second, independently positioned copy on
-                        // top of it, and every blur band sampling the page layer produced a third —
-                        // three copies of one wallpaper that drifted apart on tab switches.
+                        // 壁纸只在这里铺一次（根层 `wallpaperBackdrop`）。每个首页页里那份额外的
+                        // 拷贝只用于「采样」，并且是按本页落点裁出来的同一块像素：
+                        // 静止时与这里完全重合，滑动时被 `drawBackdrop` 抵消掉平移、看上去仍是固定的。
                         HorizontalPager(
                             state = pagerState,
 
@@ -1236,20 +1384,15 @@ fun HyperApp() {
                         ) { tab ->
                             
                             
-                            // One wallpaper, one coordinate space. The page layer records this
-                            // wallpaper at its own origin, so the band samples a picture that moves
-                            // with the layer instead of one that was position-compensated on an
-                            // earlier frame: a compensation can only ever match the frame it was
-                            // computed for, and any pager movement in between showed up as the
-                            // wallpaper being sliced where the band starts.
+                            // 采样纹理 = 一整页大小的壁纸 + 本页正文。
+                            // 与 Melox 的 PageScaffold 同构：壁纸不是「给玻璃算坐标贴上去」的
+                            // underlay（那种做法只在录制那一刻取一次坐标，pager 平移 / 横屏内缩 /
+                            // 回位之后纹理还是旧的那一份，整页模糊就采到被裁过、错位的壁纸），
+                            // 而是页面里一个真实的 matchParentSize 节点（见下面的
+                            // `fixedWallpaperRegion`）。它随页面一起平移、在自己的绘制里读
+                            // 页面在根坐标里的位置，页面一动就失效重画，采样纹理因此逐帧都是新的。
                             val pageGlassBackdrop = key(tab, wideScreen) {
-                                rememberLayerBackdrop(
-                                    backgroundColor = backgroundColor,
-                                    onDrawUnderlay = underlay@{
-                                        if (!wallpaperDisplay.hasImage) return@underlay
-                                        with(wallpaperBackdrop) { drawLayer(graphicsLayer) }
-                                    },
-                                )
+                                rememberLayerBackdrop()
                             }
                             Scaffold(
                                 modifier = Modifier.then(
@@ -1277,8 +1420,31 @@ fun HyperApp() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    // 这个 Box 就是页面图层本身。
                                     .layerBackdrop(pageGlassBackdrop),
                             ) {
+
+                            // 一整页大小的壁纸拷贝：`fixedWallpaperRegion` 按这一页当前的落点
+                            // 把根层壁纸裁进来（不是靠玻璃层算坐标）。它随页面一起被 pager 平移，
+                            // 页面移动时在自己的绘制里读位置 → 触发重画 → 采样纹理跟着更新。
+                            // 与根层那份壁纸在同一屏幕位置重合，看不出两份。
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .then(
+                                        if (wallpaperDisplay.hasImage) {
+                                            Modifier.fixedWallpaperRegion(
+                                                backdrop = wallpaperBackdrop,
+                                                refresh = {
+                                                    pagerState.currentPage +
+                                                        pagerState.currentPageOffsetFraction
+                                                },
+                                            )
+                                        } else {
+                                            Modifier.background(backgroundColor)
+                                        },
+                                    ),
+                            )
                             
                             val contentStartInset = cutoutStart + railInset()
                             when (tab) {
@@ -1296,10 +1462,6 @@ fun HyperApp() {
                                     onOpenFavorites = {
                                         playerState.collapse()
                                         pushRoute(MusicRoute.Favorites())
-                                    },
-                                    onOpenDownloads = {
-                                        playerState.collapse()
-                                        pushRoute(MusicRoute.Library())
                                     },
                                     onOpenRadio = {
                                         
@@ -1335,68 +1497,203 @@ fun HyperApp() {
                                 },
                             )
 
-                            2 -> PlaylistScreen(
+                            2 -> LibraryScreen(
+                                selectedTab = libraryTab,
+                                localSortKey = libraryLocalSortKey,
+                                localSortDescending = libraryLocalSortDescending,
+                                cloudSortKey = libraryCloudSortKey,
+                                cloudSortDescending = libraryCloudSortDescending,
+                                topInset = pagePadding.calculateTopPadding(),
+                                onPlay = { list, index -> playList(list, index, hapticFeedback = false) },
+                                onMore = { song ->
+                                    openMore(song, { s -> downloadDeleteConfirm = listOf(s) }, "删除歌曲")
+                                },
+                                scrollBehavior = libraryScrollBehavior,
+                                onSelectionChange = { selectionBar = it },
+                                onBatchAddToPlaylist = { songs -> pickerSongs = songs },
+                                onBatchAddToQueue = { songs ->
+                                    songs.forEach { PlaybackController.addToQueue(it) }
+                                    Toast.makeText(
+                                        context,
+                                        "已添加 ${songs.size} 首到播放队列",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                                onRequestDelete = { startDownloadDelete(it) },
+                                onCloudDelete = { songs ->
+                                    scope.launch {
+                                        var deleted = 0
+                                        songs.forEach { song ->
+                                            if (WebDavApi.delete(song).isSuccess) deleted++
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            if (deleted > 0) "已从云端删除 $deleted 首歌曲" else "云端删除失败",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                                        }
+                                },
+                                onOpenFolder = { folder ->
+                                    playerState.collapse()
+                                    pushRoute(
+                                        MusicRoute.FolderSongs(
+                                            path = folder.path,
+                                            name = folder.displayName,
+                                        )
+                                    )
+                                },
+                                bottomInset = pagePadding.calculateBottomPadding(),
+                                contentStartInset = contentStartInset,
+                                contentEndInset = cutoutEnd,
+                            )
+
+                            3 -> ProfileScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(start = contentStartInset, end = cutoutEnd),
-                                onOpen = { playlist -> pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id)) },
-                                onCreate = {
+                                onOpenFavorites = {
+                                    playerState.collapse()
+                                    pushRoute(MusicRoute.Favorites())
+                                },
+                                onOpenPlaylists = {
+                                    playerState.collapse()
+                                    pushRoute(MusicRoute.Playlists())
+                                },
+                                onOpenPlaylist = { playlist ->
+                                    playerState.collapse()
+                                    pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id))
+                                },
+                                // 与歌单页「+」菜单里的同名入口走同一套弹窗与状态，
+                                // 不另建一份导入/创建流程。
+                                onImportPlaylist = {
+                                    linkImportBusy = false
+                                    linkImportStatus = null
+                                    linkImportError = null
+                                    showLinkImport = true
+                                },
+                                onCreatePlaylist = {
                                     createForSongs = emptyList()
                                     showCreateDialog = true
                                 },
                                 topInset = pagePadding.calculateTopPadding(),
-                                scrollBehavior = playlistScrollBehavior,
-                                onRename = { playlist -> renameTarget = playlist },
-                                onSelectionChange = { selectionBar = it },
-                                onBatchDelete = { list -> confirmDeletePlaylists = list },
+                                scrollBehavior = profileScrollBehavior,
+                                contentStartInset = 0.dp,
+                                contentEndInset = 0.dp,
                             )
 
-                            else -> SettingsScreen(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = contentStartInset, end = cutoutEnd),
-                                topInset = pagePadding.calculateTopPadding(),
-                                scrollBehavior = settingsScrollBehavior,
-                                hyperBackdrop = wallpaperBackdrop,
-                                onOpenWallpaper = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.Wallpaper())
-                                },
-                                onOpenPlayerSettings = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.PlayerSettings())
-                                },
-                                onOpenPlaybackSettings = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.PlaybackSettings())
-                                },
-                                onOpenSourceSettings = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.SourceSettings())
-                                },
-                                onOpenDownloadSettings = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.DownloadSettings())
-                                },
-                                onOpenDataSettings = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.DataSettings())
-                                },
-                                onOpenAbout = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.AboutApp())
-                                },
-                                onOpenCheckUpdate = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.CheckUpdate())
-                                },
-                            )
+                            else -> Unit
                             }
                             }
                             }
                         }
 
                     }
+                }
+            }
+            entry<MusicRoute.Playlists> {
+                NavPage { pageBackdrop ->
+                    DetailPage(
+                        title = "歌单",
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                        header = {},
+                        endAction = {
+                            TopBarSlotGlassButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    addMenuExpanded = !addMenuExpanded
+                                },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = addMenuAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                TopBarIcon(
+                                    symbol = MiuixIcons.Symbol.Add,
+                                    contentDescription = "添加歌单",
+                                    modifier = Modifier.glassPopupAnchorContent(addMenuAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        body = { topInset, playlistScrollBehavior ->
+                        PlaylistScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            onOpen = { playlist -> pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id)) },
+                            onCreate = {
+                                createForSongs = emptyList()
+                                showCreateDialog = true
+                            },
+                            topInset = topInset,
+                            scrollBehavior = playlistScrollBehavior,
+                            onRename = { playlist -> renameTarget = playlist },
+                            onSelectionChange = { selectionBar = it },
+                            onBatchDelete = { list -> confirmDeletePlaylists = list },
+                        )
+                    },
+                )
+                }
+            }
+            entry<MusicRoute.SettingsHome> {
+                NavPage { pageBackdrop ->
+                    DetailPage(
+                        title = "设置",
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                        header = {},
+                        body = { topInset, settingsRouteScrollBehavior ->
+                        SettingsScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            topInset = topInset,
+                            scrollBehavior = settingsRouteScrollBehavior,
+                            onOpenWallpaper = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.Wallpaper())
+                            },
+                            onOpenPlayerSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.PlayerSettings())
+                            },
+                            onOpenPlayInterfaceSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.PlayInterfaceSettings())
+                            },
+                            onOpenPlaybackSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.PlaybackSettings())
+                            },
+                            onOpenSourceSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.SourceSettings())
+                            },
+                            onOpenDownloadSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.DownloadSettings())
+                            },
+                            onOpenDataSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.DataSettings())
+                            },
+                            onOpenScanMusic = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.ScanMusic())
+                            },
+                            onOpenCloudServerSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.CloudServerSettings())
+                            },
+                            onOpenAbout = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.AboutApp())
+                            },
+                            onOpenCheckUpdate = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.CheckUpdate())
+                            },
+                        )
+                    },
+                )
                 }
             }
             entry<MusicRoute.Artist> { current ->
@@ -1469,6 +1766,31 @@ fun HyperApp() {
                     )
                 }
             }
+            entry<MusicRoute.FolderSongs> { current ->
+                NavPage { pageBackdrop ->
+                    FolderSongsScreen(
+                        folderPath = current.path,
+                        folderName = current.name,
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                        onPlay = { list, index -> playList(list, index) },
+                        onMore = { song ->
+                            openMore(song, { s -> downloadDeleteConfirm = listOf(s) }, "删除歌曲")
+                        },
+                        onSelectionChange = { selectionBar = it },
+                        onBatchAddToPlaylist = { songs -> pickerSongs = songs },
+                        onBatchAddToQueue = { songs ->
+                            songs.forEach { PlaybackController.addToQueue(it) }
+                            Toast.makeText(
+                                context,
+                                "已添加 ${songs.size} 首到播放队列",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onRequestDelete = { startDownloadDelete(it) },
+                    )
+                }
+            }
             entry<MusicRoute.OnlinePlaylist> { current ->
                 NavPage { pageBackdrop ->
                     OnlinePlaylistScreen(
@@ -1494,16 +1816,13 @@ fun HyperApp() {
                 NavPage { pageBackdrop ->
                     PlayerSettingsScreen(
                         onBack = { popRoute() },
-                        onOpenLyricsSettings = {
-                            pushRoute(MusicRoute.LyricsSettings())
-                        },
                         backdrop = pageBackdrop,
                     )
                 }
             }
-            entry<MusicRoute.LyricsSettings> {
+            entry<MusicRoute.PlayInterfaceSettings> {
                 NavPage { pageBackdrop ->
-                    LyricsSettingsScreen(
+                    PlayInterfaceSettingsScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )
@@ -1533,11 +1852,46 @@ fun HyperApp() {
                     )
                 }
             }
+            entry<MusicRoute.ScanMusic> {
+                NavPage { pageBackdrop ->
+                    ScanMusicScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                        onOpenHiddenSongs = { pushRoute(MusicRoute.HiddenSongs()) },
+                        onOpenHiddenFolders = { pushRoute(MusicRoute.HiddenFolders()) },
+                    )
+                }
+            }
+            entry<MusicRoute.HiddenSongs> {
+                NavPage { pageBackdrop ->
+                    HiddenSongsScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                    )
+                }
+            }
+            entry<MusicRoute.HiddenFolders> {
+                NavPage { pageBackdrop ->
+                    HiddenFoldersScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                    )
+                }
+            }
             entry<MusicRoute.DataSettings> {
                 NavPage { pageBackdrop ->
                     DataSettingsScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
+                    )
+                }
+            }
+            entry<MusicRoute.CloudServerSettings> {
+                NavPage { pageBackdrop ->
+                    DataSettingsScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                        cloudOnly = true,
                     )
                 }
             }
@@ -1569,50 +1923,13 @@ fun HyperApp() {
                     )
                 }
             }
-            entry<MusicRoute.Library> {
-                NavPage { pageBackdrop ->
-                    LibraryScreen(
-                        onBack = { popRoute() },
-                        backdrop = pageBackdrop,
-                        onPlay = { list, index -> playList(list, index) },
-                        onMore = { song ->
-                            openMore(
-                                song,
-                                { s -> downloadDeleteConfirm = listOf(s) },
-                                "删除歌曲",
-                            )
-                        },
-                        onSelectionChange = { selectionBar = it },
-                        onBatchAddToPlaylist = { songs -> pickerSongs = songs },
-                        onBatchAddToQueue = { songs ->
-                            songs.forEach { PlaybackController.addToQueue(it) }
-                            Toast.makeText(
-                                context,
-                                "已添加 ${songs.size} 首到播放队列",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
-                        onRequestDelete = { startDownloadDelete(it) },
-                        onCloudDelete = { songs ->
-                            scope.launch {
-                                var deleted = 0
-                                songs.forEach { song ->
-                                    if (WebDavApi.delete(song).isSuccess) deleted++
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (deleted > 0) "已从云端删除 $deleted 首歌曲" else "云端删除失败",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                                downloadsRefreshKey++
-                            }
-                        },
-                        refreshSignal = downloadsRefreshKey,
-                    )
-                }
-            }
             entry<MusicRoute.AboutApp> {
                 NavPage { pageBackdrop ->
+                    // 页面存在期间（含退场动画）不让底部渐隐回来，见 bottomFadeDepth。
+                    DisposableEffect(Unit) {
+                        bottomFadeDepth++
+                        onDispose { bottomFadeDepth-- }
+                    }
                     AboutAppScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
@@ -1621,6 +1938,10 @@ fun HyperApp() {
             }
             entry<MusicRoute.CheckUpdate> {
                 NavPage { pageBackdrop ->
+                    DisposableEffect(Unit) {
+                        bottomFadeDepth++
+                        onDispose { bottomFadeDepth-- }
+                    }
                     CheckUpdateScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
@@ -1640,6 +1961,7 @@ fun HyperApp() {
             onDismissRequest = { searchExpanded = false },
             backdrop = searchPageBackdrop,
             progressState = searchOverlayProgress,
+            scrollStrength = { searchScrollStrength.value },
             label = "搜索歌曲、歌手、专辑和歌单...",
             query = searchQuery,
             onQueryChange = { searchQuery = it },
@@ -1669,6 +1991,7 @@ fun HyperApp() {
                 query = q,
                 onQueryText = { searchQuery = it },
                 active = searchExpanded,
+                onScrollStrengthChange = { searchScrollStrength.value = it },
                 onPlaySongs = { list, index ->
                     playList(list, index)
                     searchExpanded = false
@@ -1706,7 +2029,8 @@ fun HyperApp() {
                     selectTab(index)
                 },
                 onOpenFavorites = { pushRoute(MusicRoute.Favorites()) },
-                onOpenLibrary = { pushRoute(MusicRoute.Library()) },
+                onOpenPlaylist = { pushRoute(MusicRoute.Playlists()) },
+                onOpenSettings = { pushRoute(MusicRoute.SettingsHome()) },
                 onOpenSearch = { searchExpanded = true },
                 state = railState,
                 backdrop = navDisplayBackdrop.takeIf { advancedMaterial },
@@ -1718,6 +2042,9 @@ fun HyperApp() {
             contentAlignment = Alignment.BottomCenter,
         ) {
             val dockFraction = BottomFloatingWidthFraction
+            // 导航条 / 播放条 / 操作条共用的固定宽度（屏幕宽 × 同一比例），
+            // 三条底部浮动条左右边缘完全对齐。宽屏侧栏布局下没有底部导航条，维持比例模式。
+            val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
 
             AnimatedVisibility(
                 visible = !selectionActive && route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate,
@@ -1747,6 +2074,7 @@ fun HyperApp() {
                         },
                         onOpenQueue = { showQueueSheet = true },
                         widthFraction = MiniPlayerWidthFraction,
+                        width = if (!wideScreen) dockWidth else null,
                         modifier = Modifier
                             .offset(y = miniPlayerShift)
                             .padding(
@@ -1777,6 +2105,7 @@ fun HyperApp() {
                         onTabSelected = selectTab,
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
+                        width = if (!wideScreen) dockWidth else null,
                         offsetY = {
                             val sheet = playerState.sheet
                             val bounds = sheet.barBounds
@@ -1791,28 +2120,51 @@ fun HyperApp() {
                     )
                 }
 
-                AnimatedVisibility(
-                    visible = selectionActive,
-                    enter = fadeIn(tween(200, delayMillis = 70)) +
-                        scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.88f),
-                    exit = fadeOut(tween(150)) +
-                        scaleOut(tween(200), targetScale = 0.92f),
-                ) {
-                    selectionBar?.let { bar ->
-                        SelectionActionBar(
-                            state = bar,
-                            backdrop = activeBackdrop,
+                // 操作条进出：内容是「最后一份快照」——selectionBar 先变成 null 的话，
+                // 内容节点会当场消失，退出时根本没东西可收缩（只剩出现动画）。
+                // 缩放也挂在操作条**自己的节点**上：焦点是操作条中心，而不是外层容器的中心
+                // （外层容器比操作条高得多，从那里缩放看起来就像从屏幕中部斜着飞进来）。
+                var barCache by remember { mutableStateOf<SelectionBarState?>(null) }
+                LaunchedEffect(selectionBar) {
+                    if (selectionBar != null) barCache = selectionBar
+                }
+                val barSnapshot = selectionBar ?: barCache
+                val barVisible = selectionActive && barSnapshot != null
+                var barRendered by remember { mutableStateOf(false) }
+                val barAnim = remember { Animatable(0f) }
+                LaunchedEffect(barVisible) {
+                    if (barVisible) {
+                        barRendered = true
+                        barAnim.snapTo(0f)
+                        barAnim.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+                    } else if (barRendered) {
+                        barAnim.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                        barRendered = false
+                    }
+                }
+                if (barRendered && barSnapshot != null) {
+                    SelectionActionBar(
+                        state = barSnapshot,
+                        backdrop = activeBackdrop,
 
-                            modifier = Modifier.padding(
+                        modifier = Modifier
+                            .padding(
                                 start = if (wideScreen) {
                                     railInset() + 30.dp * railState.progress
                                 } else {
                                     0.dp
                                 },
-                            ),
-                            widthFraction = BottomFloatingWidthFraction,
-                        )
-                    }
+                            )
+                            .graphicsLayer {
+                                val p = barAnim.value
+                                val s = 0.88f + 0.12f * p
+                                scaleX = s
+                                scaleY = s
+                                alpha = p
+                                transformOrigin = TransformOrigin.Center
+                            },
+                        widthFraction = BottomFloatingWidthFraction,
+                    )
                 }
             }
         }
@@ -1829,7 +2181,9 @@ fun HyperApp() {
                         Toast.makeText(context, "已创建「${playlist.name}」", Toast.LENGTH_SHORT).show()
                     }
                 },
-                backdrop = activeBackdrop,
+                // 播放页展开时采样播放页图层；之前传的是壁纸 backdrop，播放界面里
+                // 弹窗背景采到的是后面的主页。
+                backdrop = sheetBackdrop ?: activePageLayer.value ?: activeBackdrop,
             )
 
             CreatePlaylistDialog(
@@ -1945,6 +2299,7 @@ fun HyperApp() {
                     }
                 },
                 onDelete = moreDelete,
+                onHide = { song -> hideSongsConfirm = listOf(song) },
                 deleteLabel = moreDeleteLabel,
                 deleteIcon = moreDeleteIcon,
                 onUploadToCloud = { song ->
@@ -1959,8 +2314,7 @@ fun HyperApp() {
                                 onFailure = { it.message ?: "上传失败" },
                             )
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            downloadsRefreshKey++
-                        }
+                                }
                     }
                 },
             )
@@ -2019,6 +2373,58 @@ fun HyperApp() {
                     createForSongs = emptyList()
                     showCreateDialog = true
                 },
+            )
+
+            val libraryCurrentSortKey = if (libraryTab == 0) libraryLocalSortKey else libraryCloudSortKey
+            val libraryCurrentSortDescending =
+                if (libraryTab == 0) libraryLocalSortDescending else libraryCloudSortDescending
+            val librarySortKeys = if (libraryTab == 0) {
+                LibrarySortKey.values().toList()
+            } else {
+                LibrarySortKey.values().filter { it != LibrarySortKey.DURATION }
+            }
+            GlassMenuSectionsPopup(
+                expanded = librarySortMenuExpanded,
+                anchor = librarySortAnchor,
+                anchorContent = {
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.Tune,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                },
+                backdrop = activeBackdrop,
+                onDismiss = { librarySortMenuExpanded = false },
+                sections = listOf(
+                    GlassMenuSection(
+                        options = librarySortKeys.map { key ->
+                            GlassMenuOption(
+                                label = key.label,
+                                selected = key == libraryCurrentSortKey,
+                            ) {
+                                if (libraryTab == 0) {
+                                    libraryLocalSortKey = key
+                                } else {
+                                    libraryCloudSortKey = key
+                                }
+                            }
+                        },
+                    ),
+                    GlassMenuSection(
+                        options = listOf(
+                            GlassMenuOption(
+                                label = "倒序",
+                                selected = libraryCurrentSortDescending,
+                            ) {
+                                if (libraryTab == 0) {
+                                    libraryLocalSortDescending = !libraryLocalSortDescending
+                                } else {
+                                    libraryCloudSortDescending = !libraryCloudSortDescending
+                                }
+                            },
+                        ),
+                    ),
+                ),
             )
 
             PlaylistLinkImportDialog(
@@ -2109,16 +2515,21 @@ fun HyperApp() {
             PlaybackQueueSheet(
                 visible = showQueueSheet,
                 onDismiss = { showQueueSheet = false },
-                backdrop = activePageLayer.value ?: activeBackdrop,
+                // 搜索浮层展开时必须采样搜索页图层，否则会采到首页（最小修正，仅此一处）。
+                backdrop = sheetBackdrop ?: activePageLayer.value ?: activeBackdrop,
             )
 
+            // 确认后 confirmDeletePlaylists 会立刻清空，而弹窗还在播退场动画，
+            // 文案那一帧就会闪成「选中的 0 个歌单」。冻结最后一次非空的选中项。
+            var deleteDialogTargets by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+            if (confirmDeletePlaylists.isNotEmpty()) deleteDialogTargets = confirmDeletePlaylists
             ConfirmDialog(
                 show = confirmDeletePlaylists.isNotEmpty(),
                 title = "删除歌单",
-                summary = if (confirmDeletePlaylists.size == 1) {
-                    "确定要删除「${confirmDeletePlaylists.first().name}」吗？此操作不可恢复"
+                summary = if (deleteDialogTargets.size == 1) {
+                    "确定要删除「${deleteDialogTargets.first().name}」吗？此操作不可恢复"
                 } else {
-                    "确定要删除选中的 ${confirmDeletePlaylists.size} 个歌单吗？此操作不可恢复"
+                    "确定要删除选中的 ${deleteDialogTargets.size} 个歌单吗？此操作不可恢复"
                 },
                 confirmText = "删除",
                 onConfirm = {
@@ -2162,6 +2573,21 @@ fun HyperApp() {
                     startDownloadDelete(targets)
                 },
                 onDismiss = { downloadDeleteConfirm = null },
+                backdrop = activeBackdrop,
+            )
+
+            // 更多选项里的「隐藏歌曲」：与多选操作条同一个确认框、同一句文案。
+            ConfirmDialog(
+                show = hideSongsConfirm.isNotEmpty(),
+                title = "隐藏歌曲",
+                summary = "是否要隐藏${hideSongsConfirm.size}首歌曲？",
+                confirmText = "隐藏",
+                onConfirm = {
+                    val targets = hideSongsConfirm
+                    hideSongsConfirm = emptyList()
+                    HiddenLibrary.hideSongs(targets)
+                },
+                onDismiss = { hideSongsConfirm = emptyList() },
                 backdrop = activeBackdrop,
             )
 
@@ -2236,7 +2662,8 @@ private fun RailSlot(
     selectedTab: MutableIntState,
     onTabSelected: (Int) -> Unit,
     onOpenFavorites: () -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenPlaylist: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     state: GlassNavigationRailState,
     backdrop: Backdrop?,
@@ -2245,7 +2672,8 @@ private fun RailSlot(
         selectedTab = selectedTab.intValue,
         onTabSelected = onTabSelected,
         onOpenFavorites = onOpenFavorites,
-        onOpenLibrary = onOpenLibrary,
+        onOpenPlaylist = onOpenPlaylist,
+        onOpenSettings = onOpenSettings,
         onOpenSearch = onOpenSearch,
         state = state,
         backdrop = backdrop,
@@ -2259,6 +2687,7 @@ private fun DockSlot(
     onTabSelected: (Int) -> Unit,
     hyperBackdrop: Backdrop,
     widthFraction: Float,
+    width: Dp?,
     offsetY: () -> Float,
     onSearch: () -> Unit,
     searchBackdrop: Backdrop?,
@@ -2270,6 +2699,7 @@ private fun DockSlot(
         onTabSelected = onTabSelected,
         hyperBackdrop = hyperBackdrop,
         widthFraction = widthFraction,
+        width = width,
         offsetY = offsetY,
         trailingAction = if (showSearchButton) {
             {
