@@ -66,12 +66,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-
-
-
-
-
-
 @Composable
 fun TrendScreen(
     modifier: Modifier = Modifier,
@@ -86,10 +80,10 @@ fun TrendScreen(
     var chartItems by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var rankingItems by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    // 「推荐」tab 上滑加载更多（与搜索页同款阈值触发）。
+
     var loadingMore by remember { mutableStateOf(false) }
     var chartNoMore by remember { mutableStateOf(false) }
-    // 后端分页游标：按实际请求到的条数推进，不能用去重后的展示条数（会重复拉同一页）。
+
     var chartOffset by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val columns = artistAlbumColumns()
@@ -125,8 +119,6 @@ fun TrendScreen(
         loading = false
     }
 
-    
-    // 与曲库页同一套切页机制：pager + 整体淡入（见 LibraryScreen 的 tab/pagerState 同步）。
     var tab by remember { mutableIntStateOf(selectedTab) }
     val pagerState = rememberPagerState(pageCount = { 2 })
     LaunchedEffect(pagerState) {
@@ -140,7 +132,7 @@ fun TrendScreen(
             pagerState.animateScrollToPage(selectedTab)
         }
     }
-    // 换页瞬间归零后淡入，滑动过程交给 pager 自己画，和曲库页手感一致。
+
     val pageFade = rememberContentFade(emptyList<StreamApi.TrendItem>())
     LaunchedEffect(tab) {
         pageFade.blink()
@@ -153,24 +145,21 @@ fun TrendScreen(
             .clipToBounds()
             .contentFade(pageFade),
         beyondViewportPageCount = 1,
-        // 首页态的横向手势归外层四个 tab 的 pager；推荐/排行榜切页只走顶栏 TabRow。
+
         userScrollEnabled = false,
     ) { page ->
         val items = if (page == 0) chartItems else rankingItems
         val tabGridState = rememberLazyGridState()
-        // 上滑加载更多：倒数第 4 行触发（与搜索页一致），仅「推荐」tab。
+
         LaunchedEffect(page, items.size) {
             if (page != 0) return@LaunchedEffect
             snapshotFlow { tabGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
                 .collect { lastIndex ->
                     if (lastIndex < 0 || items.isEmpty()) return@collect
-                    // 触底判定必须按「行」比较：lastIndex 是条目下标，rows 是行数，
-                    // 之前拿条目下标直接比行数，双列下一到中段就反复触发，一次滑到底会连着拉好几页。
-                    // 页脚（loadingMore 占位）不是真实条目，按最后一条真实条目算。
+
                     val rows = (items.size + columns - 1) / columns
                     val lastRow = lastIndex.coerceAtMost(items.size - 1) / columns
-                    // 只在离底部 2 行时触发一次；追加 30 条后行数涨了 15 行，
-                    // 旧位置离新底部还很远，不会连续触发，缓存不会无限膨胀。
+
                     if (lastRow >= rows - 2) loadMoreChart()
                 }
         }
@@ -200,7 +189,7 @@ fun TrendScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(onOffsetChanged = { offset ->
-                            
+
                             if (page == tab) {
                                 scrollBehavior?.state?.overscrollOffset = offset
                             }
@@ -215,9 +204,9 @@ fun TrendScreen(
                     contentPadding = PaddingValues(
                         start = cardStart,
                         end = cardEnd,
-                        
+
                         top = topInset,
-                        
+
                         bottom = MiniPlayerHeight + MiniPlayerToNavBarSpacing +
                             BottomBarAreaHeight + 16.dp,
                     ),
@@ -232,7 +221,7 @@ fun TrendScreen(
                         )
                     }
                     if (page == 0 && loadingMore) {
-                        // 页脚跨整行：不跨列时它会只占左侧一格，看起来像"跑到两侧去"。
+
                         item(key = "loadingMore", span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier

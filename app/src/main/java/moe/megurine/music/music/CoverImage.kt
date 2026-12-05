@@ -51,8 +51,6 @@ object CoverLoader {
 
     private val resolved = ConcurrentHashMap<String, String>()
 
-    
-    
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
@@ -70,7 +68,7 @@ object CoverLoader {
             if (locks.size > 1024) locks.clear()
             val mutex = locks.computeIfAbsent(k) { Mutex() }
             mutex.withLock {
-                
+
                 if (pinned) pinnedCache[k]?.let { return@withLock it }
                 memory.get(k)?.let { return@withLock it }
 
@@ -110,8 +108,6 @@ object CoverLoader {
         resolved.clear()
     }
 
-
-
     private fun canonical(url: String): String {
         if (!url.contains("types=pic", ignoreCase = true)) return url
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
@@ -138,7 +134,6 @@ object CoverLoader {
         return real
     }
 
-    
     private fun readDisk(cacheKey: String, maxSize: Int): ImageBitmap? {
         val file = diskFile(cacheKey)
         if (!file.isFile || file.length() <= 0L) return null
@@ -157,15 +152,13 @@ object CoverLoader {
             url, 10_000, 15_000,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
         ) ?: return null
-        
+
         val image = decodeBytes(bytes, maxSize) ?: return null
         writeDisk(cacheKey, bytes)
         pruneDisk()
         return image
     }
 
-    
-    
     private fun writeDisk(cacheKey: String, bytes: ByteArray) {
         val _ = runCatching {
             val target = diskFile(cacheKey)
@@ -250,7 +243,7 @@ fun NetCover(
     maxSize: Int = CoverSize.MEDIUM.decode,
     pinned: Boolean = false,
 ) {
-    // 封面数量级很大，只订阅圆角这一项，避免任意设置变化就让所有封面重组。
+
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
     val cachedInitial = remember(url, maxSize, pinned) {
@@ -261,8 +254,7 @@ fun NetCover(
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
     LaunchedEffect(url, maxSize, pinned) {
         if (image != null || url == null) return@LaunchedEffect
-        
-        
+
         repeat(2) { attempt ->
             if (attempt > 0) kotlinx.coroutines.delay(400L)
             val loaded = CoverLoader.cached(url, maxSize, pinned)

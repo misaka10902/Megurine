@@ -61,19 +61,12 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 private const val CoverFadeSpecMs = 320
 
-// 歌词内容切歌过渡：与 Melox `LyricContentTransition` 同一套参数
-// （`LYRIC_CONTENT_*`：总时长 400、重叠 100、最小缩放 0.92，
-//  入场 = 250ms 相位 + 150ms 延迟，出场 = 250ms 相位 + Linear。
 private const val LyricContentDurationMs = 400
 private const val LyricContentOverlapMs = 100
 private const val LyricContentPhaseMs = (LyricContentDurationMs + LyricContentOverlapMs) / 2
 private const val LyricContentEnterDelayMs = LyricContentDurationMs - LyricContentPhaseMs
 private const val LyricContentMinScale = 0.92f
 
-/**
- * 外部指定的封面可见矩形：沉浸封面把封面缩到顶部小图后，
- * 飞行层要从小图位置起飞，不能再按布局位置（满屏封面）算。
- */
 internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 private const val CoverPage = 0
 private const val LyricPage = 1
@@ -110,9 +103,7 @@ internal fun PlayerStage(
 
     Crossfade(
         targetState = lyricSwitchOnTap,
-        
-        
-        
+
         modifier = modifier.graphicsLayer {
             translationY = state.sheet.contentDriftY(
                 state.sheet.progress.coerceIn(0f, 1f),
@@ -353,12 +344,9 @@ internal fun PlayerCoverLayer(
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
     boundsOverride: (() -> ArtworkOverride?)? = null,
-    // 页面漂移的「让出比例」：0 = 由本层抵消漂移（原有行为），1 = 完全交给调用方处理。
-    // 沉浸封面的歌词页里封面是标题行的一员，漂移由外层统一给，这里让出抵消，
-    // 否则内层的 -contentDriftY 会把外层补的跟随量抵掉，封面就会比标题行掉得快。
+
     pageDriftWeight: () -> Float = { 0f },
-    // 收起播放页时，让页面封面额外叠加「歌词标题」那条淡出曲线。
-    // 沉浸滑动歌词页的小封面属于标题行，必须和标题一起消失，不能只靠内容层淡出。
+
     pageFadeWeight: () -> Float = { 0f },
     flipEnabled: Boolean = false,
     flipDirection: Int = 1,
@@ -378,9 +366,7 @@ internal fun PlayerCoverLayer(
         val sheet = state.sheet
         val transform = LocalSheetTransform.current
         val sharedArtwork = LocalSharedArtwork.current
-        
-        
-        
+
         val flyable = track.hasSong && track.coverUrl != null &&
             PlayerArtwork.peek(track.coverUrl) != null
         val density = LocalDensity.current
@@ -441,8 +427,7 @@ internal fun PlayerCoverLayer(
                         alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
-                // 尺寸 / 漂移的测量必须在缩放图层**之外**：飞行封面用的 pageArtworkBounds
-                // 要的是未缩放的边长再乘 coverScale，落在缩放层里面量到的是缩放后的坐标。
+
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
@@ -454,8 +439,7 @@ internal fun PlayerCoverLayer(
                     )
                     report(coverScale)
                 }
-                // 播放/暂停的回弹是「整张专辑」在缩放（图片 + 圆角形状一起变）。
-                // 缩放必须落在裁剪之外，否则内容一放大就顶到固定大小的裁剪框上被切掉。
+
                 .graphicsLayer {
                     scaleX = coverScale
                     scaleY = coverScale
@@ -503,18 +487,13 @@ internal fun PlayerLyricLayer(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                
-                
-                
+
                 val p = state.sheet.progress.coerceIn(0f, 1f)
                 alpha = easeInCubic((p - 0.1f) / 0.5f)
             },
     ) {
         if (hasLyrics) {
-            // 切歌时歌词内容做「淡入淡出 + 缩放」过渡（Melox `LyricContentTransition`）：
-            // 旧歌词缩到 0.92 淡出、新歌词从 0.92 淡入，两段共用同一条相位时长，
-            // 入场再延迟一段，交接处故意重叠，避免中间出现一帧空白。
-            // 用 lines 本身当 targetState：同一首歌的歌词对象没变就不触发过渡。
+
             AnimatedContent(
                 targetState = lines,
                 modifier = Modifier.fillMaxSize(),
@@ -559,7 +538,7 @@ private fun CoverArt(
     flipDirection: Int,
     onTap: (() -> Unit)?,
 ) {
-    // 圆形封面旋：与播放条 / 飞行层同一判定（圆形 + 开关 + 非沉浸封面）。
+
     val spin = circular && rememberSetting { it.coverRotate } && !rememberSetting { it.immersiveCover }
     Box(
         modifier = Modifier
@@ -575,12 +554,11 @@ private fun CoverArt(
             FlippingCover(
                 url = track.coverUrl,
                 enabled = flipEnabled,
-                // 与播放条 / 飞行层同一判定、同一角度：旋转角在 FlippingCover 内部施加。
+
                 spin = spin,
                 direction = flipDirection,
                 circular = circular,
-                // 回弹缩放已经挪到外层整个封面节点上（见 PlayerCoverLayer），
-                // 这里用原样圆角，形状跟着一起缩，不再做反向补偿。
+
                 corner = pageCorner,
                 contentDescription = track.title,
                 maxSize = CoverSize.LARGE.decode,

@@ -17,10 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Text
 
-/**
- * 更新日志用的轻量 Markdown 渲染：支持标题、列表、行内粗体和行内代码。
- * 只处理 GitHub release 正文的常见排版，不引入额外依赖。
- */
 @Composable
 fun MarkdownText(
     text: String,

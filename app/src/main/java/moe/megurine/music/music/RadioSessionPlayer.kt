@@ -23,8 +23,6 @@ internal class RadioSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(p
         return runCatching { radioState(base, radio) }.getOrDefault(base)
     }
 
-
-
     private fun withNextPreviousCommands(base: SimpleBasePlayer.State): SimpleBasePlayer.State {
         if (base.repeatMode != Player.REPEAT_MODE_ONE) return base
         if (base.playlist.isEmpty()) return base

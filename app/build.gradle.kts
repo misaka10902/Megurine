@@ -76,7 +76,6 @@ android {
             excludes += "META-INF/version-control-info.textproto"
             excludes += "META-INF/com/android/build/gradle/app-metadata.properties"
 
-
             excludes += "okhttp3/internal/publicsuffix/**"
         }
     }
@@ -133,7 +132,6 @@ dependencies {
     implementation(libs.miuix.nav)
 
     implementation(libs.navigationevent.compose)
-
 
     implementation("androidx.media3:media3-exoplayer:1.11.0")
 

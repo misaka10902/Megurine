@@ -13,18 +13,15 @@ data class Song(
     val artistIds: List<String> = emptyList(),
     val popularity: Int = 0,
 
-    
     val albumId: String = "",
 
     val localUri: String = "",
     val remotePath: String = "",
 
-    /** 本地歌曲所在文件夹的展示路径；云端 / 在线歌曲为空，曲库「文件夹」页据此分组。 */
     val folderPath: String = "",
 
-    /** 文件大小（字节）：本地取文件长度，云端取 WebDAV getcontentlength。 */
     val fileSizeBytes: Long = 0L,
-    /** 添加时间（毫秒时间戳）：本地取文件修改时间，云端取 getlastmodified。 */
+
     val addedAtMs: Long = 0L,
 ) {
     val isLocal: Boolean get() = localUri.isNotBlank()
@@ -101,9 +98,19 @@ data class MusicSettings(
     val playBarLyrics: Boolean = false,
     val playBarLyricsTranslation: Boolean = false,
     val advancedMaterial: Boolean = true,
-    /** 预测性返回手势：开启后返回手势走系统预测动画（miuix 过渡）。 */
+
+    val dynamicColor: Boolean = false,
+
+    val dynamicColorSource: String = DYNAMIC_COLOR_SOURCE_ARTWORK,
+
     val predictiveBack: Boolean = false,
     val audioFade: Boolean = true,
+
+    val volumeBalance: Boolean = false,
+
+    val crossfade: Boolean = false,
+
+    val crossfadeSeconds: Int = 4,
     val audioFocus: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
@@ -124,11 +131,11 @@ data class MusicSettings(
     val webdavUsername: String = "",
     val webdavPassword: String = "",
     val webdavCacheWhileListening: Boolean = false,
-    /** 本地扫描：跳过时长过短的音频（铃声、提示音）。 */
+
     val skipShortAudio: Boolean = true,
-    /** 本地扫描：短音频判定的最短秒数（15/30/45/60/90）。 */
+
     val shortAudioMinSeconds: Int = 30,
-    /** 本地扫描：额外的自定义文件夹（SAF tree uri）。 */
+
     val scanFolders: List<String> = emptyList(),
 ) {
     companion object {
@@ -145,8 +152,15 @@ data class MusicSettings(
         const val DOWNLOAD_NAME_SONG = "song"
         const val CONTROLLER_ICON_FAVORITE = "favorite"
         const val CONTROLLER_ICON_CLOSE = "close"
+        const val DYNAMIC_COLOR_SOURCE_ARTWORK = "artwork"
+        const val DYNAMIC_COLOR_SOURCE_DESKTOP = "desktop"
+        val DYNAMIC_COLOR_SOURCES = listOf(
+            DYNAMIC_COLOR_SOURCE_ARTWORK,
+            DYNAMIC_COLOR_SOURCE_DESKTOP,
+        )
+        val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
         const val DEFAULT_BUFFER_WAIT_SECONDS = 30
-        
+
         val BUFFER_WAIT_OPTIONS = listOf(10, 15, 30, 45, 60)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)
         val PLAYBACK_SPEED_LABELS = listOf("0.5×", "0.75×", "1×", "1.5×", "2×")

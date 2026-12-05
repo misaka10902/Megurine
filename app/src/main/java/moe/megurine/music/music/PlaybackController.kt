@@ -34,12 +34,12 @@ data class PlaybackUiState(
     val durationMs: Long = 0L,
     val queue: List<Song> = emptyList(),
     val index: Int = -1,
-    /** 切歌方向：+1 下一首，-1 上一首；只用于封面翻转的朝向。 */
+
     val trackChangeDirection: Int = 1,
     val mode: PlayMode = PlayMode.ORDER,
     val volume: Float = 1f,
     val error: String? = null,
-    
+
     val radio: Boolean = false,
 ) {
     val hasSong: Boolean get() = song != null
@@ -51,8 +51,6 @@ object PlaybackController {
 
     private const val ERROR_RETRY_LIMIT = 3
 
-    
-    
     private const val POSITION_JUMP_TOLERANCE_MS = 15_000L
     private const val POSITION_JUMP_FRESH_MS = 2_500L
     private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
@@ -69,10 +67,8 @@ object PlaybackController {
 
     private var liveLyricLines: List<LyricLine> = emptyList()
 
-    // 上一条状态里的队列下标与切歌方向，用于给封面翻转判朝向。
     private var lastSyncedIndex = -1
     private var trackDirection = 1
-
 
     private var bufferWatchSongId = ""
     private var bufferWatchStartMs = 0L
@@ -80,18 +76,14 @@ object PlaybackController {
 
     private var bufferWatchSongHasPlayed = false
 
-    
-    
     private var watchPosMs = -1L
     private var watchAtMs = 0L
     private var watchSuppressUntilMs = 0L
     private var jumpRecovering = false
     private var jumpStrikes = 0
 
-
     private var errorRetryCount = 0
 
-    
     @Volatile private var uiPausePending = false
 
     private val _playBarLyric = MutableStateFlow("")
@@ -137,6 +129,7 @@ object PlaybackController {
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !radioActive) {
                 _state.value.song?.let { MusicLibrary.addHistory(it) }
             }
+            refreshReplayGain(_state.value.song)
 
             _state.value.song?.takeIf { it.isCloud }?.let { song ->
                 scope.launch { WebDavApi.ensureOffline(HyperApp.instance, song) }
@@ -198,7 +191,7 @@ object PlaybackController {
         watchPosMs = -1L
         watchAtMs = 0L
         if (radioActive) {
-            // 播放器重建（如切换高精度输出）时按原电台重建会话。
+
             startRadio(ListenMoeController.state.value.station)
         } else if (!ListenMoeController.restorePersistedSession()) {
             restoreSession(exo)
@@ -207,11 +200,22 @@ object PlaybackController {
         startTicker()
     }
 
+    fun promote(exo: Player) {
+        if (player === exo) return
+        player?.removeListener(listener)
+        player = exo
+        exo.addListener(listener)
+        bufferWatchSongHasPlayed = false
+        errorRetryCount = 0
+        watchPosMs = -1L
+        watchAtMs = 0L
+        sync()
+    }
+
     fun detach(keepRadio: Boolean = false) {
         saveSession()
         if (!keepRadio) {
-            // 服务被销毁（关应用、系统回收）时保留电台标识：下次进应用要把电台会话恢复回来，
-            // 不能因为进程没了就把「上次停在哪个电台」也一起抹掉。
+
             ListenMoeController.exit(keepSession = true)
             radioActive = false
         }
@@ -227,7 +231,6 @@ object PlaybackController {
 
     fun isAttached(): Boolean = player != null
 
-    
     fun audioSessionId(): Int = (player as? ExoPlayer)?.audioSessionId ?: 0
 
     fun saveSession(blocking: Boolean = false) {
@@ -307,12 +310,6 @@ object PlaybackController {
         bufferWatchFired = false
     }
 
-    
-
-
-
-
-
     private fun watchPositionJump(p: Player) {
         val now = SystemClock.elapsedRealtime()
         val pos = p.currentPosition.coerceAtLeast(0L)
@@ -325,8 +322,7 @@ object PlaybackController {
         val prev = watchPosMs
         val fresh = watchAtMs > 0L && now - watchAtMs <= POSITION_JUMP_FRESH_MS
         if (prev >= 0L && fresh && pos - prev > POSITION_JUMP_TOLERANCE_MS) {
-            // 连续两拍都偏离才认账：解码抖动、主线程卡顿都会让单拍读数跳一下，
-            // 单拍就回退会让正常播放被硬生生剪一刀。
+
             jumpStrikes++
             if (jumpStrikes >= 2) {
                 jumpStrikes = 0
@@ -349,8 +345,7 @@ object PlaybackController {
         watchAtMs = SystemClock.elapsedRealtime()
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
         invalidateCurrentCache(p)
-        // 这里只回退位置，不再 prepare()：prepare 会把整条管线（解封装、解码、AudioTrack）
-        // 拆掉重建，本身就是一次明显的断音；seek 已经会让缓存在新位置重新读取。
+
         p.seekTo(resumeAt.coerceAtLeast(0L))
         p.play()
         sync()
@@ -360,18 +355,11 @@ object PlaybackController {
         }
     }
 
-    
     private fun markExternalSeek(positionMs: Long) {
         watchPosMs = positionMs.coerceAtLeast(0L)
         watchAtMs = SystemClock.elapsedRealtime()
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
     }
-
-    
-
-
-
-
 
     private fun invalidateCurrentCache(p: Player) {
         val uri = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
@@ -382,13 +370,10 @@ object PlaybackController {
         val source = parsed.getQueryParameter("source")
         if (id.isNullOrBlank() || br == null || source.isNullOrBlank()) return
         MediaCache.removeVirtualKey(HyperApp.instance, uri)
-        // 清完还可能残留锁着的段（正在读的那几块删不掉），标记一下让后续读取直接走直连，
-        // 否则重试还是可能读回同一段坏字节，用户听到的就是「跳段 / 后半段没声音」。
+
         MediaCache.markSuspect(HyperApp.instance, uri)
         StreamApi.invalidateStreamUrl(id, br, source)
     }
-
-
 
     private fun watchBufferTimeout(p: Player) {
         val song = _state.value.song
@@ -414,8 +399,7 @@ object PlaybackController {
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
             if (bufferWatchSongHasPlayed) {
-                // 丢掉可能损坏的缓存段，回到当前位置重新读；不 prepare()，
-                // prepare 会重建整条播放管线，用户听到的就是一次硬剪切。
+
                 invalidateCurrentCache(p)
                 markExternalSeek(p.currentPosition)
                 p.seekTo(p.currentPosition.coerceAtLeast(0L))
@@ -464,7 +448,7 @@ object PlaybackController {
             queue = queue.toMutableList().also { it[index] = current }
             MusicLibrary.patchSongMetadata(current)
         }
-        // 队列下标变化即视为切歌；单曲循环下标不动，方向沿用上一轮，不会误翻。
+
         if (index != lastSyncedIndex && lastSyncedIndex >= 0) {
             trackDirection = if (index > lastSyncedIndex) 1 else -1
         }
@@ -499,7 +483,34 @@ object PlaybackController {
 
     private val currentBr: Int get() = MusicLibrary.settings.value.quality.br
 
-    
+    private fun refreshReplayGain(song: Song?) {
+        if (!MusicLibrary.settings.value.volumeBalance || song == null || radioActive) {
+            ReplayGainState.reset()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val db = when {
+                song.isLocal -> ReplayGainReader.readUri(HyperApp.instance, song.localUri)
+                song.isCloud -> WebDavApi.offlineFile(HyperApp.instance, song)
+                    .takeIf { it.length() > 0L }?.let(ReplayGainReader::readFile)
+                else -> null
+            }
+            ReplayGainState.multiplier = if (MusicLibrary.settings.value.volumeBalance) {
+                replayGainMultiplier(db)
+            } else {
+                1f
+            }
+        }
+    }
+
+    fun onVolumeBalanceChanged(enabled: Boolean) {
+        if (!enabled) {
+            ReplayGainState.reset()
+        } else {
+            refreshReplayGain(_state.value.song)
+        }
+    }
+
     private fun prefetchNext() {
         if (radioActive) return
         val p = player ?: return
@@ -525,7 +536,7 @@ object PlaybackController {
             )
         }
         MusicLibrary.addHistory(songs[index])
-        // 换了一整个队列，旧的队列下标不再可比，方向重置为「下一首」。
+
         lastSyncedIndex = -1
         trackDirection = 1
         scope.launch { prepareAndPlay(songs, index, startPositionMs) }
@@ -541,8 +552,7 @@ object PlaybackController {
         radioOffsetMs = 0L
         radioWasPlaying = false
         queue = emptyList()
-        // 不再顺手清掉普通队列的会话：电台期间 saveSession 本来就会跳过，
-        // 这份会话留着，退出电台或重启时还能接回上一次的歌单。
+
         val p = player
         if (p == null) {
             _state.value = PlaybackUiState(
@@ -575,8 +585,7 @@ object PlaybackController {
             .build()
         p.setMediaItem(item)
         p.repeatMode = Player.REPEAT_MODE_OFF
-        // 恢复电台会话时也要 prepare：一是让系统通知栏的播放键能直接接管，
-        // 二是等用户真的按播放时立刻能出声。只是不主动 play()，不会莫名开声。
+
         p.prepare()
         if (autoPlay) play()
         val known = ListenMoeController.state.value.song
@@ -694,8 +703,7 @@ object PlaybackController {
         val p = player ?: return
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
-        
-        
+
         uiPausePending = true
         sync()
         if (!MusicLibrary.settings.value.audioFade) {
@@ -752,14 +760,11 @@ object PlaybackController {
             sync()
             return
         }
-        if (p.currentPosition > 3000L) {
-            markExternalSeek(0L)
-            p.seekTo(0L)
-        } else {
-            val idx = p.currentMediaItemIndex
-            val target = if (idx > 0) idx - 1 else queue.lastIndex
-            if (target in queue.indices) p.seekTo(target, 0L) else p.seekTo(0L)
-        }
+
+        val idx = p.currentMediaItemIndex.coerceAtLeast(0)
+        val target = if (idx > 0) idx - 1 else queue.lastIndex
+        markExternalSeek(0L)
+        if (target in queue.indices) p.seekTo(target, 0L) else p.seekTo(0L)
         p.play()
         sync()
     }

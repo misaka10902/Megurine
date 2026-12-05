@@ -62,8 +62,7 @@ internal fun PlaylistAddMenuPopup(
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
-    // 高级材质开关在调用方读：PopupLayout(renderInRootScaffold = true) 的内容组合在根
-    // Scaffold 里，拿不到 MainActivity 下发的 CompositionLocal，会退回默认值 true。
+
     val advanced = LocalAdvancedMaterialEnabled.current
 
     PopupLayout(
@@ -166,7 +165,7 @@ internal fun PlaylistLinkImportDialog(
     LaunchedEffect(show) {
         if (show) link = ""
     }
-    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起）。
+
     AutoFocusImeEffect(fieldHandle, show && !busy)
 
     val dismiss: () -> Unit = {
@@ -184,7 +183,8 @@ internal fun PlaylistLinkImportDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            ImportStatusLine(status = status, error = error, busy = busy)
+
+            ImportStatusLine(status = null, error = error, busy = busy)
 
             DialogTextField(
                 value = link,
@@ -225,6 +225,8 @@ internal fun PlaylistLinkImportDialog(
                 )
             }
         }
+
+        LoadingDialog(show = busy && !status.isNullOrBlank(), text = status.orEmpty())
     }
 }
 

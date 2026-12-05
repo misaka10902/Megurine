@@ -4,8 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.widget.Toast
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import moe.megurine.music.ui.utils.ThemePrefsFile
@@ -37,10 +41,15 @@ object MusicLibrary {
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
     private const val KEY_PLAY_BAR_LYRICS_TRANSLATION = "play_bar_lyrics_translation"
     private const val KEY_ADVANCED_MATERIAL = "advanced_material"
+    private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+    private const val KEY_DYNAMIC_COLOR_SOURCE = "dynamic_color_source"
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_AUDIO_FADE = "audio_fade"
+    private const val KEY_VOLUME_BALANCE = "volume_balance"
+    private const val KEY_CROSSFADE = "crossfade"
+    private const val KEY_CROSSFADE_SECONDS = "crossfade_seconds"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
@@ -65,7 +74,7 @@ object MusicLibrary {
     private const val KEY_WEBDAV_CACHE_WHILE_LISTENING = "webdav_cache_while_listening"
     private const val KEY_SCAN_SKIP_SHORT_AUDIO = "scan_skip_short_audio"
     private const val KEY_SHORT_AUDIO_MIN_SECONDS = "short_audio_min_seconds"
-    /** 短音频时长档位（秒），slider 的 5 个断点。 */
+
     val SHORT_AUDIO_OPTIONS = listOf(15, 30, 45, 60, 90)
     private const val KEY_SCAN_FOLDERS = "scan_folders"
     private const val KEY_SESSION_QUEUE = "session_queue"
@@ -76,12 +85,21 @@ object MusicLibrary {
 
     private const val MAX_HISTORY = 200
 
-    
     private const val SETTINGS_THEME_PREFS = ThemePrefsFile
     private const val SETTINGS_WALLPAPER_PREFS = WallpaperManager.PREFS_FILE
+    private const val SETTINGS_SEARCH_HISTORY_PREFS = SearchHistoryStore.PREFS_FILE
 
-    
-    
+    private val BACKUP_FLOAT_KEYS = setOf(
+        KEY_VOLUME,
+        KEY_PLAYBACK_SPEED,
+        KEY_COVER_RADIUS,
+        KEY_LYRIC_FONT_SIZE,
+        "blur",
+        "dim",
+        "card_opacity",
+        "card_blur",
+    )
+
     private val BACKUP_EXCLUDED_SETTINGS = setOf(
         KEY_HISTORY,
         KEY_PLAYLISTS,
@@ -89,6 +107,7 @@ object MusicLibrary {
         KEY_WEBDAV_URL,
         KEY_WEBDAV_USERNAME,
         KEY_WEBDAV_PASSWORD,
+        KEY_DOWNLOAD_TREE_URI,
         KEY_SESSION_QUEUE,
         KEY_SESSION_INDEX,
         KEY_SESSION_POSITION,
@@ -111,19 +130,46 @@ object MusicLibrary {
     private val _settings = MutableStateFlow(MusicSettings())
     val settings: StateFlow<MusicSettings> = _settings
 
-    
     private val _defaultHomeTab = MutableStateFlow(0)
     val defaultHomeTab: StateFlow<Int> = _defaultHomeTab
+
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var dataGeneration = 0
 
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         WebDavApi.init(context)
-        _history.value = decodeSongs(prefs.getString(KEY_HISTORY, null))
-        _playlists.value = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
-        _favorites.value = decodeSongs(prefs.getString(KEY_FAVORITES, null))
+
         _settings.value = loadSettings()
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
+
+        val generation = ++dataGeneration
+        initScope.launch {
+
+            val history = decodeSongs(prefs.getString(KEY_HISTORY, null))
+            val playlists = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
+            val favorites = decodeSongs(prefs.getString(KEY_FAVORITES, null))
+            if (generation != dataGeneration) return@launch
+            _history.value = history
+            _playlists.value = playlists
+            _favorites.value = favorites
+        }
+    }
+
+    private fun setHistory(list: List<Song>) {
+        dataGeneration++
+        _history.value = list
+    }
+
+    private fun setFavorites(list: List<Song>) {
+        dataGeneration++
+        _favorites.value = list
+    }
+
+    private fun setPlaylists(list: List<Playlist>) {
+        dataGeneration++
+        _playlists.value = list
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
@@ -155,8 +201,15 @@ object MusicLibrary {
         playBarLyrics = prefs.getBoolean(KEY_PLAY_BAR_LYRICS, false),
         playBarLyricsTranslation = prefs.getBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, false),
         advancedMaterial = readAdvancedMaterial(),
+        dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, false),
+        dynamicColorSource = prefs.getString(KEY_DYNAMIC_COLOR_SOURCE, null)
+            ?.takeIf { it in MusicSettings.DYNAMIC_COLOR_SOURCES }
+            ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
         predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
+        volumeBalance = prefs.getBoolean(KEY_VOLUME_BALANCE, false),
+        crossfade = prefs.getBoolean(KEY_CROSSFADE, false),
+        crossfadeSeconds = prefs.getInt(KEY_CROSSFADE_SECONDS, 4).coerceIn(3, 10),
         audioFocus = prefs.getBoolean(KEY_AUDIO_FOCUS, false),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
@@ -203,9 +256,10 @@ object MusicLibrary {
                 if (key !in BACKUP_EXCLUDED_SETTINGS) putJsonValue(target, key, value)
             }
         }
-        
+
         obj.put(SETTINGS_THEME_PREFS, exportPrefsJson(SETTINGS_THEME_PREFS))
         obj.put(SETTINGS_WALLPAPER_PREFS, exportPrefsJson(SETTINGS_WALLPAPER_PREFS))
+        obj.put(SETTINGS_SEARCH_HISTORY_PREFS, exportPrefsJson(SETTINGS_SEARCH_HISTORY_PREFS))
         return obj
     }
 
@@ -213,13 +267,15 @@ object MusicLibrary {
         val editor = prefs.edit()
         json.keys().forEach { key ->
             val value = json.opt(key)
-            
+
             if (key in BACKUP_EXCLUDED_SETTINGS || value is org.json.JSONObject) return@forEach
             applyJsonValue(editor, key, value)
         }
         editor.apply()
         importPrefsJson(SETTINGS_THEME_PREFS, json.optJSONObject(SETTINGS_THEME_PREFS))
         importPrefsJson(SETTINGS_WALLPAPER_PREFS, json.optJSONObject(SETTINGS_WALLPAPER_PREFS))
+        importPrefsJson(SETTINGS_SEARCH_HISTORY_PREFS, json.optJSONObject(SETTINGS_SEARCH_HISTORY_PREFS))
+        SearchHistoryStore.reload()
         _settings.value = loadSettings()
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
         WallpaperManager.reloadSettings()
@@ -250,6 +306,10 @@ object MusicLibrary {
     }
 
     private fun applyJsonValue(editor: SharedPreferences.Editor, key: String, value: Any?) {
+        if (key in BACKUP_FLOAT_KEYS && value is Number) {
+            editor.putFloat(key, value.toFloat())
+            return
+        }
         when (value) {
             is Boolean -> editor.putBoolean(key, value)
             is Int -> editor.putInt(key, value)
@@ -297,6 +357,22 @@ object MusicLibrary {
     fun setAudioFade(enabled: Boolean) {
         _settings.value = _settings.value.copy(audioFade = enabled)
         prefs.edit().putBoolean(KEY_AUDIO_FADE, enabled).apply()
+    }
+
+    fun setVolumeBalance(enabled: Boolean) {
+        _settings.value = _settings.value.copy(volumeBalance = enabled)
+        prefs.edit().putBoolean(KEY_VOLUME_BALANCE, enabled).apply()
+    }
+
+    fun setCrossfade(enabled: Boolean) {
+        _settings.value = _settings.value.copy(crossfade = enabled)
+        prefs.edit().putBoolean(KEY_CROSSFADE, enabled).apply()
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        val value = seconds.coerceIn(3, 10)
+        _settings.value = _settings.value.copy(crossfadeSeconds = value)
+        prefs.edit().putInt(KEY_CROSSFADE_SECONDS, value).apply()
     }
 
     fun setHighPrecisionOutput(enabled: Boolean) {
@@ -473,6 +549,18 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_ADVANCED_MATERIAL, enabled).apply()
     }
 
+    fun setDynamicColor(enabled: Boolean) {
+        _settings.value = _settings.value.copy(dynamicColor = enabled)
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+    }
+
+    fun setDynamicColorSource(source: String) {
+        val normalized = source.takeIf { it in MusicSettings.DYNAMIC_COLOR_SOURCES }
+            ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK
+        _settings.value = _settings.value.copy(dynamicColorSource = normalized)
+        prefs.edit().putString(KEY_DYNAMIC_COLOR_SOURCE, normalized).apply()
+    }
+
     fun setPredictiveBack(enabled: Boolean) {
         _settings.value = _settings.value.copy(predictiveBack = enabled)
         prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, enabled).apply()
@@ -534,13 +622,13 @@ object MusicLibrary {
         val list = current.toMutableList()
         list.add(song)
         while (list.size > MAX_HISTORY) list.removeAt(0)
-        _history.value = list
+        setHistory(list)
         prefs.edit().putString(KEY_HISTORY, encodeSongs(list)).apply()
     }
 
     fun removeHistory(songId: String) {
         val list = _history.value.filterNot { it.id == songId }
-        _history.value = list
+        setHistory(list)
         prefs.edit().putString(KEY_HISTORY, encodeSongs(list)).apply()
     }
 
@@ -561,14 +649,14 @@ object MusicLibrary {
         val history = _history.value
         val patchedHistory = history.map(patch)
         if (patchedHistory != history) {
-            _history.value = patchedHistory
+            setHistory(patchedHistory)
             prefs.edit().putString(KEY_HISTORY, encodeSongs(patchedHistory)).apply()
         }
 
         val favorites = _favorites.value
         val patchedFavorites = favorites.map(patch)
         if (patchedFavorites != favorites) {
-            _favorites.value = patchedFavorites
+            setFavorites(patchedFavorites)
             prefs.edit().putString(KEY_FAVORITES, encodeSongs(patchedFavorites)).apply()
         }
 
@@ -583,13 +671,13 @@ object MusicLibrary {
             }
         }
         if (playlistsChanged) {
-            _playlists.value = patchedPlaylists
+            setPlaylists(patchedPlaylists)
             persistPlaylists(patchedPlaylists)
         }
     }
 
     fun clearHistory() {
-        _history.value = emptyList()
+        setHistory(emptyList())
         prefs.edit().remove(KEY_HISTORY).apply()
     }
 
@@ -599,9 +687,9 @@ object MusicLibrary {
         history: List<Song>,
     ) {
         val trimmed = history.take(MAX_HISTORY)
-        _playlists.value = playlists
-        _favorites.value = favorites
-        _history.value = trimmed
+        setPlaylists(playlists)
+        setFavorites(favorites)
+        setHistory(trimmed)
         prefs.edit()
             .putString(KEY_PLAYLISTS, encodePlaylists(playlists))
             .putString(KEY_FAVORITES, encodeSongs(favorites))
@@ -615,13 +703,13 @@ object MusicLibrary {
 
         val newHistory = _history.value.filterNot(matched)
         if (newHistory.size != _history.value.size) {
-            _history.value = newHistory
+            setHistory(newHistory)
             prefs.edit().putString(KEY_HISTORY, encodeSongs(newHistory)).apply()
         }
 
         val newFavorites = _favorites.value.filterNot(matched)
         if (newFavorites.size != _favorites.value.size) {
-            _favorites.value = newFavorites
+            setFavorites(newFavorites)
             prefs.edit().putString(KEY_FAVORITES, encodeSongs(newFavorites)).apply()
         }
 
@@ -634,7 +722,7 @@ object MusicLibrary {
             } else p
         }
         if (playlistsChanged) {
-            _playlists.value = newPlaylists
+            setPlaylists(newPlaylists)
             persistPlaylists(newPlaylists)
         }
     }
@@ -688,7 +776,6 @@ object MusicLibrary {
             .apply()
     }
 
-    /** 记下「上次退出时停在电台」。电台没有队列可存，只留一个电台标识，重启后据此恢复。 */
     fun saveRadioSession(stationKey: String) {
         prefs.edit().putString(KEY_RADIO_SESSION, stationKey).apply()
     }
@@ -705,7 +792,7 @@ object MusicLibrary {
         val current = _favorites.value
         val added = current.none { it.id == song.id }
         val list = if (added) current + song else current.filterNot { it.id == song.id }
-        _favorites.value = list
+        setFavorites(list)
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
         return added
     }
@@ -713,7 +800,7 @@ object MusicLibrary {
     fun removeFavorite(songId: String) {
         val list = _favorites.value.filterNot { it.id == songId }
         if (list.size == _favorites.value.size) return
-        _favorites.value = list
+        setFavorites(list)
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
     }
 
@@ -721,7 +808,7 @@ object MusicLibrary {
         val list = _favorites.value.toMutableList()
         if (from == to || from !in list.indices || to !in list.indices) return
         list.add(to, list.removeAt(from))
-        _favorites.value = list
+        setFavorites(list)
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
     }
 
@@ -738,7 +825,7 @@ object MusicLibrary {
         val title = name.trim().ifBlank { "新建歌单" }
         val playlist = Playlist(id = UUID.randomUUID().toString(), name = title)
         val list = _playlists.value + playlist
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
         return playlist
     }
@@ -747,7 +834,7 @@ object MusicLibrary {
         val list = _playlists.value.map {
             if (it.id == id) it.copy(cover = cover) else it
         }
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 
@@ -755,13 +842,13 @@ object MusicLibrary {
         val list = _playlists.value.map {
             if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it
         }
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 
     fun deletePlaylist(id: String) {
         val list = _playlists.value.filterNot { it.id == id }
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 
@@ -771,7 +858,7 @@ object MusicLibrary {
         val current = _playlists.value
         val list = current.filterNot { it.id in removed }
         if (list.size == current.size) return
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 
@@ -784,7 +871,7 @@ object MusicLibrary {
             } else p
         }
         if (added) {
-            _playlists.value = list
+            setPlaylists(list)
             persistPlaylists(list)
         }
         return added
@@ -803,7 +890,7 @@ object MusicLibrary {
             }
         }
         if (added > 0) {
-            _playlists.value = list
+            setPlaylists(list)
             persistPlaylists(list)
         }
         return added
@@ -813,7 +900,7 @@ object MusicLibrary {
         val list = _playlists.value.map { p ->
             if (p.id == playlistId) p.copy(songs = p.songs.filterNot { it.id == songId }) else p
         }
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 
@@ -821,7 +908,7 @@ object MusicLibrary {
         val list = _playlists.value.toMutableList()
         if (from == to || from !in list.indices || to !in list.indices) return
         list.add(to, list.removeAt(from))
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 
@@ -837,7 +924,7 @@ object MusicLibrary {
             } else p
         }
         if (!changed) return
-        _playlists.value = list
+        setPlaylists(list)
         persistPlaylists(list)
     }
 

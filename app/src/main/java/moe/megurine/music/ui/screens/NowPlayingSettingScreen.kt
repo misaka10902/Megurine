@@ -47,7 +47,6 @@ internal fun LyricsLayoutRows(
     LyricsSwitchAndFontRows(backdrop = backdrop, lyricSwitchEnabled = lyricSwitchEnabled)
 }
 
-/** 「歌词位置」单项，供播放界面设置按指定顺序插入。 */
 @Composable
 internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
     val haptic = LocalHapticFeedback.current
@@ -82,7 +81,6 @@ internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
     )
 }
 
-/** 「歌词切换方式 / 字体大小 / 字重」三项，插在「专辑封面形状」之后。 */
 @Composable
 internal fun LyricsSwitchAndFontRows(
     backdrop: LayerBackdrop?,
@@ -92,7 +90,6 @@ internal fun LyricsSwitchAndFontRows(
     LyricsFontRows()
 }
 
-/** 「歌词切换方式」单项，供播放界面设置按指定顺序插入。 */
 @Composable
 internal fun LyricsSwitchRow(
     backdrop: LayerBackdrop?,
@@ -131,7 +128,6 @@ internal fun LyricsSwitchRow(
     )
 }
 
-/** 「歌词字体大小 / 字重」两项。 */
 @Composable
 internal fun LyricsFontRows() {
     val settings by MusicLibrary.settings.collectAsState()

@@ -30,13 +30,6 @@ import top.yukonga.miuix.kmp.squircle.addSquircleRect
 import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 卡片玻璃的三个参数（是否可用 / 底色不透明度 / 模糊半径）。
- *
- * 这三项都来自壁纸设置。以前每张卡各自 `collectAsState` 三个 Flow，一个 60 格的列表就有
- * 180 个订阅者，设置一动全表重建；现在只在应用根部订阅一次，通过 [LocalCardGlassStyle]
- * 下发，卡片读同一份快照。
- */
 @Immutable
 data class CardGlassStyle(
     val enabled: Boolean,
@@ -44,7 +37,7 @@ data class CardGlassStyle(
     val blurPx: Float,
 )
 
-private fun cardGlassStyleOf(state: WallpaperState): CardGlassStyle = if (!state.hasImage) {
+private fun cardGlassStyleOf(state: WallpaperState): CardGlassStyle = if (!state.showing) {
     CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f)
 } else {
     CardGlassStyle(
@@ -58,7 +51,6 @@ val LocalCardGlassStyle = staticCompositionLocalOf<State<CardGlassStyle>> {
     mutableStateOf(CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f))
 }
 
-/** 在根部调用一次，随壁纸设置更新；返回稳定的 State，读取者才会精确重组。 */
 @Composable
 fun rememberCardGlassStyleState(): State<CardGlassStyle> {
     val style = remember { mutableStateOf(cardGlassStyleOf(WallpaperManager.state.value)) }

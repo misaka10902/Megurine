@@ -1,5 +1,3 @@
-
-
 package moe.megurine.music.ui.search
 
 import androidx.compose.animation.core.Easing
@@ -103,28 +101,13 @@ import kotlin.math.sqrt
 
 private const val SEARCH_TOP_BAR_BLUR_RADIUS = 50f
 
-/** rc04 官方渐变：顶部起雾、curve 0.5，底部恢复清晰。 */
 private val SearchOverlayProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.5f)
 
-/**
- * 搜索框那一块的总高度（状态栏以下）：搜索框本体 + 上下留白。
- *
- * 结果页的 TabRow 就压在这块下面，两边的几何必须用同一组常量算，
- * 否则「搜索框模糊带」和「TabRow 模糊带」之间会留缝或者互相压住。
- */
 internal val SearchBarBlockHeight: Dp =
     GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
 
-/** 搜索框与结果页 TabRow 之间的固定间距（浮层与结果页共用）。 */
 internal val SearchTabRowGap = 12.dp
 
-/**
- * Fade progress of the overlay (0 = closed, 1 = fully shown).
- *
- * Hoisted by the caller and shared with the page underneath, which runs on the exact complement
- * (`1 - progress`). Both blurred bands then cross-fade on the same curve, frame by frame, instead
- * of one of them snapping away while the other is still on screen.
- */
 @Composable
 internal fun rememberGlassSearchProgress(expanded: Boolean): State<Float> {
     val transition = updateTransition(expanded, label = "glassSearchProgress")
@@ -164,13 +147,7 @@ private fun Modifier.searchTopSpacing(searchTopPadding: () -> Dp): Modifier {
 @Composable
 internal fun GlassSearchOverlay(
     onDismissRequest: () -> Unit,
-    /**
-     * 搜索页自己的页面图层（由宿主创建并持有）。
-     *
-     * 浮层把内容录进这一层，搜索框 / 渐变带作为它的兄弟节点采样；同时宿主的
-     * sheet / dialog 也拿同一个对象当采样源。绝不能在这里新建一层私有图层——
-     * 那样宿主拿到的是一个从没挂进树、永远空白的图层，所有弹层都会全透明无模糊。
-     */
+
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
     expanded: Boolean = false,
@@ -196,15 +173,13 @@ internal fun GlassSearchOverlay(
     val fieldHandle = rememberNativeTextFieldHandle()
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    // 顶部避让取「系统栏 ∪ 窗口标题栏 ∪ 挖孔」，小窗 / 平板分屏下 captionBar 也一并让开，
-    // 不再只认状态栏。
+
     val topInsets = searchTopInsets()
-    
+
     val cutoutInsets = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutInsets.calculateStartPadding(LayoutDirection.Ltr)
     val cutoutEnd = cutoutInsets.calculateEndPadding(LayoutDirection.Ltr)
-    // Stays composed until the fade has actually finished, so the layer is never torn down on a
-    // frame where it is still (partially) visible.
+
     val stillFading by remember(progress) { derivedStateOf { progress.value > 1f / 255f } }
     val active = expanded || stillFading
     LaunchedEffect(expanded) {
@@ -215,7 +190,7 @@ internal fun GlassSearchOverlay(
             repeat(8) { attempt ->
                 fieldHandle.requestFocusAndShowIme()
                 delay(50)
-                if (attempt >= 2 && fieldHandle.editText?.isFocused == true) return@LaunchedEffect
+                if (attempt >= 2 && fieldHandle.isFocused) return@LaunchedEffect
             }
         } else {
             focusManager.clearFocus()
@@ -230,14 +205,10 @@ internal fun GlassSearchOverlay(
         onBackCompleted = onDismissRequest,
     )
     val colors = MiuixTheme.colorScheme
-    // rc04 官方结构：内容录进宿主给的搜索页图层，pill / cancel / 渐变带都是内容层的兄弟节点。
-    // 这样采样源既包含结果页壁纸，又不含玻璃组件自身；自引用会让 RenderThread 在
-    // prepareTreeImpl 无限递归、启动即闪退，所以玻璃组件绝不能放进内容 Column 内部。
-    // 高级材质关闭时，搜索框的模糊渐变与玻璃材质一起退场（只保留纯色 pill），
-    // 否则会出现「关掉高级材质，搜索页还在偷偷模糊」。
+
     val glassActive = LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()
     val currentScrollStrength by rememberUpdatedState(scrollStrength)
-    // 未上滑时 pill / cancel 保持纯色、无描边；滚动后才按官方 450ms 曲线长出玻璃材质。
+
     val pillStrength by animateFloatAsState(
         targetValue = if (expanded && currentScrollStrength() > 0.001f) 1f else 0f,
         animationSpec = tween(450, easing = LinearEasing),
@@ -265,9 +236,6 @@ internal fun GlassSearchOverlay(
                 .clickable(interactionSource = null, indication = null) { keyboard?.hide() },
         )
 
-        // Full height: the results have to be able to scroll through the top strip (status bar and
-        // the collapsed rail). Only the chrome below is pushed down by [searchTopPadding]; the
-        // content itself just receives it as extra top padding from the host.
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -277,9 +245,7 @@ internal fun GlassSearchOverlay(
         ) {
             content(query)
         }
-        // 搜索框这一段的渐变模糊只铺到 TabRow 顶边为止，TabRow 区域不再叠模糊带。
-        // 以前这里多算了 [GlassSearchOverlayDefaults.ProgressiveBlurOverhang]，模糊带越过
-        // TabRow 顶边压进 tab 区，就是一片糊 + 硬截断。
+
         if (glassActive && bandStrength > 0.001f) {
             val blendColors = remember(colors.surface) {
                 listOf(BlendColorEntry(colors.surface.copy(alpha = 0.3f)))
@@ -359,6 +325,8 @@ internal fun GlassSearchOverlay(
                             autoFocus = expanded,
                             handle = fieldHandle,
                             onDone = { keyboard?.hide() },
+
+                            bare = true,
                             modifier = Modifier.weight(1f),
                         )
                         if (query.isNotEmpty()) {
@@ -410,7 +378,6 @@ internal fun GlassSearchOverlay(
     }
 }
 
-/** rc04 官方行为：未上滑是纯色底，只有滚动后才叠加玻璃、描边和阴影。 */
 @Composable
 private fun SearchPillBackground(
     backdrop: LayerBackdrop,

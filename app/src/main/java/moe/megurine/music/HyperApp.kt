@@ -14,7 +14,7 @@ class HyperApp : Application() {
         super.onCreate()
         instance = this
         MusicLibrary.init(this)
-        // 本地曲库只读扫描缓存，冷启动不触发任何扫描。
+
         LocalLibrary.init(this)
         HiddenLibrary.init(this)
         TrendStore.init(this)

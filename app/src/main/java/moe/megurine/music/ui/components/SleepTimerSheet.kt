@@ -55,7 +55,6 @@ fun SleepTimerSheet(
     val timerState by SleepTimer.state.collectAsState()
     val active = timerState.active
 
-
     val hourPicker = remember(visible) { TimerNumberPickerState(0, 0..23) }
     val minutePicker = remember(visible) { TimerNumberPickerState(10, 0..59) }
     val secondPicker = remember(visible) { TimerNumberPickerState(0, 0..59) }
@@ -95,16 +94,14 @@ fun SleepTimerSheet(
         visible = visible,
         onDismiss = onDismiss,
         title = "睡眠定时",
-        // The title is the sheet's top bar: it stays pinned and the body scrolls behind it with
-        // the header's progressive blur band, instead of the hand-rolled scroll container.
+
         progressiveBlur = true,
         bodyScroll = true,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 左右边距不接受额外 padding：卡片/按钮的横向内缩完全由 sheet 的 insideMargin
-                // （12dp）决定，与 Melox 的 SleepTimer 一致。
+
                 .padding(top = 4.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),

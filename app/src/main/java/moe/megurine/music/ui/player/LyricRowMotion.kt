@@ -1,7 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
-// 逐行位移补偿（灵动滚动）：移植自 Melox `ui/screen/playback/LyricRowMotion.kt`。
-// 列表瞬移只改滚动位置，行本身不动；这里给每一行一个反向量，再用弹簧归零，
-// 换行时就是逐行错峰的滑动，而不是整块硬跳。
 package moe.megurine.music.ui.player
 
 import androidx.compose.animation.core.AnimationVector1D
@@ -39,7 +35,6 @@ internal const val LYRIC_CENTERING_BASE_STIFFNESS = 80f
 internal const val LYRIC_CENTERING_REFERENCE_INTERVAL_MS = 1_000L
 internal const val LYRIC_CENTERING_MAX_STIFFNESS = 1_200f
 
-/** 弹簧刚度只跟相邻两行的时间差走（Melox 原参数）。 */
 internal fun lyricCenteringSpringStiffness(nextTimestampGapMs: Long?): Float {
     val gapMs = nextTimestampGapMs?.takeIf { it > 0L }
         ?: return LYRIC_CENTERING_BASE_STIFFNESS
@@ -51,11 +46,6 @@ internal fun lyricCenteringSpringStiffness(nextTimestampGapMs: Long?): Float {
     ).coerceAtMost(LYRIC_CENTERING_MAX_STIFFNESS)
 }
 
-// 以下几何全部逐字移植 Melox `LyricsView.kt`：
-// 视口中心取 `(viewportStartOffset + viewportEndOffset) / 2f`，
-// 锚点取「行内主歌词那一行」相对行顶的位置（本项目行结构简单，直接取行高一半）。
-
-/** 把某行锚点对到视口中心还差多少像素（正数 = 需要往下滚）。 */
 internal fun lyricCenterScrollDelta(
     itemOffset: Int,
     anchorFromItemTopPx: Float,
@@ -65,7 +55,6 @@ internal fun lyricCenterScrollDelta(
 ): Float = itemOffset + anchorFromItemTopPx -
     ((viewportStartOffset + viewportEndOffset) / 2f + centerOffsetPx)
 
-/** 把某行锚点对到视口中心所需的 scrollOffset。 */
 internal fun lyricTargetScrollOffset(
     anchorFromItemTopPx: Float,
     viewportStartOffset: Int,
@@ -77,7 +66,6 @@ internal fun lyricTargetScrollOffset(
         anchorFromItemTopPx
     ).roundToInt()
 
-/** 目标行在视口外侧时，它应该从多远处滑进来。 */
 internal fun lyricOffscreenTranslationDistance(
     viewportStartOffset: Int,
     viewportEndOffset: Int,
@@ -98,7 +86,6 @@ internal fun lyricProgrammaticTranslationStart(
     else -> 0f
 }
 
-/** 这次位移需要的总保留量：初始位移 + 弹簧剩余动能。 */
 internal fun lyricRetainedTravelPx(
     translationStartPx: Float,
     velocityPxPerSecond: Float,
@@ -106,12 +93,6 @@ internal fun lyricRetainedTravelPx(
 ): Float = abs(translationStartPx) +
     abs(velocityPxPerSecond) / sqrt(stiffness.coerceAtLeast(1f))
 
-/**
- * 保留区是否已经重测到位。
- *
- * 三条必须同时成立：撑高后的测量高度、上下两段留白都跟着 `reservePx` 更新完。
- * 只等高度的话，padding 可能还差一帧 —— 那一刻瞬移会落在旧窗口里，旧行已经被回收。
- */
 internal fun lyricRetentionIsMeasured(
     viewportHeightPx: Int,
     reservePx: Int,
@@ -119,14 +100,13 @@ internal fun lyricRetentionIsMeasured(
     beforePaddingPx: Int,
     afterPaddingPx: Int,
 ): Boolean {
-    // dp→px 往返会差 1px，这里给 1px 容差；否则判定永远不成立、后面的瞬移一直卡住。
+
     val expectedPadding = viewportHeightPx / 2 + reservePx
     return abs(measuredHeightPx - (viewportHeightPx + reservePx * 2)) <= 1 &&
         abs(beforePaddingPx - expectedPadding) <= 1 &&
         abs(afterPaddingPx - expectedPadding) <= 1
 }
 
-/** 瞬移后每行的初始位移：优先用真实落位差，拿不到才退回方向性位移。 */
 internal fun lyricActualPlacementTranslation(
     previousTranslationPx: Float,
     previousTargetOffsetPx: Int?,
@@ -138,7 +118,6 @@ internal fun lyricActualPlacementTranslation(
     offscreenTranslationPx
 }
 
-/** 行对象按 index 常驻（不随 LazyColumn 回收），所有行共用一个帧时钟采样。 */
 internal class LyricRowMotion {
     private class Row {
         val translation = mutableFloatStateOf(0f)
@@ -171,7 +150,7 @@ internal class LyricRowMotion {
 
         fun sample(elapsedNanos: Long): Boolean {
             if (!switched && elapsedNanos >= waitNanos) {
-                // 慢帧也要在截止时刻取旧轨迹，否则会跳一下。
+
                 row.translation.floatValue = animation.getValueFromNanos(waitNanos)
                 row.velocity = animation.getVelocityVectorFromNanos(waitNanos).value
                 row.target = 0f
@@ -212,7 +191,6 @@ internal class LyricRowMotion {
         reference.place(fallbackTranslation, fallbackVelocity, animate)
     }
 
-    /** 手动滚动：位移被原生滚动吃掉，直接抵消，别让弹簧再补一次。 */
     fun absorbScroll(consumedPx: Float) {
         for (row in rows.values + reference) {
             row.translation.floatValue += consumedPx
@@ -244,7 +222,7 @@ internal class LyricRowMotion {
                 for (row in rows.values + reference) row.place(0f, 0f, false)
                 return
             }
-            // 不能提前短路：每行必须在同一时间戳采样。
+
             var finished = true
             for (row in running) {
                 if (!row.sample(elapsedNanos)) finished = false

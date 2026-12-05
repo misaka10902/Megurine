@@ -25,10 +25,8 @@ class ChipBounce internal constructor(
     val scale: State<Float> = derivedStateOf { anim.value }
 }
 
-// 与 Melox 歌单卡（miuix PressFeedbackType.Sink）一致：0.94 压缩、spring(0.8, 600)。
 private const val PressedScale = 0.94f
 
-// 快速点按时在按压值基础上再向下一压，松手回弹，让"点击"也有缩小反馈。
 private const val TapDipScale = 0.90f
 
 private const val TapThresholdMs = 120L

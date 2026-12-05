@@ -14,8 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
-
-
 internal const val ThemePrefsFile = "app_theme_prefs"
 internal const val ThemeModeKey = "theme_mode"
 internal const val ThemeModeSystem = "system"
@@ -28,7 +26,6 @@ internal fun Context.themePreferences(): SharedPreferences =
 internal fun SharedPreferences.savedThemeMode(): String =
     getString(ThemeModeKey, ThemeModeSystem) ?: ThemeModeSystem
 
-
 internal fun resolveDarkTheme(themeMode: String, systemDark: Boolean): Boolean = when (themeMode) {
     ThemeModeDark -> true
     ThemeModeLight -> false
@@ -37,7 +34,6 @@ internal fun resolveDarkTheme(themeMode: String, systemDark: Boolean): Boolean =
 
 private fun Context.systemDarkTheme(): Boolean =
     resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
 
 @Composable
 fun isAppDarkTheme(): Boolean = rememberAppSettingDark()
@@ -61,7 +57,6 @@ fun rememberAppSettingDark(): Boolean {
     return resolveDarkTheme(themeMode, isSystemInDarkTheme())
 }
 
-
 fun Activity.applyThemeAwareSystemBars() {
     applyThemeAwareSystemBars(resolveDarkTheme(themePreferences().savedThemeMode(), systemDarkTheme()))
 }
@@ -69,7 +64,6 @@ fun Activity.applyThemeAwareSystemBars() {
 fun Activity.applyThemeAwareSystemBars(isDark: Boolean) {
     applySystemBarIconMode(isDark, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
 }
-
 
 private fun Activity.applySystemBarIconMode(isDark: Boolean, mask: Int) {
     window.decorView.post {

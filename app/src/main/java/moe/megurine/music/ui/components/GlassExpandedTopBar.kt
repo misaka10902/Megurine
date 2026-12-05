@@ -44,35 +44,14 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 玻璃控件左右内缩，与 Melox 的 GlassTopAppBarDefaults.HorizontalPadding 一致。 */
 private val ExpandedBarHorizontalPadding = 12.dp
 
-/** 收起 / 展开过程中标题与头部内容的最大模糊半径。 */
 private val ExpandedTitleBlurRadius = 8.dp
 
-/** 标题行与展开内容之间的空隙。 */
 private val ExpandedContentGap = 6.dp
 
-/**
- * 折叠进度到什么程度时小标题才算「已就位」。Melox 用 3 倍关系：折叠到 1/3 时标题完全出现，
- * 头部内容也正好在这段里淡完、模糊完。
- */
 private const val TitleFadeFactor = 3f
 
-/**
- * 小型顶栏 + 可折叠的自定义展开内容（Melox `GlassCompactTopAppBar` 的移植）。
- *
- * 结构从上到下：状态栏留白 → 返回/动作行（标题在这一行居中）→ 展开内容 → 底部内容（Tab）。
- * 展开内容的高度完全由 [ScrollBehavior.state] 的 `heightOffset` 决定：
- *
- * - 第一次测量时把 `heightOffsetLimit` 设成 `-内容高度`，之后滚动由 miuix 的 nestedScroll
- *   连接直接消费成这个偏移（先折叠头部，折叠完再滚列表），和系统大标题栏是同一套机制；
- * - 收起的头部不是整块位移，而是**从顶上被裁掉**：外层按 `高度 + offset` 收窄并让内容贴底，
- *   于是头像先走、下面的统计行贴着 Tab 消失，过渡期间再叠加上移模糊与淡出。
- *
- * 这一整套不依赖库里的 TopAppBar：库内实现会在自己测量时改写 `heightOffsetLimit`
- * （`largeTitle` 为空也会写），和这里的折叠距离打架，滚动会先被吃掉一截却什么都不动。
- */
 @Composable
 fun GlassExpandedTopBar(
     title: String,
@@ -86,10 +65,9 @@ fun GlassExpandedTopBar(
     val state = scrollBehavior.state
     val density = LocalDensity.current
     val blurRadius = with(density) { ExpandedTitleBlurRadius.toPx() }
-    // 与测量里的 contentTop 同值（收起后的标题行 + 间隙），也就是展开内容槽位到整条顶栏顶边的距离。
+
     val clipTop = with(density) { (TopAppBarDefaults.CollapsedHeight + ExpandedContentGap).toPx() }
 
-    // 折叠到 1/3 时小标题出现；反过来要先回到 1/3 以上才收起，避免临界点抖动。
     val titleVisible by remember(state) {
         derivedStateOf { state.collapsedFraction * TitleFadeFactor >= 1f }
     }
@@ -101,8 +79,6 @@ fun GlassExpandedTopBar(
         launch { titleRise.animateTo(if (titleVisible) 0f else 20f, spec) }
     }
 
-    // 标题在两侧控件之间居中；宽度不够时退回起始对齐。居中的插值本身也要平滑，
-    // 否则窗口尺寸变化的一瞬间标题会横向跳一下。
     var canCenterTitle by remember { mutableStateOf<Boolean?>(null) }
     val centeredFraction by animateFloatAsState(
         targetValue = if (canCenterTitle == false) 0f else 1f,
@@ -139,8 +115,7 @@ fun GlassExpandedTopBar(
                     }
                 },
                 color = MiuixTheme.colorScheme.onSurface,
-                // 与库内小顶栏（专辑页收起态）完全一致：title3 字号 + Medium，
-                // 早先用的是 title4，收起后的标题明显小一号。
+
                 fontSize = MiuixTheme.textStyles.title3.fontSize,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -177,7 +152,7 @@ fun GlassExpandedTopBar(
         canCenterTitle = centeredStart >= start && centeredStart + heading.width <= end
 
         layout(constraints.maxWidth, contentTop + expanded.height + bottom.height) {
-            // 展开内容在标题行之下、Tab 之上；负 zIndex 让它在折叠时从控件下面穿过去。
+
             expanded.placeRelative(0, contentTop, zIndex = -1f)
             leading.placeRelative(0, center - leading.height / 2)
             trailing.placeRelative(constraints.maxWidth - trailing.width, center - trailing.height / 2)
@@ -193,15 +168,6 @@ fun GlassExpandedTopBar(
     }
 }
 
-/**
- * 展开内容本体：高度跟着 `heightOffset` 收窄、内容贴底（于是顶部被裁掉），
- * 同时按折叠进度淡出并加模糊。高度为 0 时不占位，Tab 会顺势贴到标题行下方。
- *
- * 裁剪边界取**整条顶栏的顶边**（`-clipTop`），不是这一格的顶边。折叠时头部是整体
- * 往上走、从顶栏顶端滑出去的，Melox 的 `clipRect(top = -compactHeaderHeight)` 就是这个意思。
- * 若直接用 `clipToBounds`（边界在本格顶边），内容刚上移一点，顶部就被齐平切断，
- * 头像露出平直的切口——叠上模糊后尤其明显，看着像「信息顶部被剪切」。
- */
 @Composable
 private fun CollapsingExpandedContent(
     scrollBehavior: ScrollBehavior,
@@ -230,7 +196,7 @@ private fun CollapsingExpandedContent(
                     if (size.height <= 0) return@onSizeChanged
                     val limit = -size.height.toFloat()
                     if (state.heightOffsetLimit != limit) {
-                        // 保持当前折叠比例，尺寸变化（换歌手、横竖屏）时不会突然弹回或全折叠。
+
                         val fraction = state.collapsedFraction.coerceIn(0f, 1f)
                         state.heightOffsetLimit = limit
                         state.heightOffset = limit * fraction

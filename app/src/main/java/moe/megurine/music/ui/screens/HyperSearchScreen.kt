@@ -123,11 +123,9 @@ fun ColumnScope.HyperSearchScreen(
 
     val density = LocalDensity.current
     val wideScreen = LocalIsWideScreen.current
-    // 歌曲列表的分页触发要按「行号」比对，行列数得在组合层取，不能放进 LaunchedEffect 里。
+
     val searchSongColumns = songColumns()
-    // Landscape with the rail collapsed: the rail capsule sits in the status bar strip, so the
-    // search chrome starts below it. Added to content padding instead of shrinking the content
-    // (the old behaviour), so results still scroll all the way through the top of the screen.
+
     val railTopShift = if (wideScreen) {
         val railProgress = (
             LocalRailContentInset.current() /
@@ -138,11 +136,9 @@ fun ColumnScope.HyperSearchScreen(
     } else {
         0.dp
     }
-    // 与浮层的搜索框用同一套顶部避让（系统栏 ∪ 窗口标题栏 ∪ 挖孔），
-    // 小窗 / 平板上结果列表才不会钻到窗口标题栏或搜索框底下。
+
     val searchTopInset = with(density) { searchTopInsets().getTop(density).toDp() }
-    // 搜索框高度 + 间距与浮层共用同一组常量（见 GlassSearchOverlay），
-    // 否则搜索框的渐变模糊带和 TabRow 的模糊带会对不齐，中间留缝或者互相压住。
+
     val searchBarBottom = searchTopInset + SearchBarBlockHeight + railTopShift
 
     val searchCutout = WindowInsets.displayCutout.asPaddingValues()
@@ -179,9 +175,7 @@ fun ColumnScope.HyperSearchScreen(
 
             songs = sList
             page = 1
-            // 不能拿合并去重后的条数判断「到底」：多源搜索会按「歌名+歌手」去重，
-            // 网易云本身也会把同一首歌的不同版本合并，30 条原始结果去重后常常不到 30，
-            // 一旦在这里写死 noMore，后面就再也翻不了页。真正的末尾由翻页请求返回空来判定。
+
             noMore = sList.isEmpty()
             if (kw != searchedKeyword) category = 0
             searchedKeyword = kw
@@ -217,7 +211,7 @@ fun ColumnScope.HyperSearchScreen(
         scope.launch {
             val next = runCatching { StreamApi.searchSongs(kw, 30, page + 1) }
                 .getOrElse { emptyList() }
-            // 请求期间用户可能已经换了关键词：这一页属于旧搜索，不能并进新列表。
+
             if (kw != searchedKeyword) {
                 loadingMore = false
                 return@launch
@@ -291,8 +285,7 @@ fun ColumnScope.HyperSearchScreen(
     LaunchedEffect(songListState, songs.size, searchSongColumns) {
         snapshotFlow { songListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last ->
-                // 列表是按 columns 分组后再放进 LazyColumn 的，可见项 index 是「行号」而不是歌号；
-                // 横屏/平板是两列，直接拿行号和歌曲总数比较永远不会触发，分页就此卡死。
+
                 val rows = (songs.size + searchSongColumns - 1) / searchSongColumns
                 if (rows > 0 && last >= rows - 4) loadMoreSongs()
             }
@@ -357,8 +350,7 @@ fun ColumnScope.HyperSearchScreen(
         targetState = stage,
         modifier = modifier.fillMaxWidth().weight(1f),
         transitionSpec = {
-            // 统一状态机接管「搜索历史 → 加载中」以及「加载中 ↔ 搜索结果」；
-            // 只有回到历史（清空/退出搜索）仍用原来的 240/160 交叉。
+
             val unified = targetState != SearchStage.History
             val transform = if (unified) {
                 contentCrossfade()
@@ -447,7 +439,7 @@ fun ColumnScope.HyperSearchScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
 
                     if (!wideScreen) {
-                        if (wallpaperState.hasImage) {
+                        if (wallpaperState.showing) {
                             WallpaperBackground()
                         } else {
                             Box(
@@ -543,4 +535,3 @@ private fun SearchLoadingView() {
         RefreshIndicator(text = "正在搜索", size = 22.dp, strokeWidth = 2.dp)
     }
 }
-

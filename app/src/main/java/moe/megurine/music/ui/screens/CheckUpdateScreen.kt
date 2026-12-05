@@ -123,9 +123,6 @@ fun CheckUpdateScreen(
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var includePrerelease by remember { mutableStateOf(UpdateChecker.includePrerelease(context)) }
 
-    // 更新页本身是纯色 surface，页面层（NavPage 的 pageLayer）里没有任何内容被记录，
-    // 弹层直接采样它会拿到一张空纹理 —— 玻璃只剩阴影、形状整个消失。这里单独录一层
-    // 「surface 底 + 本页内容」，弹层采它才拿得到更新页自己的画面。
     val popupSourceBackdrop = rememberLayerBackdrop()
 
     var checking by remember { mutableStateOf(true) }
@@ -156,7 +153,7 @@ fun CheckUpdateScreen(
         animationSpec = tween(260, easing = FastOutSlowInEasing),
         label = "updateTitleAlpha",
     )
-    // 与首页 HorizontalPager 的 PagerNavigationSpringSpec 一致：spring(32.31/(2√322.2), 322.2f)。
+
     val transition by animateFloatAsState(
         targetValue = if (available != null) 1f else 0f,
         animationSpec = spring(
@@ -181,7 +178,7 @@ fun CheckUpdateScreen(
                 Toast.makeText(context, "下载失败", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            // 未授予「安装未知应用」时先引导到系统设置，否则安装器会被静默拦截。
+
             if (!context.packageManager.canRequestPackageInstalls()) {
                 val _ = runCatching {
                     context.startActivity(
@@ -204,7 +201,6 @@ fun CheckUpdateScreen(
         }
     }
 
-    // 整页（含顶栏）录进 popupSourceBackdrop：弹层无论落在哪一段采样到的都是本页画面。
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -277,7 +273,6 @@ fun CheckUpdateScreen(
         ) {
             val areaWidth = maxWidth
 
-            // 检查中 / 无更新态：布局完全不变，仅在卡片入场时整体左移（被推走）。
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -293,9 +288,7 @@ fun CheckUpdateScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Recording 图标的 ink 在 viewport 里偏上，且左右各留 12.54% 透明边，
-                        // 和 36sp 的 Megurine 并排时看起来又小又高。放大 2dp 后下移 2dp，
-                        // 让图标墨迹的中轴与文字的中轴落在同一条水平线上。
+
                         Icon(
                             imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
                             contentDescription = null,
@@ -313,7 +306,7 @@ fun CheckUpdateScreen(
                         )
                     }
                     Spacer(Modifier.height(28.dp))
-                    // 两态共用同一文案槽位，图标与 Megurine 的位置不随状态变化。
+
                     Text(
                         text = if (checking) "正在检查更新..." else "$versionName | 已经是最新版本",
                         fontSize = 14.sp,
@@ -334,7 +327,6 @@ fun CheckUpdateScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
-            // 有更新态：卡片与下载按钮整体从屏幕右端平移进入。
             lastInfo?.let { info ->
                 Column(
                     modifier = Modifier
@@ -384,7 +376,7 @@ fun CheckUpdateScreen(
                 tint = scheme.onSurface,
             )
         },
-        // 采样更新页自身（surface + 本页内容），不再采壁纸层。
+
         backdrop = popupSourceBackdrop,
         onDismiss = { moreMenuExpanded = false },
         sections = listOf(
@@ -409,7 +401,7 @@ fun CheckUpdateScreen(
 private fun UpdateCard(info: UpdateInfo) {
     val scheme = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
-    // 与「关于」页一致：极光背景随浅色/深色主题切换，文字跟随主题取色。
+
     val cardText = if (isAppDarkTheme()) Color.White else scheme.onSurface
     val advanced = LocalAdvancedMaterialEnabled.current
     val cardBackdrop = rememberLayerBackdrop()
@@ -434,7 +426,7 @@ private fun UpdateCard(info: UpdateInfo) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            // 保持卡片高度不变，只在卡片内部切换状态。
+
             .height(516.dp)
             .clip(shape)
             .background(scheme.surface),
@@ -448,7 +440,7 @@ private fun UpdateCard(info: UpdateInfo) {
                 modifier = Modifier.fillMaxSize(),
                 static = true,
                 cardStyle = true,
-                // 深色下未被流光覆盖的角落保持紫色底色，不再露出纯黑。
+
                 baseColor = if (isAppDarkTheme()) Color(0xFF352549) else null,
             )
         }
@@ -481,8 +473,7 @@ private fun UpdateCard(info: UpdateInfo) {
                         .fillMaxSize()
                         .padding(24.dp),
                 ) {
-                    // Glass.Recording 的 viewport 为 1333.3833，绘制内容左右各留 167.1417（12.54%）透明边，
-                    // 112.dp 的图片边界对应 14.dp 透明边，按真实像素与下方文本左对齐。
+
                     val iconModifier = Modifier
                         .size(112.dp)
                         .offset(x = -14.dp)
@@ -508,7 +499,7 @@ private fun UpdateCard(info: UpdateInfo) {
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = cardText,
-                        // 把模糊层扩到整行，避免 20sp 版本号右端被形状边界裁掉。
+
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(cardMask(RoundedCornerShape(16.dp), logoBlend)),
@@ -525,7 +516,7 @@ private fun UpdateCard(info: UpdateInfo) {
                         fontSize = 14.sp,
                         color = cardText.copy(alpha = 0.7f),
                     )
-                    // 圆形按钮居中放在版本号下方的空白处，文案在按钮下面。
+
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -560,7 +551,7 @@ private fun NotesButton(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 480f),
         label = "notesButtonScale",
     )
-    // 浅色主题白色、深色主题黑色，带 12dp 模糊；箭头继续用卡片文字色保证对比。
+
     val circleColor = if (isAppDarkTheme()) Color.Black else Color.White
     Box(
         modifier = Modifier

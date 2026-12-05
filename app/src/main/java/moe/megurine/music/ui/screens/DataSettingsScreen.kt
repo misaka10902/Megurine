@@ -528,7 +528,7 @@ private fun WebDavConfigDialog(
     var url by remember(show) { mutableStateOf(if (show) current.webdavUrl else "") }
     var username by remember(show) { mutableStateOf(if (show) current.webdavUsername else "") }
     var password by remember(show) { mutableStateOf(if (show) current.webdavPassword else "") }
-    
+
     var removeArmed by remember(show) { mutableStateOf(false) }
     var connecting by remember(show) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -552,7 +552,6 @@ private fun WebDavConfigDialog(
         onDismiss()
     }
 
-    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起），落在第一栏「服务器地址」上。
     AutoFocusImeEffect(urlHandle, show)
 
     GlassDialog(
@@ -627,8 +626,7 @@ private fun WebDavConfigDialog(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                // 只有已经保存过服务器地址（再次编辑）时才显示「移除」，
-                // 首次添加不要出现三个按钮。
+
                 if (current.webdavUrl.isNotBlank()) {
                     TextButton(
                         text = "移除",

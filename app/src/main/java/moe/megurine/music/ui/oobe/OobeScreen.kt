@@ -79,15 +79,6 @@ import kotlin.math.PI
 private val OobeMarkSize = 120.dp
 private val OobeButtonSize = 70.dp
 
-/**
- * OOBE 宿主：把 [OobePolicy.steps] 依次盖在应用之上，全部走完才写完成标记。
- *
- * 用法（MainActivity）：
- * ```
- * HyperTheme { OobeHost { HyperApp() } }
- * ```
- * 底下照常组合真正的应用 —— 欢迎页的玻璃要采样一层真实内容才不会发灰。
- */
 @Composable
 fun OobeHost(
     modifier: Modifier = Modifier,
@@ -102,57 +93,49 @@ fun OobeHost(
 
     Box(modifier.fillMaxSize()) {
         content()
+    }
 
-        if (visible) {
-            // OOBE 期间吃掉返回键：底下是已经组合好的应用，不能让它替 OOBE 导航。
-            BackHandler(enabled = true) { }
+    if (visible) {
 
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = 1f - exit.value
-                        val scale = 1f + 0.04f * exit.value
-                        scaleX = scale
-                        scaleY = scale
-                    },
-            ) {
-                val step = OobePolicy.steps.getOrNull(stepIndex)
-                if (step != null) {
-                    // 新增步骤时这里会编译不过（when 不完整），正好提醒把页面接上。
-                    when (step) {
-                        OobeStep.Welcome -> OobeWelcomeScreen(
-                            canEnter = true,
-                            onEnter = {
-                                if (stepIndex < OobePolicy.steps.lastIndex) {
-                                    stepIndex++
-                                } else {
-                                    scope.launch {
-                                        exit.animateTo(
-                                            1f,
-                                            tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                                        )
-                                        store.markCompleted()
-                                        visible = false
-                                    }
+        BackHandler(enabled = true) { }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = 1f - exit.value
+                    val scale = 1f + 0.04f * exit.value
+                    scaleX = scale
+                    scaleY = scale
+                },
+        ) {
+            val step = OobePolicy.steps.getOrNull(stepIndex)
+            if (step != null) {
+
+                when (step) {
+                    OobeStep.Welcome -> OobeWelcomeScreen(
+                        canEnter = true,
+                        onEnter = {
+                            if (stepIndex < OobePolicy.steps.lastIndex) {
+                                stepIndex++
+                            } else {
+                                scope.launch {
+                                    exit.animateTo(
+                                        1f,
+                                        tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                    )
+                                    store.markCompleted()
+                                    visible = false
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                 }
             }
         }
     }
 }
 
-/**
- * 欢迎页：一整段照搬 Melox `WelcomeScreen`（入场时序、弹簧、玻璃混合参数都没改），
- * 只做三处收敛：
- *  - 品牌图换成 miuix `Symbol.Recording`；
- *  - 标题换成「Megurine」；
- *  - 右下箭头换成 miuix `Symbol.ChevronForward`。
- * 另外把 Melox 的导航共享元素过渡换成宿主里的一段淡出。
- */
 @Composable
 private fun OobeWelcomeScreen(
     canEnter: Boolean,
@@ -185,8 +168,7 @@ private fun OobeWelcomeScreen(
     val scheme = MiuixTheme.colorScheme
     val dark = isAppDarkTheme()
     val advanced = LocalAdvancedMaterialEnabled.current
-    // 品牌图 / 标题 / 按钮的玻璃都采样这一层：它就是下面那张极光背景，
-    // 与 About 页同一套做法（`.layerBackdrop` 录、`textureBlur` 采）。
+
     val capture = if (advanced && remember { isRuntimeShaderSupported() }) rememberLayerBackdrop() else null
     val titleBlend = rememberOobeBlend(dark)
 
@@ -320,7 +302,6 @@ private fun OobeWelcomeScreen(
     }
 }
 
-/** 与 About 页 logo 同一组混合色：玻璃表面靠它把极光染到图标/标题上。 */
 @Composable
 private fun rememberOobeBlend(dark: Boolean): List<BlendColorEntry> = remember(dark) {
     if (dark) {
@@ -343,7 +324,6 @@ private fun oobeSpring(response: Float) = spring<Float>(
     stiffness = (2f * PI.toFloat() / response).let { it * it },
 )
 
-/** 入场：淡入 + 上浮 + 由模糊到清晰，出场参数与 Melox 一致。 */
 private fun Modifier.oobeEntrance(
     progress: () -> Float,
     rise: Dp,
@@ -354,7 +334,6 @@ private fun Modifier.oobeEntrance(
     alpha = (fraction * fadeRate).coerceIn(0f, 1f)
     translationY = rise.toPx() * (1f - fraction)
 
-    // 淡入本身会合成一层，模糊需要越出内容边界，这里给足余量。
     if (fraction < 1f) {
         val margin = blur * 3f
         outsets = LayerOutsets(left = margin, top = margin, right = margin, bottom = margin)

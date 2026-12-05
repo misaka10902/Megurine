@@ -12,10 +12,17 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import moe.megurine.music.ui.components.SheetHeader
 import moe.megurine.music.ui.components.SheetCard
@@ -31,6 +38,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.music.CrossfadeController
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
@@ -66,7 +74,7 @@ fun PlaybackSettingsScreen(
         miSoundIntent.resolveActivityInfo(context.packageManager, 0)
             ?.let { it.enabled && it.exported } == true
     }
-    
+
     val isHyperOs = remember {
         runCatching {
             val systemProperties = Class.forName("android.os.SystemProperties")
@@ -75,7 +83,6 @@ fun PlaybackSettingsScreen(
         }.getOrDefault(false)
     }
     val showMiSound = hasMiSound && isHyperOs
-
 
     val effectLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -188,13 +195,52 @@ fun PlaybackSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "音频淡入淡出效果",
+                        title = "启停播放时淡入淡出",
                         checked = musicSettings.audioFade,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setAudioFade(it)
                         },
                     )
+                    SwitchPreference(
+                        title = "音量平衡",
+                        checked = musicSettings.volumeBalance,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setVolumeBalance(it)
+                            PlaybackController.onVolumeBalanceChanged(it)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "交叉淡化衔接",
+                        checked = musicSettings.crossfade,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setCrossfade(it)
+                        },
+                    )
+
+                    AnimatedVisibility(
+                        visible = musicSettings.crossfade,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    ) {
+                        SliderPreference(
+                            title = "交叉淡化时长",
+                            value = (musicSettings.crossfadeSeconds - CrossfadeController.MIN_SECONDS)
+                                .toFloat(),
+                            onValueChange = { value ->
+                                MusicLibrary.setCrossfadeSeconds(
+                                    value.toInt() + CrossfadeController.MIN_SECONDS,
+                                )
+                            },
+                            valueText = "${musicSettings.crossfadeSeconds} 秒",
+                            valueRange = 0f..(CrossfadeController.MAX_SECONDS - CrossfadeController.MIN_SECONDS)
+                                .toFloat(),
+                            steps = CrossfadeController.MAX_SECONDS - CrossfadeController.MIN_SECONDS - 1,
+                        )
+                    }
                     SwitchPreference(
                         title = "音频焦点",
                         summary = "当其他应用播放音频时暂停播放，系统的多声音设置会影响此功能",
@@ -235,7 +281,7 @@ fun PlaybackSettingsScreen(
             if (!installed) {
                 Toast.makeText(context, "还没有安装 Flowmix", Toast.LENGTH_SHORT).show()
             } else {
-                
+
                 val intent = pm.getLaunchIntentForPackage(FLOWMIX_PACKAGE)
                     ?: Intent().setComponent(
                         ComponentName(FLOWMIX_PACKAGE, "$FLOWMIX_PACKAGE.MainActivity"),
@@ -249,7 +295,6 @@ fun PlaybackSettingsScreen(
 }
 
 private const val FLOWMIX_PACKAGE = "cn.ykload.flowmix"
-
 
 @Composable
 private fun EqualizerPickerSheet(

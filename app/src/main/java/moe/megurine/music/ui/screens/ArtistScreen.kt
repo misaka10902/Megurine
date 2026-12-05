@@ -113,7 +113,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-// 顶栏展开内容与列表之间留 6dp，和 Melox 的 GlassCompactTopAppBar 一致。
 private val ArtistHeaderGap = 6.dp
 
 private val ArtistBottomReserve = 76.dp
@@ -135,7 +134,7 @@ fun ArtistScreen(
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    // 加载中 → 歌曲/专辑/百科：走统一状态机的淡入，不再各页自带 180/240ms。
+
     val contentFade = remember { ContentFadeState(emptyList<Unit>()) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
     var artistPic by remember { mutableStateOf("") }
@@ -150,7 +149,6 @@ fun ArtistScreen(
     var albumLoading by remember { mutableStateOf(true) }
     var loadingMoreAlbums by remember { mutableStateOf(false) }
     var hasMoreAlbums by remember { mutableStateOf(true) }
-
 
     var albumTotal by remember { mutableIntStateOf(0) }
     var infoBrief by remember { mutableStateOf("") }
@@ -172,7 +170,6 @@ fun ArtistScreen(
     }
     fun itemAlpha(index: Int): Float =
         ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
-
 
     LaunchedEffect(artistName, artistId) {
         loading = true
@@ -246,7 +243,6 @@ fun ArtistScreen(
         }
     }
 
-
     LaunchedEffect(pagerState.currentPage, resolvedId) {
         if (pagerState.currentPage != 2) return@LaunchedEffect
         if (infoLoaded || resolvedId.isBlank()) return@LaunchedEffect
@@ -259,7 +255,6 @@ fun ArtistScreen(
         infoLoaded = true
         infoLoading = false
     }
-
 
     LaunchedEffect(songListState, songs.size, hasMoreSongs, loadingMoreSongs) {
         snapshotFlow { songListState.layoutInfo }
@@ -290,11 +285,6 @@ fun ArtistScreen(
         }.ifBlank { null }
     }
 
-
-    
-    
-    // 折叠只由 scrollBehavior 的 heightOffset 驱动：顶栏头部的测量会写入 heightOffsetLimit，
-    // 滚动由 miuix 的 nestedScroll 连接消费成这个偏移。条带强度与 Tab 材质都读同一个折叠比例。
     val scrollBehavior = MiuixScrollBehavior()
     val bandStrength = rememberGlassTopBarBandStrength(
         scrollBehavior = scrollBehavior,
@@ -306,18 +296,16 @@ fun ArtistScreen(
 
     BackHandler(onBack = onBack)
 
-
     val railInset = LocalRailContentInset.current()
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val contentStart = railInset + cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
-    
+
     val contentEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-            
-            
+
             ArtistTopBar(
                 artistName = artistName,
                 songCount = songTotal,
@@ -353,13 +341,11 @@ fun ArtistScreen(
                 modifier = Modifier.fillMaxSize().padding(start = contentStart, end = contentEnd),
                 beyondViewportPageCount = 1,
             ) { tab ->
-            
-            
+
             val infoRevealed = tab == 2 && !infoLoading &&
                 (infoBrief.isNotBlank() || infoSections.isNotEmpty())
             val infoAlpha by animateFloatAsState(
-                
-                
+
                 targetValue = when {
                     tab != 2 -> 1f
                     pagerState.currentPage != 2 -> 0f
@@ -521,10 +507,7 @@ private fun ArtistTopBar(
             scrollBehavior = scrollBehavior,
             modifier = modifier.padding(start = LocalRailContentInset.current()),
             navigationIcon = {
-                // 与专辑页一致：顶栏未收起时只有一颗纯图标（无玻璃底、无描边、无模糊圈），
-                // 折叠后才浮出玻璃圆钮。
-                // 注意不能用槽位 alpha 去淡图标：TopBarSlotFx 会同时乘到图标本体上，
-                // alpha=0 时整个返回键直接消失。图标必须常驻，只淡化玻璃层。
+
                 val backAlpha by animateFloatAsState(
                     targetValue = if (scrolled) 1f else 0f,
                     animationSpec = tween(durationMillis = 160, easing = LinearEasing),
@@ -532,8 +515,7 @@ private fun ArtistTopBar(
                 )
                 Box(modifier = Modifier.size(GlassTopAppBarDefaults.ButtonSize)) {
                     if (backAlpha > 0.002f) {
-                        // 模糊必须由按钮自己采样 backdrop：GlassExpandedTopBar 没有 miuix 的
-                        // header 上下文，拿不到顶栏那层底衬，只套 mask 材质就只剩一块白板。
+
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
@@ -570,22 +552,19 @@ private fun ArtistTopBar(
                 }
             },
             bottomContent = {
-                // Melox 的详情页用分段 Tab（选中项是一个滑块），不是下划线 Tab。
+
                 GlassSegmentedTabRow(
                     tabs = listOf("歌曲", "专辑", "百科"),
                     selectedIndex = selectedTab,
                     onSelect = onSelectTab,
                     backdrop = backdrop,
-                    // 分段 Tab 常驻玻璃材质（Melox 也是常驻）：早先只在滚动后才把
-                    // surfaceAlpha 抬到 1，静止时就是一块灰色半透明壳，看起来「没模糊」。
-                    // 背景用的是页面 backdrop（不含顶栏自身），不会出现采样递归。
+
                     surfaceAlpha = if (advanced) 1f else 0f,
                     trackColor = scheme.onSurface.copy(alpha = 0.06f),
                     modifier = Modifier
                         .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
                         .padding(top = 6.dp, bottom = 6.dp)
-                        // 横屏且左右没有系统导航栏时收窄到显示范围的 2/3 并居中，
-                        // 与趋势页 / 音乐库页 / 搜索结果页的 TabRow 用同一套规则。
+
                         .globalTabRowWidth(isTabRowWidthLimited()),
                 )
             },
@@ -601,7 +580,6 @@ private fun ArtistTopBar(
     }
 }
 
-/** Melox 的歌手头部：72dp 圆形头像 + 名字 + 两行统计，随顶栏一起被折叠裁掉。 */
 @Composable
 private fun ArtistHeader(
     artistName: String,
