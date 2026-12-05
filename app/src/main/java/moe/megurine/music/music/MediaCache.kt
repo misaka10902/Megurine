@@ -113,21 +113,19 @@ object MediaCache {
         StreamApi.clearStreamCache()
     }
 
-
-
     fun removeVirtualKey(context: Context, key: String) {
         ensureContext(context)
         val _ = runCatching {
             val c = cache(context)
-            // Cache.removeResource 是 void，只能靠「键还在不在」判断有没有删掉。
+
             c.removeResource(key)
             if (key in c.keys) {
-                // 登记时用的键与这里传来的写法可能不同（编码 / 参数顺序），取一次标准形式再试。
+
                 val normalized = cacheKeyOf(key)
                 if (normalized != key) c.removeResource(normalized)
             }
             if (key in c.keys || cacheKeyOf(key) in c.keys) {
-                // 还是没命中：按键里的 id / br / source 兜底找同一条流的所有缓存段。
+
                 val target = Uri.parse(key)
                 val id = target.getQueryParameter("id") ?: return@runCatching
                 val br = target.getQueryParameter("br")
@@ -144,11 +142,6 @@ object MediaCache {
             }
         }
     }
-
-    // 同一首曲子解析到的文件被换掉（码率回退、CDN 转码、接口没给 size）时，缓存里
-    // 同键的旧字节会被当成新文件解码：可解码格式（MP3/FLAC）会一路重同步跳着播，
-    // 尾部则直接读不到数据，表现为「中途跳段 + 后半段无声」。除了按 size 变化清段，
-    // 还要把这些流记成「可疑」，后续直接走直连，绝不再拿缓存去猜。
 
     private const val SUSPECT_PREFS = "stream_suspect"
     private const val SUSPECT_KEY = "keys"
@@ -180,7 +173,6 @@ object MediaCache {
     private fun cacheKeyOf(uri: String): String =
         runCatching { Uri.parse(uri).toString() }.getOrDefault(uri)
 
-    /** 把这条流标记为「缓存不可信」，之后的读取全部直连上游。 */
     fun markSuspect(context: Context, uri: String) {
         ensureContext(context)
         val set = suspectSet(context)
@@ -189,7 +181,6 @@ object MediaCache {
         }
     }
 
-    /** 重新解析到「原本要的那份文件」时解除标记，恢复走缓存。 */
     fun clearSuspect(context: Context, uri: String) {
         ensureContext(context)
         val set = suspectSet(context)
@@ -220,7 +211,7 @@ object MediaCache {
 
         private var delegate: DataSource? = null
         private var listener: TransferListener? = null
-        // 本次 open 若走「虚拟流 → 真实地址」路径，read() 里据此检测上游提前断流。
+
         private var streamId: String? = null
         private var streamBr: Int = 0
         private var streamSource: String = StreamApi.NETEASE
@@ -264,7 +255,7 @@ object MediaCache {
                 val headers = ds.responseHeaders
                 for ((k, v) in headers) {
                     if (k.equals("Content-Range", ignoreCase = true)) {
-                        // "bytes 100-999/12345" → 取总大小
+
                         val total = v.firstOrNull()?.substringAfterLast('/')
                             ?.trim()?.toLongOrNull()
                         if (total != null && total > 0L) return total
@@ -278,9 +269,7 @@ object MediaCache {
             fun openResolved(real: String, src: String): Long {
                 val ds = attach(factoryFor(src).createDataSource())
                 val opened = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
-                // 上游偶尔忽略 Range、把整包长度当成本次可读长度返回。
-                // 直接透传会让 CacheDataSource 按「整文件」登记一段缓存，尾部留下永远读不到的
-                // 空洞，表现为中途跳段、结尾无声。这里按请求的 span 长度收敛一次。
+
                 val length = if (opened >= 0L && dataSpec.length >= 0L) {
                     minOf(opened, dataSpec.length)
                 } else {
@@ -294,10 +283,7 @@ object MediaCache {
                     delegate = null
                     throw IOException("非音频响应: $type")
                 }
-                // 校验 1：真实文件的 Content-Length / Content-Range 总大小与历史记录不一致，
-                // 说明同一个缓存键背后已经是另一份文件（转码 / 码率回退 / CDN 更换），
-                // 缓存里的旧字节解码出来就是「中途跳段 + 后半段无声」。清段、标记可疑后抛错，
-                // 外层 catch 会重新解析拿新地址；重试时已绕过缓存，用新文件从头读。
+
                 val total = totalAudioSize(ds)
                 if (total > 0L) {
                     val stored = StreamApi.storedStreamSizeFor(id, br, source)
@@ -311,9 +297,7 @@ object MediaCache {
                         throw IOException("上游文件已更换: $stored -> $total")
                     }
                 }
-                // 校验 1b：缓存索引里记录的文件总长度与真实大小不一致（上次会话被截断时
-                // 留下的「幽灵长度」），CacheDataSource 会按这个假长度封顶，歌曲提前被判成
-                // 「播完」，正好是跳到末尾 / 无声走完的表现。把坏长度修掉，标记可疑改走直连。
+
                 if (total > 0L && dataSpec.length == C.LENGTH_UNSET.toLong()) {
                     val cacheKey = uri.toString()
                     val indexed = runCatching {
@@ -331,8 +315,7 @@ object MediaCache {
                         MediaCache.markSuspect(HyperApp.instance, cacheKey)
                     }
                 }
-                // 校验 2：记下本次承诺要读的长度，read() 里发现提前 EOF 就报错，
-                // 不让 CacheDataSource 把截断当成「资源自然结束」静默吞掉。
+
                 if (length > 0L) {
                     streamId = id
                     streamBr = br
@@ -361,9 +344,7 @@ object MediaCache {
                 ?: throw IOException("DataSource 尚未打开")
             if (bytesRemainingCheck != C.LENGTH_UNSET.toLong()) {
                 if (result == C.RESULT_END_OF_INPUT) {
-                    // 上游在承诺长度之前就断了。若不报错，CacheDataSource 会把这次截断
-                    // 当成资源自然结束提交缓存 / 通知播放器「播完了」，用户听到的就是
-                    // 「听一半跳到最后，无声走完进度条」。抛错让加载策略重试（重新解析地址）。
+
                     val id = streamId
                     if (id != null) StreamApi.invalidateStreamUrl(id, streamBr, streamSource)
                     throw IOException("上游提前断流，还差 $bytesRemainingCheck 字节")
@@ -416,7 +397,7 @@ object MediaCache {
 
             val offlineCloud = MusicLibrary.settings.value.webdavCacheWhileListening &&
                 WebDavApi.isCloudUrl(dataSpec.uri.toString())
-            // 被标记为可疑的流直接绕过缓存：拿可能串味的旧字节去解码，比多耗点流量糟得多。
+
             val suspect = MediaCache.isSuspect(context, dataSpec.uri.toString())
             val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
                 directFactory

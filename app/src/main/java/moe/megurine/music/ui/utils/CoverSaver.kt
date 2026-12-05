@@ -14,8 +14,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import kotlinx.coroutines.Dispatchers
@@ -58,11 +60,13 @@ fun Modifier.saveCoverOnLongPress(
     onTap: (() -> Unit)? = null,
 ): Modifier {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val currentTap by rememberUpdatedState(onTap)
     return this.pointerInput(url, name) {
         detectTapGestures(
             onLongPress = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 scope.launch {
                     val ok = CoverSaver.save(context, url, name)
                     Toast.makeText(

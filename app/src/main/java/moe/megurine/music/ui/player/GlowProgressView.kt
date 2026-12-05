@@ -19,24 +19,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 class GlowProgressView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -79,7 +61,6 @@ class GlowProgressView @JvmOverloads constructor(
             invalidate()
         }
 
-    
     var glowEnabled: Boolean = true
         set(value) {
             if (field == value) return
@@ -87,7 +68,6 @@ class GlowProgressView @JvmOverloads constructor(
             invalidate()
         }
 
-    
     var glowColor: Int = Color.WHITE
         set(value) {
             field = value
@@ -100,6 +80,12 @@ class GlowProgressView @JvmOverloads constructor(
     private var headBitmapShader: BitmapShader? = null
     private var headWidth = 75f
     private var headHeight = 38f
+
+    private val canvasSizeUniform = floatArrayOf(0f, 0f)
+    private val trackPositionUniform = floatArrayOf(0f, 0f)
+    private val trackSizeUniform = floatArrayOf(0f, 0f)
+    private val headSizeUniform = floatArrayOf(0f, 0f)
+    private val contentColorUniform = floatArrayOf(0f, 0f, 0f)
 
     init {
         configureShader()
@@ -132,24 +118,12 @@ class GlowProgressView @JvmOverloads constructor(
 
         val trackHeight = trackHeightPx.coerceAtMost(heightPx)
         val trackWidth = max(0f, widthPx - trackHorizontalPaddingPx * 2f)
-        val ok = runCatching {
-            updateRuntimeShaderUniforms(
-                shader = shader,
-                canvasSize = floatArrayOf(widthPx, heightPx),
-                trackPosition = floatArrayOf(trackHorizontalPaddingPx, heightPx / 2f),
-                trackSize = floatArrayOf(trackWidth, trackHeight),
-                headSize = floatArrayOf(headWidth, headHeight),
-            )
-        }.isSuccess
-        if (!ok) {
-            drawFallbackProgress(canvas, widthPx, heightPx)
-            return
-        }
+        updateRuntimeShaderUniforms(shader, widthPx, heightPx, trackWidth, trackHeight)
         canvas.drawRect(0f, 0f, widthPx, heightPx, shaderPaint)
     }
 
     private fun configureShader() {
-        
+
         val shader = runCatching {
             RuntimeShader(HIGH_END_SHADER).also { shader ->
                 val input = headBitmapShader ?: createHeadBitmapShader().also { headBitmapShader = it }
@@ -166,7 +140,6 @@ class GlowProgressView @JvmOverloads constructor(
         val w = originalBitmap.width
         val h = originalBitmap.height
 
-        
         val cleanBitmap = originalBitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
         val pixels = IntArray(w * h)
         cleanBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
@@ -189,31 +162,35 @@ class GlowProgressView @JvmOverloads constructor(
 
     private fun updateRuntimeShaderUniforms(
         shader: RuntimeShader,
-        canvasSize: FloatArray,
-        trackPosition: FloatArray,
-        trackSize: FloatArray,
-        headSize: FloatArray,
+        widthPx: Float,
+        heightPx: Float,
+        trackWidth: Float,
+        trackHeight: Float,
     ) {
-        shader.setFloatUniform("uResolution", canvasSize)
-        shader.setFloatUniform("uTrackCanvasSize", canvasSize)
-        shader.setFloatUniform("uTrackPosition", trackPosition)
-        shader.setFloatUniform("uTrackSize", trackSize)
-        shader.setFloatUniform("uHeadSize", headSize)
+        canvasSizeUniform[0] = widthPx
+        canvasSizeUniform[1] = heightPx
+        trackPositionUniform[0] = trackHorizontalPaddingPx
+        trackPositionUniform[1] = heightPx / 2f
+        trackSizeUniform[0] = trackWidth
+        trackSizeUniform[1] = trackHeight
+        headSizeUniform[0] = headWidth
+        headSizeUniform[1] = headHeight
+        contentColorUniform[0] = Color.red(glowColor) / 255f
+        contentColorUniform[1] = Color.green(glowColor) / 255f
+        contentColorUniform[2] = Color.blue(glowColor) / 255f
+        shader.setFloatUniform("uResolution", canvasSizeUniform)
+        shader.setFloatUniform("uTrackCanvasSize", canvasSizeUniform)
+        shader.setFloatUniform("uTrackPosition", trackPositionUniform)
+        shader.setFloatUniform("uTrackSize", trackSizeUniform)
+        shader.setFloatUniform("uHeadSize", headSizeUniform)
         shader.setFloatUniform("uTrackProgress", progressFraction)
         shader.setFloatUniform("uHeadGlowAlpha", headGlowAlpha)
-        
         shader.setFloatUniform("uHdrBoost", 1f)
         shader.setFloatUniform("uHdrGain", 1f)
         shader.setIntUniform("uIsRtl", if (layoutDirection == LAYOUT_DIRECTION_RTL) 1 else 0)
-        shader.setFloatUniform(
-            "uContentColor",
-            Color.red(glowColor) / 255f,
-            Color.green(glowColor) / 255f,
-            Color.blue(glowColor) / 255f,
-        )
+        shader.setFloatUniform("uContentColor", contentColorUniform)
     }
 
-    
     private fun drawFallbackProgress(canvas: Canvas, widthPx: Float, heightPx: Float) {
         val trackHeight = trackHeightPx.coerceAtMost(heightPx)
         val left = trackHorizontalPaddingPx
@@ -337,12 +314,6 @@ class GlowProgressView @JvmOverloads constructor(
         """.trimIndent()
     }
 }
-
-
-
-
-
-
 
 @Composable
 fun GlowProgress(

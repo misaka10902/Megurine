@@ -53,20 +53,20 @@ import kotlin.math.roundToInt
 
 data class WallpaperState(
     val hasImage: Boolean = false,
+    val enabled: Boolean = true,
     val blur: Float = 0f,
     val dim: Float = 0.2f,
 
     val cardOpacity: Float = 0.8f,
     val cardBlur: Float = 0f,
     val version: Int = 0,
-)
+) {
+
+    val showing: Boolean get() = hasImage && enabled
+}
 
 data class RenderedWallpaper(val version: Int, val image: ImageBitmap?)
 
-/**
- * 只影响「壁纸怎么画」的三项。卡片透明度/卡片模糊不在其中：拖动那两个滑杆不该重画壁纸，
- * 也不该让读取整份 [WallpaperState] 的地方跟着重组。
- */
 data class WallpaperDisplay(
     val hasImage: Boolean = false,
     val version: Int = 0,
@@ -80,9 +80,9 @@ object WallpaperManager {
     private const val KEY_DIM = "dim"
     private const val KEY_CARD_OPACITY = "card_opacity"
     private const val KEY_CARD_BLUR = "card_blur"
+    private const val KEY_ENABLED = "enabled"
     private const val FILE_NAME = "wallpaper.jpg"
-    
-    
+
     private const val MAX_EDGE = 4096
 
     private const val BLUR_BASE_EDGE = 360
@@ -97,13 +97,13 @@ object WallpaperManager {
 
     val cardOpacityFlow = state.map { it.cardOpacity }.distinctUntilChanged()
     val cardBlurFlow = state.map { it.cardBlur }.distinctUntilChanged()
-    val hasImageFlow = state.map { it.hasImage }.distinctUntilChanged()
+    val hasImageFlow = state.map { it.showing }.distinctUntilChanged()
     val displayFlow = state
-        .map { WallpaperDisplay(it.hasImage, it.version, it.dim) }
+        .map { WallpaperDisplay(it.showing, it.version, it.dim) }
         .distinctUntilChanged()
 
     fun display(): WallpaperDisplay = _state.value.let {
-        WallpaperDisplay(it.hasImage, it.version, it.dim)
+        WallpaperDisplay(it.showing, it.version, it.dim)
     }
 
     private val _render = MutableStateFlow<RenderedWallpaper?>(null)
@@ -132,6 +132,7 @@ object WallpaperManager {
         prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _state.value = WallpaperState(
             hasImage = file().exists(),
+            enabled = prefs.getBoolean(KEY_ENABLED, true),
             blur = prefs.getFloat(KEY_BLUR, 0f).coerceIn(0f, MAX_BLUR),
             dim = prefs.getFloat(KEY_DIM, 0.2f).coerceIn(0f, MAX_DIM),
             cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.8f).coerceIn(MIN_CARD_OPACITY, 1f),
@@ -143,7 +144,7 @@ object WallpaperManager {
     private fun startRenderPipeline() {
         renderScope.launch {
             state
-                .map { Triple(it.version, it.blur, it.hasImage) }
+                .map { Triple(it.version, it.blur, it.showing) }
                 .distinctUntilChanged()
                 .collectLatest { (version, blur, hasImage) ->
                     val image = if (!hasImage) {
@@ -210,17 +211,22 @@ object WallpaperManager {
         persist(KEY_CARD_BLUR, v)
     }
 
-    
     fun reloadSettings() {
         if (!::appContext.isInitialized || !::prefs.isInitialized) return
         persistJob?.cancel()
         _state.value = _state.value.copy(
             hasImage = file().exists(),
+            enabled = prefs.getBoolean(KEY_ENABLED, true),
             blur = prefs.getFloat(KEY_BLUR, 0f).coerceIn(0f, MAX_BLUR),
             dim = prefs.getFloat(KEY_DIM, 0.2f).coerceIn(0f, MAX_DIM),
             cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.8f).coerceIn(MIN_CARD_OPACITY, 1f),
             cardBlur = prefs.getFloat(KEY_CARD_BLUR, 0f).coerceIn(0f, MAX_CARD_BLUR),
         )
+    }
+
+    fun setEnabled(value: Boolean) {
+        _state.value = _state.value.copy(enabled = value)
+        if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_ENABLED, value).apply()
     }
 
     suspend fun setImage(context: Context, uri: Uri): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -396,17 +402,17 @@ fun WallpaperBackground() {
     val rendered by WallpaperManager.render.collectAsState()
 
     var front by remember {
-        mutableStateOf(if (WallpaperManager.state.value.hasImage) WallpaperManager.shownImage else null)
+        mutableStateOf(if (WallpaperManager.state.value.showing) WallpaperManager.shownImage else null)
     }
     var frontVersion by remember {
-        mutableIntStateOf(if (WallpaperManager.state.value.hasImage) WallpaperManager.shownVersion else -1)
+        mutableIntStateOf(if (WallpaperManager.state.value.showing) WallpaperManager.shownVersion else -1)
     }
     var back by remember { mutableStateOf<ImageBitmap?>(null) }
     val backAlpha = remember { Animatable(0f) }
 
     val layerAlpha = remember {
         Animatable(
-            if (WallpaperManager.state.value.hasImage && WallpaperManager.shownImage != null) 1f else 0f,
+            if (WallpaperManager.state.value.showing && WallpaperManager.shownImage != null) 1f else 0f,
         )
     }
 
@@ -507,24 +513,13 @@ private fun WallpaperLayer(bitmap: ImageBitmap, dim: Float) {
     }
 }
 
-
-
 val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-
 
 val LocalIsWideScreen = staticCompositionLocalOf { false }
 
-
-
-
-
 val LocalRailContentInset = staticCompositionLocalOf<() -> Dp> { { 0.dp } }
 
-
-
 val LocalRailObstructionStart = staticCompositionLocalOf<() -> Dp?> { { null } }
-
-
 
 @Composable
 fun Modifier.fixedWallpaperRegion(
@@ -539,11 +534,7 @@ fun Modifier.fixedWallpaperRegion(
         if (c.isAttached) positionInRoot = c.positionInRoot()
     }.drawWithCache {
         onDrawBehind {
-            // 这一笔必须同时依赖「页面在根坐标里的位置」和外部刷新信号（首页传的是
-            // pager 的 currentPage + offset）。只靠 onGloballyPositioned 是不够的：
-            // pager 拖动改的是图层的平移量、布局位置并不变，坐标回调不触发，
-            // 采样就会一直停在旧的那一份 —— 表现就是壁纸被裁切、错位。
-            // 两者都在绘制阶段读，页面一动这一笔就失效重画，采样纹理逐帧都是新的。
+
             val motion = positionInRoot.x + positionInRoot.y + (currentRefresh?.invoke() ?: 0f)
             if (!motion.isFinite()) return@onDrawBehind
             val current = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind

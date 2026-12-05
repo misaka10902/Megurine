@@ -55,10 +55,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private const val COMMENT_PAGE_SIZE = 20
 private const val MAX_COMMENTS = 2000
 
-/**
- * 评论是一个独立的 bottom sheet（和「选择歌手」一致）：从更多选项点进来时，
- * 更多选项自己收起，这个 sheet 再升起，两个 sheet 各自走自己的出场/入场动画。
- */
 @Composable
 fun CommentsSheet(
     song: Song?,
@@ -134,9 +130,7 @@ fun CommentsContent(song: Song) {
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-    
-    
-    
+
     val bottomInset = LocalSheetContentBottomInset.current
     val listMax = if (maxHeight.value.isFinite()) {
         (maxHeight - 58.dp - bottomInset).coerceAtLeast(150.dp)
@@ -186,7 +180,7 @@ fun CommentsContent(song: Song) {
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // 空状态统一走 EmptyState（图标尺寸 / 灰度 / 文字规格由 EmptyStateSpec 固定）。
+
                     EmptyState(
                         icon = MiuixIcons.Symbol.Messages.toImageVector(),
                         text = "没有评论",

@@ -58,12 +58,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 「被隐藏的歌曲」二级页。
- *
- * 只列「明确被隐藏」的歌曲；因为文件夹被隐藏而跟着消失的歌曲不在这里（它们挂在文件夹条目上，
- * 恢复文件夹就一起回来）。长按条目恢复显示，条目先淡出再真移除，剩下的条目平滑上移。
- */
 @Composable
 fun HiddenSongsScreen(
     onBack: () -> Unit,
@@ -87,8 +81,7 @@ fun HiddenSongsScreen(
         emptyText = "没有隐藏的歌曲",
         onRestore = { HiddenLibrary.unhideSong(it.id) },
     ) { song, rowModifier, columns, onLongPress ->
-        // 与「本地」tab 的歌曲行同一套排版，但只读：没有更多按钮、没有时长。
-        // 双列时横向留白交给 SongPairRow 的边界补偿，条目自身只留纵向间距。
+
         TrackRow(
             song = song,
             modifier = rowModifier,
@@ -108,9 +101,6 @@ fun HiddenSongsScreen(
     }
 }
 
-/**
- * 「被隐藏的文件夹」二级页。长按恢复：文件夹本身与它下面的歌曲一起回到列表里。
- */
 @Composable
 fun HiddenFoldersScreen(
     onBack: () -> Unit,
@@ -139,21 +129,12 @@ fun HiddenFoldersScreen(
     }
 }
 
-/** 隐藏文件夹的显示名：下载目录仍然显示「下载文件夹」。 */
 private fun folderDisplayName(path: String): String {
     val normalized = path.trimEnd('/')
     if (normalized.equals(downloadFolderPath(), ignoreCase = true)) return "下载文件夹"
     return normalized.substringAfterLast('/').ifBlank { normalized }
 }
 
-/**
- * 两个隐藏管理页共用的列表骨架：只有 topbar 标题 + 列表，长按恢复。
- *
- * 列表样式与「本地」tab 的歌曲列表一致（不套卡片），每行内容由 [row] 提供；
- * 列数取 [songColumns]，横屏/平板自动 1～2 列，与曲库、收藏页同一套弹性规则。
- * 过渡：条目被恢复时先 alpha 降到 0（[RestoreFadeMs]），再从数据里真正移除，剩下条目
- * 通过 `animateItem()` 补位；列表变空时由 [rememberContentFade] 交给空状态。
- */
 @Composable
 private fun <T> HiddenEntryPage(
     title: String,
@@ -171,9 +152,7 @@ private fun <T> HiddenEntryPage(
     val listFade = rememberContentFade(entries)
     val shown = listFade.shown
     val columns = songColumns()
-    // 正在淡出的条目：淡出结束才真正恢复。恢复后**不立刻清标记**——数据刷新要晚一帧，
-    // 提前清掉会让这一行在「已恢复 / 列表还没刷新」的那一帧重新淡入，看起来就是闪一下；
-    // 等它真的从「正在绘制的列表」里消失再清。
+
     var fadingKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(fadingKey) {
         val target = fadingKey ?: return@LaunchedEffect
@@ -181,17 +160,14 @@ private fun <T> HiddenEntryPage(
         val entry = entries.firstOrNull { key(it) == target }
         if (entry != null) onRestore(entry) else fadingKey = null
     }
-    // 列表实际要画的那一份：有数据就画数据；数据空了先画渐隐快照（淡出交给 ContentFadeState）。
+
     val rows = if (entries.isNotEmpty()) entries else shown
-    // 清标记必须看「正在绘制的列表」，不能只看 entries：数据里已经没了，但列表此刻画的还是
-    // 渐隐快照，被恢复的那一行仍在快照里。按 entries 清标记会让它重新淡入（alpha 0→1），
-    // 再跟着列表一起消失 —— 现象就是「移除最后一项时页面闪一下」。
+
     LaunchedEffect(rows) {
         val target = fadingKey ?: return@LaunchedEffect
         if (rows.none { key(it) == target }) fadingKey = null
     }
-    // 列表「有内容 → 空」时，空状态从 0 淡入，接住列表渐隐的尾巴，而不是整页硬切一下；
-    // 首次进入本来就没有隐藏项时直接显示，不做一次无意义的淡入。
+
     val emptyAlpha by animateFloatAsState(
         targetValue = if (rows.isEmpty()) 1f else 0f,
         animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
@@ -205,10 +181,7 @@ private fun <T> HiddenEntryPage(
         listState = listState,
         listModifier = Modifier.contentFade(listFade),
         header = {},
-        // 空态不能塞进 LazyColumn 的空 item：LazyColumn 量子项时给的是无限高约束，
-        // 居中形态量不到视口高度只能退化成包裹内容，图标和文字就贴到了左上角。
-        // 改走 DetailPage 的 body 槽——它拿到的是「顶栏以下、播放条以上」的真实有界区域，
-        // 居中结果恒定（播放队列/历史能用居中档，是因为那边自己在定高 Box 里）。
+
         body = if (rows.isEmpty()) {
             { topInset, _ ->
                 Box(
@@ -252,8 +225,7 @@ private fun <T> HiddenEntryPage(
                     HiddenRowCell(
                         entry = entry,
                         columns = columns,
-                        // 条目自身的 fadeIn/fadeOut 会和这里的 alpha 叠加：移除时旧行会在
-                        // 离屏位置残一帧，看起来像闪一下。淡入淡出统一由本行的 alpha 负责。
+
                         modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                         fading = fadingKey == key(entry),
                         onLongPress = {
@@ -268,7 +240,6 @@ private fun <T> HiddenEntryPage(
     }
 }
 
-/** 单行内容 + 恢复淡出：alpha 只在这一层动，列表结构不参与动画。 */
 @Composable
 private fun <T> HiddenRowCell(
     entry: T,
@@ -286,10 +257,6 @@ private fun <T> HiddenRowCell(
     row(entry, modifier.alpha(alpha), columns, onLongPress)
 }
 
-/**
- * 文件夹行：与歌曲行同一套节奏（48dp 前置方块 + 标题 + 副标题、上下 8dp、左右 16dp），
- * 只是前置块是文件夹图标而不是按钮，尾部没有按钮。双列时左右留白交给 [SongPairRow]。
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HiddenFolderRow(
@@ -363,5 +330,4 @@ private fun HiddenFolderRow(
     }
 }
 
-/** 恢复条目的淡出时长（毫秒）。 */
 private const val RestoreFadeMs = 200

@@ -96,7 +96,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-
 @Composable
 fun PlaylistScreen(
     onOpen: (Playlist) -> Unit,
@@ -114,7 +113,6 @@ fun PlaylistScreen(
     val haptic = LocalHapticFeedback.current
     val pickCover = rememberPlaylistCoverPick()
 
-    // 内容淡入淡出统一走 ContentFadeState（基准：删除全部歌单的渐隐）。
     val contentFade = rememberContentFade(playlists)
     val shownPlaylists = contentFade.shown
 
@@ -337,7 +335,7 @@ internal fun LibraryEmptyState(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    // 规格统一由 EmptyStateSpec 决定（图标尺寸 / 灰度 / 文字字号字重）。
+
     EmptyState(icon = icon, text = text, modifier = modifier)
 }
 
@@ -363,8 +361,7 @@ internal fun PlaylistCard(
     val cardShape = RoundedCornerShape(20.dp)
     val interaction = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interaction)
-    // 拖动排序靠长按进入，按压反馈若在拖拽期间持续缩放会让被拖卡片和落位影子抖动，
-    // 所以只在非选择态（普通点按）给收缩反馈。
+
     val cardModifier = dragModifier
         .fillMaxWidth()
         .then(if (selectionMode) Modifier else Modifier.chipBounce(bounce))
@@ -376,8 +373,6 @@ internal fun PlaylistCard(
             onLongClick = onLongPress,
         )
 
-    // 布局参数对齐 Melox 的 PlaylistGridItem：卡圆角 20、内边距 8、封面 3:2 圆角 12、
-    // 文字左缩进 6（相对 8dp 内边距即距卡片边 14dp），标题上 12、副标题上 2 下 6。
     Card(
         cornerRadius = 20.dp,
         modifier = cardModifier,

@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -77,24 +78,8 @@ import kotlin.math.roundToInt
 
 private val LyricsInnerPadding = 8.dp
 
-/**
- * 歌词列表在视口上下额外保留的高度（Melox 同值 100dp）。
- *
- * 远处跳转靠「瞬移 + 逐行位移」完成：瞬移那一刻，原来屏幕上的行已经落到可见范围之外。
- * LazyColumn 默认只组合可见范围（加上预取），会立刻把这些行从树上摘掉 —— 观感就是
- * 一部分歌词凭空消失，而不是跟着其余行滑出去。
- *
- * 注意：**光加 contentPadding 是没用的**。padding 只改变内容起点，可见范围仍然只有视口那么大，
- * 视口外的行照样被回收。真正有效的是下面 [lyricRetentionLayout] 里那层 layout：
- * 把 LazyColumn 的测量高度撑大 `保留区 × 2`、再整体上移 `保留区`，组合窗口才会跟着扩大。
- */
 private val LyricsKeepAliveZone = 100.dp
 
-/**
- * 撑大 LazyColumn 测量高度、再整体上移，让组合窗口上下各多出 `保留区`。
- *
- * 照抄 Melox `LyricsView` 的 `.layout { }`：它是「远距跳转后旧行仍然存在」的唯一原因。
- */
 private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layout { measurable, constraints ->
     val keepAlive = reservePx().coerceAtLeast(0)
     val placeable = measurable.measure(
@@ -106,6 +91,9 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
 }
 
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
+
+private const val LYRIC_RETURN_SCROLL_MS = 640
+private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
 @Composable
 fun HyperLyricsView(
@@ -125,21 +113,19 @@ fun HyperLyricsView(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = currentIndex.coerceIn(0, lines.lastIndex.coerceAtLeast(0)),
     )
-    // 逐行位移补偿：换行时每行按序弹簧归零，就是歌词的灵动滚动。
+
     val motion = remember(lines) { LyricRowMotion() }
 
     var isUserBrowsing by remember(lines) { mutableStateOf(false) }
     var positioned by remember(lines) { mutableStateOf(false) }
     var followResumeKey by remember(lines) { mutableStateOf(0) }
-    // 上一次落位的歌词行：远处跳转时用它判断「往新行还是旧行的方向滑入」。
+
     var lastFocusIndex by remember(lines) { mutableIntStateOf(currentIndex) }
-    // 本次跳转需要保留的滚动位移（px）：决定 LazyColumn 要把组合窗口撑多大。
-    // 只为 0 时就只有基础保留区，远距跳转前先把它抬到「位移量」再瞬移。
+
     var retainedTravelPx by remember(lines) { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val keepAliveZonePx = with(density) { LyricsKeepAliveZone.roundToPx() }
-
 
     val revealAlpha = remember(lines) { Animatable(0f) }
     LaunchedEffect(positioned) {
@@ -186,8 +172,6 @@ fun HyperLyricsView(
         }
     }
 
-    // —— 以下整段为 Melox `LyricsView.kt` 居中事件的逐段移植（ids 与状态名一一对应），
-    // 只把 `visualFocusRenderIndex` 换成 `currentIndex`、`firstLineBottom()` 换成行中心。
     LaunchedEffect(currentIndex, lines, followResumeKey) {
         if (currentIndex !in lines.indices || viewportHeightPx == 0) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
@@ -195,7 +179,7 @@ fun HyperLyricsView(
             snapshotFlow { isManualScrolling }.first { !it }
         }
         if (browsingState.value) {
-            // 用户正在浏览：把公共位移交给原生滚动吃掉，不要和手势打架。
+
             val consumed = listState.dispatchRawDelta(-motion.offset(lastFocusIndex))
             motion.absorbScroll(consumed)
             retainedTravelPx = maxOf(
@@ -210,9 +194,32 @@ fun HyperLyricsView(
         var centeringSpringStiffness = LYRIC_CENTERING_BASE_STIFFNESS
         var visibleRowOrder = emptyList<Int>()
         var placementCommitted = false
+
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) {
+            scrollInCode.value = true
+            try {
+                withTimeoutOrNull(LYRIC_RETURN_SCROLL_TIMEOUT_MS) {
+                    listState.animateScrollToItem(currentIndex.coerceAtMost(lines.lastIndex))
+                    val info = listState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+                    if (item != null) {
+                        val d = item.offset + item.size / 2f -
+                            (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                        if (abs(d) > 0.5f) {
+                            listState.animateScrollBy(
+                                d,
+                                tween(LYRIC_RETURN_SCROLL_MS, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    }
+                }
+            } finally {
+                scrollInCode.value = false
+            }
+        }
         try {
             scrollInCode.value = true
-            // 先接管原生滚动，再读几何、再等保留区重测，顺序与 Melox 一致。
+
             val layoutInfo = listState.layoutInfo
             val targetItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
             animateCentering = positioned
@@ -248,8 +255,7 @@ fun HyperLyricsView(
                     previousRenderIndex = lastFocusIndex,
                     offscreenTravelPx = offscreenCenteringTravelPx,
                 )
-                // 保留量必须按「这次真实位移 + 弹簧剩余动能」抬，不能只按估算的一屏：
-                // 近距换行同样会位移大半屏，只留基础 100dp 的话级联途中行就被回收了。
+
                 retainedTravelPx = maxOf(
                     retainedTravelPx,
                     motion.retainedTravel(centeringSpringStiffness) +
@@ -266,8 +272,7 @@ fun HyperLyricsView(
                 0f
             }
             val reservePx = keepAliveZonePx + retainedTravelPx.roundToInt()
-            // 等撑高与两段留白同时到位，再瞬移。带超时兜底：万一测量条件没达成，
-            // 也不能把整条跟随链卡死在这里。
+
             withTimeoutOrNull(1_000L) {
                 snapshotFlow { listState.layoutInfo }.first { measured ->
                     lyricRetentionIsMeasured(
@@ -279,7 +284,7 @@ fun HyperLyricsView(
                     )
                 }
             }
-            // 重测之后的布局才是瞬移的坐标系。
+
             val readyLayout = listState.layoutInfo
             val readyTarget = readyLayout.visibleItemsInfo.firstOrNull { it.index == currentIndex }
             val previousVisualOffsets = readyLayout.visibleItemsInfo.associate { item ->
@@ -308,10 +313,7 @@ fun HyperLyricsView(
                     viewportEndOffset = readyLayout.viewportEndOffset,
                 ),
             )
-            // 不能在这里插一帧：`scrollToItem` 是同步重测完成的，一旦等到下一帧再写位移，
-            // 中间那一帧就是「行已瞬移就位、逐行位移却还是 0」——画面闪一下才滑。
-            // 瞬移与 place 必须在同一帧里完成。
-            // 首次瞬移用的行高是估算值，按真实几何再对一次中心（Melox 同样做二次校正）。
+
             listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }?.let { centeredItem ->
                 val centeredLayoutInfo = listState.layoutInfo
                 val correction = lyricCenterScrollDelta(
@@ -366,9 +368,7 @@ fun HyperLyricsView(
             .onSizeChanged { viewportHeightPx = it.height }
             .then(browsingModifier),
     ) {
-        // Melox：上下留白 = 半个视口 + 保留区，且必须**在测量期读取**。
-        // 撑高与两段留白如果在不同帧生效，瞬移就会落进「高度已变、留白还没变」的中间态，
-        // 旧行当场被回收 —— 屏幕上就是一部分歌词凭空消失。
+
         val listContentPadding = remember(density, horizontalInset, centered, maxWidth) {
             val sideInset = horizontalInset
                 ?: if (centered) LyricsInnerPadding else maxWidth * (1f - CoverSizeFraction) / 2f
@@ -403,9 +403,7 @@ fun HyperLyricsView(
                 0.86f to Color.Black,
                 1f to Color.Transparent,
             )
-            // 视口层：裁剪 + 边缘渐变 + 整块透明度都必须按**视口**尺寸来算。
-            // LazyColumn 自身被撑得比视口高（上下各多出保留区），如果把这些挂在它身上，
-            // 渐变会跑到屏幕外、内容也会溢出到播放页别的位置 —— 看起来就是歌词边界没了。
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -423,7 +421,7 @@ fun HyperLyricsView(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    // 撑大测量高度 + 上移：保留量在测量期读取，与上面留白同帧生效。
+
                     .lyricRetentionLayout { keepAliveZonePx + retainedTravelPx.roundToInt() },
                 contentPadding = listContentPadding,
                 horizontalAlignment = if (centered) {
@@ -504,7 +502,6 @@ private fun LyricRow(
     val fontWeight = FontWeight(baseWeight)
     val translationWeight = FontWeight((baseWeight - 100).coerceAtLeast(300))
 
-
     val alignFraction = animateFloatAsState(
         targetValue = if (centered) 1f else 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -516,7 +513,7 @@ private fun LyricRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 换行补偿位移：绘制阶段读取，只重绘不重组。
+
             .graphicsLayer { translationY = shift() }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -574,8 +571,6 @@ private fun LyricRow(
         }
     }
 }
-
-
 
 private fun Modifier.animatedTextAlignment(
     layout: TextLayoutResult?,

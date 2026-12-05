@@ -61,6 +61,7 @@ import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.GlassCapsule
@@ -79,11 +80,10 @@ import moe.megurine.music.ui.components.floatingBarShadow
 val MiniPlayerHeight = BottomFloatingHeight
 const val MiniPlayerWidthFraction = BottomFloatingWidthFraction
 val MiniPlayerToNavBarSpacing = 8.dp
-val BottomBarAreaHeight = MiniPlayerHeight + 21.dp
+val BottomBarAreaHeight = MiniPlayerHeight + BottomDockInset
 
 private const val SwipeCommitFraction = 0.20f
 
-/** 播放条内容的左留白（圆角矩形封面时）。圆形时改由上下留白推导，见 [MiniPlayerBarContent]。 */
 private val MiniPlayerStartInset = 14.dp
 private val SwipeRebound = spring<Float>(
     dampingRatio = 0.72f,
@@ -99,7 +99,7 @@ fun HyperMiniPlayer(
     modifier: Modifier = Modifier,
     onOpenQueue: () -> Unit = {},
     widthFraction: Float = MiniPlayerWidthFraction,
-    // 与导航条 / 操作条共用的固定宽度：给了它就不再按比例拉伸，底部三条对齐。
+
     width: Dp? = null,
     barHeight: Dp = MiniPlayerHeight,
 ) {
@@ -144,9 +144,7 @@ fun HyperMiniPlayer(
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
                 .onGloballyPositioned { coords ->
-                    
-                    
-                    
+
                     if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
                         sheet.barBounds = coords.boundsInRoot()
                     }
@@ -185,7 +183,7 @@ internal fun MiniPlayerBarContent(
     val barLyricTranslation by PlaybackController.playBarLyricTranslation.collectAsState()
 
     val showBarLyric = playBarLyricsEnabled && track.hasSong && barLyric.isNotBlank()
-    // 第二行：开启翻译且有译文时显示当前行的译文，没有译文继续显示歌手名。
+
     val barSubtitle = if (
         showBarLyric && barLyricsTranslationEnabled && barLyricTranslation.isNotBlank()
     ) {
@@ -194,20 +192,14 @@ internal fun MiniPlayerBarContent(
         track.artist
     }
 
-    // 与导航条同高 52dp：封面 40dp（上下各留 6dp），文字同步放大一档。
     val miniSize = barHeight - 12.dp
-    
-    
+
     val coverShapeCorner by animateDpAsState(
         targetValue = if (coverCircular) miniSize / 2 else CoverRoundedCorner,
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
         label = "miniCoverShape",
     )
-    // 圆形时封面往左收，收到「左边距 = 上边距」为止：条的上下留白是 (barHeight - miniSize)/2，
-    // 封面正好在这份留白里贴左上等距，圆形才不会看着偏右。圆角矩形的封面宽于高，
-    // 保持原来的 14dp 才与文字、其它首页元素同一竖线。
-    // 这里改的是整行的 start padding，所以「封面 + 歌曲信息」同速左移，右侧控件由 weight 撑住不动；
-    // 与封面圆角用同一条 280ms 曲线，形状与位移同时开始、同时结束。
+
     val leadingInset by animateDpAsState(
         targetValue = if (coverCircular) {
             ((barHeight - miniSize) / 2).coerceAtLeast(0.dp)
@@ -307,7 +299,7 @@ internal fun MiniPlayerBarContent(
                     Modifier
                 }
             )
-            // 左留白随封面形状动画：圆形收到与上下留白相等，圆角矩形回到 14dp。
+
             .padding(start = leadingInset, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -316,17 +308,12 @@ internal fun MiniPlayerBarContent(
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
                 .clip(RoundedCornerShape(coverShapeCorner))
-                // 翻转时卡片会缩窄/转过去，底下那层实色垫片就会露出来变成一块黑/白色块，
-                // 所以开启翻转且当前有歌时不垫底（图片本身不透明，不垫也不影响观感）。
+
                 .then(
                     if (coverFlipEnabled && track.hasSong) Modifier else Modifier.coverPlaceholder(),
                 )
                 .onGloballyPositioned { coords ->
-                    
-                    
-                    
-                    
-                    
+
                     if (interactive && !sheet.isDragging &&
                         (!sheet.isTransitionActive || !sheet.targetOpen)
                     ) {
@@ -339,16 +326,14 @@ internal fun MiniPlayerBarContent(
                 FlippingCover(
                     url = track.coverUrl,
                     enabled = coverFlipEnabled,
-                    // 圆形封面旋转：播放条这里也要转，开合时才与飞行封面/播放页接得上。
-                    // 角度由 FlippingCover 内部施加（翻转时要收敛到 0）。
+
                     spin = coverRotate && coverCircular && !immersiveCover,
                     direction = state.playback.trackChangeDirection,
                     circular = coverCircular,
                     corner = coverShapeCorner,
                     contentDescription = track.title,
                     maxSize = CoverSize.LARGE.decode,
-                    // 与外层 Box 同一个动画圆角：圆角矩形 ↔ 圆形之间连续形变，
-                    // 内层不再被 circular 布尔值瞬间切成 CircleShape。
+
                     shape = RoundedCornerShape(coverShapeCorner),
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -361,7 +346,7 @@ internal fun MiniPlayerBarContent(
                 )
             }
         }
-        // 封面与歌曲信息之间的间距：12 → 10，整块文字向左收 2dp（更贴近封面）。
+
         Spacer(Modifier.width(10.dp))
         Box(
             modifier = Modifier
@@ -440,8 +425,7 @@ internal fun MiniPlayerBarContent(
         MiniPlayerControl(
             imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
             description = "播放列表",
-            // 播放键是实心三角（视觉面积大），列表图标是细线（视觉偏轻），
-            // 同尺寸下会显得比播放键小一圈，所以按 Melox 的做法放大到 26dp 才视觉等大。
+
             iconSize = 26.dp,
             onClick = { onOpenQueue() },
         )

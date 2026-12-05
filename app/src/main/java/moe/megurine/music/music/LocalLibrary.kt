@@ -9,23 +9,17 @@ import android.provider.MediaStore
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 本地曲库：整机扫描 + 结果缓存。
- *
- * 与旧的 `LocalSongs.scan` 不同，这里**不再逐文件跑 `MediaMetadataRetriever`**（那一步是
- * 扫描慢的全部原因）。元数据全部直接取 MediaStore 的列，封面用专辑封面 URI，扫描
- * 2000 首也只是一次游标遍历；只有自定义文件夹里 MediaStore 没收录的文件才读文件头标签。
- *
- * 结果写到 `filesDir/local_library.json`，冷启动直接读缓存，不再自动重扫。
- */
 object LocalLibrary {
 
     private const val CACHE_FILE = "local_library.json"
@@ -35,8 +29,8 @@ object LocalLibrary {
     private const val CUSTOM_FOLDER_MAX_DEPTH = 8
 
     private val AUDIO_EXT = setOf(
-        "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "wma",
-        "ape", "mp4", "m4b", "aif", "aiff", "amr", "3gp", "mka", "ac3",
+        "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav",
+        "mp4", "m4b", "amr", "3gp", "ac3",
     )
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
@@ -51,9 +45,11 @@ object LocalLibrary {
     private val _lastScanAt = MutableStateFlow(0L)
     val lastScanAt: StateFlow<Long> = _lastScanAt
 
-    /** 是否已经完成过一次扫描（决定曲库空状态要不要提示去扫描）。 */
     private val _hasScanned = MutableStateFlow(false)
     val hasScanned: StateFlow<Boolean> = _hasScanned
+
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var dataGeneration = 0
 
     private fun isAudio(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase() in AUDIO_EXT
@@ -66,18 +62,22 @@ object LocalLibrary {
         val app = context.applicationContext
         val file = File(app.filesDir, CACHE_FILE)
         if (!file.isFile) return
-        val loaded = runCatching {
-            val root = JSONObject(file.readText())
-            if (root.optInt("version", 0) != CACHE_VERSION) return@runCatching null
-            val arr = root.optJSONArray("songs") ?: JSONArray()
-            val list = (0 until arr.length()).mapNotNull { i ->
-                arr.optJSONObject(i)?.let { songFromJson(it) }
-            }
-            root.optLong("savedAt", 0L) to list
-        }.getOrNull() ?: return
-        _songs.value = loaded.second
-        _lastScanAt.value = loaded.first
-        _hasScanned.value = loaded.second.isNotEmpty()
+        val generation = ++dataGeneration
+        initScope.launch {
+            val loaded = runCatching {
+                val root = JSONObject(file.readText())
+                if (root.optInt("version", 0) != CACHE_VERSION) return@runCatching null
+                val arr = root.optJSONArray("songs") ?: JSONArray()
+                val list = (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let { songFromJson(it) }
+                }
+                root.optLong("savedAt", 0L) to list
+            }.getOrNull() ?: return@launch
+            if (generation != dataGeneration) return@launch
+            _songs.value = loaded.second
+            _lastScanAt.value = loaded.first
+            _hasScanned.value = loaded.second.isNotEmpty()
+        }
     }
 
     suspend fun scan(
@@ -88,6 +88,7 @@ object LocalLibrary {
     ): Int = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val minDurationMs = shortAudioMinSeconds.coerceIn(15, 90) * 1000L
+        dataGeneration++
         _scanning.value = true
         _scannedCount.value = 0
         try {
@@ -123,22 +124,21 @@ object LocalLibrary {
     }
 
     fun clear() {
+        dataGeneration++
         _songs.value = emptyList()
         _scannedCount.value = 0
         _hasScanned.value = false
         _lastScanAt.value = 0L
     }
 
-    /** 删除歌曲后同步缓存，避免要重新扫描才能让条目消失。 */
     fun removeByUris(context: Context, uris: Set<String>) {
         if (uris.isEmpty()) return
         val list = _songs.value.filterNot { it.localUri in uris }
         if (list.size == _songs.value.size) return
+        dataGeneration++
         _songs.value = list
         persist(context.applicationContext, list)
     }
-
-    // —— MediaStore ——
 
     private fun collectVolume(
         app: Context,
@@ -148,7 +148,7 @@ object LocalLibrary {
         minDurationMs: Long,
     ) {
         val collection = MediaStore.Audio.Media.getContentUri(volume)
-        // 文件夹列：Q 起用 RELATIVE_PATH（DATA 已被限制），Q 之前退回 DATA。
+
         val folderColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.RELATIVE_PATH
         } else {
@@ -221,7 +221,6 @@ object LocalLibrary {
         }
     }
 
-    /** 卷根目录，用来把 RELATIVE_PATH 拼成用户能看懂的绝对路径。 */
     private fun volumeRoot(volume: String): String = when (volume.lowercase()) {
         "external", "external_primary" -> "/storage/emulated/0"
         else -> "/storage/$volume"
@@ -242,8 +241,6 @@ object LocalLibrary {
     private fun identity(song: Song): String =
         "${song.name.lowercase()}|${song.album.lowercase()}|${song.durationMs}"
 
-    // —— 自定义文件夹（MediaStore 没收录的文件） ——
-
     private fun collectTree(
         app: Context,
         treeUri: String,
@@ -256,7 +253,6 @@ object LocalLibrary {
         walk(app, root, out, skipShortAudio, 0, minDurationMs, treeRootPath(Uri.parse(treeUri)))
     }
 
-    /** SAF 树的展示路径：`primary:Music/ACG` → `/storage/emulated/0/Music/ACG`。 */
     private fun treeRootPath(uri: Uri): String {
         val documentId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
             ?: return ""
@@ -341,7 +337,6 @@ object LocalLibrary {
         )
     }
 
-    /** 「打开方式」进来的单个音频：读一次标签即可，不写入曲库。 */
     fun songFromUri(context: Context, uri: Uri): Song? {
         val app = context.applicationContext
         val name = queryDisplayName(app, uri)
@@ -394,8 +389,6 @@ object LocalLibrary {
             addedAtMs = file.lastModified(),
         )
     }
-
-    // —— 缓存 ——
 
     private fun persist(app: Context, list: List<Song>) {
         val _ = runCatching {

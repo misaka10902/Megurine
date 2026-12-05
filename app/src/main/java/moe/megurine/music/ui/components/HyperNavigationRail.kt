@@ -19,9 +19,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
-
 private const val TAB_COUNT = 4
-
 
 @Composable
 internal fun HyperNavigationRail(
@@ -36,7 +34,6 @@ internal fun HyperNavigationRail(
     modifier: Modifier = Modifier,
 ) {
 
-    // 前四项与竖屏底栏顺序/图标完全一致；设置放在搜索上面。
     val tabs = remember {
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector() to "探索",

@@ -9,17 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * 本地歌曲的删除能力。
- *
- * 扫描已统一收敛到 [LocalLibrary]（整机 MediaStore + 自定义文件夹 + 缓存），
- * 这里只保留「按 URI 删除」这部分，避免两套扫描逻辑并存。
- */
 object LocalSongs {
 
     private val _revision = MutableStateFlow(0)
 
-    /** 删除/下载后自增，供需要感知「文件已变」的地方订阅。 */
     val revision: StateFlow<Int> = _revision.asStateFlow()
 
     fun notifyChanged() {

@@ -61,10 +61,6 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private val ProfilePlayBarReserve = 133.dp
 
-/**
- * 「我的」一级页：收藏入口 + 最新 12 个歌单网格（与歌单页同一套列数与卡片）。
- * 布局间距与探索页一致：标题 26dp、卡片 20dp、段间距 20dp。
- */
 @Composable
 fun ProfileScreen(
     onOpenFavorites: () -> Unit,
@@ -80,12 +76,12 @@ fun ProfileScreen(
 ) {
     val favorites by MusicLibrary.favorites.collectAsState()
     val playlists by MusicLibrary.playlists.collectAsState()
-    // 最新 12 个歌单（按创建时间倒序），竖屏 2 列、横屏弹性多列。
+
     val recentPlaylists = remember(playlists) {
         playlists.sortedByDescending { it.createdAt }.take(12)
     }
     val playlistCols = playlistColumns()
-    // 收藏卡右侧封面堆叠：沿用探索页原来的取图规则（前 3 首 SMALL 封面）。
+
     val favoriteCovers = remember(favorites) {
         favorites.take(3).mapNotNull {
             StreamApi.coverUrl(it, CoverSize.SMALL.request).ifBlank { null }
@@ -108,16 +104,11 @@ fun ProfileScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // 本页没有下拉刷新，回弹必须交给 miuix 自己的弹性滚动手势（趋势页 / 曲库页
-                // 都是这一套）：否则顶部下拉会落到系统拉伸回弹上，那段缩放位移会被
-                // page 层原样录进去，顶栏模糊带采样时就是一条被切过的壁纸。
-                // 顺带把回弹量上报给 scrollBehavior，弹性和其它首页保持一致。
+
                 .overScrollVertical(onOffsetChanged = { offset ->
                     scrollBehavior?.state?.overscrollOffset = offset
                 })
-                // 挂载顺序与曲库页 / 趋势页逐字一致：弹性滚动在外、ScrollBehavior 更贴近
-                // 滚动容器。顺序反了（ScrollBehavior 在外）时，下拉位移会先被弹性层吃掉，
-                // ScrollBehavior 收不到同一段 delta，顶栏带强度与页面快照对不上。
+
                 .then(
                     scrollBehavior?.let {
                         Modifier.nestedScroll(it.nestedScrollConnection)
@@ -140,7 +131,7 @@ fun ProfileScreen(
                     .fillMaxWidth()
                     .padding(start = cardStart, end = cardEnd)
                     .cardGlass(cardShape),
-                // 与空歌单卡同一套内容布局：内边距全部交给 CardInfoSection。
+
                 insideMargin = PaddingValues(0.dp),
                 colors = cardColors,
             ) {
@@ -166,12 +157,11 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .padding(start = cardStart, end = cardEnd)
                         .cardGlass(cardShape),
-                    // 卡片自身留出统一的左右内边距：分界线、图标行、操作行都按同一基准对齐。
+
                     insideMargin = PaddingValues(0.dp),
                     colors = cardColors,
                 ) {
-                    // 排版照小米相册「地图相册」卡：图标在左、与右侧「标题 + 说明」文字块整体垂直居中
-                    // （图标不再单独占一行），分界线带左右留白，底部操作行左对齐。
+
                     CardInfoSection(
                         icon = MiuixIcons.Symbol.Item.toImageVector(),
                         title = "还没有歌单",
@@ -183,9 +173,7 @@ fun ProfileScreen(
                     )
                 }
             } else {
-                // 与歌单页同一套网格：列数取 playlistColumns()（竖屏 2 列、横屏 3~6 列弹性），
-                // 卡片复用 PlaylistCard 并填满单元格，尺寸与歌单页完全一致。
-                // 页面本身是 verticalScroll，不能嵌 LazyVerticalGrid，按行 chunk 后手动排布。
+
                 recentPlaylists.chunked(playlistCols).forEachIndexed { rowIndex, rowItems ->
                     if (rowIndex > 0) Spacer(Modifier.height(16.dp))
                     Row(
@@ -204,7 +192,7 @@ fun ProfileScreen(
                                 dragModifier = Modifier.weight(1f),
                             )
                         }
-                        // 末行不满时补等宽占位，避免最后几张卡被拉宽。
+
                         repeat(playlistCols - rowItems.size) {
                             Spacer(Modifier.weight(1f))
                         }
@@ -230,7 +218,6 @@ private fun ProfileSectionHeading(
     )
 }
 
-/** 歌单标题行：右侧 chevronforward，整行可点击进原歌单页（Melox 首页做法）。 */
 @Composable
 private fun ProfilePlaylistsHeading(
     startPadding: Dp,
@@ -274,7 +261,7 @@ private fun ProfileFavoritesCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interaction)
-    // 与空歌单卡同一套布局（图标 + 标题/副标题 + 分界线 + 操作行），封面堆叠作为信息行右侧附加内容。
+
     CardInfoSection(
         icon = MiuixIcons.Symbol.MyServices.toImageVector(),
         title = if (hasSongs) "共${count}首收藏歌曲" else "还没有收藏歌曲",
@@ -289,7 +276,6 @@ private fun ProfileFavoritesCard(
     )
 }
 
-/** 收藏卡信息行右侧的三张专辑封面堆叠：尺寸按当前卡片信息行高度收敛（原 64~43dp → 42~27dp）。 */
 @Composable
 private fun ProfileFavoritesCoverStack(covers: List<String>) {
     if (covers.isEmpty()) return

@@ -1,5 +1,8 @@
 package moe.megurine.music.ui.utils
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -14,8 +17,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -25,16 +31,6 @@ import moe.megurine.music.music.LocalRailContentInset
 
 data class WindowSizeDp(val width: Dp, val height: Dp)
 
-/**
- * 搜索界面的顶部避让：系统栏 + 挖孔，只取顶部。
- *
- * 只避让 `statusBars` 是不够的：
- * - 小窗 / 自由窗口 / 桌面窗口化下，应用窗口里可能根本没有状态栏，顶部换成系统绘制的
- *   captionBar（窗口标题栏）。`systemBars` 本身就包含 captionBar（与 Android 的
- *   `Type.systemBars()` 一致），因此这里用 systemBars 而不是 statusBars，窗口标题栏也能让开。
- * - 平板的挖孔可能不在状态栏覆盖范围内（横屏时位于侧边），一并 union 进来，
- *   最后 `.only(Top)` 只保留顶部，不会多出左右留白。
- */
 @Composable
 fun searchTopInsets(): WindowInsets =
     WindowInsets.systemBars
@@ -54,7 +50,36 @@ fun rememberWindowSizeDp(): WindowSizeDp {
 fun isCompactWindow(size: WindowSizeDp): Boolean =
     size.width > size.height || size.height < 600.dp
 
+@Composable
+fun rememberIsSmallWindow(): Boolean {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val info = LocalWindowInfo.current
+    return remember(context, info.containerSize, configuration.screenWidthDp, configuration.screenHeightDp) {
+        val activity = context.findActivity() ?: return@remember false
+        if (activity.isInMultiWindowMode || activity.isInPictureInPictureMode) return@remember true
+        val current = activity.windowManager.currentWindowMetrics.bounds
+        val maximum = activity.windowManager.maximumWindowMetrics.bounds
+        current.width() < maximum.width() || current.height() < maximum.height()
+    }
+}
 
+private fun Context.findActivity(): Activity? {
+    var target: Context? = this
+    while (target != null) {
+        if (target is Activity) return target
+        target = (target as? ContextWrapper)?.baseContext
+    }
+    return null
+}
+
+@Composable
+fun rememberImmersiveCoverAllowed(): Boolean {
+    val size = rememberWindowSizeDp()
+    if (size.width > size.height || minOf(size.width, size.height) >= 600.dp) return false
+    if (isCompactWindow(size)) return false
+    return !rememberIsSmallWindow()
+}
 
 @ReadOnlyComposable
 fun isLargeScreen(size: WindowSizeDp): Boolean {
@@ -62,18 +87,8 @@ fun isLargeScreen(size: WindowSizeDp): Boolean {
     return size.width >= 840.dp || (size.width >= 600.dp && size.height / size.width < 1.2f)
 }
 
-
-
-
-
 fun isLandscapeOrTablet(size: WindowSizeDp): Boolean =
     size.width > size.height || minOf(size.width, size.height) >= 600.dp
-
-
-
-
-
-
 
 fun responsiveColumnCount(
     availableWidth: Dp,
@@ -99,12 +114,9 @@ fun songColumns(): Int {
             cutout.calculateStartPadding(LayoutDirection.Ltr) -
             cutout.calculateEndPadding(LayoutDirection.Ltr)
         ).coerceAtLeast(0.dp)
-    
+
     return responsiveColumnCount(available, maximumColumns = 2)
 }
-
-
-
 
 @Composable
 fun artistAlbumColumns(): Int {
@@ -126,10 +138,6 @@ fun artistAlbumColumns(): Int {
     )
 }
 
-
-
-
-
 @Composable
 fun playlistColumns(): Int {
     val size = rememberWindowSizeDp()
@@ -150,9 +158,7 @@ fun playlistColumns(): Int {
     )
 }
 
-
 fun contentFraction(columns: Int): Float = if (columns >= 2) 0.9f else 1f
-
 
 @Composable
 @ReadOnlyComposable
@@ -165,15 +171,10 @@ val BottomFloatingHeight: Dp = 52.dp
 
 val BottomFloatingPadding: Dp = 3.dp
 
-/** 受限时全局 TabRow 占可用宽度的比例。 */
+val BottomDockInset: Dp = 24.dp
+
 private const val LimitedTabRowWidthFraction = 2f / 3f
 
-/**
- * 横屏且系统导航栏不在屏幕侧边（手势条 / 已收起）时，返回 true。
- *
- * 此时屏幕左右两端完全交给内容，TabRow 铺满会显得过于松散，
- * 因此收窄到 2/3 并保持居中；竖屏、以及横屏下侧边为三键导航时返回 false，维持原样。
- */
 @Composable
 fun isTabRowWidthLimited(): Boolean {
     val size = rememberWindowSizeDp()
@@ -186,13 +187,6 @@ fun isTabRowWidthLimited(): Boolean {
     return sideInsets == 0
 }
 
-/**
- * 全局 TabRow 的宽度约束（歌手页 / 趋势页 / 音乐库页 / 搜索结果页共用）。
- *
- * [limited] 为 true 时先占满父宽，再把 TabRow 收到 2/3 并居中——
- * 注意调用方要先把水平 padding 加在这之前，让 padding 落在整宽上，
- * 否则 padding 会吃掉 2/3 宽度里的内容。
- */
 fun Modifier.globalTabRowWidth(limited: Boolean): Modifier =
     if (limited) {
         fillMaxWidth()

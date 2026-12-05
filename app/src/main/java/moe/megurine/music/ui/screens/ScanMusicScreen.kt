@@ -63,12 +63,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 「扫描本地音乐」二级界面（由 [DetailPage] 统一承载）。
- *
- * 与 Melox 那版相比：去掉了「歌曲页下拉刷新」「清空音乐库」，不再保留任何自动刷新开关；
- * 扫描本身走 [LocalLibrary] 的 MediaStore 单次游标遍历，比逐文件取元数据快一个量级。
- */
 @Composable
 fun ScanMusicScreen(
     onBack: () -> Unit,
@@ -115,8 +109,7 @@ fun ScanMusicScreen(
 
     LaunchedEffect(scanRequest) {
         if (scanRequest <= 0) return@LaunchedEffect
-        // 下载目录也纳入补扫：如果「下载设置」里选了 SAF 文件夹，里面的歌不一定被 MediaStore
-        // 收录，只扫 scanFolders 会让下载文件夹一直是空的。
+
         val customFolders = (settings.scanFolders + settings.downloadTreeUri)
             .filter { it.isNotBlank() }
             .distinct()
@@ -213,7 +206,7 @@ fun ScanMusicScreen(
                             MusicLibrary.setSkipShortAudio(enabled)
                         },
                     )
-                    // 显隐动画与「流光样式」一致：淡入 + 自上而下展开。
+
                     AnimatedVisibility(
                         visible = settings.skipShortAudio,
                         modifier = Modifier.fillMaxWidth(),
@@ -333,7 +326,6 @@ private fun scanSummary(count: Int, lastScanAt: Long): String {
     return if (count > 0) "上次扫描时间：$whenText" else "上次扫描时间：$whenText，没有找到歌曲"
 }
 
-/** SAF tree uri → 可读路径（与 Melox 的展示规则一致）。 */
 internal fun customFolderDisplayPath(uriString: String): String {
     val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return uriString
     val documentId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()

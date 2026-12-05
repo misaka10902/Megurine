@@ -40,7 +40,6 @@ object BackupStore {
                             .put("id", p.id)
                             .put("name", p.name)
                             .put("createdAt", p.createdAt)
-                            .put("cover", p.cover)
                             .put("songs", songsArray(p.songs)),
                     )
                 }

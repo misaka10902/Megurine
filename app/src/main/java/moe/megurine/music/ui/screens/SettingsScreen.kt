@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -65,22 +66,24 @@ import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
+import top.yukonga.miuix.kmp.icon.symbol.PhoneIcon
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.SoundVibration
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
 import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
 import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
-import top.yukonga.miuix.kmp.icon.symbol.WeatherForecastPlay
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import moe.megurine.music.ui.theme.rememberDynamicColorEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -93,6 +96,7 @@ fun SettingsScreen(
     onOpenWallpaper: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
     onOpenPlayInterfaceSettings: () -> Unit = {},
+    onOpenLyricsSettings: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
     onOpenSourceSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
@@ -105,8 +109,7 @@ fun SettingsScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val musicSettings by MusicLibrary.settings.collectAsState()
-    // 下拉浮层的模糊采样源必须是「页面图层」（含卡片等内容），不能是只画了壁纸的
-    // wallpaperBackdrop——否则弹层只有壁纸的模糊，看到的就是一层灰。
+
     val dropdownBackdrop = rememberPopupBackdrop().takeIf { LocalAdvancedMaterialEnabled.current }
 
     LazyColumn(
@@ -169,7 +172,7 @@ fun SettingsScreen(
                     startAction = { SettingsBadge(SettingsBadgeBlue, MiuixIcons.Symbol.HomeScreen) },
                 )
                 ArrowPreference(
-                    title = "更换背景",
+                    title = "更换壁纸",
                     startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.Wallpaper) },
                     onClick = onOpenWallpaper,
                 )
@@ -179,9 +182,14 @@ fun SettingsScreen(
                     onClick = onOpenPlayerSettings,
                 )
                 ArrowPreference(
-                    title = "播放界面",
-                    startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.WeatherForecastPlay) },
+                    title = "界面交互",
+                    startAction = { SettingsBadge(SettingsBadgeGreen, MiuixIcons.Symbol.PhoneIcon) },
                     onClick = onOpenPlayInterfaceSettings,
+                )
+                ArrowPreference(
+                    title = "歌词设置",
+                    startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.AfterSalesPolicy) },
+                    onClick = onOpenLyricsSettings,
                 )
             }
         }
@@ -235,21 +243,18 @@ fun SettingsScreen(
     }
 }
 
-/**
- * 设置首页通用的前置徽标：固定色圆角方块 + miuix Symbol 白色矢量。
- * 颜色写死，不读取 MiuixTheme，深浅模式切换时外观不变。
- * 距离标题的总间距 = 内部 Spacer 8dp + BasicComponent startAction 自带 8dp = 16dp，
- * 与「选择均衡器」弹层 AppEntryContent 的图标—文字间距一致。
- */
 @Composable
 private fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
     val icon = remember(symbol) { symbol.toImageVector() }
+    val dynamicColor = rememberDynamicColorEnabled()
+
+    val fill = if (dynamicColor) MiuixTheme.colorScheme.primary else badgeColor
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(SettingsBadgeSize)
                 .clip(RoundedCornerShape(SettingsBadgeCorner))
-                .background(badgeColor),
+                .background(fill),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -269,8 +274,8 @@ private fun InterfaceSettingsBadge() {
 }
 
 private val SettingsBadgeSize = 28.dp
-private val SettingsBadgeCorner = 7.5.dp // 按用户指定
-private val SettingsBadgeGlyphSize = 22.4.dp // 方块尺寸的 80%
+private val SettingsBadgeCorner = 7.5.dp
+private val SettingsBadgeGlyphSize = 22.4.dp
 private val SettingsBadgeBlue = Color(0xFF4980F7)
 private val SettingsBadgeRed = Color(0xFFE74B3C)
 private val SettingsBadgeGreen = Color(0xFF61CB51)
@@ -358,7 +363,7 @@ internal fun BiliKeywordDialog(
     val keyboard = LocalSoftwareKeyboardController.current
     val fieldHandle = rememberNativeTextFieldHandle()
     val scheme = MiuixTheme.colorScheme
-    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起）。
+
     AutoFocusImeEffect(fieldHandle, show)
     GlassDialog(
         show = show,

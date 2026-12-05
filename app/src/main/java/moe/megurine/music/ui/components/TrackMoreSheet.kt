@@ -61,9 +61,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,18 +125,9 @@ import kotlinx.coroutines.launch
 
 private val ArtistPickerRowHeight = 52.dp
 
-// 信息栏卡片在 sheet header 槽里用 -6dp 的 offset 上提（抵消 TitleAndActionsRow 的 6dp 顶内边距），
-// 所以内容区顶部也要扣掉同样的 6dp，才是「卡片视觉底边 → 首行」的真实间距。
 private val TrackHeaderCardLift = 6.dp
 
-
 internal const val SheetCardAlpha = 0.45f
-
-
-
-
-
-
 
 val LocalSheetContentBottomInset = staticCompositionLocalOf { 0.dp }
 
@@ -149,12 +142,8 @@ fun HyperSheet(
 
     immersive: Boolean = false,
 
-    
     bodyScroll: Boolean = false,
 
-    
-    
-    
     innerScroll: Boolean = false,
 
     backdrop: Backdrop? = null,
@@ -177,8 +166,7 @@ fun HyperSheet(
             Settings.Secure.getInt(context.contentResolver, "navigation_mode", 2) == 2
         }.getOrDefault(true)
     }
-    
-    
+
     val bottomGap = when {
         navBottom <= 0.dp -> 0.dp
         gestureNavigation -> navBottom + 12.dp
@@ -186,10 +174,7 @@ fun HyperSheet(
     }
 
     val popupBackdrop = rememberPopupBackdrop()
-    // 弹层下落期间页面可能已经在切换（点"艺术家/专辑"、或"选择歌手"后进详情页）：
-    // 采样源会跟着 activePageLayer 换到刚合成、这一帧还没画出内容的新图层，
-    // 玻璃就会半路失去模糊、发白断层。下落期间冻结最后一次可见时的采样源，
-    // 与 Melox 的根层单一 backdrop 等价——整段退场动画都从同一块内容里取模糊，视觉连续。
+
     var heldBackdrop by remember { mutableStateOf<Backdrop?>(null) }
     SideEffect { if (visible) heldBackdrop = backdrop ?: popupBackdrop }
     val hyperBackdrop = if (visible) {
@@ -229,15 +214,14 @@ fun HyperSheet(
                 }
 
                 bodyScroll -> {
-                    
+
                     val scrollState = rememberScrollState()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .overScrollVertical(isEnabled = { scrollState.maxValue > 0 })
                             .verticalScroll(scrollState, overscrollEffect = null)
-                            // Inside the scroll container, so the body starts below the header but
-                            // slides underneath it (and the header band) as the content scrolls.
+
                             .padding(innerPadding)
                             .padding(bottom = bottomGap),
                     ) {
@@ -334,9 +318,6 @@ fun TrackMoreSheet(
     val settings by MusicLibrary.settings.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
 
-    
-    
-    
     fun copyToClipboard(label: String, text: String) {
         if (text.isBlank()) return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -344,9 +325,6 @@ fun TrackMoreSheet(
         Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
     }
 
-    // 信息栏（顶栏卡片）本身就是 sheet header 槽的内容，库给的 top padding 等于整个 header 槽高度
-    // （槽底部自带 12dp 内边距），这里再扣掉卡片上提的那 6dp，就是 12dp 的物理间距。
-    // 全部由布局常量决定：不做运行时坐标测量，入场动画期间内容不会先和信息栏叠在一起再跳回原位。
     val layoutDirection = LocalLayoutDirection.current
 
     HyperSheet(
@@ -354,10 +332,7 @@ fun TrackMoreSheet(
         onDismiss = onDismiss,
         backdrop = backdrop,
         innerScroll = true,
-        // The song summary below is the sheet header (Melox style): it stays pinned as a top bar
-        // and the option list scrolls underneath it behind the header's progressive blur band.
-        // The comments view has its own scrolling list (and its own edge fade + title row), so it
-        // keeps the plain layout instead of getting a header band it would have to scroll under.
+
         progressiveBlur = true,
         startAction = {
             val headerSong = song ?: lastSong
@@ -386,13 +361,11 @@ fun TrackMoreSheet(
                 .fillMaxWidth()
                 .overScrollVertical(isEnabled = { scrollState.maxValue > 0 })
                 .verticalScroll(scrollState, overscrollEffect = null)
-                // Applied inside the scroll container so the list starts below the pinned summary
-                // header but slides underneath it (and its progressive blur band) while scrolling.
+
                 .padding(contentPadding)
                 .padding(bottom = sheetBottomInset),
         ) {
 
-            
             if (!target.isLocal && !target.isBili && !target.isJoox && !target.isCloud) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -424,7 +397,7 @@ fun TrackMoreSheet(
             ) {
                 MenuEntry(MiuixIcons.Symbol.SearchDevice.toImageVector(), "连接设备") {
                     onDismiss()
-                    // 0 成功 / -1 本机不支持 / -2 无权限；失败静默（内部已含「媒体输出」二级备选）。
+
                     val _ = MiPlayAudioManager.create(context).openRoutePicker()
                 }
                 MenuEntry(MiuixIcons.Symbol.Add.toImageVector(), "下一首播放") { onDismiss(); onPlayNext(target) }
@@ -471,7 +444,7 @@ fun TrackMoreSheet(
 
                     if (!target.isJoox) {
                         MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
-                            // 和「选择歌手」一样：先让更多选项收起，再由外部打开评论 sheet 升起。
+
                             onDismiss()
                             onOpenComments(target)
                         }
@@ -479,7 +452,7 @@ fun TrackMoreSheet(
                     MenuEntry(MiuixIcons.Symbol.Download.toImageVector(), "下载到本地") { onDismiss(); onDownload(target) }
                     MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
                 }
-                // 隐藏只对本地歌曲开放：云端/在线歌曲没有本地文件，隐藏没有意义。
+
                 if (onHide != null && target.isLocal) {
                     MenuEntry(MiuixIcons.Symbol.Hide.toImageVector(), "隐藏歌曲") {
                         onDismiss()
@@ -499,10 +472,6 @@ fun TrackMoreSheet(
     }
 }
 
-/**
- * Song summary used as the "更多选项" sheet header (its top bar): the sheet keeps it pinned while
- * the option list scrolls behind it, so the summary does not scroll away with the menu.
- */
 @Composable
 private fun TrackSummaryHeader(
     target: Song,
@@ -510,15 +479,17 @@ private fun TrackSummaryHeader(
 ) {
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // Cancels the header row's own top padding so the card keeps its original inset.
+
             .offset(y = -TrackHeaderCardLift)
             .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
             .pointerInput(target.name) {
                 detectTapGestures(
                     onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("歌曲名称", target.name))
                         Toast.makeText(context, "已复制歌曲名称", Toast.LENGTH_SHORT).show()
@@ -528,7 +499,7 @@ private fun TrackSummaryHeader(
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 与 TrackRow 一致：48dp 圆形封面。
+
             NetCover(
                 url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
                 modifier = Modifier.size(TrackCoverSize),
@@ -722,7 +693,6 @@ internal fun AppEntryContent(
     }
 }
 
-
 @Composable
 private fun TrackInfoTile(
     icon: ImageVector,
@@ -851,11 +821,11 @@ fun PlaylistPickerSheet(
             )
         },
     ) {
-        // bodyScroll 已经在滚动容器上铺过一次 innerPadding，这里不再叠加，否则顶栏留白会翻倍。
+
         val target = lastSongs
         Column(modifier = Modifier.fillMaxWidth()) {
             if (list.isEmpty()) {
-                // 空状态与歌单页一致：Item 图标 + 「没有歌单」。
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -873,8 +843,7 @@ fun PlaylistPickerSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
                         .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
-                        // 上下各补 8dp，与条目自身 8dp 的垂直内边距相加，
-                        // 让卡片边缘到首/末条内容的距离等于条目之间的距离。
+
                         .padding(vertical = 8.dp),
                 ) {
                     list.forEach { playlist ->

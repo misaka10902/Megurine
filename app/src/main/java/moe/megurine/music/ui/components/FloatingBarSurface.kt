@@ -9,17 +9,20 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.ui.theme.rememberDynamicColorEnabled
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun hyperSurfaceColor(): Color {
     val isLightTheme = !isAppDarkTheme()
+
+    if (rememberDynamicColorEnabled()) return MiuixTheme.colorScheme.surfaceContainer
     return if (isLightTheme) Color(0xFFFFFFFF).copy(0.88f) else Color(0xFF121212).copy(0.84f)
 }
 
@@ -29,7 +32,8 @@ internal fun Modifier.floatingBarGlass(
     shape: GlassShape,
     enabled: Boolean,
 ): Modifier {
-    val material: GlassMaterial = GlassMaterials.puredThinGlass(isAppDarkTheme())
+
+    val material: GlassMaterial = GlassNavigationBarDefaults.material()
     return this.glassPanel(
         backdrop = if (enabled) backdrop else null,
         shape = shape,
@@ -44,7 +48,7 @@ internal fun Modifier.floatingBarGlass(
 
 @Composable
 internal fun Modifier.floatingBarShadow(alphaScale: Float = 1f): Modifier {
-    
+
     val shadowAlpha = (if (isAppDarkTheme()) 0.2f else 0.1f) * alphaScale
     return this.dropShadow(
         shape = RoundedCornerShape(percent = 50),

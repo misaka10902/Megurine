@@ -214,6 +214,7 @@ import moe.megurine.music.ui.search.rememberGlassSearchProgress
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.screens.PlaylistScreen
 import moe.megurine.music.ui.screens.PlayInterfaceSettingsScreen
+import moe.megurine.music.ui.screens.LyricsSettingsScreen
 import moe.megurine.music.ui.screens.PlayerSettingsScreen
 import moe.megurine.music.ui.screens.SourceSettingsScreen
 import moe.megurine.music.ui.screens.DownloadSettingsScreen
@@ -293,7 +294,7 @@ private sealed interface MusicRoute : NavKey {
         override val navId: Long = 0L,
     ) : MusicRoute
     data class PlaylistDetail(val playlistId: String, override val navId: Long = 0L) : MusicRoute
-    /** 本地文件夹详情页：标题是文件夹名。 */
+
     data class FolderSongs(
         val path: String,
         val name: String,
@@ -308,12 +309,13 @@ private sealed interface MusicRoute : NavKey {
         override val navId: Long = 0L,
     ) : MusicRoute
     data class Favorites(override val navId: Long = 0L) : MusicRoute
-    /** 本地曲库「隐藏」管理：被隐藏的歌曲 / 被隐藏的文件夹。 */
+
     data class HiddenSongs(override val navId: Long = 0L) : MusicRoute
     data class HiddenFolders(override val navId: Long = 0L) : MusicRoute
     data class Wallpaper(override val navId: Long = 0L) : MusicRoute
     data class PlayerSettings(override val navId: Long = 0L) : MusicRoute
     data class PlayInterfaceSettings(override val navId: Long = 0L) : MusicRoute
+    data class LyricsSettings(override val navId: Long = 0L) : MusicRoute
     data class PlaybackSettings(override val navId: Long = 0L) : MusicRoute
     data class SourceSettings(override val navId: Long = 0L) : MusicRoute
     data class DownloadSettings(override val navId: Long = 0L) : MusicRoute
@@ -329,7 +331,7 @@ private data object RootRoute : NavKey
 class MainActivity : ComponentActivity() {
 
     companion object {
-        /** 其他应用通过「打开方式」送进来的音频 URI，由 Compose 侧消费后清空。 */
+
         val pendingOpenUris = MutableStateFlow<List<String>>(emptyList())
     }
 
@@ -347,8 +349,7 @@ class MainActivity : ComponentActivity() {
         captureOpenIntent(intent)
         setContent {
             HyperTheme {
-                // OOBE 盖在应用之上：安装 / 版本升级后的首次启动先走引导，
-                // 底下照常组合真实界面（玻璃要采样一层真内容）。配置见 ui/oobe/OobeConfig.kt。
+
                 OobeHost {
                     HyperApp()
                 }
@@ -362,7 +363,6 @@ class MainActivity : ComponentActivity() {
         captureOpenIntent(intent)
     }
 
-    /** ACTION_VIEW / ACTION_SEND 的音频交给播放器；没有音频就直接忽略。 */
     @Suppress("DEPRECATION")
     private fun captureOpenIntent(intent: Intent?) {
         if (intent == null) return
@@ -385,7 +385,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // 小米妙播要求「退出相关页面时调用 release」，这里随宿主页销毁释放。
+
         MiPlayAudioManager.releaseShared()
         CoverLoader.clearPinned()
         super.onDestroy()
@@ -398,12 +398,7 @@ fun HyperApp() {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    // 用 State 对象而不是 delegated var。切页相关的读取全部收进下面的小组件：
-    // 只要 HyperApp 本体读一次 selectedTab / isNavigating，每次切 tab 就会触发整个
-    // 主界面重组 —— NavDisplay 的 entry 内容 lambda 是新建的，会连带把 pager 的四个
-    // 页面（横屏是宽版多列网格，最贵）全部重新组合一遍，这就是切导航栏卡顿的来源。
     val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 2)) }
-
 
     val windowSize = rememberWindowSizeDp()
     val wideScreen = isLargeScreen(windowSize)
@@ -413,9 +408,6 @@ fun HyperApp() {
         railState.expanded = expandRail
     }
 
-    
-    
-    
     val railInset: () -> Dp = remember(wideScreen, railState) {
         {
             if (wideScreen) {
@@ -426,7 +418,7 @@ fun HyperApp() {
             }
         }
     }
-    
+
     val railNavInsets = remember(railInset) {
         object : WindowInsets {
             override fun getLeft(density: Density, layoutDirection: LayoutDirection): Int =
@@ -440,7 +432,7 @@ fun HyperApp() {
 
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
-    
+
     val cutoutEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     val navCornerRadius = rememberNavSystemCornerRadius()
 
@@ -455,8 +447,6 @@ fun HyperApp() {
     val navJob = remember { mutableStateOf<Job?>(null) }
     val isNavigating = remember { mutableStateOf(false) }
 
-    // pager 回写 selectedTab 的同步副作用在 TabSwitchEffects 里（它的 key 含 currentPage /
-    // isNavigating，写在 HyperApp 里会让主界面在整段切页动画里反复重组）。
     val selectTab: (Int) -> Unit = { index ->
         if (index != selectedTab.intValue) {
             navJob.value?.cancel()
@@ -478,31 +468,24 @@ fun HyperApp() {
 
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    // 搜索框 / 渐变带的材质强度由结果页实际上滑量驱动，历史页与未上滑时必须为 0。
+
     val searchScrollStrength = remember { mutableStateOf(0f) }
-    // One shared fade: the page runs on the exact complement of the overlay's progress, so the
-    // page's top bar band (status bar) and the overlay's band cross-fade frame by frame instead of
-    // one of them leaving before the other.
+
     val searchOverlayProgress = rememberGlassSearchProgress(searchExpanded)
     val exploreScrollBehavior = MiuixScrollBehavior()
     val trendScrollBehavior = MiuixScrollBehavior()
     val libraryScrollBehavior = MiuixScrollBehavior()
     val profileScrollBehavior = MiuixScrollBehavior()
 
-    
     var trendSelectedTab by remember { mutableIntStateOf(0) }
 
     val playerState = rememberHyperPlayerState()
-    // 封面预取订阅 track.coverUrl 收进独立作用域：写在 body 里会让每首歌切换都重组主界面，
-    // 进而把 pager 四页重新组合一次（自动连播时每首都会来一发）。
+
     PlayerCoverPrefetch(playerState)
 
     val navBackStack = remember { navBackStackOf(RootRoute) }
     var routeSeq by remember { mutableStateOf(0L) }
-    // 关于 / 更新页没有底部播放入口，页面存在期间（含退场动画）要关掉 NavDisplay 的底部渐隐。
-    // 不能用 route 判断：pop 时路由已经切到上一页，而正在退出的那页还在播动画，
-    // 渐隐会在同一帧加回来，把退出中的页面底部先变成半透明（露出壁纸）。
-    // 计数由这两个页面的 DisposableEffect 维护：进场 +1、真正离场（动画结束）才 -1。
+
     var bottomFadeDepth by remember { mutableIntStateOf(0) }
     val route = navBackStack.lastOrNull() as? MusicRoute
     fun pushRoute(target: MusicRoute) {
@@ -520,6 +503,7 @@ fun HyperApp() {
             is MusicRoute.Wallpaper -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlayerSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlayInterfaceSettings -> target.copy(navId = ++routeSeq)
+            is MusicRoute.LyricsSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlaybackSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.SourceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
@@ -569,7 +553,6 @@ fun HyperApp() {
     var addMenuExpanded by remember { mutableStateOf(false) }
     val addMenuAnchor = rememberGlassPopupAnchor()
 
-    // 曲库页状态提升到首页顶栏：TabRow、排序菜单与内容页共用同一份状态。
     var libraryTab by rememberSaveable { mutableIntStateOf(0) }
     var libraryLocalSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
     var libraryLocalSortDescending by rememberSaveable { mutableStateOf(false) }
@@ -594,7 +577,7 @@ fun HyperApp() {
     var confirmDeletePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
 
     var downloadDeleteConfirm by remember { mutableStateOf<List<Song>?>(null) }
-    /** 「隐藏歌曲」确认：来自更多选项的入口，统一走一个确认框。 */
+
     var hideSongsConfirm by remember { mutableStateOf(emptyList<Song>()) }
     var pendingDirectDelete by remember { mutableStateOf(emptyList<Song>()) }
     var pendingMediaDelete by remember { mutableStateOf(emptyList<Song>()) }
@@ -805,8 +788,7 @@ fun HyperApp() {
     }
 
     val backgroundColor = MiuixTheme.colorScheme.surface
-    // 只订阅「壁纸怎么画」的三项。整份 WallpaperState 还带着卡片不透明度/模糊，
-    // 在壁纸页拖滑杆时会让整个 MainActivity 重组，这里必须收窄。
+
     val wallpaperDisplay by WallpaperManager.displayFlow.collectAsState(
         initial = WallpaperManager.display(),
     )
@@ -823,18 +805,11 @@ fun HyperApp() {
         drawContent()
     }
 
-    // 首页弹层的采样源用这一层：它从全屏原点开始录，包含壁纸 + 导航内容。
-    // 首页页面本身在壁纸模式下是透明的（壁纸画在更外层），拿只录页面内容的图层
-    // 当采样源，弹层采到的就是一块几乎全透明的图 —— 表现就是「全透明、零模糊」。
     val navDisplayBackdrop = rememberLayerBackdrop {
         drawRect(backgroundColor)
         drawContent()
     }
 
-
-    // 搜索页图层：浮层把搜索结果录进这一层，搜索框 / 渐变带作为兄弟节点采样；
-    // 宿主的 sheet / dialog 也用它当采样源。所以这一层必须真的挂进树（浮层内
-    // `.layerBackdrop(searchPageBackdrop)`），并且垫上壁纸，否则弹层只能采到一层纯底色。
     val searchPageBackdrop = rememberLayerBackdrop(
         backgroundColor = backgroundColor,
         onDrawUnderlay = underlay@{
@@ -842,8 +817,7 @@ fun HyperApp() {
             with(wallpaperBackdrop) { drawLayer(graphicsLayer) }
         },
     )
-    // 浮层内部再起的 dialog（如「清除搜索历史」）采样壁纸层：它在浮层内容里，
-    // 不能再去采外层正在录制的搜索图层（会自引用，反而画不出东西）。
+
     val searchPageBackdropState = rememberUpdatedState<Backdrop?>(wallpaperBackdrop)
 
     val activeBackdrop: Backdrop = navDisplayBackdrop
@@ -892,7 +866,6 @@ fun HyperApp() {
         }
     }
 
-    // 「打开方式」进来的音频：转成 Song 后直接起播。
     val openUris by MainActivity.pendingOpenUris.collectAsState()
     LaunchedEffect(openUris) {
         if (openUris.isEmpty()) return@LaunchedEffect
@@ -905,13 +878,10 @@ fun HyperApp() {
         if (incoming.isNotEmpty()) playList(incoming, 0, hapticFeedback = false)
     }
 
-    // 「预测性返回手势」：开启时把系统分发器交给 NavDisplay（返回手势走系统预测动画），
-    // 关闭时塞一个 isEnabled=false 的空壳，返回事件退回下面这条普通 BackHandler（原有行为）。
     val predictiveBack = MusicLibrary.settings.collectAsState().value.predictiveBack
 
     BackHandler(enabled = selectionActive) { exitSelection() }
-    // 预测性返回开启时，二级页的退栈由 NavDisplay 自己的预测处理器接管，
-    // 这里再挂一条会重复 pop（一次手势退两层）。
+
     BackHandler(enabled = !predictiveBack && navBackStack.size > 1 && !selectionActive) { popRoute() }
 
     BackHandler(enabled = searchExpanded && !selectionActive && !playerState.isExpanded) {
@@ -934,14 +904,12 @@ fun HyperApp() {
         }
     }
 
-    // 弹层采样源：播放页展开时始终取播放页图层，搜索浮层只有在播放页收起时才作为采样源。
     val sheetBackdrop: Backdrop? = when {
         playerState.isExpanded -> playerPageLayer
         searchExpanded -> searchPageBackdrop
         else -> null
     }
 
-    // 卡片玻璃参数只在这里订阅一次，卡片通过 CompositionLocal 共享同一份快照。
     val cardGlassStyle = rememberCardGlassStyleState()
 
     CompositionLocalProvider(
@@ -996,11 +964,7 @@ fun HyperApp() {
                     NavigationEventDispatcher().also { it.isEnabled = false }
             }
         }
-        // 与 Melox 的 PredictiveNavDisplay 同一套开关：预测性返回开启就把系统分发器
-        // 原样交给 NavDisplay（过渡本来就是 miuix 那套 → 系统预测动画即 miuix 过渡），
-        // 关闭则用禁用分发器，走上面的普通 BackHandler。
-        // 页内还有更靠前的返回消费者（多选操作条 / 搜索浮层 / 展开的播放页）时，
-        // 同样交回禁用分发器：这些状态必须走同步 BackHandler，不能被预测手势抢走。
+
         val withinPageBack = selectionActive || searchExpanded || playerState.isExpanded
         val systemNavEventOwner = LocalNavigationEventDispatcherOwner.current
         val navEventOwner = systemNavEventOwner
@@ -1012,7 +976,6 @@ fun HyperApp() {
                 .fillMaxSize()
                 .layerBackdrop(navDisplayBackdrop),
         ) {
-
 
         Box(
             modifier = Modifier
@@ -1059,8 +1022,6 @@ fun HyperApp() {
         ) {
             entry<RootRoute> {
 
-    // 回到首页时把弹层采样源交还首页图层。二级页的 NavPage 图层在退栈后可能已经
-    // 不在树里，继续拿它当采样源，sheet / dialog 就会采到一块空图层（全透明、无模糊）。
     DisposableEffect(Unit) {
         if (!playerState.isExpanded) activePageLayer.value = navDisplayBackdrop
         onDispose { }
@@ -1072,8 +1033,7 @@ fun HyperApp() {
     }
 
     val topActionsContent: (@Composable () -> Unit) = {
-        // 普通态与选择态共用一个槽位：旧内容整颗淡出缩没，新内容从小弹回原尺寸，
-        // 槽宽同步插值，「一个动作按钮 / 两个动作按钮」之间是容器在收放。
+
         TopBarSlotSwap(
             selecting = selectionActive,
             align = Alignment.CenterEnd,
@@ -1160,9 +1120,7 @@ fun HyperApp() {
 
     @Composable
     fun HomeTopBar(tab: Int, glassBackdrop: Backdrop) {
-        // 只有本页「选中/未选中」真正翻转时才需要跟着 selectedTab 变。直接读 selectedTab 会让
-        // 四个页面的顶栏在每次切页时全部重组、重新测量玻璃条带与折叠高度，横屏下这一下就是
-        // 切页的第一帧卡顿；换成 per-tab 的 derivedStateOf 后只有进出两页重组。
+
         val selectedHere by remember(tab) { derivedStateOf { selectedTab.intValue == tab } }
         val selectionHere = selectionActive && selectedHere
         val title = if (selectionHere) {
@@ -1170,7 +1128,7 @@ fun HyperApp() {
         } else {
             TAB_TITLES[tab]
         }
-        // 进入/退出编辑时标题淡出再淡入；仅计数变化时直接换字，避免每次勾选都闪一下。
+
         var shownTitle by remember { mutableStateOf(title) }
         val titleFade = remember { Animatable(1f) }
         var lastSelectionHere by remember { mutableStateOf(selectionHere) }
@@ -1191,9 +1149,7 @@ fun HyperApp() {
             2 -> libraryScrollBehavior
             else -> profileScrollBehavior
         }
-        // miuix glass components demo 的做法：大标题与 bottomContent 共用同一 heightOffset，
-        // 因此折叠态必须靠 TabRow 自身的留白收紧，才不会把折叠后的顶栏撑得过高。
-        // 展开态保留用户确认的 12 / 24dp，折叠态收敛到 demo 的 6 / 12dp。
+
         val bottomContentCollapse = remember(pageScrollBehavior, wideScreen) {
             derivedStateOf {
                 val state = pageScrollBehavior.state
@@ -1207,18 +1163,14 @@ fun HyperApp() {
         val collapsed = bottomContentCollapse.value
         val trendTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
         val trendTabBottomPadding = 24.dp * (1f - collapsed) + 12.dp * collapsed
-        // 曲库页改用分段式 TabRow，与内容的间距固定 12dp（不再用 24→12 的折叠公式）。
+
         val libraryTabTopPadding = trendTabTopPadding
         val libraryTabBottomPadding = 12.dp
         val rawBandStrength = rememberGlassTopBarBandStrength(
             scrollBehavior = pageScrollBehavior,
             expandable = !wideScreen,
         )
-        // 与搜索页切 tab 对齐：条带强度不做硬切，进出各页都按 200ms 连续过渡。
-        // 搜索页那边是 `scrolled -> animateFloatAsState(tween(200))`，这里把「本页是否在
-        // 视口内」也走同一条曲线：页面滑出/滑入时条带淡出淡入，而不是在 0.99 阈值处
-        // 突然从满强度跳到 0，看起来像顶栏的一层模糊被抽走。
-        // 完全不可见的页面（pager 会同时绘制 4 页）依旧归零，横屏下的那笔合成开销不变。
+
         val pageInViewport by remember(tab) {
             derivedStateOf {
                 kotlin.math.abs(
@@ -1250,7 +1202,7 @@ fun HyperApp() {
             title = shownTitle,
             largeTitle = shownTitle,
             contentModifier = Modifier
-                
+
                 .windowInsetsPadding(railNavInsets)
                 .glassSearchBarTransition(searchExpanded) { 1f },
             expandable = !wideScreen,
@@ -1262,8 +1214,7 @@ fun HyperApp() {
             scrollBehavior = pageScrollBehavior,
             titleAlpha = { (if (wideScreen) railState.progress else 1f) * titleFade.value },
             navigationIcon = {
-                // 普通态这一格是空的：关闭钮整颗从 0.80 弹回原尺寸出现，
-                // 与右侧动作组同一套手感（见 TopBarSlotSwap）。
+
                 TopBarSlotSwap(
                     selecting = selectionHere,
                     align = Alignment.CenterStart,
@@ -1313,11 +1264,7 @@ fun HyperApp() {
                         )
                     }
                 } else if (tab == 2) {
-                    // 和发现页同一套写法（tab == 1 上面那段）：TabRow 在 GlassTopAppBar 的
-                    // bottomContent 里，会继承顶栏的玻璃 header context。而本页顶栏用了
-                    // progressiveBlur = false + 透明 bandBrush（模糊带交给 GlassTopBarBandHost），
-                    // 继承下来的表面就画不出模糊。把 context 置空，TabRow 才自己建一面玻璃、
-                    // 用传进来的 backdrop 采样。
+
                     @Suppress("UNCHECKED_CAST")
                     val barContext = GlassContextBridge.localGlassTopAppBarContext()
                             as ProvidableCompositionLocal<Any?>
@@ -1368,10 +1315,6 @@ fun HyperApp() {
                                 ),
                         )
 
-
-                        // 壁纸只在这里铺一次（根层 `wallpaperBackdrop`）。每个首页页里那份额外的
-                        // 拷贝只用于「采样」，并且是按本页落点裁出来的同一块像素：
-                        // 静止时与这里完全重合，滑动时被 `drawBackdrop` 抵消掉平移、看上去仍是固定的。
                         HorizontalPager(
                             state = pagerState,
 
@@ -1382,15 +1325,7 @@ fun HyperApp() {
                             beyondViewportPageCount = 3,
                             userScrollEnabled = !selectionActive,
                         ) { tab ->
-                            
-                            
-                            // 采样纹理 = 一整页大小的壁纸 + 本页正文。
-                            // 与 Melox 的 PageScaffold 同构：壁纸不是「给玻璃算坐标贴上去」的
-                            // underlay（那种做法只在录制那一刻取一次坐标，pager 平移 / 横屏内缩 /
-                            // 回位之后纹理还是旧的那一份，整页模糊就采到被裁过、错位的壁纸），
-                            // 而是页面里一个真实的 matchParentSize 节点（见下面的
-                            // `fixedWallpaperRegion`）。它随页面一起平移、在自己的绘制里读
-                            // 页面在根坐标里的位置，页面一动就失效重画，采样纹理因此逐帧都是新的。
+
                             val pageGlassBackdrop = key(tab, wideScreen) {
                                 rememberLayerBackdrop()
                             }
@@ -1400,11 +1335,7 @@ fun HyperApp() {
                                 ),
                                 containerColor = Color.Transparent,
                                 contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                                
-                                
-                                // A band owns blur layers of its own; keying it on the tab makes a
-                                // page that arrives with the bar already collapsed build them from
-                                // scratch instead of inheriting the previous tab's recording.
+
                                 topBar = { key(tab) { HomeTopBar(tab, pageGlassBackdrop) } },
                                 bottomBar = {
                                     Spacer(
@@ -1420,14 +1351,10 @@ fun HyperApp() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    // 这个 Box 就是页面图层本身。
+
                                     .layerBackdrop(pageGlassBackdrop),
                             ) {
 
-                            // 一整页大小的壁纸拷贝：`fixedWallpaperRegion` 按这一页当前的落点
-                            // 把根层壁纸裁进来（不是靠玻璃层算坐标）。它随页面一起被 pager 平移，
-                            // 页面移动时在自己的绘制里读位置 → 触发重画 → 采样纹理跟着更新。
-                            // 与根层那份壁纸在同一屏幕位置重合，看不出两份。
                             Box(
                                 modifier = Modifier
                                     .matchParentSize()
@@ -1445,12 +1372,12 @@ fun HyperApp() {
                                         },
                                     ),
                             )
-                            
+
                             val contentStartInset = cutoutStart + railInset()
                             when (tab) {
                             0 -> key(wideScreen) {
                                 ExploreScreen(
-                                    
+
                                     onPlaySongs = { list, index ->
                                         playList(list, index, hapticFeedback = false)
                                     },
@@ -1464,10 +1391,14 @@ fun HyperApp() {
                                         pushRoute(MusicRoute.Favorites())
                                     },
                                     onOpenRadio = {
-                                        
+
                                         ListenMoeController.enter()
                                         playerState.expand()
                                     },
+                                    onOpenSearch = { searchExpanded = true },
+                                    onOpenLocalLibrary = { pushRoute(MusicRoute.ScanMusic()) },
+                                    onOpenCloudServers = { pushRoute(MusicRoute.CloudServerSettings()) },
+                                    onOpenSettings = { pushRoute(MusicRoute.SettingsHome()) },
                                     topInset = pagePadding.calculateTopPadding(),
                                     active = !overlayVisible && !playerState.isExpanded,
                                     scrollBehavior = exploreScrollBehavior,
@@ -1563,8 +1494,7 @@ fun HyperApp() {
                                     playerState.collapse()
                                     pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id))
                                 },
-                                // 与歌单页「+」菜单里的同名入口走同一套弹窗与状态，
-                                // 不另建一份导入/创建流程。
+
                                 onImportPlaylist = {
                                     linkImportBusy = false
                                     linkImportStatus = null
@@ -1658,6 +1588,10 @@ fun HyperApp() {
                             onOpenPlayInterfaceSettings = {
                                 playerState.collapse()
                                 pushRoute(MusicRoute.PlayInterfaceSettings())
+                            },
+                            onOpenLyricsSettings = {
+                                playerState.collapse()
+                                pushRoute(MusicRoute.LyricsSettings())
                             },
                             onOpenPlaybackSettings = {
                                 playerState.collapse()
@@ -1828,6 +1762,14 @@ fun HyperApp() {
                     )
                 }
             }
+            entry<MusicRoute.LyricsSettings> {
+                NavPage { pageBackdrop ->
+                    LyricsSettingsScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                    )
+                }
+            }
             entry<MusicRoute.PlaybackSettings> {
                 NavPage { pageBackdrop ->
                     PlaybackSettingsScreen(
@@ -1925,7 +1867,7 @@ fun HyperApp() {
             }
             entry<MusicRoute.AboutApp> {
                 NavPage { pageBackdrop ->
-                    // 页面存在期间（含退场动画）不让底部渐隐回来，见 bottomFadeDepth。
+
                     DisposableEffect(Unit) {
                         bottomFadeDepth++
                         onDispose { bottomFadeDepth-- }
@@ -1954,7 +1896,6 @@ fun HyperApp() {
         navDisplay(Modifier.fillMaxSize())
         }
         }
-
 
         GlassSearchOverlay(
             expanded = searchExpanded,
@@ -2042,8 +1983,7 @@ fun HyperApp() {
             contentAlignment = Alignment.BottomCenter,
         ) {
             val dockFraction = BottomFloatingWidthFraction
-            // 导航条 / 播放条 / 操作条共用的固定宽度（屏幕宽 × 同一比例），
-            // 三条底部浮动条左右边缘完全对齐。宽屏侧栏布局下没有底部导航条，维持比例模式。
+
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
 
             AnimatedVisibility(
@@ -2056,9 +1996,9 @@ fun HyperApp() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        
+
                         .padding(start = cutoutStart, end = cutoutEnd)
-                        
+
                         .windowInsetsPadding(railNavInsets),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
@@ -2120,10 +2060,6 @@ fun HyperApp() {
                     )
                 }
 
-                // 操作条进出：内容是「最后一份快照」——selectionBar 先变成 null 的话，
-                // 内容节点会当场消失，退出时根本没东西可收缩（只剩出现动画）。
-                // 缩放也挂在操作条**自己的节点**上：焦点是操作条中心，而不是外层容器的中心
-                // （外层容器比操作条高得多，从那里缩放看起来就像从屏幕中部斜着飞进来）。
                 var barCache by remember { mutableStateOf<SelectionBarState?>(null) }
                 LaunchedEffect(selectionBar) {
                     if (selectionBar != null) barCache = selectionBar
@@ -2181,8 +2117,7 @@ fun HyperApp() {
                         Toast.makeText(context, "已创建「${playlist.name}」", Toast.LENGTH_SHORT).show()
                     }
                 },
-                // 播放页展开时采样播放页图层；之前传的是壁纸 backdrop，播放界面里
-                // 弹窗背景采到的是后面的主页。
+
                 backdrop = sheetBackdrop ?: activePageLayer.value ?: activeBackdrop,
             )
 
@@ -2242,8 +2177,7 @@ fun HyperApp() {
                 onOpenArtist = { song ->
                     searchExpanded = false
                     when {
-                        
-                        
+
                         song.artists.size > 1 -> artistPickerSong = song
                         song.artists.isEmpty() -> {
                             playerState.collapse()
@@ -2492,8 +2426,6 @@ fun HyperApp() {
                 },
             )
 
-            
-            
             CommentsSheet(
                 song = commentsSong,
                 backdrop = sheetBackdrop,
@@ -2510,17 +2442,13 @@ fun HyperApp() {
                 },
             )
 
-            
-            
             PlaybackQueueSheet(
                 visible = showQueueSheet,
                 onDismiss = { showQueueSheet = false },
-                // 搜索浮层展开时必须采样搜索页图层，否则会采到首页（最小修正，仅此一处）。
+
                 backdrop = sheetBackdrop ?: activePageLayer.value ?: activeBackdrop,
             )
 
-            // 确认后 confirmDeletePlaylists 会立刻清空，而弹窗还在播退场动画，
-            // 文案那一帧就会闪成「选中的 0 个歌单」。冻结最后一次非空的选中项。
             var deleteDialogTargets by remember { mutableStateOf<List<Playlist>>(emptyList()) }
             if (confirmDeletePlaylists.isNotEmpty()) deleteDialogTargets = confirmDeletePlaylists
             ConfirmDialog(
@@ -2576,7 +2504,6 @@ fun HyperApp() {
                 backdrop = activeBackdrop,
             )
 
-            // 更多选项里的「隐藏歌曲」：与多选操作条同一个确认框、同一句文案。
             ConfirmDialog(
                 show = hideSongsConfirm.isNotEmpty(),
                 title = "隐藏歌曲",
@@ -2630,14 +2557,6 @@ fun HyperApp() {
     }
 }
 
-/**
- * 切页相关状态的订阅隔离层。
- *
- * 这两个副作用原本写在 [HyperApp] 的 body 里，key 又是 `selectedTab` / `isNavigating` /
- * `currentPage`：一次切页会让主界面本体重组两次以上，而 `NavDisplay` 的 entry 内容 lambda
- * 每次重组都是新实例，于是 `pager` 的四个页面会被整棵重新组合一遍（横屏是宽版多列网格，
- * 代价最大）。把它们关进这个小组件后，只有这里会重组，主界面与 pager 完全不动。
- */
 @Composable
 private fun TabSwitchEffects(
     selectedTab: MutableIntState,
@@ -2656,7 +2575,6 @@ private fun TabSwitchEffects(
     }
 }
 
-/** 导航栏（横屏 rail）的 `selectedTab` 读取隔离层，避免主界面订阅切页状态。 */
 @Composable
 private fun RailSlot(
     selectedTab: MutableIntState,
@@ -2680,7 +2598,6 @@ private fun RailSlot(
     )
 }
 
-/** 底部导航栏的 `selectedTab` 读取隔离层（顺带把「要不要搜索按钮」也算在这里）。 */
 @Composable
 private fun DockSlot(
     selectedTab: MutableIntState,
@@ -2726,7 +2643,6 @@ private fun DockSlot(
     )
 }
 
-/** 播放封面预取的订阅隔离层：避免每首歌切换都触发主界面重组。 */
 @Composable
 private fun PlayerCoverPrefetch(state: HyperPlayerState) {
     val url = state.track.coverUrl
@@ -2754,7 +2670,7 @@ private fun CreatePlaylistDialog(
     LaunchedEffect(show) {
         if (show) name = initialName
     }
-    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起），不用再点一下输入框。
+
     AutoFocusImeEffect(fieldHandle, show)
 
     val dismiss: () -> Unit = {
@@ -2856,4 +2772,3 @@ private fun QualitySheet(
         }
     }
 }
-

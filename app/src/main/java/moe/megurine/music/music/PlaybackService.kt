@@ -67,6 +67,7 @@ class PlaybackService : MediaSessionService() {
     private var radioPlayer: RadioSessionPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var crossfade: CrossfadeController
 
     override fun onCreate() {
         super.onCreate()
@@ -94,6 +95,26 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         updateCustomLayout()
+
+        crossfade = CrossfadeController(
+            scope = serviceScope,
+            activePlayer = { player },
+            canTransition = {
+                !ListenMoeController.state.value.active &&
+                    PlaybackController.state.value.queue.size > 1 &&
+                    !PlaybackController.state.value.radio
+            },
+            createStandby = { createExo(MusicLibrary.settings.value.highPrecisionOutput) },
+            releasePlayer = { deck -> deck.release() },
+            promote = { _, incoming, incomingGain -> promoteDeck(incoming, incomingGain) },
+            setActiveGain = { gain ->
+                player?.let { it.volume = MusicLibrary.settings.value.volume * gain }
+            },
+            playbackVolume = { MusicLibrary.settings.value.volume },
+        )
+        crossfade.enabled = MusicLibrary.settings.value.crossfade
+        crossfade.seconds = MusicLibrary.settings.value.crossfadeSeconds
+
         serviceScope.launch {
             while (isActive) {
                 delay(1_000)
@@ -102,13 +123,34 @@ class PlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
-            var lastPrecision = MusicLibrary.settings.value.highPrecisionOutput
+            val initial = MusicLibrary.settings.value
+            var lastPrecision = initial.highPrecisionOutput
+            var lastCrossfade = initial.crossfade
+            var lastSeconds = initial.crossfadeSeconds
+            var lastBalance = initial.volumeBalance
             MusicLibrary.settings.collect { settings ->
                 if (settings.highPrecisionOutput != lastPrecision) {
                     lastPrecision = settings.highPrecisionOutput
                     rebuildPlayer(settings.highPrecisionOutput)
                 }
+                if (settings.crossfade != lastCrossfade) {
+                    lastCrossfade = settings.crossfade
+                    crossfade.enabled = settings.crossfade
+                }
+                if (settings.crossfadeSeconds != lastSeconds) {
+                    lastSeconds = settings.crossfadeSeconds
+                    crossfade.seconds = settings.crossfadeSeconds
+                }
+                if (settings.volumeBalance != lastBalance) {
+                    lastBalance = settings.volumeBalance
+                    PlaybackController.onVolumeBalanceChanged(settings.volumeBalance)
+                }
             }
+        }
+        serviceScope.launch {
+            PlaybackController.state
+                .distinctUntilChanged { old, new -> old.isPlaying == new.isPlaying }
+                .collect { state -> crossfade.onPlaybackIntentChanged(state.isPlaying) }
         }
         serviceScope.launch {
             combine(
@@ -132,7 +174,18 @@ class PlaybackService : MediaSessionService() {
         PlaybackController.attach(exo)
     }
 
-    
+    private fun promoteDeck(incoming: ExoPlayer, incomingGain: Float) {
+        val newRadioPlayer = RadioSessionPlayer(incoming)
+        radioPlayer = newRadioPlayer
+        ListenMoeController.onSessionInvalidate = { mainHandler.post { newRadioPlayer.refresh() } }
+        session?.setPlayer(newRadioPlayer)
+        player = incoming
+        PlaybackController.promote(incoming)
+        incoming.volume = MusicLibrary.settings.value.volume * incomingGain
+        updateCustomLayout()
+
+    }
+
     private fun createExo(highPrecision: Boolean): ExoPlayer {
         val mediaSourceFactory = ProgressiveMediaSource.Factory(
             MediaCache.dataSourceFactory(this),
@@ -176,10 +229,9 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
-
-
     private fun rebuildPlayer(highPrecision: Boolean) {
         val oldExo = player ?: return
+        if (::crossfade.isInitialized) crossfade.reset()
 
         val radioStation = ListenMoeController.state.value.takeIf { it.active }?.station
 
@@ -360,6 +412,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (::crossfade.isInitialized) crossfade.release()
         serviceScope.cancel()
         ListenMoeController.onSessionInvalidate = null
         PlaybackController.detach()
@@ -413,11 +466,17 @@ private class AudioOnlyRenderersFactory(
         textRendererOutput: TextOutput,
         metadataRendererOutput: MetadataOutput,
     ): Array<Renderer> {
-        val sinkBuilder = DefaultAudioSink.Builder(context)
-        if (highPrecision) {
 
+        val sinkBuilder = DefaultAudioSink.Builder(context)
+            .setAudioProcessorChain(
+                PcmPlaybackProcessorChain(
+                    gain = {
+                        if (MusicLibrary.settings.value.volumeBalance) ReplayGainState.multiplier else 1f
+                    },
+                ),
+            )
+        if (highPrecision) {
             sinkBuilder
-                .setAudioProcessorChain(PcmPlaybackProcessorChain())
                 .setEnableFloatOutput(true)
                 .setEnableAudioOutputPlaybackParameters(false)
                 .setAudioOutputProvider(
@@ -439,8 +498,6 @@ private class AudioOnlyRenderersFactory(
         )
     }
 }
-
-
 
 @UnstableApi
 private class HighPrecisionAudioOutputProvider(

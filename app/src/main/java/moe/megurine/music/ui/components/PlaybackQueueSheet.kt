@@ -88,37 +88,24 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val QueueArtworkSize = 48.dp
 private val QueueRowHorizontalEndPadding = 12.dp
 private val QueueRowIconSize = 24.dp
-// BasicComponent 自己在 startAction 与正文之间塞了 8dp，音乐库列表的封面→文字间距是 12dp，
-// 所以这里只再补 4dp，合计 12dp，文字随之左移。
+
 private val QueueCoverTextGapExtra = 4.dp
-// 顶栏 GlassIconButton 是 44dp、间距 8dp、右内边距 12dp；行内按钮照抄这套几何，
-// 两列圆心才会和顶栏的「定位」「清空」落在同一条竖线上。
+
 private val QueueRowIconBox = 44.dp
-// 只放宽不拔高：高度沿用原来的 40dp，行高才不会被撑到 60dp。
+
 private val QueueRowIconHeight = 40.dp
 private val QueueRowIconSpacing = 8.dp
 
-// 「列表」与「历史」两个 tab 共用的删除动效（对齐 Melox）：
-// 点 X 立刻从数据源删除，退场与其余条目归位是**同一段动画**——
-// 被删的那一行原地淡出，下面的条目同时用弹簧补上空位，不会出现
-// 「先淡出、等一会儿再整体上移」的两段式停顿。
-// Melox 用的是 animateItem(placementSpec = spring())（stiffness 1500），
-// 这里按 0.8 倍速取 960（弹簧时长 ∝ 1/√k，0.8 倍速即 k × 0.64）。
 private const val QueuePlacementStiffness = 960f
 private const val QueueRemovalFadeInMs = 200
 private const val QueueRemovalFadeOutMs = 250
 
-/** 两个 tab 共用的条目动画：淡入 + 位置弹簧 + 退场淡出（三者并行）。 */
 private fun LazyItemScope.queueItemAnimationModifier() = Modifier.animateItem(
     fadeInSpec = tween(QueueRemovalFadeInMs),
     placementSpec = spring(dampingRatio = 1f, stiffness = QueuePlacementStiffness),
     fadeOutSpec = tween(QueueRemovalFadeOutMs),
 )
 
-// 删除提交那一刻，原本在可视区外、被上移「顶」出来的条目此前从未参与组合，
-// 拿不到 placement 动画，于是表现为底部条目突然出现（历史 tab 条目多，最容易撞上）。
-// 提交后的结算窗口内首次组合的条目，补一段「从下方一行处滑上来 + 淡入」，
-// 位移距离取条目自身高度（各行等高，与被删掉的那一行等长）。
 private const val QueueRemovalSettleMs = 320
 
 @Composable
@@ -151,7 +138,7 @@ fun PlaybackQueueSheet(
 
     val uiState = state
     val radioState = radio
-    // 清空队列/历史：旧列表先渐隐，再切到空状态（统一状态机）。
+
     val queueFade = rememberContentFade(uiState.queue)
     val historyFade = rememberContentFade(history)
     val shownQueue = queueFade.shown
@@ -173,17 +160,14 @@ fun PlaybackQueueSheet(
     var confirmClear by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
     var switchingId by remember { mutableStateOf<String?>(null) }
-    
+
     var settleRemovals by remember { mutableStateOf(false) }
-    // 每次删除递增，用来重置结算计时（settleRemovals 本身不重复触发 LaunchedEffect）。
+
     var settleTick by remember { mutableIntStateOf(0) }
 
     val listMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.75f
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
-    // 只在打开弹层 / 切换电台来源时定位。不能把 uiState.queue.size 放进 key：
-    // 删除条目时 size 变化会立刻 scrollToItem，瞬时滚动正好打断 animateItem 的
-    // 淡出与位移动画，表现为动画后半段消失、列表位置突变（条目少时尤其明显）。
     LaunchedEffect(visible, radioState.active) {
         if (visible && !radioState.active && uiState.index in uiState.queue.indices) {
             listState.scrollToItem(uiState.index)
@@ -201,8 +185,7 @@ fun PlaybackQueueSheet(
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { selectedTab = it }
     }
-    // 删除后要有一小段结算窗口：被顶进视口、此前从未参与组合的条目拿不到
-    // placement 动画，需要靠 settlingAppear 补上「从下方一行滑上来 + 淡入」。
+
     LaunchedEffect(settleTick) {
         if (settleTick == 0) return@LaunchedEffect
         settleRemovals = true
@@ -320,7 +303,7 @@ fun PlaybackQueueSheet(
     ) { innerPadding ->
 
         val listTopPadding = innerPadding.calculateTopPadding()
-        
+
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth(),
@@ -363,8 +346,7 @@ fun PlaybackQueueSheet(
                                 items,
                                 key = { index, item -> queueSlotKeyAt(ids, index, item.id) },
                             ) { index, item ->
-                                // 每个电台的队列头部始终是它在播的歌曲：两条队列都要提示，
-                                // 而不是只在正在播放的那个电台里提示。
+
                                 val stationNowId = if (radioState.station == station) {
                                     radioState.song?.id ?: items.firstOrNull()?.id
                                 } else {
@@ -378,7 +360,7 @@ fun PlaybackQueueSheet(
                                     showCurrentMarker = isCurrent,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        
+
                                         if (index == 0 && station != radioState.station) {
                                             ListenMoeController.enter(station)
                                         } else {
@@ -564,8 +546,6 @@ fun PlaybackQueueSheet(
 }
 
 private val QueueListVerticalPadding = 4.dp
-
-
 
 private val QueueListBottomPadding
     @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp

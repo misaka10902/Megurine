@@ -252,7 +252,6 @@ private object AuroraPresets {
         pointOffset = 0.4f,
     )
 
-    /** 更新卡片专用：深色下偏亮的紫色流光，与「关于」页的紫色极光一致。 */
     val DarkCard = AuroraPreset(
         points = floatArrayOf(0.8f, 0.2f, 1.0f, 0.8f, 0.9f, 1.0f, 0.2f, 0.9f, 1.0f, 0.2f, 0.2f, 1.0f),
         colors1 = floatArrayOf(

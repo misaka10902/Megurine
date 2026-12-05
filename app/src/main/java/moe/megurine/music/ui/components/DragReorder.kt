@@ -230,8 +230,6 @@ private fun reorderSpring(): AnimationSpec<Float> = spring(
     stiffness = Spring.StiffnessMedium,
 )
 
-// 长按抬起的放大反馈与 ChipBounce 的按压缩小反馈统一参数：
-// spring(dampingRatio = 0.8f, stiffness = 600f)。
 private val LiftSpring = spring<Float>(dampingRatio = 0.8f, stiffness = 600f)
 
 @Composable

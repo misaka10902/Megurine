@@ -125,7 +125,7 @@ fun OnlinePlaylistScreen(
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
         songs = info.songs
-        
+
         if (fromTrendRanking && info.songs.isNotEmpty()) {
             TrendStore.markRankingSongs(info.songs.map { it.id })
         }
@@ -189,8 +189,7 @@ fun OnlinePlaylistScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // 在线歌单封面加载中/无封面时统一由 NetCover 显示 OverseasMusic 占位，
-                // 不再先闪一下本地歌单的空状态图标。
+
                 NetCover(
                     url = coverUrl,
                     modifier = Modifier.size(96.dp),
