@@ -2,6 +2,8 @@ package moe.megurine.music.ui.components
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -53,7 +55,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 
 internal val TrackCoverSize = 48.dp
 
-/** Melox 歌曲行的尾部图标槽宽度（时长文字 / 更多按钮 / 复选框共用）。 */
 private val TrackTrailingSlot = 40.dp
 
 internal val SourceColorNetease = Color(0xFFE53935)
@@ -61,6 +62,18 @@ internal val SourceColorJoox = Color(0xFF8CC63F)
 internal val SourceColorBili = Color(0xFFFB7299)
 internal val SourceColorCloud = Color(0xFF2196F3)
 internal val SourceColorLocal = Color(0xFF21BA6A)
+
+@Composable
+internal fun Modifier.trackRowPressFeedback(
+    interactionSource: MutableInteractionSource,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+): Modifier = this.combinedClickable(
+    interactionSource = interactionSource,
+    indication = LocalIndication.current,
+    onClick = onClick,
+    onLongClick = onLongClick,
+)
 
 fun formatTime(ms: Long): String {
     if (ms <= 0) return "--:--"
@@ -86,17 +99,20 @@ fun TrackRow(
     showSourceTag: Boolean = true,
     showAlbum: Boolean = true,
     trackNumber: Int? = null,
-    /** 尾部「更多」按钮；隐藏管理页这类只读列表传 false。 */
+
     showMoreButton: Boolean = true,
-    /** 尾部时长；与上面的按钮一起关掉后尾部整块不占位。 */
+
     showTrackDuration: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
-    // 按字段订阅：整份 settings 会让任意一项设置变化都重组每一行。
+
     val hideSongDuration = rememberSetting { it.hideSongDuration }
     val showSourceTags = rememberSetting { it.showSourceTags }
-    val coverUrl = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
-    // 双列时首列由 SongPairRow 提供外部留白，选中底色要向左蔓延这段留白。
+
+    val coverUrl = remember(song) {
+        StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
+    }
+
     val selectionBleedStart = LocalSongCellSelectionBleedStart.current
 
     val showDuration = showTrackDuration && !hideSongDuration && !song.isJoox && !song.isCloud
@@ -115,9 +131,8 @@ fun TrackRow(
                 }
                 drawContent()
             }
-            .combinedClickable(
+            .trackRowPressFeedback(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
                 onClick = onClick,
                 onLongClick = onLongPress,
             )
@@ -125,7 +140,7 @@ fun TrackRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 封面 + 文字块整体吃剩余宽度；封面与文字之间 12dp（Melox MusicTrackRow）。
+
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -183,7 +198,6 @@ fun TrackRow(
             }
         }
 
-        // 尾部整块（时长 / 复选框 / 更多）全关时不留空位，避免与文字之间多出 6dp 间距。
         if (showDuration || selectionMode || showMoreButton) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showDuration) {
@@ -235,11 +249,6 @@ fun TrackRow(
     }
 }
 
-/**
- * 专辑曲目的序号圆章：与 [TrackCoverSize] 封面同形同尺寸。
- * 无壁纸时是跟随深浅模式的中性灰（surfaceContainer）；有壁纸时复用 cardGlass，
- * 透明度与模糊度分别跟随「卡片透明度调节」和「卡片模糊度调节」。
- */
 @Composable
 private fun TrackNumberBadge(number: Int) {
     Box(
@@ -259,7 +268,7 @@ private fun TrackNumberBadge(number: Int) {
 
 @Composable
 internal fun SourceBadge(text: String, container: Color) {
-    // 参数对齐 Melox 的 ProjectBadge：3dp 圆角、左右 4dp、最小高度 = 次级文字行高、9sp SemiBold。
+
     Box(
         modifier = Modifier
             .wrapContentSize()
@@ -286,7 +295,7 @@ fun EmptyHint(
     centered: Boolean = false,
     icon: ImageVector? = null,
 ) {
-    // 规格统一走 EmptyStateSpec：图标 56dp + 灰度 disabled 色 + 17sp 正文。
+
     EmptyState(
         icon = icon,
         text = text,

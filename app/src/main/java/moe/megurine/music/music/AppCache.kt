@@ -3,24 +3,17 @@ package moe.megurine.music.music
 import android.content.Context
 import java.io.File
 
-
-
 object AppCache {
 
-    
     const val MAX_BYTES = 1024L * 1024 * 1024
 
-    
     internal const val MEDIA_DIR = "hyper_media_cache"
     internal const val COVER_DIR = "cover_cache"
     internal const val LYRIC_DIR = "lyric_cache"
     internal const val ARTWORK_DIR = "hyper_artwork"
     internal const val LOCAL_COVER_DIR = "local_covers"
 
-    
     fun usageBytes(context: Context): Long = dirSize(context.applicationContext.cacheDir)
-
-
 
     fun clear(context: Context) {
         val app = context.applicationContext
@@ -30,7 +23,6 @@ object AppCache {
         ArtworkProvider.clearFailures()
         StreamApi.clearCaches()
         ListenMoeController.clearMatchCache()
-
 
         if (!MusicLibrary.settings.value.webdavCacheWhileListening) {
             WebDavApi.clearOfflineCache(app)

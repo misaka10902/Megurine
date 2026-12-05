@@ -50,7 +50,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- 作为「打开方式」之一：其他应用打开音频文件时可直接进入播放 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -93,7 +92,6 @@
             android:authorities="moe.megurine.music.localaudio"
             android:exported="false"
             android:grantUriPermissions="true" />
-
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -11,24 +11,13 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 
-
-
-
-
-
-
-
-
-
-
-
 internal object HttpClient {
     const val DEFAULT_CONNECT_MS = 12_000
     const val DEFAULT_READ_MS = 15_000
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            
+
             .connectionPool(ConnectionPool(8, 5L, TimeUnit.MINUTES))
             .connectTimeout(DEFAULT_CONNECT_MS.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(DEFAULT_READ_MS.toLong(), TimeUnit.MILLISECONDS)
@@ -39,10 +28,6 @@ internal object HttpClient {
             .build()
     }
 
-    /**
-     * 复用同一套连接池与重定向配置，只按需覆盖超时。
-     * 大文件下载（更新包）用更长的 write/read 超时，仍走这个单例派生的 client。
-     */
     internal fun clientFor(
         connectMs: Int = DEFAULT_CONNECT_MS,
         readMs: Int = DEFAULT_READ_MS,

@@ -32,7 +32,6 @@ internal data class GlassMenuEntry(
     val onClick: () -> Unit,
 )
 
-/** 可带选中标记的菜单项：选中时前置图标替换为对号。 */
 internal data class GlassMenuOption(
     val label: String,
     val icon: ImageVector? = null,
@@ -40,7 +39,6 @@ internal data class GlassMenuOption(
     val onClick: () -> Unit,
 )
 
-/** 菜单分组：组与组之间绘制一条分隔线。 */
 internal data class GlassMenuSection(val options: List<GlassMenuOption>)
 
 @Composable
@@ -54,9 +52,7 @@ internal fun GlassMenuPopup(
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
-    // 高级材质开关必须在**调用方**的 composition 里读：PopupLayout(renderInRootScaffold = true)
-    // 会把内容组合到根 Scaffold 的子组合里，那里拿不到 MainActivity 下发的这层 CompositionLocal，
-    // 读到的是默认值 true —— 于是关掉高级材质后弹层仍在模糊（文件夹详情页的排序菜单就是这样）。
+
     val advanced = LocalAdvancedMaterialEnabled.current
 
     PopupLayout(
@@ -119,7 +115,6 @@ private fun BoxScope.GlassMenuTransformContent(
     }
 }
 
-/** 分组菜单：组间有分隔线，选中项前置对号。 */
 @Composable
 internal fun GlassMenuSectionsPopup(
     expanded: Boolean,
@@ -131,7 +126,7 @@ internal fun GlassMenuSectionsPopup(
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
-    // 同上：开关在调用方读，不能留到根 Scaffold 的子组合里。
+
     val advanced = LocalAdvancedMaterialEnabled.current
 
     PopupLayout(

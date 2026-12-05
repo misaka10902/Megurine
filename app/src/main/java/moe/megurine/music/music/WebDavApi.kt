@@ -21,7 +21,6 @@ import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
-
 object WebDavApi {
 
     const val SOURCE = "webdav"
@@ -30,14 +29,12 @@ object WebDavApi {
     private const val LEGACY_BACKUP_FILE = "Megurine-backup.json"
     private const val CACHE_DIR = "webdav_offline"
 
-    
     data class CloudBackup(
         val name: String,
     ) {
-        
+
         val isLegacy: Boolean get() = !name.startsWith("Megurine-backup-")
 
-        
         val timeLabel: String
             get() {
                 if (isLegacy) return "旧版备份"
@@ -129,7 +126,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun checkConnection(
         url: String,
         username: String,
@@ -183,7 +179,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun enrichSongs(songs: List<Song>, onUpdate: (List<Song>) -> Unit) =
         withContext(Dispatchers.IO) {
             val ctx = appContext ?: return@withContext
@@ -203,7 +198,6 @@ object WebDavApi {
         return CloudTags.apply(base, tags)
     }
 
-    
     internal suspend fun readHead(path: String, limit: Int): ByteArray? =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -283,8 +277,6 @@ object WebDavApi {
         }
     }
 
-
-
     suspend fun uploadBackup(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -306,7 +298,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun listBackups(): Result<List<CloudBackup>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -333,7 +324,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun downloadBackup(name: String): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -356,7 +346,6 @@ object WebDavApi {
         return File(dir, "${song.id.hashCode().toString(16)}.$extension")
     }
 
-    
     private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     suspend fun ensureOffline(context: Context, song: Song): Result<Unit> = withContext(Dispatchers.IO) {
@@ -386,7 +375,6 @@ object WebDavApi {
         return if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
     }
 
-    
     fun clearOfflineCache(context: Context) {
         val dir = File(context.applicationContext.filesDir, CACHE_DIR)
         if (!dir.exists()) return
@@ -404,7 +392,6 @@ object WebDavApi {
                 .build(),
         ).execute()
 
-    
     suspend fun checkPlayable(context: Context, song: Song): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             if (!song.isCloud) return@runCatching true
@@ -506,7 +493,6 @@ object WebDavApi {
         return result
     }
 
-    /** 解析 WebDAV 的 `getlastmodified`（RFC 1123），失败返回 0。 */
     private fun parseDavTime(value: String): Long = runCatching {
         java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
             .toInstant()

@@ -7,11 +7,6 @@ import moe.megurine.music.HyperApp
 import org.json.JSONArray
 import org.json.JSONObject
 
-
-
-
-
-
 object TrendStore {
     private const val PREFS = "trend_cache_prefs"
     private const val KEY_CHART = "chart_items"
@@ -21,7 +16,6 @@ object TrendStore {
 
     private lateinit var prefs: SharedPreferences
 
-    
     val rankingExclusions = MutableStateFlow<Set<String>>(emptySet())
 
     fun init(context: Context) {

@@ -22,12 +22,6 @@ import top.yukonga.miuix.kmp.material.RuntimeShader
 import top.yukonga.miuix.kmp.material.asBrush
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
-/**
- * OOBE 欢迎页背后那圈会「扫」过品牌图标的彩色光。
- *
- * 整段从 Melox `WelcomeGlow` 原样移植：着色器、采样方式、动画时长都没动，
- * 只把包名换成本项目的。这个光只在 OOBE 出现，运行期不参与任何其它页面。
- */
 @Composable
 internal fun BoxScope.OobeGlow(
     dark: Boolean,
@@ -52,7 +46,6 @@ internal fun BoxScope.OobeGlow(
         val height = constraints.maxHeight.toFloat()
         if (width <= 0f || height <= 0f) return@BoxWithConstraints
 
-        // 和参考实现一致：这层柔光按 1/5 尺寸光栅化再放大，省掉大量像素计算。
         Spacer(
             Modifier.align(Alignment.Center).fillMaxSize(0.2f).graphicsLayer {
                 scaleX = width / size.width.coerceAtLeast(1f)

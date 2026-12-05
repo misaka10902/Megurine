@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import top.yukonga.miuix.kmp.basic.Text
@@ -46,7 +47,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.width
 import android.os.Build
 
-private val SelectionBarBottomPadding = 21.dp - 0.5.dp
+private val SelectionBarBottomPadding = BottomDockInset - 0.5.dp
 
 data class SelectionAction(
     val label: String,
@@ -77,7 +78,7 @@ fun SelectionActionBar(
             .padding(bottom = SelectionBarBottomPadding),
         contentAlignment = Alignment.Center,
     ) {
-        // 长度按竖屏宽度固定：无论横屏、宽屏还是侧栏布局，都不再被拉长或压短。
+
         val portraitWidth = LocalConfiguration.current.smallestScreenWidthDp.dp
         val maxBarWidth = (portraitWidth * widthFraction).coerceAtMost(maxWidth)
         val buttonCount = state.actions.size
@@ -155,8 +156,6 @@ private fun SelectionBarButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val active = pressed && enabled
 
-    // 按下时滑块从中心弹开、铺满整个按钮格；最大时滑块边缘距操作条边缘 2px。
-    // 弹开用带过冲的弹簧（先冲出去再回弹落定），松开用短促的收缩淡出，与视频里的按压动画一致。
     val pillProgress by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = if (active) {
@@ -166,7 +165,7 @@ private fun SelectionBarButton(
         },
         label = "selectionBarPillProgress",
     )
-    // 过冲只留给透明度可见度，尺寸最后精确停在 1（否则会顶出 12px 边距）。
+
     val pillAlpha = pillProgress.coerceIn(0f, 1f)
     val pillScale = (0.55f + 0.45f * pillProgress).coerceAtMost(1f)
     val pillInset = with(LocalDensity.current) { 12.toDp() }

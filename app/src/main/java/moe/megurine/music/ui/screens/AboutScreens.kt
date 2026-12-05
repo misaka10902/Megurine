@@ -284,7 +284,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                 }
             }
             item {
-                // Hyperify Project 徽标：与上方卡片留出间距，图标居中，下面接一行说明。
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

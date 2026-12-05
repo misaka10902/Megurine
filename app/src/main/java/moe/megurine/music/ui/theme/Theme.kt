@@ -10,18 +10,33 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.MusicSettings
+import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.player.PlayerArtwork
 import moe.megurine.music.ui.utils.ThemeModeKey
 import moe.megurine.music.ui.utils.resolveDarkTheme
 import moe.megurine.music.ui.utils.savedThemeMode
 import moe.megurine.music.ui.utils.themePreferences
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 
@@ -160,7 +175,7 @@ fun HyperTheme(
 
     val systemDark = isSystemInDarkTheme()
     val dark = resolveDarkTheme(themeMode.value, systemDark)
-    val targetColors = remember(themeMode.value, themeColor.value, dark) {
+    val presetColors = remember(themeMode.value, themeColor.value, dark) {
         when (themeColor.value) {
             THEME_COLOR_MIKU -> if (dark) mikuDarkColors() else mikuLightColors()
             THEME_COLOR_LUKA -> {
@@ -175,21 +190,118 @@ fun HyperTheme(
         }
     }
 
-    val themeKey = "${themeMode.value}|${themeColor.value}|$dark|${targetColors.primary.toArgb()}"
+    val dynamicColor = rememberDynamicColorConfig()
+    val artworkSeed = rememberArtworkSeedColor(
+        enabled = dynamicColor.enabled &&
+            dynamicColor.source == MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
+    )
+    val keyColor = if (
+        dynamicColor.enabled && dynamicColor.source == MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK
+    ) {
+        artworkSeed
+    } else {
+        null
+    }
+
+    val controllerMode = if (dynamicColor.enabled) {
+        if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight
+    } else {
+        if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light
+    }
+    val themeController = remember(controllerMode, keyColor) {
+        ThemeController(colorSchemeMode = controllerMode, keyColor = keyColor)
+    }
+    val targetColors = if (dynamicColor.enabled) themeController.currentColors() else presetColors
+
+    val themeKey = "${themeMode.value}|${themeColor.value}|$dark|${targetColors.primary.toArgb()}|" +
+        "${keyColor?.toArgb() ?: 0}"
+    val paletteKey = "${themeMode.value}|${themeColor.value}|$dark"
     var displayColors by remember { mutableStateOf(targetColors) }
+    var lastPaletteKey by remember { mutableStateOf(paletteKey) }
+    var themeEffectArmed by remember { mutableStateOf(false) }
     LaunchedEffect(themeKey) {
+        if (!themeEffectArmed) {
+            themeEffectArmed = true
+            lastPaletteKey = paletteKey
+            return@LaunchedEffect
+        }
+
+        val artworkOnly = lastPaletteKey == paletteKey
+        lastPaletteKey = paletteKey
         val start = displayColors
         val target = targetColors
+        if (artworkOnly) delay(400L)
         val anim = Animatable(0f)
         anim.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) {
             displayColors = lerpColors(start, target, value)
         }
     }
 
-    MiuixTheme(
-        colors = displayColors,
-        content = content
-    )
+    val themedContent: @Composable () -> Unit = {
+        MiuixTheme(colors = displayColors, content = content)
+    }
+    MiuixTheme(controller = themeController, content = themedContent)
+}
+
+@Composable
+internal fun rememberDynamicColorEnabled(): Boolean {
+    val flow = remember {
+        MusicLibrary.settings.map { it.dynamicColor }.distinctUntilChanged()
+    }
+    val enabled by flow.collectAsState(MusicLibrary.settings.value.dynamicColor)
+    return enabled
+}
+
+private data class DynamicColorConfig(
+    val enabled: Boolean,
+    val source: String,
+)
+
+@Composable
+private fun rememberDynamicColorConfig(): DynamicColorConfig {
+    val flow = remember {
+        MusicLibrary.settings
+            .map { DynamicColorConfig(it.dynamicColor, it.dynamicColorSource) }
+            .distinctUntilChanged()
+    }
+    val initial = MusicLibrary.settings.value
+    val config by flow.collectAsState(DynamicColorConfig(initial.dynamicColor, initial.dynamicColorSource))
+    return config
+}
+
+@Composable
+private fun rememberPlayingCoverUrl(): String? {
+    val flow = remember {
+        PlaybackController.state
+            .map { state ->
+                state.song?.let { StreamApi.coverUrl(it, CoverSize.LARGE.request).ifBlank { null } }
+            }
+            .distinctUntilChanged()
+    }
+    val url by flow.collectAsState(null)
+    return url
+}
+
+@Composable
+private fun rememberArtworkSeedColor(enabled: Boolean): Color? {
+    if (!enabled) return null
+    val url = rememberPlayingCoverUrl()
+    var seed by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrBlank()) {
+            seed = null
+            return@LaunchedEffect
+        }
+        val bitmap = runCatching { PlayerArtwork.load(url) }.getOrNull()?.first
+        seed = if (bitmap == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                runCatching { bitmap.asAndroidBitmap().extractArtworkColor() }.getOrNull()
+            }
+        }
+    }
+    return seed
 }
 
 internal fun lerpColors(from: Colors, to: Colors, fraction: Float): Colors {

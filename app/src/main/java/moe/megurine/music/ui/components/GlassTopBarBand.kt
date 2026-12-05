@@ -33,52 +33,34 @@ import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Top bar progressive band aligned with Melox's GlassTopAppBar band.
- *
- * The miuix library hard-codes a 32dp radius and a linear (curve = 1) falloff inside
- * GlassTopAppBar, so the parameters below cannot be reached from the outside. This file renders
- * the band in the app instead and the top bar only draws its foreground.
- */
 object GlassTopBarBandDefaults {
 
-    /** Melox: GlassTopAppBarDefaults.ProgressiveBlurRadius. */
     const val BlurRadius: Float = 80f
 
-    /** Melox: GlassTopAppBarDefaults.ProgressiveBandCurve. */
     const val Curve: Float = 0.25f
 
-    /** Melox: RampDistance used by the fixed (non expandable) bar. */
     val RampDistance = 48.dp
 
-    /** Extra distance the band reaches past the bar before it ends. */
     val Overhang = 20.dp
 
-    /** Melox multiplies the whole band (content + overhang) by this factor. */
     const val Headroom: Float = 1.2f
 
-    /** Where the blurred gradient has fully faded; the rest of the band is plain content. */
     const val BlurEndFraction: Float = 0.80f
 
-    /** Fraction of the band height that stays fully opaque before the alpha tail starts. */
     private const val FadeMaskStart: Float = 0.66f
 
-    /** Melox: TopAppBarBandBrush.MAX_ALPHA. */
     private const val FallbackMaxAlpha = 0.90f
 
-    /** Brush for a top bar that no longer paints a band itself. */
     val TransparentBrush: Brush = Brush.verticalGradient(
         listOf(Color.Transparent, Color.Transparent),
     )
 
-    /** Alpha mask that dissolves the bottom of the band so its rect edge is never visible. */
     val FadeMaskBrush: Brush = Brush.verticalGradient(
         0f to Color.Black,
         FadeMaskStart to Color.Black,
         1f to Color.Transparent,
     )
 
-    /** Six-stop scrim painted above the blurred band, identical to Melox's scrimBrush. */
     @Composable
     fun scrimBrush(surface: Color): Brush = remember(surface) {
         Brush.verticalGradient(
@@ -91,7 +73,6 @@ object GlassTopBarBandDefaults {
         )
     }
 
-    /** Melox fallback band: 17 stops easing to zero with smootherstep. */
     @Composable
     fun fallbackBrush(surface: Color): Brush = remember(surface) {
         val stops = List(17) { it / 16f }
@@ -103,12 +84,6 @@ object GlassTopBarBandDefaults {
     }
 }
 
-/**
- * Band strength for a top bar.
- *
- * Expandable bars follow the collapse progress, fixed bars ramp in over [GlassTopBarBandDefaults.RampDistance]
- * of scrolling so the band never pops. Without a scroll behavior the material flag is used.
- */
 @Composable
 fun rememberGlassTopBarBandStrength(
     scrollBehavior: ScrollBehavior?,
@@ -130,17 +105,13 @@ fun rememberGlassTopBarBandStrength(
     val behavior = scrollBehavior
     if (behavior != null) {
         return remember(behavior, rampPx) {
-            // Only the settled scroll position drives the band. The elastic overscroll at the top
-            // (pull-to-refresh on the explore page) used to ramp it in as well, painting an 80dp
-            // frozen snapshot over the content right when the finger pulls — that reads as the
-            // wallpaper being cut. Overscroll is excluded here so the band only follows real scroll.
+
             { ((-behavior.state.contentOffset) / rampPx).coerceIn(0f, 1f) }
         }
     }
     return remember(mask) { { mask } }
 }
 
-/** Draws the blurred band that sits behind a top bar. */
 @Composable
 fun GlassTopBarBand(
     backdrop: Backdrop,
@@ -169,8 +140,7 @@ fun GlassTopBarBand(
                     alpha = strength().coerceIn(0f, 1f)
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
-                // The tail mask runs on the *composited* band, after the blurred plate and the
-                // scrim are both on the canvas, so the band rect can never end with a hard edge.
+
                 .drawWithContent {
                     drawContent()
                     if (active) drawRect(brush = fadeMask, blendMode = BlendMode.DstIn)
@@ -203,18 +173,6 @@ fun GlassTopBarBand(
     }
 }
 
-/**
- * Places [bar] normally and paints the band behind it without inflating the slot height, so the
- * band can reach past the bar into the scrolling content.
- *
- * @param bottomContentHeight height of the bar's bottom content (a tab row), or `null` to fall back
- *   to the measured bar height. When a value is given the band is sized from the *collapsed*
- *   geometry (status inset + collapsed title row + this height), which is what the miuix bar does
- *   internally. The measured height cannot be trusted: a bar keeps the large-title expansion
- *   reserved, and when a page arrives already collapsed the bar is measured tall for the first
- *   frames — the band then stretches far past the bar and its tail slices a visible line across the
- *   wallpaper, which reads as the top of the wallpaper being cut.
- */
 @Composable
 fun GlassTopBarBandHost(
     backdrop: Backdrop,

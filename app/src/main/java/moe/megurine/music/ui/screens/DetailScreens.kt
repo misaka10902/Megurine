@@ -90,6 +90,8 @@ import moe.megurine.music.music.LocalRailContentInset
 import moe.megurine.music.music.LocalRailObstructionStart
 import moe.megurine.music.music.fixedWallpaperRegion
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.components.AlphabetSideBar
+import moe.megurine.music.ui.components.AlphabetSideBarWidth
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.TopBarSlotGlassButton
@@ -122,9 +124,12 @@ import moe.megurine.music.ui.components.dragReorderSurface
 import moe.megurine.music.ui.components.rememberDragReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
+import moe.megurine.music.ui.utils.hasAlphabetSections
 import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.utils.sortedForLibrary
+import moe.megurine.music.ui.utils.sortedForLibraryIndexed
 import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -169,34 +174,17 @@ import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.rememberContentFade
 
-/**
- * 二级页统一的底部让位。
- *
- * 播放条位置：底部 padding 为 [BottomBarAreaHeight] + [MiniPlayerToNavBarSpacing]，同时
- * `miniPlayerShift` 又把它下移了 [MiniPlayerHeight] + [MiniPlayerToNavBarSpacing]，
- * 净结果就是播放条顶边距屏幕底恰好等于 [BottomBarAreaHeight]。
- * 播放条位置由这两处决定，**不要用改 [BottomBarAreaHeight] 的方式给内容腾地方**，
- * 那会连带把播放条本身顶上去。想加大二级页滑到底时的留白，只加 [SecondaryBottomGap]。
- *
- * 播放条在二级页恒渲染（MainActivity 的 `AnimatedVisibility(visible = !selectionActive && …)`），
- * 未播放歌曲时只是显示空态占位、高度不变，所以这里不能按「有没有歌」判定，
- * 否则无歌时内容会突然掉到底、被播放条压住。
- */
 private val SecondaryBottomGap = 20.dp
 
 internal fun secondaryBottomInset(): Dp = BottomBarAreaHeight + SecondaryBottomGap
 
-/**
- * 当前顶栏 TabRow 的折叠进度（0 展开 / 1 折叠）。bottomContent 里的 TabRow
- * 用它把上下留白从 12/24dp 收敛到 6/12dp，与首页趋势页同一套手感。
- */
 val LocalTabRowCollapse = staticCompositionLocalOf { 0f }
 
 internal class PullRefreshSpec(
     val isRefreshing: Boolean,
     val onRefresh: () -> Unit,
     val texts: List<String> = listOf("下拉刷新", "松手刷新", "正在刷新", "刷新成功"),
-    
+
     val topInset: Dp = 0.dp,
 )
 
@@ -243,7 +231,7 @@ internal fun DetailPage(
     pagerState: PagerState? = null,
     pagerStates: List<LazyListState> = emptyList(),
     pagerList: (LazyListScope.(Int) -> Unit)? = null,
-    
+
     pagerPageOverlay: (@Composable (Int) -> Unit)? = null,
 
     hideWallpaper: Boolean = false,
@@ -251,22 +239,20 @@ internal fun DetailPage(
 
     listModifier: Modifier = Modifier,
     endAction: (@Composable () -> Unit)? = null,
-    /** 多选态下的右侧动作；与 [endAction] 一起交给同一套槽位动画做交叉缩放。 */
+
     endActionSelecting: (@Composable () -> Unit)? = null,
     endActionWidth: Dp = 44.dp,
     multiSelect: Boolean = false,
 
     selectionCount: Int = 0,
     onExitMultiSelect: (() -> Unit)? = null,
-    
+
     topBarBottomContent: @Composable () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     pullRefresh: PullRefreshSpec? = null,
-    
-    
-    
+
     glassTabBar: Boolean = false,
-    /** 通用内容槽：与列表互斥，供歌单/设置首页等自带滚动容器的页面复用同一二级页框架。 */
+
     body: (@Composable (topInset: Dp, scrollBehavior: ScrollBehavior) -> Unit)? = null,
     list: LazyListScope.() -> Unit = {},
 ) {
@@ -274,7 +260,6 @@ internal fun DetailPage(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val scrollBehavior = MiuixScrollBehavior()
     val density = LocalDensity.current
-
 
     val isWideScreen = LocalIsWideScreen.current
     val railObstructionStart = LocalRailObstructionStart.current()
@@ -311,15 +296,6 @@ internal fun DetailPage(
         }
     }
 
-    /**
-     * Visibility of the selection title ("已选择 N 项").
-     *
-     * Entering multi-select used to force [collapsedTitleAlpha] to 1 on the same frame the flag
-     * flipped, while the title text only swapped a frame later — that frame drew the page title at
-     * full alpha even though the bar was not collapsed (so it was invisible a frame before), which
-     * read as the top bar title jittering. The selection title now fades in from zero instead, so a
-     * long press while the bar is expanded simply brings it up gradually.
-     */
     val selectionTitleAlpha = remember { Animatable(0f) }
 
     val collapsedTitleAlpha = remember(listState, autoHideTitle, multiSelect, pagerState, pagerStates, pagerHeaderScroll) {
@@ -356,8 +332,6 @@ internal fun DetailPage(
         }
     }
 
-    
-    
     val pageScrolled by remember(pagerState, pagerStates, listState) {
         derivedStateOf {
             val state = pagerStates.getOrNull(pagerState?.currentPage ?: 0) ?: listState
@@ -378,22 +352,19 @@ internal fun DetailPage(
         prevSelecting = multiSelect
         if (shownTitle == barTitle && !selectionChanged) return@LaunchedEffect
         if (selectionChanged && multiSelect) {
-            // Fade the selection title up from nothing. Nothing is swapped while it is invisible,
-            // so the page title can never be drawn at full alpha for a frame before the swap.
+
             selectionTitleAlpha.snapTo(0f)
             titleSwap.snapTo(1f)
             shownTitle = barTitle
             selectionTitleAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
         } else if (selectionChanged) {
-            // Fade the selection title out before swapping. `glassTabBar` 的标题常驻显示，
-            // 也必须走淡出，否则退出编辑时标题会瞬间消失再出现。
+
             val titleVisible = collapsedTitleAlpha.value > 0f || glassTabBar
             if (titleVisible) {
                 titleSwap.animateTo(0f, tween(120, easing = FastOutSlowInEasing))
             }
             selectionTitleAlpha.snapTo(0f)
-            // Snap the swap at zero alpha, then bring the page title back only if the bar is
-            // actually visible (otherwise it stays hidden, as it was before the selection).
+
             shownTitle = barTitle
             if (titleVisible) {
                 titleSwap.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
@@ -406,9 +377,7 @@ internal fun DetailPage(
     }
 
     val navIcon: @Composable () -> Unit = {
-        // 整颗圆钮参与切换：返回钮淡出缩没，关闭钮从 0.80 弹回原尺寸。
-        // 之前给按钮加 fadeIn/fadeOut 会把玻璃阴影裁成方影，现在淡出交给
-        // surfaceAlpha（见 TopBarSlotSwap）。
+
         TopBarSlotSwap(
             selecting = multiSelect,
             align = Alignment.CenterStart,
@@ -433,9 +402,7 @@ internal fun DetailPage(
         )
     }
     val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        // 右侧动作和左侧返回钮用同一套槽位动画：整颗圆钮淡出缩没、再从很小长回来。
-        // 之前这里用 AnimatedContent + scaleIn/scaleOut，淡入淡出走的是 alpha 离屏层，
-        // 玻璃阴影被按 bounds 裁掉，长按进入多选的一瞬间会露出方角，和左边的手感也对不上。
+
         if (endAction != null || endActionSelecting != null) {
             TopBarSlotSwap(
                 selecting = multiSelect,
@@ -456,8 +423,6 @@ internal fun DetailPage(
         }
     }
 
-    // 与首页趋势页一致：大标题与 bottomContent 共用同一 heightOffset，
-    // 折叠态必须靠 TabRow 自身的留白收紧，才不会把折叠后的顶栏撑得过高。
     val tabRowCollapse = remember(scrollBehavior, isWideScreen) {
         derivedStateOf {
             val state = scrollBehavior.state
@@ -472,7 +437,7 @@ internal fun DetailPage(
     Scaffold(
 
         modifier = modifier.fillMaxSize(),
-        containerColor = if (WallpaperManager.state.collectAsState().value.hasImage) {
+        containerColor = if (WallpaperManager.state.collectAsState().value.showing) {
             Color.Transparent
         } else {
             MiuixTheme.colorScheme.surface
@@ -498,16 +463,13 @@ internal fun DetailPage(
             ) {
                 CompositionLocalProvider(LocalTabRowCollapse provides tabCollapsed) {
             if (glassTabBar) {
-                
-                
-                
-                
+
                 GlassTopAppBar(
                     title = shownTitle,
                     largeTitle = shownTitle,
                     contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
                     subtitle = "",
-                    // 与首页趋势页一致：TabRow 作为 bottomContent 时同样允许大标题折叠。
+
                     expandable = !compactTitle && !isWideScreen,
                     isContentScrolled = pageScrolled,
                     backdrop = backdrop,
@@ -612,8 +574,7 @@ internal fun DetailPage(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
-                                            // 与首页趋势页一致：pager 页同样连接折叠连接，解除原先
-                                            // glassTabBar 分支的折叠限制（顶栏不再被写死为固定高度）。
+
                                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                                         contentPadding = PaddingValues(
@@ -741,11 +702,11 @@ fun PlaylistDetailScreen(
     val playlist = playlists.firstOrNull { it.id == playlistId }
     val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
-    // 歌单里可能存着本地歌曲：被隐藏的本地歌在任何列表里都不出现。
+
     val songs = remember(playlist?.songs, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(playlist?.songs.orEmpty(), hiddenSongIds, hiddenFolderPaths)
     }
-    // 删除歌单内全部歌曲时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
+
     val listFade = rememberContentFade(songs)
     val shownSongs = listFade.shown
     val scheme = MiuixTheme.colorScheme
@@ -758,7 +719,6 @@ fun PlaylistDetailScreen(
             ?: songs.firstOrNull()?.let { StreamApi.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
     }
 
-    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val multiSelect = selecting
@@ -1044,12 +1004,6 @@ fun PlaylistDetailScreen(
     )
 }
 
-/**
- * 本地文件夹详情页：标题就是文件夹名，右上角排序菜单，长按进多选。
- *
- * 歌曲直接订阅 [LocalLibrary.songs] 并按 [folderPath] 过滤，删歌后由 ContentFade 渐隐，
- * 不额外维护一份列表副本；文件夹被删空时退回空状态。
- */
 @Composable
 fun FolderSongsScreen(
     folderPath: String,
@@ -1075,19 +1029,19 @@ fun FolderSongsScreen(
     }
     var sortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
     var sortDescending by rememberSaveable { mutableStateOf(false) }
-    val songs = remember(folderSongs, sortKey, sortDescending) {
-        folderSongs.sortedForLibrary(sortKey, sortDescending)
+
+    val indexedSongs = remember(folderSongs, sortKey, sortDescending) {
+        folderSongs.sortedForLibraryIndexed(sortKey, sortDescending)
     }
+    val songs = indexedSongs.songs
     val isDownload = isDownloadFolder(folderPath)
 
-    // 删除全部歌曲时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
     val listFade = rememberContentFade(songs)
     val shownSongs = listFade.shown
     val columns = songColumns()
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
-    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val multiSelect = selecting
@@ -1161,7 +1115,14 @@ fun FolderSongsScreen(
     val sortAnchor = rememberGlassPopupAnchor()
     var sortExpanded by remember { mutableStateOf(false) }
 
-    // 隐藏歌曲：应用内不再显示，可在「本地曲库 → 隐藏」里恢复。
+    val showAlphabetIndex = columns == 1 &&
+        !multiSelect &&
+        songs.isNotEmpty() &&
+        sortKey.hasAlphabetSections
+    val alphabetSections = remember(sortDescending) {
+        if (sortDescending) AlphabetSections.asReversed() else AlphabetSections
+    }
+
     ConfirmDialog(
         show = confirmHide,
         title = "隐藏歌曲",
@@ -1224,6 +1185,25 @@ fun FolderSongsScreen(
                     contentDescription = if (allSelected) "取消全选" else "全选",
                     tint = (if (allSelected) scheme.primary else Color.Unspecified)
                         .takeOrElse { scheme.onSurface },
+                )
+            }
+        },
+        overlay = {
+            if (showAlphabetIndex) {
+                AlphabetSideBar(
+                    sectionIndexMap = indexedSongs.sectionIndexMap,
+                    itemCount = shownSongs.size,
+                    scrollStateKey = listState,
+                    isAtTarget = { target ->
+                        listState.firstVisibleItemIndex == target &&
+                            listState.firstVisibleItemScrollOffset == 0
+                    },
+                    canScrollBackward = { listState.canScrollBackward },
+                    scrollToItem = { target -> listState.scrollToItem(target) },
+                    sections = alphabetSections,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 2.dp),
                 )
             }
         },
@@ -1295,6 +1275,7 @@ fun FolderSongsScreen(
                 songs = shownSongs,
                 columns = columns,
                 multiSelect = multiSelect,
+                endInset = if (columns == 1) AlphabetSideBarWidth else 0.dp,
                 selectedIds = selectedIds,
                 onToggleSelect = { song ->
                     selectedIds = if (song.id in selectedIds) {
@@ -1361,18 +1342,17 @@ fun FavoritesScreen(
     val favorites by MusicLibrary.favorites.collectAsState()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
-    // 收藏里可能存着本地歌曲：被隐藏的本地歌在任何列表里都不出现。
+
     val songs = remember(favorites, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(favorites, hiddenSongIds, hiddenFolderPaths)
     }
-    // 取消全部收藏时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
+
     val listFade = rememberContentFade(songs)
     val shownSongs = listFade.shown
     val favoriteColumns = songColumns()
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
-    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val multiSelect = selecting
@@ -1382,7 +1362,6 @@ fun FavoritesScreen(
     }
     BackHandler(enabled = multiSelect) { exitSelect() }
 
-    // 与本地歌单详情页一致：选择态下右上角切换成「全选」按钮。
     val allSelected = songs.isNotEmpty() && songs.all { it.id in selectedIds }
     fun toggleSelectAll() {
         selectedIds = if (allSelected) emptySet() else songs.map { it.id }.toSet()
@@ -1568,26 +1547,21 @@ fun FavoritesScreen(
     )
 }
 
-/**
- * 收藏页与本地歌单详情页共用的歌曲列表。
- *
- * 参数一律以收藏页为准：单列内容内边距 16/0/8/8（时长与三点贴着条目右缘），
- * 双列交给 [SongPairRow] 的边界补偿与选中底色外扩，左右观感与单列一致。
- * 两个页面不要再各写一份 itemsIndexed / SongPairRow。
- */
 private fun LazyListScope.songRows(
     songs: List<Song>,
     columns: Int,
     multiSelect: Boolean,
+
+    endInset: Dp = 0.dp,
     selectedIds: Set<String>,
     onToggleSelect: (Song) -> Unit,
     onPlayAt: (Int) -> Unit,
     onMore: (Song) -> Unit,
     onLongPress: (Song) -> Unit,
-    /** 文件夹页没有拖拽重排，传 null 即整条拖拽链路不挂载。 */
+
     dragState: DragReorderState? = null,
     songGeoms: () -> List<ReorderGeom> = { emptyList() },
-    /** 文件夹详情里的歌全是本地歌，「本地」标签纯属噪音，那里传 false。 */
+
     showLocalBadge: Boolean = true,
 ) {
     if (columns > 1) {
@@ -1618,8 +1592,7 @@ private fun LazyListScope.songRows(
                 song = song,
                 modifier = Modifier
                     .animateItem(
-                        // 删除/清空由 ContentFade 统一处理；item 自己的 fadeOut 会让旧行
-                        // 在列表变空后继续残留一帧，看起来像「闪回删除前页面」。
+
                         fadeInSpec = null,
                         placementSpec = dragState?.placementSpec(),
                         fadeOutSpec = null,
@@ -1641,7 +1614,7 @@ private fun LazyListScope.songRows(
                 onMore = { onMore(song) },
                 selectionMode = multiSelect,
                 selected = song.id in selectedIds,
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = endInset, bottom = 8.dp),
                 onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
                 showLocalBadge = showLocalBadge,
             )
@@ -1679,7 +1652,6 @@ fun AlbumScreen(
     }
     fun itemAlpha(index: Int): Float =
         ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
-
 
     LaunchedEffect(albumName, artistName, albumId, songId) {
         loading = true

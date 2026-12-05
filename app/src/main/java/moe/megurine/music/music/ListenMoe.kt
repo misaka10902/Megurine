@@ -115,7 +115,7 @@ object ListenMoeController {
             ensureStationGateways()
             return
         }
-        
+
         val queues = if (current.active) current.queues else emptyMap()
         val queue = queues[station].orEmpty()
         _state.value = ListenMoeState(
@@ -131,10 +131,6 @@ object ListenMoeController {
         onSessionInvalidate?.invoke()
     }
 
-    /**
-     * 上次退出时停在电台的话，把电台会话接回来：
-     * 电台标识存在 prefs 里，进程被杀也不丢。是否直接出声沿用「自动恢复播放」设置。
-     */
     fun restorePersistedSession(): Boolean {
         if (_state.value.active) return false
         val key = MusicLibrary.loadRadioSession() ?: return false
@@ -147,7 +143,6 @@ object ListenMoeController {
         return true
     }
 
-    
     fun ensureStationGateways() {
         if (!_state.value.active) return
         ListenMoeStation.values().forEach { target ->
@@ -180,19 +175,14 @@ object ListenMoeController {
                 state.copy(queues = updatedQueues)
             }
         }
-        
+
         if (_state.value.station == station) {
             PlaybackController.onRadioSong(song)
             onSessionInvalidate?.invoke()
         }
-        
-        
+
         refreshPlayHistory(station)
     }
-
-    
-
-
 
     private fun refreshPlayHistory(station: ListenMoeStation) {
         historyJobs[station]?.cancel()
@@ -306,7 +296,6 @@ object ListenMoeController {
         }
     }
 }
-
 
 internal fun parseMoeSong(json: JSONObject?, startTime: String): ListenMoeSong? {
     json ?: return null

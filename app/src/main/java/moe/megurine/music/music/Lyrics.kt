@@ -56,7 +56,6 @@ private fun parseLrc(raw: String?): Map<Long, String> {
     return result
 }
 
-/** LRC 的一行原始记录：同一行里可能带多个时间标签，展开成多条；[source] 标记来源行。 */
 private data class RawLrcLine(val time: Long, val text: String, val source: Int)
 
 private fun parseLrcLines(raw: String?): List<RawLrcLine> {
@@ -92,9 +91,6 @@ fun buildLyrics(raw: String?, translationRaw: String?, romanRaw: String? = null)
     val trans = parseLrc(translationRaw)
     val roman = parseLrc(romanRaw)
 
-    // 同一时间点来自不同源行时，是内嵌歌词「原文一行、翻译一行」的排法：
-    // 第一行原文、其余行译文。原先用 Map<时间, 文本> 存，后行会把前行覆盖掉，
-    // 于是原文整段丢失、只剩译文。这里保留全部行，再按来源行拆分。
     val byTime = LinkedHashMap<Long, MutableList<RawLrcLine>>()
     main.forEach { line -> byTime.getOrPut(line.time) { ArrayList() } += line }
 

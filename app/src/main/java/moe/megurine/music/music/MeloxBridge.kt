@@ -48,8 +48,6 @@ object MeloxBridge {
         }
     }
 
-
-
     private fun ensureTagged(song: Song, uri: Uri): Uri {
         if (uri.scheme != "file") return uri
         val file = uri.path?.let(::File)?.takeIf { it.isFile && it.canWrite() } ?: return uri
@@ -83,11 +81,9 @@ object MeloxBridge {
         }
     }
 
-    
     private fun localFileUri(context: Context, uri: Uri): Uri? =
         resolveFile(context, uri)?.let(Uri::fromFile)
 
-    
     internal fun resolveFile(context: Context, uri: Uri): File? {
         val path = when (uri.authority) {
             LOCAL_AUDIO_AUTHORITY -> uri.getQueryParameter("path")
@@ -113,7 +109,6 @@ object MeloxBridge {
         }
     }.getOrNull()
 
-    
     private fun safDocumentPath(uri: Uri): String? {
         val docId = uri.lastPathSegment ?: return null
         val parts = docId.split(":", limit = 2)

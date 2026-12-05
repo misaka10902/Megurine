@@ -74,6 +74,7 @@ import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.components.trackRowPressFeedback
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.basic.rememberChipBounce
@@ -125,6 +126,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import moe.megurine.music.ui.components.CardInfoAction
 import moe.megurine.music.ui.components.CardInfoSection
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
@@ -139,7 +141,6 @@ private val GenreKeywords = listOf(
     "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
     "金属", "后摇", "R&B", "ACG", "古风", "轻音乐",
 )
-
 
 private fun inferGenreKeyword(songs: List<Song>): String? {
     val text = songs.joinToString(" ") { song ->
@@ -161,12 +162,15 @@ fun ExploreScreen(
     onOpenAlbum: (String, String, String) -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenRadio: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenLocalLibrary: () -> Unit = {},
+    onOpenCloudServers: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     active: Boolean = true,
     scrollBehavior: ScrollBehavior? = null,
-    
-    
+
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
@@ -175,19 +179,16 @@ fun ExploreScreen(
     val playlists by MusicLibrary.playlists.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
 
-    
     val excludedRankingIds by TrendStore.rankingExclusions.collectAsState()
     val localPool = remember(history, playlists, favorites, excludedRankingIds) {
         (history + favorites + playlists.flatMap { it.songs })
             .distinctBy { it.id }
-            // Radio-only tracks are not a usable taste signal: they inject an unrelated (often
-            // foreign-language) genre into the seeds and cannot resolve artist/album lookups.
+
             .filterNot { it.isRadio }
             .filterNot { it.id in excludedRankingIds }
     }
     var expandedPool by remember { mutableStateOf<List<Song>>(emptyList()) }
 
-    
     LaunchedEffect(localPool, excludedRankingIds) {
         if (localPool.isEmpty()) {
             expandedPool = emptyList()
@@ -262,7 +263,7 @@ fun ExploreScreen(
 
     LaunchedEffect(recommendSongs) {
         recommendSongs.forEach { s ->
-            // Same normalised URL the card asks for, so the warm-up lands on the exact cache key.
+
             val c = StreamApi.coverUrl(s, CoverSize.MEDIUM.request)
             if (c.isNotBlank()) CoverLoader.pin(c, CoverSize.MEDIUM.decode)
         }
@@ -290,10 +291,7 @@ fun ExploreScreen(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val fullHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        // Landscape only: the pull indicator used to push the whole page down while pulling, which
-        // shifted the page snapshot the top blur band samples and made the band look misaligned.
-        // Pinning the content keeps the page still; while an actual refresh runs the indicator is
-        // allowed to push again so it stays visible.
+
         val pinContent = LocalConfiguration.current.let {
             it.screenWidthDp > it.screenHeightDp
         } && !refreshing && pageScrollState.value > 0
@@ -352,7 +350,7 @@ fun ExploreScreen(
                                 .fillMaxWidth()
                                 .padding(start = cardStart, end = cardEnd)
                                 .cardGlass(cardShape),
-                            // 与「我的」页卡片同一套内容布局：内边距交给 CardInfoSection。
+
                             insideMargin = PaddingValues(0.dp),
                             colors = cardColors,
                         ) {
@@ -360,13 +358,19 @@ fun ExploreScreen(
                                 icon = MiuixIcons.Symbol.Album1.toImageVector(),
                                 title = "还没有推荐歌曲",
                                 subtitle = "多听几首歌，我们会为你生成专属推荐",
+
+                                actions = listOf(
+                                    CardInfoAction("搜索歌曲", onClick = onOpenSearch),
+                                    CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
+                                    CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),
+                                    CardInfoAction("个性化应用设置", onClick = onOpenSettings),
+                                ),
                             )
                         }
                     } else {
                         LazyRow(
                             state = recommendRowState,
-                            
-                            
+
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(start = cardStart, end = cardEnd),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -407,10 +411,6 @@ fun ExploreScreen(
     }
 }
 
-/**
- * Cancels the pull-to-refresh header push: the content is measured against the full container
- * height and placed back at the top, so a growing refresh indicator never moves the page.
- */
 private fun Modifier.cancelRefreshPush(fullHeightPx: Float): Modifier = layout { measurable, constraints ->
     val available = constraints.maxHeight
     if (available == Constraints.Infinity) {
@@ -449,7 +449,7 @@ private fun RadioModeCard(
     endPadding: Dp = 20.dp,
 ) {
     val shape = rememberSquircleShape(20.dp)
-    
+
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bounce = rememberChipBounce(interactionSource)
@@ -651,7 +651,7 @@ internal fun SongResultList(
                     pair = group,
                     startIndex = groupIndex * columns,
                     columns = columns,
-                    // 搜索结果列表不再由外层补 24dp，改由行自身与 SongPairRow 的边界补偿给出 16dp / 0dp。
+
                     cellHorizontalPadding = 0.dp,
                 ) { index, song ->
                     TrackRow(
@@ -686,9 +686,8 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
+            .trackRowPressFeedback(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
                 onClick = onClick,
             )
             .padding(start = 16.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
@@ -727,15 +726,11 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
 @Composable
 internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
     val scheme = MiuixTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val bounce = rememberChipBounce(interactionSource)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .chipBounce(bounce)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
+            .trackRowPressFeedback(
+                interactionSource = remember { MutableInteractionSource() },
                 onClick = onClick,
             )
             .padding(start = 16.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
@@ -744,7 +739,7 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
         NetCover(
             url = album.cover.ifBlank { null },
             modifier = Modifier.size(48.dp),
-            // 与「歌单」tab 一致的圆角矩形。
+
             corner = 12.dp,
             maxSize = CoverSize.SMALL.decode,
         )
@@ -795,14 +790,11 @@ internal fun PlaylistResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
+            .trackRowPressFeedback(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
                 onClick = onClick,
             )
-            // 加号图标右边缘对齐搜索框右侧圆形 X 按钮的右边缘：
-            // X 按钮距屏幕 12dp（GlassTopAppBarDefaults.HorizontalPadding），
-            // 加号 24dp 居中于 40dp 槽位，槽位右留 4dp 时图标右边缘正好也是 12dp。
+
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -867,9 +859,7 @@ private fun RecommendCard(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     val bounce = rememberChipBounce(interactionSource)
-    // Normalised the way every list row does it: the plain `song.cover` can be an expired CDN URL
-    // and, when blank, leaves songs that only have a `picId` without any cover at all — so the card
-    // missed the disk cache the rest of the app already filled under this key.
+
     val coverUrl = remember(song.cover, song.picId) {
         StreamApi.coverUrl(song, CoverSize.MEDIUM.request).ifBlank { null }
     }
@@ -978,7 +968,7 @@ internal fun SearchHistorySection(
     clearing: Boolean = false,
     onClearFinished: () -> Unit = {},
 ) {
-    
+
     val headerAlpha = remember { Animatable(1f) }
     val clearAlpha = remember { Animatable(1f) }
     var present by remember { mutableStateOf(history.isNotEmpty() || clearing) }
@@ -990,7 +980,6 @@ internal fun SearchHistorySection(
                 if (!clearing) clearAlpha.snapTo(1f)
             }
 
-            
             clearing -> present = true
 
             clearAlpha.value <= 0f -> present = false
@@ -1005,9 +994,9 @@ internal fun SearchHistorySection(
     if (!present) return
 
     val scheme = MiuixTheme.colorScheme
-    
+
     val chipBg = scheme.surfaceContainerHigh
-    
+
     val headerColor = scheme.onSurface
     val hPad = GlassTopAppBarDefaults.HorizontalPadding
     val headerPad = 26.dp
@@ -1020,7 +1009,6 @@ internal fun SearchHistorySection(
         }
     }
 
-    
     LaunchedEffect(clearing) {
         if (!clearing) {
             if (history.isNotEmpty()) clearAlpha.snapTo(1f)
@@ -1034,7 +1022,7 @@ internal fun SearchHistorySection(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            
+
             .graphicsLayer { alpha = clearAlpha.value }
             .padding(top = topPadding + 8.dp, bottom = 140.dp),
     ) {
@@ -1123,8 +1111,6 @@ internal fun HistoryChip(
     val interactionSource = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interactionSource)
 
-    
-    
     Box {
         Row(
 

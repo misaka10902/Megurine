@@ -48,14 +48,18 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WebDavApi
+import moe.megurine.music.ui.components.AlphabetSideBar
+import moe.megurine.music.ui.components.AlphabetSideBarWidth
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
+import moe.megurine.music.ui.utils.hasAlphabetSections
 import moe.megurine.music.ui.utils.songColumns
-import moe.megurine.music.ui.utils.sortedForLibrary
+import moe.megurine.music.ui.utils.sortedForLibraryIndexed
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
@@ -78,32 +82,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/** 列表底部呼吸位（实际让位由首页 Scaffold 的 bottomBar 高度传入）。 */
 private val LibraryBottomGap = 12.dp
 
-/**
- * 「下载设置」里配置的下载目录（去掉结尾斜杠）。
- *
- * 以前这里写死 `/storage/emulated/0/Download`，但应用实际落盘位置由下载设置决定：
- * 没选文件夹时走 MediaStore 的 `Music/`，选了文件夹时走 SAF 目录。写死常量必然对不上，
- * 于是「下载文件夹」永远识别不出来。统一以设置为准，与 [LocalLibrary] 拼出的 `folderPath`
- * 同一坐标系。
- */
 internal fun downloadFolderPath(): String {
     val configured = MusicLibrary.settings.value.downloadPath.trim()
     val raw = configured.ifBlank { MusicSettings.DEFAULT_DOWNLOAD_PATH }
     return raw.trimEnd('/').ifBlank { "/storage/emulated/0/Music" }
 }
 
-/** 某个绝对路径是否就是当前下载目录。 */
 internal fun isDownloadFolder(path: String): Boolean =
     path.trimEnd('/').equals(downloadFolderPath(), ignoreCase = true)
 
-/** 扫描结果里「包含歌曲的文件夹」。 */
 data class LocalFolder(
     val path: String,
     val songs: List<Song>,
-    /** 下载文件夹单独标记：列表里换图标、标题固定为「下载文件夹」。 */
+
     val isDownload: Boolean = false,
 ) {
     val name: String
@@ -113,13 +106,6 @@ data class LocalFolder(
         get() = if (isDownload) "下载文件夹" else name
 }
 
-/**
- * 按歌曲记录的文件夹路径分组；没有路径信息的旧缓存不进「文件夹」页。
- *
- * 下载文件夹恒定存在且排第一位：哪怕还没扫到歌，也要有入口（用户就是找不到入口才来问的）。
- * [extraFolders] 是扫描设置里配置的自定义文件夹：里面还没有歌时同样留一个入口，
- * 否则用户加完文件夹在曲库页看不到任何变化。
- */
 internal fun localFoldersOf(
     songs: List<Song>,
     downloadPath: String = downloadFolderPath(),
@@ -160,11 +146,11 @@ fun LibraryScreen(
     onBatchAddToQueue: (List<Song>) -> Unit = {},
     onRequestDelete: (List<Song>) -> Unit = {},
     onCloudDelete: (List<Song>) -> Unit = {},
-    /** 打开某个文件夹的二级页。 */
+
     onOpenFolder: (LocalFolder) -> Unit = {},
-    /** 底部让位：首页 Scaffold 的 bottomBar（播放条 + 导航条）已经算好的高度。 */
+
     bottomInset: Dp = 0.dp,
-    /** 横屏 / 挖孔 / 导航栏展开时的左右避让，与其它首页页面同一套来源。 */
+
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
@@ -174,24 +160,21 @@ fun LibraryScreen(
     val haptic = LocalHapticFeedback.current
 
     var tab by remember { mutableIntStateOf(selectedTab) }
-    // 本地曲库来自 LocalLibrary 的扫描缓存，不再由本页触发扫描。
+
     val localSongs by LocalLibrary.songs.collectAsState()
     var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
     var cloudLoading by remember { mutableStateOf(true) }
     var cloudSignal by remember { mutableIntStateOf(0) }
 
-    // 下载目录跟随「下载设置」，设置一改文件夹列表立即重算（标题与绝对路径同步）。
     val settings by MusicLibrary.settings.collectAsState()
     val downloadPath = remember(settings.downloadPath) { downloadFolderPath() }
-    // 隐藏状态：被隐藏的歌曲、被隐藏的文件夹（含其子目录）都不进任何本地列表。
+
     val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
     val visibleLocalSongs = remember(localSongs, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(localSongs, hiddenSongIds, hiddenFolderPaths)
     }
-    // 自定义文件夹（「扫描本地音乐」里加的 SAF 目录）即使一首歌都没扫到，也要在「文件夹」
-    // 里留出入口：路径与扫描时写进歌曲 `folderPath` 的坐标系一致（`customFolderDisplayPath`
-    // 与 `LocalLibrary.treeRootPath` 是同一套换算）。
+
     val customFolderPaths = remember(settings.scanFolders) {
         settings.scanFolders.mapNotNull { raw ->
             customFolderDisplayPath(raw)
@@ -204,7 +187,7 @@ fun LibraryScreen(
         localFoldersOf(visibleLocalSongs, downloadPath, customFolderPaths)
             .filterNot { HiddenLibrary.isFolderHidden(it.path, hiddenFolderPaths) }
     }
-    // 文件夹卡片与其它页面共用同一套玻璃参数（卡片不透明度 + 卡片模糊度）。
+
     val folderCardShape = rememberSquircleShape(20.dp)
     val folderCardColors = cardGlassColors()
 
@@ -221,7 +204,6 @@ fun LibraryScreen(
         }
     }
 
-    // 读取权限在「设置 → 扫描本地音乐」里按需申请，本页不做任何权限或扫描动作。
     LaunchedEffect(cloudSignal, WebDavApi.configured()) {
         cloudLoading = true
         val result = WebDavApi.listSongs()
@@ -243,13 +225,14 @@ fun LibraryScreen(
         if (loaded != null) WebDavApi.enrichSongs(loaded) { cloudSongs = it }
     }
 
-    // 本地与云端各自独立的排序方式，互不影响；状态由首页顶栏统一持有。
-    val sortedLocalSongs = remember(visibleLocalSongs, localSortKey, localSortDescending) {
-        visibleLocalSongs.sortedForLibrary(localSortKey, localSortDescending)
+    val localIndex = remember(visibleLocalSongs, localSortKey, localSortDescending) {
+        visibleLocalSongs.sortedForLibraryIndexed(localSortKey, localSortDescending)
     }
-    val sortedCloudSongs = remember(cloudSongs, cloudSortKey, cloudSortDescending) {
-        cloudSongs.sortedForLibrary(cloudSortKey, cloudSortDescending)
+    val cloudIndex = remember(cloudSongs, cloudSortKey, cloudSortDescending) {
+        cloudSongs.sortedForLibraryIndexed(cloudSortKey, cloudSortDescending)
     }
+    val sortedLocalSongs = localIndex.songs
+    val sortedCloudSongs = cloudIndex.songs
     val songs = when (tab) {
         0 -> sortedLocalSongs
         1 -> sortedCloudSongs
@@ -257,7 +240,6 @@ fun LibraryScreen(
     }
     val libraryColumns = songColumns()
 
-    // 选择态独立于「已选中集合」：取消最后一个勾选时停留在选择态，操作条置灰而不是退出。
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val multiSelect = selecting
@@ -298,7 +280,7 @@ fun LibraryScreen(
                             exitSelect()
                         },
                     )
-                    // 隐藏只对本地歌曲开放：云端歌曲没有本地文件，隐藏没有意义。
+
                     if (tab == 0) {
                         add(
                             SelectionAction(
@@ -344,7 +326,6 @@ fun LibraryScreen(
         backdrop = rememberPopupBackdrop(),
     )
 
-    // 隐藏歌曲：应用内不再显示，可在「本地曲库 → 隐藏」里恢复。
     ConfirmDialog(
         show = confirmHideSongs,
         title = "隐藏歌曲",
@@ -360,7 +341,6 @@ fun LibraryScreen(
         backdrop = rememberPopupBackdrop(),
     )
 
-    // 隐藏文件夹：文件夹本身与它下面的所有歌曲一起隐藏。
     val folderToHide = hideFolderTarget
     ConfirmDialog(
         show = folderToHide != null,
@@ -379,7 +359,6 @@ fun LibraryScreen(
     val ownScrollBehavior = MiuixScrollBehavior()
     val resolvedScrollBehavior = scrollBehavior ?: ownScrollBehavior
 
-    // 排序 / 切页：内容整体换序，走统一状态机的淡入（与歌单页同一套时长与缓动）。
     val pageFade = rememberContentFade(emptyList<Song>())
     LaunchedEffect(tab) {
         pageFade.blink()
@@ -390,13 +369,12 @@ fun LibraryScreen(
             state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
-                // 左右避让（横屏导航栏 / 挖孔 / 分屏）：放在列表外侧，滚动区域本身
-                // 也不再伸进被遮挡的那条边，条目不会贴着挖孔或滑到导航栏底下。
+
                 .padding(start = contentStartInset, end = contentEndInset)
                 .clipToBounds()
                 .contentFade(pageFade),
             beyondViewportPageCount = 1,
-            // 首页态的横向手势归外层四个 tab 的 pager；本地/云端/文件夹切页只走 TabRow。
+
             userScrollEnabled = false,
         ) { page ->
             val pageSongs = when (page) {
@@ -404,22 +382,36 @@ fun LibraryScreen(
                 1 -> sortedCloudSongs
                 else -> emptyList()
             }
+            val pageIndex = when (page) {
+                0 -> localIndex
+                1 -> cloudIndex
+                else -> null
+            }
+            val pageSortKey = if (page == 1) cloudSortKey else localSortKey
+            val pageSortDescending = if (page == 1) cloudSortDescending else localSortDescending
+
+            val showAlphabetIndex = page <= 1 &&
+                libraryColumns == 1 &&
+                pageSortKey.hasAlphabetSections &&
+                pageSongs.isNotEmpty() &&
+                !multiSelect
+            val alphabetSections = remember(pageSortDescending) {
+                if (pageSortDescending) AlphabetSections.asReversed() else AlphabetSections
+            }
+
+            val rowEndInset = if (libraryColumns == 1) AlphabetSideBarWidth else 0.dp
             val pageLoading = page == 1 && cloudLoading
-            // 删除全部歌曲时先渐隐旧列表，再切到空状态（统一状态机的基准行为）。
+
             val listFade = rememberContentFade(pageSongs)
             val visibleSongs = listFade.shown
-            // 只有「列表变空」才需要渐隐快照。换序（排序 / 过滤）必须与列表重建在同一帧生效：
-            // 数据晚一帧到达时，LazyColumn 会按 key 把旧首项锚定到新下标（≠0），contentPadding
-            // 里那段顶栏高度被跳过，条目直接画到 y=0 —— 就是排序后穿到标题上的那一帧。
+
             val rows = if (pageSongs.isNotEmpty()) pageSongs else visibleSongs
             val listSignature = when (page) {
                 0 -> "local-${localSortKey.ordinal}-$localSortDescending"
                 1 -> "cloud-${cloudSortKey.ordinal}-$cloudSortDescending"
                 else -> "folders"
             }
-            // 换序时列表状态是新建的（停在第 0 项），顶栏却还停在上一次的折叠量上，
-            // 于是新列表会先按折叠后的顶栏高度画一帧（条目顶到状态栏）。
-            // 归位必须发生在测量之前，所以放进 SideEffect（LaunchedEffect 已经画过一帧了）。
+
             var appliedSignature by remember { mutableStateOf(listSignature) }
             SideEffect {
                 if (appliedSignature != listSignature) {
@@ -430,51 +422,77 @@ fun LibraryScreen(
             }
             Box(modifier = Modifier.fillMaxSize().contentFade(listFade)) {
                 key(listSignature) {
-                    LazyColumn(
-                        state = rememberLazyListState(),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .overScrollVertical(onOffsetChanged = { offset ->
-                                resolvedScrollBehavior.state.overscrollOffset = offset
-                            })
-                            .nestedScroll(resolvedScrollBehavior.nestedScrollConnection)
-                            .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
-                        contentPadding = PaddingValues(
-                            top = topInset,
-                            // 底部让位由首页 Scaffold 算好（播放条 + 导航条），这里只补 12dp 呼吸。
-                            bottom = bottomInset + LibraryBottomGap,
-                        ),
-                    ) {
-                        if (page == 2) {
-                            folderPage(
-                                folders = folders,
-                                cardShape = folderCardShape,
-                                cardColors = folderCardColors,
-                                onOpenFolder = onOpenFolder,
-                                onLongPressFolder = { hideFolderTarget = it },
-                            )
-                        } else {
-                            libraryPage(
-                                page = page,
-                                songs = rows,
-                                loading = pageLoading,
-                                columns = libraryColumns,
-                                multiSelect = multiSelect,
-                                selectedIds = selectedIds,
-                                onToggleSelect = { song ->
-                                    selectedIds = if (song.id in selectedIds) {
-                                        selectedIds - song.id
-                                    } else {
-                                        selectedIds + song.id
-                                    }
+                    val pageListState = rememberLazyListState()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = pageListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .overScrollVertical(onOffsetChanged = { offset ->
+                                    resolvedScrollBehavior.state.overscrollOffset = offset
+                                })
+                                .nestedScroll(resolvedScrollBehavior.nestedScrollConnection)
+                                .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                            contentPadding = PaddingValues(
+                                top = topInset,
+
+                                bottom = bottomInset + LibraryBottomGap,
+                            ),
+                        ) {
+                            if (page == 2) {
+                                folderPage(
+                                    folders = folders,
+                                    cardShape = folderCardShape,
+                                    cardColors = folderCardColors,
+                                    onOpenFolder = onOpenFolder,
+                                    onLongPressFolder = { hideFolderTarget = it },
+                                )
+                            } else {
+                                libraryPage(
+                                    page = page,
+                                    songs = rows,
+                                    loading = pageLoading,
+                                    columns = libraryColumns,
+                                    endInset = rowEndInset,
+                                    multiSelect = multiSelect,
+                                    selectedIds = selectedIds,
+                                    onToggleSelect = { song ->
+                                        selectedIds = if (song.id in selectedIds) {
+                                            selectedIds - song.id
+                                        } else {
+                                            selectedIds + song.id
+                                        }
+                                    },
+                                    onPlay = onPlay,
+                                    onMore = onMore,
+                                    onLongPress = { song ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selecting = true
+                                        selectedIds = selectedIds + song.id
+                                    },
+                                )
+                            }
+                        }
+                        if (showAlphabetIndex && pageIndex != null) {
+                            AlphabetSideBar(
+                                sectionIndexMap = pageIndex.sectionIndexMap,
+                                itemCount = rows.size,
+                                scrollStateKey = pageListState,
+                                isAtTarget = { target ->
+                                    pageListState.firstVisibleItemIndex == target &&
+                                        pageListState.firstVisibleItemScrollOffset == 0
                                 },
-                                onPlay = onPlay,
-                                onMore = onMore,
-                                onLongPress = { song ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    selecting = true
-                                    selectedIds = selectedIds + song.id
-                                },
+                                canScrollBackward = { pageListState.canScrollBackward },
+                                scrollToItem = { target -> pageListState.scrollToItem(target) },
+                                scrollBehavior = resolvedScrollBehavior,
+                                sections = alphabetSections,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(
+                                        top = topInset,
+                                        bottom = bottomInset + LibraryBottomGap,
+                                        end = 2.dp,
+                                    ),
                             )
                         }
                     }
@@ -514,6 +532,7 @@ private fun LazyListScope.libraryPage(
     songs: List<Song>,
     loading: Boolean,
     columns: Int,
+    endInset: Dp,
     multiSelect: Boolean,
     selectedIds: Set<String>,
     onToggleSelect: (Song) -> Unit,
@@ -527,14 +546,13 @@ private fun LazyListScope.libraryPage(
             songs.chunked(columns),
             key = { _, group -> "$page-${group.first().id}" },
         ) { groupIndex, group ->
-            // 曲库两页的条目点击补上触感反馈（此前只有长按与顶栏有，点歌是静默的）。
+
             val haptic = LocalHapticFeedback.current
             SongPairRow(
                 pair = group,
                 startIndex = groupIndex * columns,
                 columns = columns,
-                // 排序的位置变化统一交给 ContentFade 整页淡入；
-                // 这里的 item 级 fadeOut 会让旧项在离屏位置继续绘制，穿出列表边界并与新项重叠。
+
             ) { index, song ->
                 TrackRow(
                     song = song,
@@ -555,7 +573,7 @@ private fun LazyListScope.libraryPage(
                     contentPadding = if (columns >= 2) {
                         PaddingValues(vertical = 8.dp)
                     } else {
-                        PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                        PaddingValues(start = 16.dp, top = 8.dp, end = endInset, bottom = 8.dp)
                     },
                 )
             }
@@ -563,7 +581,6 @@ private fun LazyListScope.libraryPage(
     }
 }
 
-/** 「文件夹」页：标题 + 绝对路径，点进二级页；长按弹「隐藏文件夹」。下载文件夹单独换图标与标题。 */
 @OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.folderPage(
     folders: List<LocalFolder>,

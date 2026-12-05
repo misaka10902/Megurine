@@ -13,7 +13,6 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** GitHub release 中与应用更新相关的字段。 */
 data class UpdateInfo(
     val version: String,
     val releaseName: String,
@@ -31,10 +30,6 @@ sealed interface UpdateCheckResult {
     data class Failed(val message: String) : UpdateCheckResult
 }
 
-/**
- * 版本阶段。rank 用于「数字相同」时的排序：release > rc > beta。
- * OTHER 表示 miku / rin 等自定义后缀，不参与阶段排序，交由 release 列表顺序决定。
- */
 private enum class VersionStage(val rank: Int, val label: String) {
     OTHER(0, ""),
     BETA(1, "Beta"),
@@ -42,17 +37,15 @@ private enum class VersionStage(val rank: Int, val label: String) {
     RELEASE(3, ""),
 }
 
-/** 自定义后缀展示形式：miku → Miku、rin → Rin。 */
 private fun String.toLabel(): String = lowercase().replaceFirstChar { it.uppercase() }
 
-/** 解析后的版本：数字段 + 阶段 + 阶段序号（rc2 的 2）+ 自定义后缀原文。 */
 private data class AppVersion(
     val numbers: List<Int>,
     val stage: VersionStage = VersionStage.RELEASE,
     val stageIndex: Int = 0,
     val suffix: String = "",
 ) {
-    /** 应用内展示：2.0.0 / 2.0.0 RC / 2.0.0 RC1 / 2.0.0 Beta / 2.0.0 Miku */
+
     val display: String
         get() {
             val base = numbers.joinToString(".")
@@ -65,7 +58,7 @@ private data class AppVersion(
 }
 
 object UpdateChecker {
-    // 用 releases 列表而非 /latest：/latest 会跳过 pre-release，取不到「开发版」更新。
+
     private const val RELEASES_API =
         "https://api.github.com/repos/misaka10902/Megurine/releases?per_page=10"
     private const val USER_AGENT = "Megurine-Android"
@@ -73,14 +66,11 @@ object UpdateChecker {
     private const val PREFS_NAME = "music_prefs"
     private const val KEY_INCLUDE_PRERELEASE = "update_include_prerelease"
 
-    // 下载是长连接流式写入，比普通接口更需要宽容的读/写超时。
     private const val DOWNLOAD_IO_TIMEOUT_MS = 30_000
 
-    /** X.X.X 至少一段小数；后缀允许空格 / - / _ / . 分隔。 */
     private val VERSION_PATTERN =
         Regex("""(\d+(?:\.\d+)+)(?:[\s\-_.]?([A-Za-z][A-Za-z0-9.]*))?""")
 
-    /** APK 文件名 / 构建标识，不是版本语义，解析到就忽略。 */
     private val IGNORED_SUFFIXES = setOf(
         "arm", "arm64", "arm64v8a", "armeabi", "v7a", "v8a", "x86", "x86_64",
         "universal", "release", "debug", "signed", "unsigned", "apk", "all", "android",
@@ -97,7 +87,6 @@ object UpdateChecker {
             .apply()
     }
 
-    /** 与检查共用同一个 OkHttp 单例（连接池 / 重定向配置），只加长下载超时。 */
     private val downloadClient: OkHttpClient by lazy {
         HttpClient.clientFor(
             readMs = DOWNLOAD_IO_TIMEOUT_MS,
@@ -130,8 +119,7 @@ object UpdateChecker {
         ) ?: return@withContext UpdateCheckResult.Failed("网络连接失败")
 
         try {
-            // releases 按发布时间倒序。全部非 draft 条目都要保留：
-            // 数字相同且带自定义后缀时，需要靠「当前版本在列表中的位置」判断新旧。
+
             val releases = JSONArray(body)
             val entries = mutableListOf<ReleaseEntry>()
             for (i in 0 until releases.length()) {
@@ -154,7 +142,7 @@ object UpdateChecker {
                 }
                 val tag = candidate.optString("tag_name").orEmpty()
                 val releaseName = candidate.optString("name").orEmpty()
-                // tag 是版本判断的唯一基准：release 名称与 APK 文件名都只是展示信息。
+
                 val version = parseVersion(tag) ?: continue
                 entries += ReleaseEntry(
                     index = i,
@@ -169,8 +157,6 @@ object UpdateChecker {
                 )
             }
 
-            // 测试版开关打开时优先取 prerelease 条目；没有测试版才回退到稳定版。
-            // 开关关闭时只取稳定版。两者都要求有可下载的 APK。
             val downloadable = entries.filter { it.downloadUrl.isNotBlank() }
             val selected = if (includePrerelease) {
                 downloadable.firstOrNull { it.isPrerelease }
@@ -190,15 +176,11 @@ object UpdateChecker {
                 isPrerelease = selected.isPrerelease,
             )
 
-            // 9.9.9.9 是内部测试版本号，任何正式 release 都提示更新，便于验证流程。
             if (currentVersion == "9.9.9.9") return@withContext UpdateCheckResult.Available(info)
 
             val current = parseVersion(currentVersion)
                 ?: return@withContext UpdateCheckResult.Available(info)
 
-            // 测试版通道：自定义后缀（Kaito / Miku 等）无法按阶段或发布时间比新旧，
-            // 而测试版通常排在正式版之后，交给 hasUpdate 会误判为「无需更新」。
-            // 这里按「数字版本不低于当前且不是同一个版本」直接推送。
             if (includePrerelease && selected.isPrerelease) {
                 val byNumbers = compareNumbers(selected.version.numbers, current.numbers)
                 if (byNumbers > 0 || (byNumbers == 0 && !sameVersion(selected.version, current))) {
@@ -217,13 +199,6 @@ object UpdateChecker {
         }
     }
 
-    /**
-     * 是否应推送更新：
-     * 1. 先比数字段，不同即按大小；
-     * 2. 数字相同时按 release > rc > beta 排序（同阶段再比 rc2 / beta2 的序号）；
-     * 3. 任一方是 miku / rin 等自定义后缀时，改用 release 列表顺序：
-     *    候选排在当前版本之前（索引更小）说明更新，否则不推送。
-     */
     private fun hasUpdate(
         remote: ReleaseEntry,
         current: AppVersion,
@@ -243,7 +218,6 @@ object UpdateChecker {
             }
         }
 
-        // 语义上分不出新旧（同版本，或含自定义后缀）：交给发布时间顺序。
         val currentEntry = entries.firstOrNull { sameVersion(it.version, current) } ?: return false
         return remote.index < currentEntry.index
     }
@@ -264,7 +238,6 @@ object UpdateChecker {
             a.stageIndex == b.stageIndex &&
             a.suffix.equals(b.suffix, ignoreCase = true)
 
-    /** 从 release tag 中解析出版本；解析不出返回 null。 */
     private fun parseVersion(source: String): AppVersion? {
         if (source.isBlank()) return null
         val match = VERSION_PATTERN.find(source) ?: return null
@@ -288,7 +261,6 @@ object UpdateChecker {
         }
     }
 
-    /** 通过镜像站下载 APK 到公共 Download 目录，返回可供安装的 content Uri。 */
     suspend fun download(
         context: Context,
         url: String,
