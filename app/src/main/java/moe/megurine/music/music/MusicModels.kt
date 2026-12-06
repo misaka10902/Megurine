@@ -13,11 +13,16 @@ data class Song(
     val artistIds: List<String> = emptyList(),
     val popularity: Int = 0,
 
-    
     val albumId: String = "",
 
     val localUri: String = "",
     val remotePath: String = "",
+
+    val folderPath: String = "",
+
+    val fileSizeBytes: Long = 0L,
+
+    val addedAtMs: Long = 0L,
 ) {
     val isLocal: Boolean get() = localUri.isNotBlank()
     val isBili: Boolean get() = source == StreamApi.BILI_SOURCE
@@ -75,7 +80,10 @@ data class MusicSettings(
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
+    val coverRotate: Boolean = false,
     val lyricCentered: Boolean = true,
+    val immersiveCover: Boolean = false,
+    val coverFlipAnimation: Boolean = false,
 
     val lyricSwitchOnTap: Boolean = false,
     val playerBackground: String = "blur",
@@ -88,14 +96,24 @@ data class MusicSettings(
     val showLyricRoman: Boolean = false,
 
     val playBarLyrics: Boolean = false,
+    val playBarLyricsTranslation: Boolean = false,
     val advancedMaterial: Boolean = true,
+
+    val dynamicColor: Boolean = false,
+
+    val dynamicColorSource: String = DYNAMIC_COLOR_SOURCE_ARTWORK,
+
+    val predictiveBack: Boolean = false,
     val audioFade: Boolean = true,
+
+    val volumeBalance: Boolean = false,
+
     val audioFocus: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
     val searchSource: String = SEARCH_SOURCE_NETEASE,
     val showSourceTags: Boolean = true,
-    val biliEnabled: Boolean = true,
+    val biliEnabled: Boolean = false,
     val biliKeywords: String = "高品质 原曲",
     val biliLyrics: Boolean = false,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
@@ -110,6 +128,12 @@ data class MusicSettings(
     val webdavUsername: String = "",
     val webdavPassword: String = "",
     val webdavCacheWhileListening: Boolean = false,
+
+    val skipShortAudio: Boolean = true,
+
+    val shortAudioMinSeconds: Int = 30,
+
+    val scanFolders: List<String> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_API_BASE = "https://music-api.gdstudio.xyz/api.php"
@@ -125,8 +149,15 @@ data class MusicSettings(
         const val DOWNLOAD_NAME_SONG = "song"
         const val CONTROLLER_ICON_FAVORITE = "favorite"
         const val CONTROLLER_ICON_CLOSE = "close"
+        const val DYNAMIC_COLOR_SOURCE_ARTWORK = "artwork"
+        const val DYNAMIC_COLOR_SOURCE_DESKTOP = "desktop"
+        val DYNAMIC_COLOR_SOURCES = listOf(
+            DYNAMIC_COLOR_SOURCE_ARTWORK,
+            DYNAMIC_COLOR_SOURCE_DESKTOP,
+        )
+        val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
         const val DEFAULT_BUFFER_WAIT_SECONDS = 30
-        
+
         val BUFFER_WAIT_OPTIONS = listOf(10, 15, 30, 45, 60)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)
         val PLAYBACK_SPEED_LABELS = listOf("0.5×", "0.75×", "1×", "1.5×", "2×")

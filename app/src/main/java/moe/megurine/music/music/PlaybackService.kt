@@ -94,6 +94,7 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         updateCustomLayout()
+
         serviceScope.launch {
             while (isActive) {
                 delay(1_000)
@@ -102,11 +103,17 @@ class PlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
-            var lastPrecision = MusicLibrary.settings.value.highPrecisionOutput
+            val initial = MusicLibrary.settings.value
+            var lastPrecision = initial.highPrecisionOutput
+            var lastBalance = initial.volumeBalance
             MusicLibrary.settings.collect { settings ->
                 if (settings.highPrecisionOutput != lastPrecision) {
                     lastPrecision = settings.highPrecisionOutput
                     rebuildPlayer(settings.highPrecisionOutput)
+                }
+                if (settings.volumeBalance != lastBalance) {
+                    lastBalance = settings.volumeBalance
+                    PlaybackController.onVolumeBalanceChanged(settings.volumeBalance)
                 }
             }
         }
@@ -132,7 +139,6 @@ class PlaybackService : MediaSessionService() {
         PlaybackController.attach(exo)
     }
 
-    
     private fun createExo(highPrecision: Boolean): ExoPlayer {
         val mediaSourceFactory = ProgressiveMediaSource.Factory(
             MediaCache.dataSourceFactory(this),
@@ -175,8 +181,6 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
     }
-
-
 
     private fun rebuildPlayer(highPrecision: Boolean) {
         val oldExo = player ?: return
@@ -413,11 +417,17 @@ private class AudioOnlyRenderersFactory(
         textRendererOutput: TextOutput,
         metadataRendererOutput: MetadataOutput,
     ): Array<Renderer> {
-        val sinkBuilder = DefaultAudioSink.Builder(context)
-        if (highPrecision) {
 
+        val sinkBuilder = DefaultAudioSink.Builder(context)
+            .setAudioProcessorChain(
+                PcmPlaybackProcessorChain(
+                    gain = {
+                        if (MusicLibrary.settings.value.volumeBalance) ReplayGainState.multiplier else 1f
+                    },
+                ),
+            )
+        if (highPrecision) {
             sinkBuilder
-                .setAudioProcessorChain(PcmPlaybackProcessorChain())
                 .setEnableFloatOutput(true)
                 .setEnableAudioOutputPlaybackParameters(false)
                 .setAudioOutputProvider(
@@ -439,8 +449,6 @@ private class AudioOnlyRenderersFactory(
         )
     }
 }
-
-
 
 @UnstableApi
 private class HighPrecisionAudioOutputProvider(

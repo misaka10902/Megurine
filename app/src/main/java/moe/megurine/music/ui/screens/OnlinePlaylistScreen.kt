@@ -43,11 +43,11 @@ import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
 import moe.megurine.music.ui.components.RefreshIndicator
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -56,10 +56,10 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Item
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Play
-import top.yukonga.miuix.kmp.icon.glass.More
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal suspend fun saveOnlinePlaylistToLibrary(
@@ -125,7 +125,7 @@ fun OnlinePlaylistScreen(
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
         songs = info.songs
-        
+
         if (fromTrendRanking && info.songs.isNotEmpty()) {
             TrendStore.markRankingSongs(info.songs.map { it.id })
         }
@@ -174,10 +174,10 @@ fun OnlinePlaylistScreen(
                     floating = true,
                 ),
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Glass.More,
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多操作",
-                    modifier = Modifier.size(23.dp).glassPopupAnchorContent(menuAnchor),
+                    modifier = Modifier.glassPopupAnchorContent(menuAnchor),
                     tint = scheme.onSurface,
                 )
             }
@@ -189,19 +189,13 @@ fun OnlinePlaylistScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (coverUrl == null) {
-                    EmptyCoverCard(
-                        icon = MiuixIcons.Glass.Item,
-                        iconAlpha = 0.35f,
-                    )
-                } else {
-                    NetCover(
-                        url = coverUrl,
-                        modifier = Modifier.size(96.dp),
-                        corner = 22.dp,
-                        maxSize = CoverSize.SMALL.decode,
-                    )
-                }
+
+                NetCover(
+                    url = coverUrl,
+                    modifier = Modifier.size(96.dp),
+                    corner = 18.dp,
+                    maxSize = CoverSize.SMALL.decode,
+                )
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = name,
@@ -215,8 +209,8 @@ fun OnlinePlaylistScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (loading) "正在加载" else "${songs.size} 首歌曲",
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 13.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -250,9 +244,9 @@ fun OnlinePlaylistScreen(
                         onClick = { onPlay(songs, index) },
                         onMore = { onMore(song) },
                         contentPadding = if (columns == 2) {
-                            PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            PaddingValues(vertical = 8.dp)
                         } else {
-                            PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                            PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                         },
                     )
                 }
@@ -264,20 +258,19 @@ fun OnlinePlaylistScreen(
         expanded = menuExpanded,
         anchor = menuAnchor,
         anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Glass.More,
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.More,
                 contentDescription = null,
-                modifier = Modifier.size(23.dp),
                 tint = scheme.onSurface,
             )
         },
         backdrop = backdrop,
         onDismiss = { menuExpanded = false },
         items = listOf(
-            GlassMenuEntry(label = "播放全部", icon = MiuixIcons.Glass.Play) {
+            GlassMenuEntry(label = "播放全部", icon = MiuixIcons.Symbol.Play.toImageVector()) {
                 if (songs.isNotEmpty()) onPlay(songs, 0)
             },
-            GlassMenuEntry(label = "添加歌单", icon = MiuixIcons.Glass.Add) {
+            GlassMenuEntry(label = "添加歌单", icon = MiuixIcons.Symbol.Add.toImageVector()) {
                 addToLibrary()
             },
         ),

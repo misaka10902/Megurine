@@ -132,7 +132,7 @@ object MetadataEditBridge {
 
     private fun grantUri(context: Context, packageName: String, uri: Uri?) {
         if (uri == null) return
-        runCatching { context.grantUriPermission(packageName, uri, URI_GRANT_FLAGS) }
+        val _ = runCatching { context.grantUriPermission(packageName, uri, URI_GRANT_FLAGS) }
     }
 
     private fun Intent.putTrackExtras(

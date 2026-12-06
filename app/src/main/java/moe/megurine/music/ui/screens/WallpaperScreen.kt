@@ -31,6 +31,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -60,7 +61,7 @@ fun WallpaperScreen(
     }
 
     DetailPage(
-        title = "更换背景",
+        title = "更换壁纸",
         subtitle = "建议配合调整显示模式使视觉效果更佳",
         onBack = onBack,
         backdrop = backdrop,
@@ -82,8 +83,13 @@ fun WallpaperScreen(
                         onClick = { picker.launch("image/*") },
                     )
                     if (state.hasImage) {
+                        SwitchPreference(
+                            title = "关闭壁纸",
+                            checked = !state.enabled,
+                            onCheckedChange = { WallpaperManager.setEnabled(!it) },
+                        )
                         BasicComponent(
-                            title = "删除壁纸",
+                            title = "移除壁纸",
                             titleColor = BasicComponentDefaults.titleColor(color = scheme.primary),
                             onClick = { showDeleteDialog = true },
                         )
@@ -148,6 +154,7 @@ fun WallpaperScreen(
         title = "移除壁纸",
         summary = "是否确认移除壁纸？",
         confirmText = "移除",
+        destructive = true,
         onConfirm = {
             showDeleteDialog = false
             WallpaperManager.clear()

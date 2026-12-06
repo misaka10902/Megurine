@@ -1,11 +1,13 @@
 package moe.megurine.music.ui.effects.miuix
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -13,10 +15,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.music.WallpaperState
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.blur.blur
@@ -25,31 +30,37 @@ import top.yukonga.miuix.kmp.squircle.addSquircleRect
 import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@Composable
-fun cardGlassEnabled(): Boolean {
+@Immutable
+data class CardGlassStyle(
+    val enabled: Boolean,
+    val alpha: Float,
+    val blurPx: Float,
+)
 
-    val hasImage by WallpaperManager.hasImageFlow.collectAsState(
-        initial = WallpaperManager.state.value.hasImage,
+private fun cardGlassStyleOf(state: WallpaperState): CardGlassStyle = if (!state.showing) {
+    CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f)
+} else {
+    CardGlassStyle(
+        enabled = true,
+        alpha = state.cardOpacity.coerceIn(WallpaperManager.MIN_CARD_OPACITY, 1f),
+        blurPx = state.cardBlur.coerceIn(0f, WallpaperManager.MAX_CARD_BLUR),
     )
-    return hasImage
+}
+
+val LocalCardGlassStyle = staticCompositionLocalOf<State<CardGlassStyle>> {
+    mutableStateOf(CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f))
 }
 
 @Composable
-fun cardGlassAlpha(): Float {
-    val opacity by WallpaperManager.cardOpacityFlow.collectAsState(
-        initial = WallpaperManager.state.value.cardOpacity,
-    )
-    if (!cardGlassEnabled()) return 1f
-    return opacity.coerceIn(WallpaperManager.MIN_CARD_OPACITY, 1f)
-}
-
-@Composable
-private fun cardBlurPx(): Float {
-    val blur by WallpaperManager.cardBlurFlow.collectAsState(
-        initial = WallpaperManager.state.value.cardBlur,
-    )
-    if (!cardGlassEnabled()) return 0f
-    return blur.coerceIn(0f, WallpaperManager.MAX_CARD_BLUR)
+fun rememberCardGlassStyleState(): State<CardGlassStyle> {
+    val style = remember { mutableStateOf(cardGlassStyleOf(WallpaperManager.state.value)) }
+    LaunchedEffect(Unit) {
+        WallpaperManager.state
+            .map { cardGlassStyleOf(it) }
+            .distinctUntilChanged()
+            .collect { style.value = it }
+    }
+    return style
 }
 
 private class SquircleOutlineShape(
@@ -83,17 +94,16 @@ fun rememberSquircleShape(cornerRadius: Dp): Shape {
 
 @Composable
 fun Modifier.cardGlass(shape: Shape): Modifier {
-    val alpha = cardGlassAlpha()
-    val blurPx = cardBlurPx()
+    val style = LocalCardGlassStyle.current.value
     val scheme = MiuixTheme.colorScheme
     val backdrop = LocalActiveBackdrop.current
     val advanced = LocalAdvancedMaterialEnabled.current
-    val tint = scheme.surfaceContainer.copy(alpha = alpha)
-    return if (advanced && backdrop != null && blurPx > 0.01f) {
+    val tint = scheme.surfaceContainer.copy(alpha = style.alpha)
+    return if (advanced && backdrop != null && style.blurPx > 0.01f) {
         this.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
-            effects = { blur(blurPx) },
+            effects = { blur(style.blurPx) },
             onDrawSurface = { drawRect(color = tint) },
         )
     } else {
@@ -102,7 +112,7 @@ fun Modifier.cardGlass(shape: Shape): Modifier {
 }
 
 @Composable
-fun cardGlassColors(): CardColors = if (cardGlassEnabled()) {
+fun cardGlassColors(): CardColors = if (LocalCardGlassStyle.current.value.enabled) {
     CardDefaults.defaultColors(
         color = Color.Transparent,
         contentColor = MiuixTheme.colorScheme.onSurfaceContainer,

@@ -64,3 +64,4 @@ Melox-main/
 *.zip
 *.apk
 release/
+dist/

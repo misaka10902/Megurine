@@ -15,7 +15,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,9 +31,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.megurine.music.ui.utils.rememberSetting
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object CoverLoader {
@@ -50,8 +51,6 @@ object CoverLoader {
 
     private val resolved = ConcurrentHashMap<String, String>()
 
-    
-    
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
@@ -69,7 +68,7 @@ object CoverLoader {
             if (locks.size > 1024) locks.clear()
             val mutex = locks.computeIfAbsent(k) { Mutex() }
             mutex.withLock {
-                
+
                 if (pinned) pinnedCache[k]?.let { return@withLock it }
                 memory.get(k)?.let { return@withLock it }
 
@@ -109,8 +108,6 @@ object CoverLoader {
         resolved.clear()
     }
 
-
-
     private fun canonical(url: String): String {
         if (!url.contains("types=pic", ignoreCase = true)) return url
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
@@ -137,13 +134,12 @@ object CoverLoader {
         return real
     }
 
-    
     private fun readDisk(cacheKey: String, maxSize: Int): ImageBitmap? {
         val file = diskFile(cacheKey)
         if (!file.isFile || file.length() <= 0L) return null
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
 
-        runCatching { file.setLastModified(System.currentTimeMillis()) }
+        val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
         return decodeBytes(bytes, maxSize)
     }
 
@@ -156,17 +152,15 @@ object CoverLoader {
             url, 10_000, 15_000,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
         ) ?: return null
-        
+
         val image = decodeBytes(bytes, maxSize) ?: return null
         writeDisk(cacheKey, bytes)
         pruneDisk()
         return image
     }
 
-    
-    
     private fun writeDisk(cacheKey: String, bytes: ByteArray) {
-        runCatching {
+        val _ = runCatching {
             val target = diskFile(cacheKey)
             val tmp = java.io.File(target.parentFile, target.name + ".tmp")
             tmp.writeBytes(bytes)
@@ -191,7 +185,7 @@ object CoverLoader {
             .apply { if (!exists()) mkdirs() }
 
     private fun pruneDisk() {
-        runCatching {
+        val _ = runCatching {
             val files = diskDir().listFiles()?.sortedBy { it.lastModified() } ?: return
             var total = files.sumOf { it.length() }
             var count = files.size
@@ -249,8 +243,8 @@ fun NetCover(
     maxSize: Int = CoverSize.MEDIUM.decode,
     pinned: Boolean = false,
 ) {
-    val settings by MusicLibrary.settings.collectAsState()
-    val radius = corner ?: settings.coverCornerRadius.dp
+
+    val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
     val cachedInitial = remember(url, maxSize, pinned) {
         url?.let { CoverLoader.cached(it, maxSize, pinned) }
@@ -260,8 +254,7 @@ fun NetCover(
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
     LaunchedEffect(url, maxSize, pinned) {
         if (image != null || url == null) return@LaunchedEffect
-        
-        
+
         repeat(2) { attempt ->
             if (attempt > 0) kotlinx.coroutines.delay(400L)
             val loaded = CoverLoader.cached(url, maxSize, pinned)
@@ -281,7 +274,7 @@ fun NetCover(
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.OverseasMusic,
+            imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize(0.46f)

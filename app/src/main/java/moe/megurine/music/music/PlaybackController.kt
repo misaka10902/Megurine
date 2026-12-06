@@ -32,12 +32,15 @@ data class PlaybackUiState(
     val isLoading: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val positionUpdateElapsedRealtimeMs: Long = 0L,
     val queue: List<Song> = emptyList(),
     val index: Int = -1,
+
+    val trackChangeDirection: Int = 1,
     val mode: PlayMode = PlayMode.ORDER,
     val volume: Float = 1f,
     val error: String? = null,
-    
+
     val radio: Boolean = false,
 ) {
     val hasSong: Boolean get() = song != null
@@ -49,9 +52,7 @@ object PlaybackController {
 
     private const val ERROR_RETRY_LIMIT = 3
 
-    
-    
-    private const val POSITION_JUMP_TOLERANCE_MS = 4_000L
+    private const val POSITION_JUMP_TOLERANCE_MS = 15_000L
     private const val POSITION_JUMP_FRESH_MS = 2_500L
     private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
 
@@ -67,6 +68,8 @@ object PlaybackController {
 
     private var liveLyricLines: List<LyricLine> = emptyList()
 
+    private var lastSyncedIndex = -1
+    private var trackDirection = 1
 
     private var bufferWatchSongId = ""
     private var bufferWatchStartMs = 0L
@@ -74,21 +77,20 @@ object PlaybackController {
 
     private var bufferWatchSongHasPlayed = false
 
-    
-    
     private var watchPosMs = -1L
     private var watchAtMs = 0L
     private var watchSuppressUntilMs = 0L
     private var jumpRecovering = false
-
+    private var jumpStrikes = 0
 
     private var errorRetryCount = 0
 
-    
     @Volatile private var uiPausePending = false
 
     private val _playBarLyric = MutableStateFlow("")
     val playBarLyric: StateFlow<String> = _playBarLyric
+    private val _playBarLyricTranslation = MutableStateFlow("")
+    val playBarLyricTranslation: StateFlow<String> = _playBarLyricTranslation
     private var liveLyricSongId: String = ""
     private var lastPublishedTitle: String? = null
     private var lyricLoadJob: Job? = null
@@ -128,6 +130,7 @@ object PlaybackController {
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !radioActive) {
                 _state.value.song?.let { MusicLibrary.addHistory(it) }
             }
+            refreshReplayGain(_state.value.song)
 
             _state.value.song?.takeIf { it.isCloud }?.let { song ->
                 scope.launch { WebDavApi.ensureOffline(HyperApp.instance, song) }
@@ -188,8 +191,12 @@ object PlaybackController {
         errorRetryCount = 0
         watchPosMs = -1L
         watchAtMs = 0L
-        restoreSession(exo)
-        if (radioActive) startRadio(ListenMoeController.state.value.station)
+        if (radioActive) {
+
+            startRadio(ListenMoeController.state.value.station)
+        } else if (!ListenMoeController.restorePersistedSession()) {
+            restoreSession(exo)
+        }
         sync()
         startTicker()
     }
@@ -197,7 +204,8 @@ object PlaybackController {
     fun detach(keepRadio: Boolean = false) {
         saveSession()
         if (!keepRadio) {
-            ListenMoeController.exit()
+
+            ListenMoeController.exit(keepSession = true)
             radioActive = false
         }
         AudioFocusMonitor.onPlaybackIntentChanged(false)
@@ -212,7 +220,6 @@ object PlaybackController {
 
     fun isAttached(): Boolean = player != null
 
-    
     fun audioSessionId(): Int = (player as? ExoPlayer)?.audioSessionId ?: 0
 
     fun saveSession(blocking: Boolean = false) {
@@ -265,6 +272,7 @@ object PlaybackController {
                             it.copy(
                                 positionMs = (raw + radioOffsetMs).coerceAtLeast(0L),
                                 durationMs = song?.durationMs?.takeIf { d -> d > 0L } ?: it.durationMs,
+                                positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                             )
                         }
                     }
@@ -276,6 +284,7 @@ object PlaybackController {
                         it.copy(
                             positionMs = p.currentPosition.coerceAtLeast(0L),
                             durationMs = p.duration.safeDuration(it.durationMs),
+                            positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                         )
                     }
                     publishCurrentLyric()
@@ -292,12 +301,6 @@ object PlaybackController {
         bufferWatchFired = false
     }
 
-    
-
-
-
-
-
     private fun watchPositionJump(p: Player) {
         val now = SystemClock.elapsedRealtime()
         val pos = p.currentPosition.coerceAtLeast(0L)
@@ -310,9 +313,17 @@ object PlaybackController {
         val prev = watchPosMs
         val fresh = watchAtMs > 0L && now - watchAtMs <= POSITION_JUMP_FRESH_MS
         if (prev >= 0L && fresh && pos - prev > POSITION_JUMP_TOLERANCE_MS) {
-            recoverFromPositionJump(p, prev)
+
+            jumpStrikes++
+            if (jumpStrikes >= 2) {
+                jumpStrikes = 0
+                recoverFromPositionJump(p, prev)
+                return
+            }
+            watchAtMs = now
             return
         }
+        jumpStrikes = 0
         watchPosMs = pos
         watchAtMs = now
     }
@@ -325,8 +336,8 @@ object PlaybackController {
         watchAtMs = SystemClock.elapsedRealtime()
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
         invalidateCurrentCache(p)
+
         p.seekTo(resumeAt.coerceAtLeast(0L))
-        p.prepare()
         p.play()
         sync()
         scope.launch {
@@ -335,18 +346,11 @@ object PlaybackController {
         }
     }
 
-    
     private fun markExternalSeek(positionMs: Long) {
         watchPosMs = positionMs.coerceAtLeast(0L)
         watchAtMs = SystemClock.elapsedRealtime()
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
     }
-
-    
-
-
-
-
 
     private fun invalidateCurrentCache(p: Player) {
         val uri = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
@@ -357,10 +361,10 @@ object PlaybackController {
         val source = parsed.getQueryParameter("source")
         if (id.isNullOrBlank() || br == null || source.isNullOrBlank()) return
         MediaCache.removeVirtualKey(HyperApp.instance, uri)
+
+        MediaCache.markSuspect(HyperApp.instance, uri)
         StreamApi.invalidateStreamUrl(id, br, source)
     }
-
-
 
     private fun watchBufferTimeout(p: Player) {
         val song = _state.value.song
@@ -386,10 +390,10 @@ object PlaybackController {
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
             if (bufferWatchSongHasPlayed) {
+
                 invalidateCurrentCache(p)
                 markExternalSeek(p.currentPosition)
                 p.seekTo(p.currentPosition.coerceAtLeast(0L))
-                p.prepare()
             } else {
                 skipAfterBufferTimeout()
             }
@@ -435,6 +439,11 @@ object PlaybackController {
             queue = queue.toMutableList().also { it[index] = current }
             MusicLibrary.patchSongMetadata(current)
         }
+
+        if (index != lastSyncedIndex && lastSyncedIndex >= 0) {
+            trackDirection = if (index > lastSyncedIndex) 1 else -1
+        }
+        lastSyncedIndex = index
         _state.update {
             it.copy(
                 song = current ?: it.song,
@@ -445,6 +454,7 @@ object PlaybackController {
                 } else {
                     p.currentPosition.coerceAtLeast(0L)
                 },
+                positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 durationMs = if (radio) {
                     ListenMoeController.state.value.song?.durationMs
                         ?.takeIf { d -> d > 0L } ?: it.durationMs
@@ -453,6 +463,7 @@ object PlaybackController {
                 },
                 queue = queue,
                 index = index,
+                trackChangeDirection = trackDirection,
                 mode = it.mode,
                 error = null,
                 radio = radio,
@@ -464,7 +475,34 @@ object PlaybackController {
 
     private val currentBr: Int get() = MusicLibrary.settings.value.quality.br
 
-    
+    private fun refreshReplayGain(song: Song?) {
+        if (!MusicLibrary.settings.value.volumeBalance || song == null || radioActive) {
+            ReplayGainState.reset()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val db = when {
+                song.isLocal -> ReplayGainReader.readUri(HyperApp.instance, song.localUri)
+                song.isCloud -> WebDavApi.offlineFile(HyperApp.instance, song)
+                    .takeIf { it.length() > 0L }?.let(ReplayGainReader::readFile)
+                else -> null
+            }
+            ReplayGainState.multiplier = if (MusicLibrary.settings.value.volumeBalance) {
+                replayGainMultiplier(db)
+            } else {
+                1f
+            }
+        }
+    }
+
+    fun onVolumeBalanceChanged(enabled: Boolean) {
+        if (!enabled) {
+            ReplayGainState.reset()
+        } else {
+            refreshReplayGain(_state.value.song)
+        }
+    }
+
     private fun prefetchNext() {
         if (radioActive) return
         val p = player ?: return
@@ -490,6 +528,9 @@ object PlaybackController {
             )
         }
         MusicLibrary.addHistory(songs[index])
+
+        lastSyncedIndex = -1
+        trackDirection = 1
         scope.launch { prepareAndPlay(songs, index, startPositionMs) }
     }
 
@@ -498,17 +539,17 @@ object PlaybackController {
     fun radioPositionMs(): Long =
         if (radioActive) (ListenMoeController.positionMs() + radioOffsetMs).coerceAtLeast(0L) else 0L
 
-    fun startRadio(station: ListenMoeStation) {
+    fun startRadio(station: ListenMoeStation, autoPlay: Boolean = true) {
         radioActive = true
         radioOffsetMs = 0L
         radioWasPlaying = false
         queue = emptyList()
-        MusicLibrary.clearSession()
+
         val p = player
         if (p == null) {
             _state.value = PlaybackUiState(
                 song = radioPlaceholder(station),
-                isLoading = true,
+                isLoading = autoPlay,
                 queue = emptyList(),
                 index = 0,
                 mode = _state.value.mode,
@@ -536,14 +577,15 @@ object PlaybackController {
             .build()
         p.setMediaItem(item)
         p.repeatMode = Player.REPEAT_MODE_OFF
+
         p.prepare()
-        play()
+        if (autoPlay) play()
         val known = ListenMoeController.state.value.song
         _state.value = PlaybackUiState(
             song = known?.toSong() ?: radioPlaceholder(station),
-            isPlaying = p.isPlaying,
+            isPlaying = autoPlay && p.isPlaying,
             isLoading = known == null,
-            positionMs = ListenMoeController.positionMs(),
+            positionMs = if (autoPlay) ListenMoeController.positionMs() else 0L,
             durationMs = known?.durationMs ?: 0L,
             queue = emptyList(),
             index = 0,
@@ -653,8 +695,7 @@ object PlaybackController {
         val p = player ?: return
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
-        
-        
+
         uiPausePending = true
         sync()
         if (!MusicLibrary.settings.value.audioFade) {
@@ -711,14 +752,11 @@ object PlaybackController {
             sync()
             return
         }
-        if (p.currentPosition > 3000L) {
-            markExternalSeek(0L)
-            p.seekTo(0L)
-        } else {
-            val idx = p.currentMediaItemIndex
-            val target = if (idx > 0) idx - 1 else queue.lastIndex
-            if (target in queue.indices) p.seekTo(target, 0L) else p.seekTo(0L)
-        }
+
+        val idx = p.currentMediaItemIndex.coerceAtLeast(0)
+        val target = if (idx > 0) idx - 1 else queue.lastIndex
+        markExternalSeek(0L)
+        if (target in queue.indices) p.seekTo(target, 0L) else p.seekTo(0L)
         p.play()
         sync()
     }
@@ -826,7 +864,7 @@ object PlaybackController {
         if (removeIndexes.isEmpty()) return
 
         for (i in removeIndexes.sortedDescending()) {
-            runCatching { p.removeMediaItem(i) }
+            val _ = runCatching { p.removeMediaItem(i) }
         }
         queue = queue.filterNot(matched)
         if (queue.isEmpty()) {
@@ -861,6 +899,7 @@ object PlaybackController {
         lyricLoadJob?.cancel()
         liveLyricLines = emptyList()
         _playBarLyric.value = ""
+        _playBarLyricTranslation.value = ""
         lastPublishedTitle = null
         liveLyricSongId = song?.id.orEmpty()
         if (song == null) return
@@ -898,7 +937,7 @@ object PlaybackController {
         }
         lyricLoadJob = scope.launch {
             val result = runCatching { StreamApi.fullLyric(song) }.getOrNull()
-            liveLyricLines = result?.let { buildLyrics(it.lyric, null) } ?: emptyList()
+            liveLyricLines = result?.let { buildLyrics(it.lyric, it.translation) } ?: emptyList()
             publishCurrentLyric()
         }
     }
@@ -907,8 +946,13 @@ object PlaybackController {
         val p = player ?: return
         val song = _state.value.song ?: return
         val index = currentLineIndex(liveLyricLines, p.currentPosition)
-        val line = liveLyricLines.getOrNull(index)?.text.orEmpty()
+        val current = liveLyricLines.getOrNull(index)
+        val line = current?.text.orEmpty()
         if (_playBarLyric.value != line) _playBarLyric.value = line
+        val translation = current?.translation.orEmpty()
+        if (_playBarLyricTranslation.value != translation) {
+            _playBarLyricTranslation.value = translation
+        }
         if (!MusicLibrary.settings.value.liveLyric) return
         publishTitle(line.takeIf { it.isNotBlank() } ?: song.name)
     }

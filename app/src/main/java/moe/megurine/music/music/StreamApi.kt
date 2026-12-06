@@ -21,8 +21,6 @@ import moe.megurine.music.HyperApp
 import org.json.JSONArray
 import org.json.JSONObject
 
-
-
 object StreamApi {
 
     const val NETEASE = "netease"
@@ -60,11 +58,8 @@ object StreamApi {
     private const val GD_UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
-
-
     private const val ENDPOINT_COOLDOWN_MS = 5 * 60 * 1000L
 
-    
     private val endpointCooldown = ConcurrentHashMap<String, Long>()
 
     private fun endpoints(): List<String> {
@@ -74,7 +69,6 @@ object StreamApi {
         return if (primary == fallback) listOf(primary) else listOf(primary, fallback)
     }
 
-    
     private fun orderedEndpoints(): List<String> {
         val now = System.currentTimeMillis()
         endpointCooldown.entries.removeAll { it.value <= now }
@@ -97,7 +91,6 @@ object StreamApi {
         return "$endpoint?$query"
     }
 
-    
     private fun gdGet(params: Map<String, String>, timeoutMs: Int = 12_000): String? {
         var last: String? = null
         for (endpoint in orderedEndpoints()) {
@@ -124,8 +117,6 @@ object StreamApi {
         }
         return last
     }
-
-
 
     private fun fakeIp(): String = "113.108.${Random.nextInt(256)}.${Random.nextInt(256)}"
 
@@ -188,13 +179,10 @@ object StreamApi {
             ),
         )
 
-    
     private fun weapiPost(path: String, data: JSONObject, timeoutMs: Int = 15_000): JSONObject? {
         val raw = post("$BASE$path", weapi(data), timeoutMs) ?: return null
         return runCatching { JSONObject(raw) }.getOrNull()
     }
-
-
 
     private fun apiGet(
         path: String,
@@ -208,8 +196,6 @@ object StreamApi {
         val raw = getJson(url, timeoutMs) ?: return null
         return runCatching { JSONObject(raw) }.getOrNull()
     }
-
-
 
     data class SearchArtist(
         val id: String,
@@ -239,7 +225,6 @@ object StreamApi {
         val songs: List<Song>,
     )
 
-    
     data class TrendItem(
         val id: String,
         val name: String,
@@ -247,7 +232,6 @@ object StreamApi {
         val trackCount: Int = 0,
     )
 
-    
     data class ArtistInfo(
         val id: String,
         val name: String,
@@ -258,7 +242,6 @@ object StreamApi {
         val hotSongs: List<Song> = emptyList(),
     )
 
-    
     data class ArtistInfoIntro(
         val brief: String = "",
         val sections: List<ArtistInfoSection> = emptyList(),
@@ -269,7 +252,6 @@ object StreamApi {
         val text: String,
     )
 
-    
     data class ArtistAlbum(
         val id: String,
         val name: String,
@@ -279,7 +261,6 @@ object StreamApi {
         val artist: String,
     )
 
-    
     data class AlbumInfo(
         val id: String,
         val name: String,
@@ -290,10 +271,6 @@ object StreamApi {
     )
 
     private data class ArtistSongPage(val songs: List<Song>, val more: Boolean, val total: Int)
-
-
-
-
 
     suspend fun searchSongs(
         keyword: String,
@@ -307,7 +284,8 @@ object StreamApi {
         val mode = settings.searchSource
         val wantNetease = mode != MusicSettings.SEARCH_SOURCE_JOOX
         val wantJoox = mode != MusicSettings.SEARCH_SOURCE_NETEASE
-        val wantBili = mode == MusicSettings.SEARCH_SOURCE_ALL && settings.biliEnabled
+
+        val wantBili = settings.biliEnabled
 
         return coroutineScope {
             val neteaseJob = if (wantNetease) {
@@ -353,7 +331,6 @@ object StreamApi {
 
     private val durationCache = ConcurrentHashMap<String, Long>()
 
-    /** Remembers a stream's duration estimate (bytes / bitrate) for sources that report none. */
     private fun rememberStreamDuration(id: String, size: Long, br: Int) {
         if (id.isBlank() || size <= 0L || br <= 0) return
         val ms = size * 8L / br
@@ -388,7 +365,6 @@ object StreamApi {
         }
     }
 
-    
     suspend fun searchNetease(keyword: String, count: Int = 30, page: Int = 1): List<Song> =
         withContext(Dispatchers.IO) {
             val kw = keyword.trim()
@@ -397,8 +373,6 @@ object StreamApi {
             if (official.isNotEmpty()) return@withContext official
             gdSearch(NETEASE, kw, count, page)
         }
-
-
 
     private fun officialSearchRaw(type: Int, keyword: String, offset: Int, limit: Int): String? {
         val query = listOf(
@@ -431,7 +405,6 @@ object StreamApi {
         return parseSongsJson(body).map { if (it.source == source) it else it.copy(source = source) }
     }
 
-    
     suspend fun searchJoox(keyword: String, count: Int = 30, page: Int = 1): List<Song> =
         withContext(Dispatchers.IO) {
             val kw = keyword.trim()
@@ -520,8 +493,6 @@ object StreamApi {
             }
         }.getOrDefault(emptyList())
     }
-
-
 
     private val HTML_TAG = Regex("<[^>]+>")
     private val BRACKET = Regex("[【\\[（(「『\"“].*?[】\\]）)」』\"”]")
@@ -656,8 +627,6 @@ object StreamApi {
         else -> pic.replaceFirst("http://", "https://")
     }
 
-
-
     suspend fun resolveArtistId(name: String): String = withContext(Dispatchers.IO) {
         val target = normalizeName(name)
         if (target.isEmpty()) return@withContext ""
@@ -691,9 +660,6 @@ object StreamApi {
             bestId
         }.getOrDefault("").also { if (it.isNotBlank()) artistIdCache[target] = it }
     }
-
-
-
 
     private val artistInfoCache = ConcurrentHashMap<String, ArtistInfo>()
     private val albumInfoCache = ConcurrentHashMap<String, AlbumInfo>()
@@ -746,8 +712,6 @@ object StreamApi {
         return parseArtists(raw, keyword)
     }
 
-
-
     suspend fun artistSongs(
         artistId: String,
         offset: Int,
@@ -786,7 +750,6 @@ object StreamApi {
         )
     }
 
-    
     suspend fun artistAlbums(
         artistId: String,
         offset: Int,
@@ -824,7 +787,6 @@ object StreamApi {
         list to root.optBoolean("more", false)
     }
 
-    
     suspend fun resolveAlbumId(albumName: String, artistName: String = ""): String? =
         withContext(Dispatchers.IO) {
             val name = normalizeName(albumName)
@@ -859,8 +821,6 @@ object StreamApi {
             bestId.also { if (it != null) albumIdCache[cacheKey] = it }
         }
 
-
-
     suspend fun songDetail(songId: String): Song? = withContext(Dispatchers.IO) {
         if (songId.isBlank()) return@withContext null
         val single = JSONArray().put(JSONObject().put("id", songId))
@@ -873,7 +833,6 @@ object StreamApi {
         parseTrackObject(root.optJSONArray("songs")?.optJSONObject(0))
     }
 
-    
     private val artistIntroCache = ConcurrentHashMap<String, ArtistInfoIntro>()
 
     suspend fun artistIntro(artistId: String): ArtistInfoIntro = withContext(Dispatchers.IO) {
@@ -905,7 +864,6 @@ object StreamApi {
         }
     }
 
-    
     suspend fun albumInfo(albumId: String): AlbumInfo? = withContext(Dispatchers.IO) {
         if (albumId.isBlank()) return@withContext null
         albumInfoCache[albumId]?.let { return@withContext it }
@@ -931,8 +889,6 @@ object StreamApi {
         }
     }
 
-
-
     private val playlistFirstCoverCache = ConcurrentHashMap<String, String>()
 
     suspend fun playlistFirstCover(playlistId: String): String {
@@ -956,7 +912,6 @@ object StreamApi {
             parseSongArray(playlist.optJSONArray("tracks")).firstOrNull()
         }.getOrNull()
     }
-
 
     private val playlistTracksCache = ConcurrentHashMap<String, OnlinePlaylistInfo>()
 
@@ -1011,37 +966,35 @@ object StreamApi {
         return result
     }
 
-    
-
-
-
-    suspend fun chartBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
-        trendCache["chart"]?.let { return@withContext it }
-        val disk = TrendStore.load("chart")
+    suspend fun chartBoards(offset: Int = 0, limit: Int = 30): List<TrendItem> = withContext(Dispatchers.IO) {
+        if (offset == 0) {
+            trendCache["recommend"]?.let { return@withContext it }
+        }
+        val disk = if (offset == 0) TrendStore.load("recommend") else emptyList()
         val root = weapiPost(
             "/weapi/playlist/list",
             JSONObject()
-                .put("cat", "榜单")
+                .put("cat", "官方")
                 .put("order", "hot")
-                .put("limit", 30)
-                .put("offset", 0)
+                .put("limit", limit)
+                .put("offset", offset)
                 .put("total", true),
             timeoutMs = 18_000,
         )
         val parsed = if (root != null) parseTrendArray(root.optJSONArray("playlists")) else emptyList()
-        val result = if (parsed.isNotEmpty()) parsed else disk
-        if (parsed.isNotEmpty()) {
-            trendCache["chart"] = parsed
-            TrendStore.save("chart", parsed)
-        } else if (disk.isNotEmpty()) {
-            trendCache["chart"] = disk
+        val result = if (offset == 0) {
+            if (parsed.isNotEmpty()) parsed else disk
+        } else {
+            parsed
+        }
+        if (offset == 0 && parsed.isNotEmpty()) {
+            trendCache["recommend"] = parsed
+            TrendStore.save("recommend", parsed)
+        } else if (offset == 0 && disk.isNotEmpty()) {
+            trendCache["recommend"] = disk
         }
         result
     }
-
-    
-
-
 
     suspend fun rankingBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
         trendCache["ranking"]?.let { return@withContext it }
@@ -1062,10 +1015,7 @@ object StreamApi {
     private val biliLyricCache = ConcurrentHashMap<String, LyricResult>()
     private val biliLyricMiss = ConcurrentHashMap.newKeySet<String>()
 
-    
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id] ?: biliLyricCache[song.name.trim()]
-
-
 
     suspend fun fullLyric(song: Song): LyricResult? = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud) return@withContext null
@@ -1109,12 +1059,12 @@ object StreamApi {
         val obj = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val lyric = obj.optString("lyric")
         if (lyric.isBlank()) return null
-        runCatching { file.setLastModified(System.currentTimeMillis()) }
+        val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
         return LyricResult(lyric, obj.optString("translation"), obj.optString("roman"))
     }
 
     private fun writeLyricDisk(song: Song, result: LyricResult) {
-        runCatching {
+        val _ = runCatching {
             val obj = JSONObject()
                 .put("lyric", result.lyric)
                 .put("translation", result.translation)
@@ -1124,9 +1074,8 @@ object StreamApi {
         }
     }
 
-    
     private fun pruneLyricDisk() {
-        runCatching {
+        val _ = runCatching {
             val files = lyricDiskDir().listFiles()?.sortedBy { it.lastModified() } ?: return
             var total = files.sumOf { it.length() }
             var count = files.size
@@ -1306,8 +1255,6 @@ object StreamApi {
         )
     }
 
-
-
     private fun albumArtistText(a: JSONObject): String {
         val single = a.optJSONObject("artist")?.optString("name").orEmpty()
         if (single.isNotBlank()) return single
@@ -1359,7 +1306,6 @@ object StreamApi {
         )
     }
 
-    
     private fun parseSongArray(arr: JSONArray?): List<Song> {
         if (arr == null) return emptyList()
         return (0 until arr.length())
@@ -1400,7 +1346,6 @@ object StreamApi {
         )
     }
 
-    
     fun parseSongsJson(body: String): List<Song> = runCatching {
         val arr = JSONArray(body)
         (0 until arr.length()).mapNotNull { i ->
@@ -1429,7 +1374,6 @@ object StreamApi {
         "instrumental", "karaoke", "explicit", "remix", "cover", "live", "version",
         "伴奏", "官方版", "正式版", "豪华版", "升级版", "翻唱", "纯音乐", "现场版", "版",
     )
-
 
     private const val TRAD_CHARS =
         "約楓説動務勝勞勢單嚴壞壓夾奪奮媽孫寧寶屆屬幫廳彌彎徹恆悅惡惱慘慣慶憑應懷懸戰執擴敗敵極構槍標樹橫" +
@@ -1538,8 +1482,6 @@ object StreamApi {
     private fun formatDate(timeMs: Long): String =
         if (timeMs <= 0L) "" else SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(timeMs))
 
-
-
     fun picUrl(picId: String, size: Int = 300, source: String = NETEASE): String {
         if (picId.isBlank()) return ""
         if (source == BILI_SOURCE) return biliCoverUrl(picId)
@@ -1613,18 +1555,35 @@ object StreamApi {
         return url
     }
 
-
-
     private const val MEM_TTL_DEFAULT_MS = 30 * 60 * 1000L
 
     private data class UrlEntry(val url: String, val at: Long)
 
     private val urlCache = ConcurrentHashMap<String, UrlEntry>()
 
-    
     private val resolvedSizeCache = ConcurrentHashMap<String, Long>()
 
-    
+    private val sizePrefs by lazy {
+        HyperApp.instance.getSharedPreferences("stream_size_cache", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun storedStreamSize(key: String): Long =
+        runCatching { sizePrefs.getLong(key, 0L) }.getOrDefault(0L)
+
+    private fun storeStreamSize(key: String, size: Long) {
+        val _ = runCatching { sizePrefs.edit().putLong(key, size).apply() }
+    }
+
+    fun storedStreamSizeFor(id: String, br: Int, source: String): Long =
+        storedStreamSize(urlKey(id, br, source)).takeIf { it > 0L } ?: 0L
+
+    fun rememberStreamSize(id: String, br: Int, source: String, size: Long) {
+        if (size <= 0L) return
+        val key = urlKey(id, br, source)
+        resolvedSizeCache[key] = size
+        storeStreamSize(key, size)
+    }
+
     private fun urlTtlMs(source: String): Long = when (source) {
         BILI_SOURCE -> 90 * 60 * 1000L
         JOOX -> 20 * 60 * 1000L
@@ -1661,13 +1620,13 @@ object StreamApi {
     fun clearStreamCache() {
         urlCache.clear()
         resolvedSizeCache.clear()
+        val _ = runCatching { sizePrefs.edit().clear().apply() }
     }
 
     private fun putStreamUrl(id: String, br: Int, source: String, url: String) {
         urlCache[urlKey(id, br, source)] = UrlEntry(url, System.currentTimeMillis())
     }
 
-    
     suspend fun resolveStreamUrl(
         id: String,
         br: Int,
@@ -1701,11 +1660,26 @@ object StreamApi {
                 rememberStreamDuration(id, size, payload.optInt("br", 0))
 
                 val key = urlKey(id, br, source)
-                val lastSize = resolvedSizeCache[key]
-                if (size > 0L && lastSize != null && lastSize > 0L && lastSize != size) {
-                    MediaCache.removeVirtualKey(HyperApp.instance, streamEndpoint(id, br, source))
+                val endpoint = streamEndpoint(id, br, source)
+                val lastSize = resolvedSizeCache[key] ?: storedStreamSize(key).takeIf { it > 0L }
+                val replaced = size > 0L && lastSize != null && lastSize != size
+                if (replaced) {
+
+                    MediaCache.removeVirtualKey(HyperApp.instance, endpoint)
+                    MediaCache.markSuspect(HyperApp.instance, endpoint)
                 }
-                if (size > 0L) resolvedSizeCache[key] = size
+                if (size > 0L) {
+                    resolvedSizeCache[key] = size
+                    storeStreamSize(key, size)
+                }
+                if (current != br) {
+
+                    MediaCache.removeVirtualKey(HyperApp.instance, endpoint)
+                    MediaCache.markSuspect(HyperApp.instance, endpoint)
+                } else if (!replaced) {
+
+                    MediaCache.clearSuspect(HyperApp.instance, endpoint)
+                }
                 putStreamUrl(id, current, source, url)
                 if (current != br) putStreamUrl(id, br, source, url)
                 resolved = url
@@ -1734,17 +1708,13 @@ object StreamApi {
         return StreamInfo(url)
     }
 
-
-
     suspend fun prefetch(song: Song?, br: Int) {
         if (song == null || song.isLocal || song.isCloud) return
         if (song.id.isBlank()) return
         val actualBr = if (song.isBili) 999 else br
         if (cachedStreamUrl(song.id, actualBr, song.source) != null) return
-        runCatching { resolveStreamUrl(song.id, actualBr, song.source) }
+        val _ = runCatching { resolveStreamUrl(song.id, actualBr, song.source) }
     }
-
-
 
     fun clearLyricCache() {
         lyricCache.clear()

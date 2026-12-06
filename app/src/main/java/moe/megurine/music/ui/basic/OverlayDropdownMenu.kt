@@ -7,8 +7,6 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 
-
-
 @Composable
 fun OverlayDropdownMenu(
     entry: DropdownEntry,
@@ -17,6 +15,7 @@ fun OverlayDropdownMenu(
     summary: String? = null,
     enabled: Boolean = true,
     backdrop: Backdrop? = null,
+    startAction: @Composable (() -> Unit)? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     OverlayDropdownMenu(
@@ -26,6 +25,7 @@ fun OverlayDropdownMenu(
         summary = summary,
         enabled = enabled,
         backdrop = backdrop,
+        startAction = startAction,
         onExpandedChange = onExpandedChange,
     )
 }
@@ -38,6 +38,7 @@ fun OverlayDropdownMenu(
     summary: String? = null,
     enabled: Boolean = true,
     backdrop: Backdrop? = null,
+    startAction: @Composable (() -> Unit)? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val items = remember(entries) { entries.filter { it.enabled }.flatMap { it.items } }
@@ -53,6 +54,7 @@ fun OverlayDropdownMenu(
         modifier = modifier,
         enabled = enabled,
         summary = summary,
+        startAction = startAction,
         onExpandedChange = onExpandedChange,
     )
 }

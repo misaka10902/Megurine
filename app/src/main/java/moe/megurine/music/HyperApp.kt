@@ -3,6 +3,8 @@ package moe.megurine.music
 import android.app.Application
 import moe.megurine.music.music.AudioFocusMonitor
 import moe.megurine.music.music.FairMemoryGuard
+import moe.megurine.music.music.HiddenLibrary
+import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.TrendStore
 
@@ -12,6 +14,9 @@ class HyperApp : Application() {
         super.onCreate()
         instance = this
         MusicLibrary.init(this)
+
+        LocalLibrary.init(this)
+        HiddenLibrary.init(this)
         TrendStore.init(this)
         AudioFocusMonitor.init(this)
         FairMemoryGuard.init(this)

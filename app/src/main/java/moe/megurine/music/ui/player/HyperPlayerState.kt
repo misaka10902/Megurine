@@ -66,7 +66,6 @@ class HyperPlayerState(
     fun seekTo(ms: Long) = PlaybackController.seekTo(ms)
     fun cyclePlayMode() = PlaybackController.cyclePlayMode()
 
-    
     fun toggleImmersiveMode(): Boolean {
         immersiveMode = !immersiveMode
         return immersiveMode

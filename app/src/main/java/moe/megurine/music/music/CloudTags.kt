@@ -125,7 +125,7 @@ object CloudTags {
     }.getOrNull()
 
     private fun save(context: Context, path: String, info: CloudTagInfo) {
-        runCatching {
+        val _ = runCatching {
             val dir = dir(context)
             val json = JSONObject().apply {
                 put("title", info.title.orEmpty())

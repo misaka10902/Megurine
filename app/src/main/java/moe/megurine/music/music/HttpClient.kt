@@ -11,24 +11,13 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 
-
-
-
-
-
-
-
-
-
-
-
 internal object HttpClient {
     const val DEFAULT_CONNECT_MS = 12_000
     const val DEFAULT_READ_MS = 15_000
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            
+
             .connectionPool(ConnectionPool(8, 5L, TimeUnit.MINUTES))
             .connectTimeout(DEFAULT_CONNECT_MS.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(DEFAULT_READ_MS.toLong(), TimeUnit.MILLISECONDS)
@@ -39,13 +28,18 @@ internal object HttpClient {
             .build()
     }
 
-    private fun clientFor(connectMs: Int, readMs: Int): OkHttpClient =
-        if (connectMs == DEFAULT_CONNECT_MS && readMs == DEFAULT_READ_MS) {
+    internal fun clientFor(
+        connectMs: Int = DEFAULT_CONNECT_MS,
+        readMs: Int = DEFAULT_READ_MS,
+        writeMs: Int = readMs,
+    ): OkHttpClient =
+        if (connectMs == DEFAULT_CONNECT_MS && readMs == DEFAULT_READ_MS && writeMs == DEFAULT_READ_MS) {
             client
         } else {
             client.newBuilder()
                 .connectTimeout(connectMs.toLong(), TimeUnit.MILLISECONDS)
                 .readTimeout(readMs.toLong(), TimeUnit.MILLISECONDS)
+                .writeTimeout(writeMs.toLong(), TimeUnit.MILLISECONDS)
                 .build()
         }
 

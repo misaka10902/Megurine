@@ -6,12 +6,12 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +42,7 @@ import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -53,7 +54,6 @@ fun SleepTimerSheet(
     val scheme = MiuixTheme.colorScheme
     val timerState by SleepTimer.state.collectAsState()
     val active = timerState.active
-
 
     val hourPicker = remember(visible) { TimerNumberPickerState(0, 0..23) }
     val minutePicker = remember(visible) { TimerNumberPickerState(10, 0..59) }
@@ -94,23 +94,23 @@ fun SleepTimerSheet(
         visible = visible,
         onDismiss = onDismiss,
         title = "睡眠定时",
-        // The title is the sheet's top bar: it stays pinned and the body scrolls behind it with
-        // the header's progressive blur band, instead of the hand-rolled scroll container.
+
         progressiveBlur = true,
         bodyScroll = true,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
+
                 .padding(top = 4.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(cardHeight)
-                    .clip(GlassShape(14.dp))
+                    .clip(GlassShape(GlassCardDefaults.CornerRadius))
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
             ) {
                 Row(
@@ -169,12 +169,10 @@ fun SleepTimerSheet(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(GlassShape(14.dp))
+                    .clip(GlassShape(GlassCardDefaults.CornerRadius))
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -187,8 +185,6 @@ fun SleepTimerSheet(
                 )
                 Switch(checked = extendToEnd, onCheckedChange = { extendToEnd = it })
             }
-
-            Spacer(Modifier.height(16.dp))
 
             TextButton(
                 text = if (active) "停止" else "开始",

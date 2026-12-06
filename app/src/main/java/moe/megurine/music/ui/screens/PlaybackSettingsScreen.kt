@@ -38,9 +38,9 @@ import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Music1
-import top.yukonga.miuix.kmp.icon.glass.SoundVibration
-import top.yukonga.miuix.kmp.icon.glass.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.AccessControl
+import top.yukonga.miuix.kmp.icon.symbol.Xiaomi
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -66,7 +66,7 @@ fun PlaybackSettingsScreen(
         miSoundIntent.resolveActivityInfo(context.packageManager, 0)
             ?.let { it.enabled && it.exported } == true
     }
-    
+
     val isHyperOs = remember {
         runCatching {
             val systemProperties = Class.forName("android.os.SystemProperties")
@@ -75,7 +75,6 @@ fun PlaybackSettingsScreen(
         }.getOrDefault(false)
     }
     val showMiSound = hasMiSound && isHyperOs
-
 
     val effectLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -113,10 +112,6 @@ fun PlaybackSettingsScreen(
                         valueText = "${(musicSettings.volume * 100).toInt()}%",
                         valueRange = 0f..1f,
                         steps = 99,
-                        startAction = {
-                            // 与「选择均衡器」里的 AppEntry 保持同一图标-文字间距（24dp 图标 + 16dp）。
-                            SettingsItemIcon(MiuixIcons.Glass.SoundVibration, endPadding = 16.dp)
-                        },
                     )
                 }
 
@@ -161,6 +156,12 @@ fun PlaybackSettingsScreen(
                         keyPoints = waitOptions.indices.map { it.toFloat() },
                         showKeyPoints = true,
                     )
+                    OverlayDropdownMenu(
+                        title = "播放音质",
+                        summary = "实际音质以音源为准",
+                        entry = qualityDropdownEntry(musicSettings, isDownload = false),
+                        backdrop = dropdownBackdrop,
+                    )
                     SwitchPreference(
                         title = "自动起播",
                         summary = "启动应用时自动恢复播放",
@@ -170,11 +171,13 @@ fun PlaybackSettingsScreen(
                             MusicLibrary.setAutoResume(it)
                         },
                     )
-                    OverlayDropdownMenu(
-                        title = "播放音质",
-                        summary = "实际音质以音源为准",
-                        entry = qualityDropdownEntry(musicSettings, isDownload = false),
-                        backdrop = dropdownBackdrop,
+                    SwitchPreference(
+                        title = "启停播放时淡入淡出",
+                        checked = musicSettings.audioFade,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setAudioFade(it)
+                        },
                     )
                 }
 
@@ -185,7 +188,6 @@ fun PlaybackSettingsScreen(
                     )
                     SwitchPreference(
                         title = "高精度输出",
-                        summary = "启用32位浮点音频输出，保留低位深信息，切换时播放会短暂中断，且该功能会导致手机功耗增加，请酌情使用",
                         checked = musicSettings.highPrecisionOutput,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -193,11 +195,12 @@ fun PlaybackSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "音频淡入淡出效果",
-                        checked = musicSettings.audioFade,
+                        title = "音量平衡",
+                        checked = musicSettings.volumeBalance,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setAudioFade(it)
+                            MusicLibrary.setVolumeBalance(it)
+                            PlaybackController.onVolumeBalanceChanged(it)
                         },
                     )
                     SwitchPreference(
@@ -240,7 +243,7 @@ fun PlaybackSettingsScreen(
             if (!installed) {
                 Toast.makeText(context, "还没有安装 Flowmix", Toast.LENGTH_SHORT).show()
             } else {
-                
+
                 val intent = pm.getLaunchIntentForPackage(FLOWMIX_PACKAGE)
                     ?: Intent().setComponent(
                         ComponentName(FLOWMIX_PACKAGE, "$FLOWMIX_PACKAGE.MainActivity"),
@@ -255,7 +258,6 @@ fun PlaybackSettingsScreen(
 
 private const val FLOWMIX_PACKAGE = "cn.ykload.flowmix"
 
-
 @Composable
 private fun EqualizerPickerSheet(
     visible: Boolean,
@@ -268,10 +270,10 @@ private fun EqualizerPickerSheet(
     HyperSheet(visible = visible, onDismiss = onDismiss, bodyScroll = true) {
         SheetHeader("选择均衡器", standardTitle = true)
         SheetCard {
-            AppEntry(MiuixIcons.Glass.SoundWave, "系统均衡器", onClick = onPickSystem)
+            AppEntry(MiuixIcons.Symbol.AccessControl.toImageVector(), "系统均衡器", onClick = onPickSystem)
             if (showMiSound) {
                 AppEntry(
-                    icon = MiuixIcons.Glass.Music1,
+                    icon = MiuixIcons.Symbol.Xiaomi.toImageVector(),
                     text = "小米音质音效设置",
                     onClick = onPickMiSound,
                 )

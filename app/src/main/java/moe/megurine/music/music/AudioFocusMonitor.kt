@@ -72,7 +72,7 @@ object AudioFocusMonitor {
     private fun clearFocus() {
         generation++
         focusRequest?.let { req ->
-            runCatching { audioManager?.abandonAudioFocusRequest(req) }
+            val _ = runCatching { audioManager?.abandonAudioFocusRequest(req) }
         }
         focusRequest = null
     }

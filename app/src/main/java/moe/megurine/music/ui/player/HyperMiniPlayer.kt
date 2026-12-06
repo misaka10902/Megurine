@@ -3,7 +3,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -58,11 +57,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.music.PlaybackController
-import moe.megurine.music.music.NetCover
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.GlassCapsule
@@ -71,17 +70,21 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.glass.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.components.floatingBarShadow
 
 val MiniPlayerHeight = BottomFloatingHeight
 const val MiniPlayerWidthFraction = BottomFloatingWidthFraction
 val MiniPlayerToNavBarSpacing = 8.dp
-val BottomBarAreaHeight = 52.dp + 21.dp
+val BottomBarAreaHeight = MiniPlayerHeight + BottomDockInset
 
 private const val SwipeCommitFraction = 0.20f
+
+private val MiniPlayerStartInset = 14.dp
 private val SwipeRebound = spring<Float>(
     dampingRatio = 0.72f,
     stiffness = 520f,
@@ -96,6 +99,8 @@ fun HyperMiniPlayer(
     modifier: Modifier = Modifier,
     onOpenQueue: () -> Unit = {},
     widthFraction: Float = MiniPlayerWidthFraction,
+
+    width: Dp? = null,
     barHeight: Dp = MiniPlayerHeight,
 ) {
     val sheet = state.sheet
@@ -105,7 +110,13 @@ fun HyperMiniPlayer(
 
     Box(
         modifier = modifier
-            .fillMaxWidth(widthFraction)
+            .then(
+                if (width != null) {
+                    Modifier.width(width)
+                } else {
+                    Modifier.fillMaxWidth(widthFraction)
+                },
+            )
             .graphicsLayer { alpha = if (sheet.isMounted) 0f else 1f }
             .floatingBarShadow(),
         contentAlignment = Alignment.Center,
@@ -133,9 +144,7 @@ fun HyperMiniPlayer(
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
                 .onGloballyPositioned { coords ->
-                    
-                    
-                    
+
                     if (!sheet.isDragging && (!sheet.isTransitionActive || !sheet.targetOpen)) {
                         sheet.barBounds = coords.boundsInRoot()
                     }
@@ -164,18 +173,41 @@ internal fun MiniPlayerBarContent(
     val sheet = state.sheet
     val track = state.track
     val scope = rememberCoroutineScope()
-    val settings by MusicLibrary.settings.collectAsState()
+    val coverCircular = rememberSetting { it.coverCircular }
+    val coverRotate = rememberSetting { it.coverRotate }
+    val immersiveCover = rememberSetting { it.immersiveCover }
+    val coverFlipEnabled = rememberSetting { it.coverFlipAnimation }
+    val playBarLyricsEnabled = rememberSetting { it.playBarLyrics }
+    val barLyricsTranslationEnabled = rememberSetting { it.playBarLyricsTranslation }
     val barLyric by PlaybackController.playBarLyric.collectAsState()
+    val barLyricTranslation by PlaybackController.playBarLyricTranslation.collectAsState()
 
-    val showBarLyric = settings.playBarLyrics && track.hasSong && barLyric.isNotBlank()
+    val showBarLyric = playBarLyricsEnabled && track.hasSong && barLyric.isNotBlank()
 
-    val miniSize = barHeight - 16.dp
-    
-    
+    val barSubtitle = if (
+        showBarLyric && barLyricsTranslationEnabled && barLyricTranslation.isNotBlank()
+    ) {
+        barLyricTranslation
+    } else {
+        track.artist
+    }
+
+    val miniSize = barHeight - 12.dp
+
     val coverShapeCorner by animateDpAsState(
-        targetValue = if (settings.coverCircular) miniSize / 2 else CoverRoundedCorner,
+        targetValue = if (coverCircular) miniSize / 2 else CoverRoundedCorner,
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
         label = "miniCoverShape",
+    )
+
+    val leadingInset by animateDpAsState(
+        targetValue = if (coverCircular) {
+            ((barHeight - miniSize) / 2).coerceAtLeast(0.dp)
+        } else {
+            MiniPlayerStartInset
+        },
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "miniCoverInset",
     )
 
     val offsetX = remember { Animatable(0f) }
@@ -267,7 +299,8 @@ internal fun MiniPlayerBarContent(
                     Modifier
                 }
             )
-            .padding(start = 14.dp, end = 10.dp),
+
+            .padding(start = leadingInset, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -275,13 +308,12 @@ internal fun MiniPlayerBarContent(
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
                 .clip(RoundedCornerShape(coverShapeCorner))
-                .coverPlaceholder()
+
+                .then(
+                    if (coverFlipEnabled && track.hasSong) Modifier else Modifier.coverPlaceholder(),
+                )
                 .onGloballyPositioned { coords ->
-                    
-                    
-                    
-                    
-                    
+
                     if (interactive && !sheet.isDragging &&
                         (!sheet.isTransitionActive || !sheet.targetOpen)
                     ) {
@@ -291,29 +323,31 @@ internal fun MiniPlayerBarContent(
             contentAlignment = Alignment.Center,
         ) {
             if (track.hasSong) {
-                Crossfade(
-                    targetState = track.coverUrl,
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                    label = "miniCover",
-                ) { url ->
-                    NetCover(
-                        url = url,
-                        modifier = Modifier.fillMaxSize(),
-                        corner = coverShapeCorner,
-                        contentDescription = track.title,
-                        maxSize = CoverSize.LARGE.decode,
-                    )
-                }
+                FlippingCover(
+                    url = track.coverUrl,
+                    enabled = coverFlipEnabled,
+
+                    spin = coverRotate && coverCircular && !immersiveCover,
+                    direction = state.playback.trackChangeDirection,
+                    circular = coverCircular,
+                    corner = coverShapeCorner,
+                    contentDescription = track.title,
+                    maxSize = CoverSize.LARGE.decode,
+
+                    shape = RoundedCornerShape(coverShapeCorner),
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 Icon(
-                    imageVector = MiuixIcons.Glass.OverseasMusic,
+                    imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(SymbolWeights.Demibold),
                     contentDescription = null,
                     modifier = Modifier.size(miniSize * 0.56f),
                     tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+
+        Spacer(Modifier.width(10.dp))
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -348,19 +382,36 @@ internal fun MiniPlayerBarContent(
                     Text(
                         text = text,
                         color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,
                     )
                 }
-                Text(
-                    text = track.artist,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AnimatedContent(
+                    targetState = barSubtitle,
+                    transitionSpec = {
+                        (
+                            slideInVertically(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            ) { h -> h } + fadeIn(tween(170))
+                            ).togetherWith(
+                            slideOutVertically(
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            ) { h -> -h } + fadeOut(tween(140)),
+                        )
+                    },
+                    label = "miniBarSubtitle",
+                ) { text ->
+                    Text(
+                        text = text,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (corridorWpx > 0f) Modifier.widthIn(max = corridorDp) else Modifier,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -372,9 +423,10 @@ internal fun MiniPlayerBarContent(
             onClick = { state.togglePlayPause() },
         )
         MiniPlayerControl(
-            imageVector = MiuixIcons.Playlist,
+            imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
             description = "播放列表",
-            iconSize = 23.dp,
+
+            iconSize = 26.dp,
             onClick = { onOpenQueue() },
         )
     }

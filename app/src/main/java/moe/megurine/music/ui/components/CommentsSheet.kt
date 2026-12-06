@@ -9,7 +9,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,16 +48,13 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Messages
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val COMMENT_PAGE_SIZE = 20
 private const val MAX_COMMENTS = 2000
 
-/**
- * 评论是一个独立的 bottom sheet（和「选择歌手」一致）：从更多选项点进来时，
- * 更多选项自己收起，这个 sheet 再升起，两个 sheet 各自走自己的出场/入场动画。
- */
 @Composable
 fun CommentsSheet(
     song: Song?,
@@ -135,9 +130,7 @@ fun CommentsContent(song: Song) {
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-    
-    
-    
+
     val bottomInset = LocalSheetContentBottomInset.current
     val listMax = if (maxHeight.value.isFinite()) {
         (maxHeight - 58.dp - bottomInset).coerceAtLeast(150.dp)
@@ -187,18 +180,11 @@ fun CommentsContent(song: Song) {
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(
-                            imageVector = MiuixIcons.Messages,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            colorFilter = ColorFilter.tint(
-                                scheme.disabledOnSecondaryVariant,
-                            ),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(text = "没有评论", color = scheme.onSurfaceSecondary, fontSize = 17.sp)
-                    }
+
+                    EmptyState(
+                        icon = MiuixIcons.Symbol.Messages.toImageVector(),
+                        text = "没有评论",
+                    )
                 }
 
                 else -> LazyColumn(
@@ -222,8 +208,8 @@ fun CommentsContent(song: Song) {
                                     if (endReached) {
                                         Text(
                                             text = "没有更多评论",
-                                            color = scheme.onSurfaceSecondary,
-                                            fontSize = 12.sp,
+                                            color = scheme.onSurfaceVariantSummary,
+                                            style = MiuixTheme.textStyles.footnote1,
                                         )
                                     } else {
                                         InfiniteProgressIndicator(
@@ -261,8 +247,8 @@ private fun CommentRow(comment: SongComment) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = comment.userName,
-                color = scheme.onSurfaceSecondary,
-                fontSize = 13.sp,
+                color = scheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -271,8 +257,8 @@ private fun CommentRow(comment: SongComment) {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = comment.location,
-                    color = scheme.onSurfaceSecondary.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                     maxLines = 1,
                 )
             }
@@ -280,8 +266,8 @@ private fun CommentRow(comment: SongComment) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = comment.dateText,
-                    color = scheme.onSurfaceSecondary.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
             }
         }

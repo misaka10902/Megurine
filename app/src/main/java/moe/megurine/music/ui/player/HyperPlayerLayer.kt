@@ -7,7 +7,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.RoundedCorner
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,24 +24,33 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.max
 import kotlin.math.min
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.rememberImmersiveCoverAllowed
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -68,7 +76,23 @@ fun HyperPlayerLayer(
 
     val sheet = state.sheet
     val settings by MusicLibrary.settings.collectAsState()
+
+    val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
     val mounted by remember { derivedStateOf { sheet.isMounted } }
+
+    val spin = coverSpinEnabled(settings)
+
+    val playing by remember { derivedStateOf { state.isPlaying } }
+    CoverSpinDriver(
+        enabled = spin,
+        playing = playing,
+
+        frozen = {
+            val p = sheet.progress
+            p > 0.002f && p < 0.998f
+        },
+    )
+
     if (!mounted) return
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -94,9 +118,7 @@ fun HyperPlayerLayer(
             with(density) { windowWidthPx.toDp() * MiniPlayerWidthFraction }
         }
         val barCornerPx = if (bar.height > 0f) minOf(bar.height, bar.width) / 2f else 0f
-        
-        
-        
+
         val barArtworkCornerPx = if (settings.coverCircular) {
             barCornerPx
         } else {
@@ -105,11 +127,17 @@ fun HyperPlayerLayer(
 
         val glassVisible by remember { derivedStateOf { sheet.progress < PlayerSheetSpec.HandoffEnd } }
         val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
-        val artworkAreaReady by remember {
+        val artworkAreaReady by remember(settings.immersiveCover, settings.lyricSwitchOnTap) {
             derivedStateOf {
-                sheet.isTransitionActive &&
+
+                val lyricsPageCollapsing = sheet.isCollapsing &&
+                    (sheet.pageArtworkAnchored ||
+                        (settings.immersiveCover && settings.lyricSwitchOnTap && sheet.immersiveTapLyrics) ||
+                        (!settings.immersiveCover && sheet.pageOnLyricsPage))
+
+                !lyricsPageCollapsing &&
+                    sheet.isTransitionActive &&
                     sheet.progress > 0.0005f &&
-                    sheet.pageProgress < 0.5f &&
                     sheet.barArtworkBounds.width > 0f &&
                     sheet.pageArtworkBounds.width > 0f
             }
@@ -149,6 +177,8 @@ fun HyperPlayerLayer(
                                     CornerSize(corner),
                                     CornerSize(corner),
                                     CornerSize(corner),
+
+                                    smoothing = 0f,
                                 ),
                                 enabled = advancedMaterial,
                             ),
@@ -212,9 +242,7 @@ fun HyperPlayerLayer(
                             .graphicsLayer {
                                 val p = sheet.progress.coerceIn(0f, 1f)
                                 alpha = 1f - easeOutCubic(p / PlayerSheetSpec.MiniContentEnd)
-                                
-                                
-                                
+
                                 translationY = sheet.containerRect(p).top - bar.top
                             },
                         coverAlpha = { if (artwork != null) 0f else 1f },
@@ -228,6 +256,10 @@ fun HyperPlayerLayer(
                         sheet = sheet,
                         bitmap = artwork,
                         barCorner = barArtworkCornerPx,
+
+                        feather = settings.immersiveCover && immersiveCoverAllowed,
+
+                        spin = spin,
                     )
                 }
             }
@@ -247,7 +279,7 @@ private fun rememberDeviceCornerPx(): Float {
 }
 
 @Composable
-private fun rememberUsesScreenCorners(): Boolean {
+internal fun rememberUsesScreenCorners(): Boolean {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     return remember(context, configuration.screenWidthDp, configuration.screenHeightDp) {
@@ -274,41 +306,119 @@ private fun FlyingArtwork(
     sheet: PlayerSheetState,
     bitmap: ImageBitmap,
     barCorner: Float,
+    feather: Boolean,
+    spin: Boolean,
 ) {
     val bar = sheet.barArtworkBounds
     if (bar.width <= 0f || bar.height <= 0f) return
-    val density = LocalDensity.current
-    val width = with(density) { bar.width.toDp() }
-    val height = with(density) { bar.height.toDp() }
 
-    Box(Modifier.fillMaxSize()) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .offset { IntOffset(bar.left.roundToInt(), bar.top.roundToInt()) }
-                .size(width, height)
-                .graphicsLayer {
-                    val progress = sheet.progress.coerceIn(0f, 1f)
-                    val target = sheet.pageArtworkBounds
-                    val centerX = lerpF(bar.center.x, target.center.x, easeOutCubic(progress))
-                    val vertical = lerpF(easeInCubic(progress), progress, 0.4f)
-                    val centerY = lerpF(bar.center.y, target.center.y, vertical)
-                    val scale = if (target.width > 0f) {
-                        lerpF(1f, target.width / bar.width, progress)
-                    } else {
-                        1f
-                    }
-                    val targetCorner = sheet.pageArtworkCorner.takeIf { it > 0f } ?: barCorner
-                    val corner = lerpF(barCorner, targetCorner, progress)
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = centerX - bar.center.x
-                    translationY = centerY - bar.center.y
-                    clip = true
-                    shape = RoundedCornerShape((corner / scale.coerceAtLeast(0.0001f)).coerceAtLeast(0f))
-                },
+    val anchored = sheet.pageArtworkAnchored && !sheet.isTransitionActive
+
+    fun frame(): FlightFrame? {
+        val progress = sheet.progress.coerceIn(0f, 1f)
+        val target = sheet.pageArtworkBounds
+
+        val centerX = if (anchored) {
+            target.center.x
+        } else {
+            lerpF(bar.center.x, target.center.x, easeOutCubic(progress))
+        }
+        val vertical = lerpF(easeInCubic(progress), progress, 0.4f)
+        val centerY = if (anchored) {
+            target.center.y + sheet.contentDriftY(progress)
+        } else {
+            lerpF(bar.center.y, target.center.y, vertical)
+        }
+        val scale = if (target.width > 0f) {
+            if (anchored) target.width / bar.width else lerpF(1f, target.width / bar.width, progress)
+        } else {
+            1f
+        }
+        val targetCorner = sheet.pageArtworkCorner.takeIf { it > 0f } ?: barCorner
+        val corner = if (anchored) targetCorner else lerpF(barCorner, targetCorner, progress)
+        val width = bar.width * scale
+        val height = bar.height * scale
+        if (width <= 0f || height <= 0f) return null
+        return FlightFrame(
+            left = centerX - width / 2f,
+            top = centerY - height / 2f,
+            width = width,
+            height = height,
+            corner = corner,
         )
     }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+
+                if (feather) compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawBehind {
+                val f = frame() ?: return@drawBehind
+                val radius = f.corner.coerceIn(0f, min(f.width, f.height) / 2f)
+                val path = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = f.left,
+                            top = f.top,
+                            right = f.left + f.width,
+                            bottom = f.top + f.height,
+                            topLeftCornerRadius = CornerRadius(radius),
+                            topRightCornerRadius = CornerRadius(radius),
+                            bottomRightCornerRadius = CornerRadius(radius),
+                            bottomLeftCornerRadius = CornerRadius(radius),
+                        )
+                    )
+                }
+
+                val crop = max(f.width / bitmap.width, f.height / bitmap.height)
+                val drawWidth = bitmap.width * crop
+                val drawHeight = bitmap.height * crop
+
+                val angle = if (spin) CoverSpinClock.angle else 0f
+                clipPath(path) {
+                    rotate(degrees = angle, pivot = Offset(f.left + f.width / 2f, f.top + f.height / 2f)) {
+                        drawImage(
+                            image = bitmap,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(bitmap.width, bitmap.height),
+                            dstOffset = IntOffset(
+                                (f.left + f.width / 2f - drawWidth / 2f).roundToInt(),
+                                (f.top + f.height / 2f - drawHeight / 2f).roundToInt(),
+                            ),
+                            dstSize = IntSize(drawWidth.roundToInt(), drawHeight.roundToInt()),
+                            filterQuality = FilterQuality.High,
+                        )
+                    }
+                }
+
+                if (feather) {
+                    val p = sheet.progress.coerceIn(0f, 1f)
+                    val amount = ImmersiveCoverFeather * smoothstep(((p - 0.08f) / 0.24f).coerceIn(0f, 1f))
+                    if (amount > 0.001f) {
+                        drawRect(
+
+                            brush = immersiveFeatherBrush(
+                                amount,
+                                startY = f.top,
+                                endY = f.top + f.height,
+                            ),
+                            topLeft = Offset(f.left, f.top),
+                            size = Size(f.width, f.height),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+            },
+    )
 }
+
+private data class FlightFrame(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val corner: Float,
+)

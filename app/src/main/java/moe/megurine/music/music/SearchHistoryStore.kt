@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 
 object SearchHistoryStore {
-    private const val PREFS = "search_history_prefs"
+    const val PREFS_FILE = "search_history_prefs"
+    private const val PREFS = PREFS_FILE
     private const val KEY = "queries"
     private const val MAX_ITEMS = 10
 
@@ -19,6 +20,14 @@ object SearchHistoryStore {
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        _items.value = runCatching {
+            val arr = JSONArray(prefs.getString(KEY, null) ?: "[]")
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
+    }
+
+    fun reload() {
+        if (!::prefs.isInitialized) return
         _items.value = runCatching {
             val arr = JSONArray(prefs.getString(KEY, null) ?: "[]")
             (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
