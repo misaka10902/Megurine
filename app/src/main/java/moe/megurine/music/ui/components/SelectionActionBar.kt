@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,10 +26,12 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import top.yukonga.miuix.kmp.basic.Text
@@ -37,13 +40,14 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.utils.BottomFloatingPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.width
 import android.os.Build
 
-private val SelectionBarBottomPadding = 21.dp - 0.5.dp
+private val SelectionBarBottomPadding = BottomDockInset - 0.5.dp
 
 data class SelectionAction(
     val label: String,
@@ -74,12 +78,12 @@ fun SelectionActionBar(
             .padding(bottom = SelectionBarBottomPadding),
         contentAlignment = Alignment.Center,
     ) {
-        // 长度按竖屏宽度固定：无论横屏、宽屏还是侧栏布局，都不再被拉长或压短。
+
         val portraitWidth = LocalConfiguration.current.smallestScreenWidthDp.dp
         val maxBarWidth = (portraitWidth * widthFraction).coerceAtMost(maxWidth)
+        val buttonCount = state.actions.size
         val pitch = (maxBarWidth - BottomFloatingPadding * 2) / 4
 
-        val buttonCount = state.actions.size
         val targetWidth = (pitch * buttonCount)
             .coerceIn(BottomFloatingHeight, maxBarWidth)
         val barWidth by animateFloatAsState(
@@ -150,17 +154,21 @@ private fun SelectionBarButton(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // 只有真正按下时才浮出滑块，松开立即收回；未按动时完全不出现。
-    val pillAlpha by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressed) 90 else 160),
-        label = "selectionBarPillAlpha",
+    val active = pressed && enabled
+
+    val pillProgress by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = if (active) {
+            spring(dampingRatio = 0.46f, stiffness = 700f)
+        } else {
+            tween(durationMillis = 150, easing = FastOutLinearInEasing)
+        },
+        label = "selectionBarPillProgress",
     )
-    val pillScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1f else 0.86f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
-        label = "selectionBarPillScale",
-    )
+
+    val pillAlpha = pillProgress.coerceIn(0f, 1f)
+    val pillScale = (0.55f + 0.45f * pillProgress).coerceAtMost(1f)
+    val pillInset = with(LocalDensity.current) { 12.toDp() }
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -179,8 +187,8 @@ private fun SelectionBarButton(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .fillMaxHeight(0.78f)
+                    .fillMaxSize()
+                    .padding(pillInset)
                     .graphicsLayer {
                         alpha = pillAlpha
                         scaleX = pillScale
@@ -198,7 +206,7 @@ private fun SelectionBarButton(
                 Image(
                     imageVector = icon,
                     contentDescription = label,
-                    modifier = Modifier.size(23.dp),
+                    modifier = Modifier.size(26.dp),
                     colorFilter = ColorFilter.tint(displayTint),
                 )
                 Text(

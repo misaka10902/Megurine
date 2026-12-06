@@ -23,8 +23,6 @@ internal class RadioSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(p
         return runCatching { radioState(base, radio) }.getOrDefault(base)
     }
 
-
-
     private fun withNextPreviousCommands(base: SimpleBasePlayer.State): SimpleBasePlayer.State {
         if (base.repeatMode != Player.REPEAT_MODE_ONE) return base
         if (base.playlist.isEmpty()) return base
@@ -58,7 +56,9 @@ internal class RadioSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(p
             metadata.setTitle(song.title)
             metadata.setArtist(song.artist.ifBlank { "LISTEN.moe" })
             if (song.album.isNotBlank()) metadata.setAlbumTitle(song.album)
-            if (song.cover.isNotBlank()) runCatching { metadata.setArtworkUri(Uri.parse(song.cover)) }
+            if (song.cover.isNotBlank()) {
+                val _ = runCatching { metadata.setArtworkUri(Uri.parse(song.cover)) }
+            }
             if (song.durationMs > 0L) metadata.setDurationMs(song.durationMs)
         }
         val updatedMetadata = metadata.build()

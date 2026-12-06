@@ -8,9 +8,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.squircle.squircleClip
 
-
 internal val CoverRoundedCorner = 6.dp
-
 
 internal val PlayPageCoverCorner = 12.dp
 

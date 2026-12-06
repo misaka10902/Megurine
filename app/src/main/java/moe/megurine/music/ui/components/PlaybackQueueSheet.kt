@@ -3,12 +3,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,8 +41,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import moe.megurine.music.ui.effects.contentFade
+import moe.megurine.music.ui.effects.rememberContentFade
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.ListenMoeController
@@ -66,24 +69,61 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Location
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Redo
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
+import top.yukonga.miuix.kmp.icon.symbol.Forward
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Redo
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.Undo
+import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.miuix.kmp.icon.glass.OpenWithOtherApp
-import top.yukonga.miuix.kmp.icon.glass.SoundWave
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val QueueArtworkSize = 48.dp
 private val QueueRowHorizontalEndPadding = 12.dp
 private val QueueRowIconSize = 24.dp
+
+private val QueueCoverTextGapExtra = 4.dp
+
+private val QueueRowIconBox = 44.dp
+
+private val QueueRowIconHeight = 40.dp
+private val QueueRowIconSpacing = 8.dp
+
+private const val QueuePlacementStiffness = 960f
+private const val QueueRemovalFadeInMs = 200
+private const val QueueRemovalFadeOutMs = 250
+
+private fun LazyItemScope.queueItemAnimationModifier() = Modifier.animateItem(
+    fadeInSpec = tween(QueueRemovalFadeInMs),
+    placementSpec = spring(dampingRatio = 1f, stiffness = QueuePlacementStiffness),
+    fadeOutSpec = tween(QueueRemovalFadeOutMs),
+)
+
+private const val QueueRemovalSettleMs = 320
+
+@Composable
+private fun Modifier.settlingAppear(settling: Boolean): Modifier {
+    val appear = remember { Animatable(if (settling) 0f else 1f) }
+    var rowHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        if (appear.value < 1f) {
+            appear.animateTo(1f, tween(QueueRemovalSettleMs, easing = FastOutSlowInEasing))
+        }
+    }
+    return this
+        .onSizeChanged { size -> if (size.height > 0) rowHeightPx = size.height }
+        .graphicsLayer {
+            alpha = appear.value
+            translationY = (1f - appear.value) * rowHeightPx
+        }
+}
 
 @Composable
 fun PlaybackQueueSheet(
@@ -98,8 +138,13 @@ fun PlaybackQueueSheet(
 
     val uiState = state
     val radioState = radio
-    val queueIds = uiState.queue.map { it.id }
-    val historyIds = history.map { it.id }
+
+    val queueFade = rememberContentFade(uiState.queue)
+    val historyFade = rememberContentFade(history)
+    val shownQueue = queueFade.shown
+    val shownHistory = historyFade.shown
+    val queueIds = shownQueue.map { it.id }
+    val historyIds = shownHistory.map { it.id }
     val radioQueues = listOf(
         radioState.queueFor(ListenMoeStation.JPOP),
         radioState.queueFor(ListenMoeStation.KPOP),
@@ -115,13 +160,15 @@ fun PlaybackQueueSheet(
     var confirmClear by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
     var switchingId by remember { mutableStateOf<String?>(null) }
-    
-    var removingQueueId by remember { mutableStateOf<String?>(null) }
+
+    var settleRemovals by remember { mutableStateOf(false) }
+
+    var settleTick by remember { mutableIntStateOf(0) }
 
     val listMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.75f
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
-    LaunchedEffect(visible, radioState.active, uiState.queue.size) {
+    LaunchedEffect(visible, radioState.active) {
         if (visible && !radioState.active && uiState.index in uiState.queue.indices) {
             listState.scrollToItem(uiState.index)
         }
@@ -138,11 +185,12 @@ fun PlaybackQueueSheet(
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { selectedTab = it }
     }
-    LaunchedEffect(removingQueueId) {
-        val id = removingQueueId ?: return@LaunchedEffect
-        delay(220)
-        PlaybackController.removeFromQueue(id)
-        removingQueueId = null
+
+    LaunchedEffect(settleTick) {
+        if (settleTick == 0) return@LaunchedEffect
+        settleRemovals = true
+        delay(QueueRemovalSettleMs.toLong())
+        settleRemovals = false
     }
 
     val scrollOffsetForPage = { page: Int ->
@@ -191,8 +239,7 @@ fun PlaybackQueueSheet(
 
         title = "播放队列",
         startAction = {
-            QueueGlassAction(
-                icon = MiuixIcons.Close,
+            TopBarGlassAction(imageVector = MiuixIcons.Symbol.Close1.toTopBarVector(),
                 description = "关闭",
                 onClick = onDismiss,
                 modifier = Modifier.padding(start = 12.dp),
@@ -206,8 +253,7 @@ fun PlaybackQueueSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (selectedTab == 0) {
-                        QueueGlassAction(
-                            icon = MiuixIcons.Location,
+                        TopBarGlassAction(imageVector = MiuixIcons.Symbol.DigitalStatistics.toTopBarVector(),
                             description = "定位当前歌曲",
                             enabled = uiState.index in uiState.queue.indices,
                             onClick = {
@@ -215,8 +261,7 @@ fun PlaybackQueueSheet(
                                 scope.launch { listState.animateScrollToItem(uiState.index) }
                             },
                         )
-                        QueueGlassAction(
-                            icon = MiuixIcons.Delete,
+                        TopBarGlassAction(imageVector = MiuixIcons.Symbol.Delete.toTopBarVector(),
                             description = "清空队列",
                             enabled = uiState.queue.isNotEmpty(),
                             onClick = {
@@ -225,8 +270,7 @@ fun PlaybackQueueSheet(
                             },
                         )
                     } else {
-                        QueueGlassAction(
-                            icon = MiuixIcons.Delete,
+                        TopBarGlassAction(imageVector = MiuixIcons.Symbol.Delete.toTopBarVector(),
                             description = "清空历史记录",
                             enabled = history.isNotEmpty(),
                             onClick = {
@@ -259,7 +303,7 @@ fun PlaybackQueueSheet(
     ) { innerPadding ->
 
         val listTopPadding = innerPadding.calculateTopPadding()
-        
+
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth(),
@@ -283,7 +327,7 @@ fun PlaybackQueueSheet(
                                 } else {
                                     "队列还是空的"
                                 },
-                                icon = MiuixIcons.Playlist,
+                                icon = MiuixIcons.Symbol.Playlist.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -302,8 +346,7 @@ fun PlaybackQueueSheet(
                                 items,
                                 key = { index, item -> queueSlotKeyAt(ids, index, item.id) },
                             ) { index, item ->
-                                // 每个电台的队列头部始终是它在播的歌曲：两条队列都要提示，
-                                // 而不是只在正在播放的那个电台里提示。
+
                                 val stationNowId = if (radioState.station == station) {
                                     radioState.song?.id ?: items.firstOrNull()?.id
                                 } else {
@@ -312,16 +355,12 @@ fun PlaybackQueueSheet(
                                 val isCurrent = stationNowId != null && item.id == stationNowId
                                 QueueRow(
                                     song = item.toSong(),
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(200),
-                                        placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
-                                        fadeOutSpec = tween(260),
-                                    ),
+                                    modifier = queueItemAnimationModifier(),
                                     isCurrent = isCurrent,
                                     showCurrentMarker = isCurrent,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        
+
                                         if (index == 0 && station != radioState.station) {
                                             ListenMoeController.enter(station)
                                         } else {
@@ -357,16 +396,17 @@ fun PlaybackQueueSheet(
                     }
                 }
                 page == 0 -> {
-                    if (uiState.queue.isEmpty()) {
+                    if (shownQueue.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(queueFade)
                                 .padding(top = listTopPadding)
                                 .height(listMaxHeight),
                         ) {
                             EmptyHint(
                                 text = "队列还是空的",
-                                icon = MiuixIcons.Playlist,
+                                icon = MiuixIcons.Symbol.Playlist.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -375,6 +415,7 @@ fun PlaybackQueueSheet(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(queueFade)
                                 .height(listMaxHeight + listTopPadding),
                             contentPadding = PaddingValues(
                                 top = listTopPadding + QueueListVerticalPadding,
@@ -382,59 +423,52 @@ fun PlaybackQueueSheet(
                             ),
                         ) {
                             itemsIndexed(
-                                uiState.queue,
+                                shownQueue,
                                 key = { index, song -> queueSlotKeyAt(queueIds, index, song.id) },
                             ) { index, song ->
                                 val isCurrent = index == uiState.index
-                                AnimatedVisibility(
-                                    visible = removingQueueId != song.id,
-                                    enter = EnterTransition.None,
-                                    exit = fadeOut(tween(200)) +
-                                        shrinkVertically(tween(220), shrinkTowards = Alignment.Top),
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(200),
-                                        placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
-                                        fadeOutSpec = tween(260),
-                                    ),
-                                ) {
-                                    QueueRow(
-                                        song = song,
-                                        isCurrent = isCurrent,
-                                        moveAction = when {
-                                            isCurrent -> null
-                                            index > uiState.index -> QueueMoveAction.Up
-                                            else -> QueueMoveAction.Down
-                                        },
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            PlaybackController.playAt(index)
-                                        },
-                                        onMove = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val target = if (index > uiState.index) index - 1 else index + 1
-                                            PlaybackController.moveInQueue(index, target)
-                                        },
-                                        onRemove = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (removingQueueId == null) removingQueueId = song.id
-                                        },
-                                    )
-                                }
+                                QueueRow(
+                                    song = song,
+                                    modifier = queueItemAnimationModifier()
+                                        .settlingAppear(settleRemovals),
+                                    isCurrent = isCurrent,
+                                    moveAction = when {
+                                        isCurrent -> null
+                                        index > uiState.index -> QueueMoveAction.Up
+                                        else -> QueueMoveAction.Down
+                                    },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        PlaybackController.playAt(index)
+                                    },
+                                    onMove = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val target = if (index > uiState.index) index - 1 else index + 1
+                                        PlaybackController.moveInQueue(index, target)
+                                    },
+                                    onRemove = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        settleRemovals = true
+                                        settleTick++
+                                        PlaybackController.removeFromQueue(song.id)
+                                    },
+                                )
                             }
                         }
                     }
                 }
                 else -> {
-                    if (history.isEmpty()) {
+                    if (shownHistory.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(historyFade)
                                 .padding(top = listTopPadding)
                                 .height(listMaxHeight),
                         ) {
                             EmptyHint(
                                 text = "没有历史记录",
-                                icon = MiuixIcons.WorldClock,
+                                icon = MiuixIcons.Symbol.WorldClock.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -443,6 +477,7 @@ fun PlaybackQueueSheet(
                             state = historyListState,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .contentFade(historyFade)
                                 .height(listMaxHeight + listTopPadding),
                             contentPadding = PaddingValues(
                                 top = listTopPadding + QueueListVerticalPadding,
@@ -450,18 +485,15 @@ fun PlaybackQueueSheet(
                             ),
                         ) {
                             itemsIndexed(
-                                history,
+                                shownHistory,
                                 key = { index, song -> queueSlotKeyAt(historyIds, index, song.id) },
                             ) { index, song ->
                                 QueueRow(
                                     song = song,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(200),
-                                        placementSpec = spring(dampingRatio = 1f, stiffness = 320f),
-                                        fadeOutSpec = tween(260),
-                                    ),
+                                    modifier = queueItemAnimationModifier()
+                                        .settlingAppear(settleRemovals),
                                     isCurrent = false,
-                                    removeIcon = MiuixIcons.Close,
+                                    removeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
                                     removeDescription = "从历史记录中删除",
                                     enqueueAction = {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -473,6 +505,8 @@ fun PlaybackQueueSheet(
                                     },
                                     onRemove = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        settleRemovals = true
+                                        settleTick++
                                         MusicLibrary.removeHistory(song.id)
                                     },
                                 )
@@ -511,34 +545,7 @@ fun PlaybackQueueSheet(
     )
 }
 
-@Composable
-private fun QueueGlassAction(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    GlassIconButton(
-        onClick = { if (enabled) onClick() },
-        modifier = modifier,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(22.dp),
-            tint = if (enabled) {
-                MiuixTheme.colorScheme.onSurface
-            } else {
-                MiuixTheme.colorScheme.disabledOnSecondaryVariant
-            },
-        )
-    }
-}
-
 private val QueueListVerticalPadding = 4.dp
-
-
 
 private val QueueListBottomPadding
     @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
@@ -563,7 +570,7 @@ private fun QueueRow(
     onRemove: () -> Unit,
     onMove: () -> Unit = {},
     showRemove: Boolean = true,
-    removeIcon: ImageVector = MiuixIcons.Close,
+    removeIcon: ImageVector = MiuixIcons.Symbol.Close1.toImageVector(),
     removeDescription: String = "从播放列表移除",
     onSwitchOnline: (() -> Unit)? = null,
     enqueueAction: (() -> Unit)? = null,
@@ -575,7 +582,7 @@ private fun QueueRow(
         modifier = modifier.fillMaxWidth(),
         holdDownState = isCurrent,
         startAction = {
-            Box(modifier = Modifier.padding(end = 12.dp)) {
+            Box(modifier = Modifier.padding(end = QueueCoverTextGapExtra)) {
                 NetCover(
                     url = StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null },
                     modifier = Modifier.size(QueueArtworkSize),
@@ -586,51 +593,55 @@ private fun QueueRow(
             }
         },
         endActions = {
-            
-            if (showCurrentMarker) {
-                Box(
-                    modifier = Modifier.size(40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.SoundWave,
-                        contentDescription = "正在播放",
-                        modifier = Modifier.size(22.dp),
-                        tint = MiuixTheme.colorScheme.primary,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(QueueRowIconSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showCurrentMarker) {
+                    Box(
+                        modifier = Modifier.size(QueueRowIconBox, QueueRowIconHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.SoundWave.toImageVector(),
+                            contentDescription = "正在播放",
+                            modifier = Modifier.size(22.dp),
+                            tint = MiuixTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (onSwitchOnline != null) {
+                    QueueRowIcon(
+                        icon = MiuixIcons.Symbol.Forward.toImageVector(),
+                        description = "切换至内置音源",
+                        onClick = onSwitchOnline,
                     )
                 }
-            }
-            if (onSwitchOnline != null) {
-                QueueRowIcon(
-                    icon = MiuixIcons.Glass.OpenWithOtherApp,
-                    description = "切换至内置音源",
-                    onClick = onSwitchOnline,
-                )
-            }
-            if (moveAction != null) {
-                QueueRowIcon(
-                    icon = if (moveAction == QueueMoveAction.Up) MiuixIcons.Undo else MiuixIcons.Redo,
-                    description = if (moveAction == QueueMoveAction.Up) {
-                        "上移播放位置"
-                    } else {
-                        "下移播放位置"
-                    },
-                    onClick = onMove,
-                )
-            }
-            if (enqueueAction != null) {
-                QueueRowIcon(
-                    icon = MiuixIcons.Add,
-                    description = "加入播放列表",
-                    onClick = enqueueAction,
-                )
-            }
-            if (showRemove) {
-                QueueRowIcon(
-                    icon = removeIcon,
-                    description = removeDescription,
-                    onClick = onRemove,
-                )
+                if (moveAction != null) {
+                    QueueRowIcon(
+                        icon = if (moveAction == QueueMoveAction.Up) MiuixIcons.Symbol.Undo.toImageVector() else MiuixIcons.Symbol.Redo.toImageVector(),
+                        description = if (moveAction == QueueMoveAction.Up) {
+                            "上移播放位置"
+                        } else {
+                            "下移播放位置"
+                        },
+                        onClick = onMove,
+                    )
+                }
+                if (enqueueAction != null) {
+                    QueueRowIcon(
+                        icon = MiuixIcons.Symbol.Add.toImageVector(),
+                        description = "加入播放列表",
+                        onClick = enqueueAction,
+                    )
+                }
+                if (showRemove) {
+                    QueueRowIcon(
+                        icon = removeIcon,
+                        description = removeDescription,
+                        onClick = onRemove,
+                    )
+                }
             }
         },
         insideMargin = PaddingValues(
@@ -653,8 +664,8 @@ private fun QueueRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = song.artistText,
-                color = scheme.onSurfaceSecondary,
-                fontSize = 12.sp,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -670,7 +681,7 @@ private fun QueueRowIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(QueueRowIconBox, QueueRowIconHeight)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

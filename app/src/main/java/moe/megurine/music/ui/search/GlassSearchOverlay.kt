@@ -1,21 +1,20 @@
-
-
 package moe.megurine.music.ui.search
 
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -24,22 +23,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,15 +66,30 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import moe.megurine.music.ui.basic.NativeTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
+import moe.megurine.music.ui.utils.searchTopInsets
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.glass.glassShadow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Search
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
+import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
@@ -87,13 +101,13 @@ import kotlin.math.sqrt
 
 private const val SEARCH_TOP_BAR_BLUR_RADIUS = 50f
 
-/**
- * Fade progress of the overlay (0 = closed, 1 = fully shown).
- *
- * Hoisted by the caller and shared with the page underneath, which runs on the exact complement
- * (`1 - progress`). Both blurred bands then cross-fade on the same curve, frame by frame, instead
- * of one of them snapping away while the other is still on screen.
- */
+private val SearchOverlayProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.5f)
+
+internal val SearchBarBlockHeight: Dp =
+    GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
+
+internal val SearchTabRowGap = 12.dp
+
 @Composable
 internal fun rememberGlassSearchProgress(expanded: Boolean): State<Float> {
     val transition = updateTransition(expanded, label = "glassSearchProgress")
@@ -133,6 +147,7 @@ private fun Modifier.searchTopSpacing(searchTopPadding: () -> Dp): Modifier {
 @Composable
 internal fun GlassSearchOverlay(
     onDismissRequest: () -> Unit,
+
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
     expanded: Boolean = false,
@@ -141,6 +156,7 @@ internal fun GlassSearchOverlay(
     onQueryChange: (String) -> Unit,
     backEnabled: Boolean = true,
     progressState: State<Float>? = null,
+    scrollStrength: () -> Float = { 0f },
     searchTopPadding: () -> Dp = { 0.dp },
     contentStartInset: Dp = 0.dp,
     content: @Composable ColumnScope.(String) -> Unit = {},
@@ -157,13 +173,13 @@ internal fun GlassSearchOverlay(
     val fieldHandle = rememberNativeTextFieldHandle()
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val topInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top)
-    
+
+    val topInsets = searchTopInsets()
+
     val cutoutInsets = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutInsets.calculateStartPadding(LayoutDirection.Ltr)
     val cutoutEnd = cutoutInsets.calculateEndPadding(LayoutDirection.Ltr)
-    // Stays composed until the fade has actually finished, so the layer is never torn down on a
-    // frame where it is still (partially) visible.
+
     val stillFading by remember(progress) { derivedStateOf { progress.value > 1f / 255f } }
     val active = expanded || stillFading
     LaunchedEffect(expanded) {
@@ -174,7 +190,7 @@ internal fun GlassSearchOverlay(
             repeat(8) { attempt ->
                 fieldHandle.requestFocusAndShowIme()
                 delay(50)
-                if (attempt >= 2 && fieldHandle.editText?.isFocused == true) return@LaunchedEffect
+                if (attempt >= 2 && fieldHandle.isFocused) return@LaunchedEffect
             }
         } else {
             focusManager.clearFocus()
@@ -189,6 +205,19 @@ internal fun GlassSearchOverlay(
         onBackCompleted = onDismissRequest,
     )
     val colors = MiuixTheme.colorScheme
+
+    val glassActive = LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()
+    val currentScrollStrength by rememberUpdatedState(scrollStrength)
+
+    val pillStrength by animateFloatAsState(
+        targetValue = if (expanded && currentScrollStrength() > 0.001f) 1f else 0f,
+        animationSpec = tween(450, easing = LinearEasing),
+        label = "glassSearchPillMaterial",
+    )
+    val bandStrength = if (expanded) currentScrollStrength().coerceIn(0f, 1f) else 0f
+    val pillShape = remember { GlassShape(22.dp) }
+    val pillMaterial = glassSurfaceMaterial()
+    val pillStroke = GlassSearchOverlayDefaults.stroke()
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -207,9 +236,6 @@ internal fun GlassSearchOverlay(
                 .clickable(interactionSource = null, indication = null) { keyboard?.hide() },
         )
 
-        // Full height: the results have to be able to scroll through the top strip (status bar and
-        // the collapsed rail). Only the chrome below is pushed down by [searchTopPadding]; the
-        // content itself just receives it as extra top padding from the host.
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -218,6 +244,33 @@ internal fun GlassSearchOverlay(
                 .graphicsLayer { alpha = progress.value },
         ) {
             content(query)
+        }
+
+        if (glassActive && bandStrength > 0.001f) {
+            val blendColors = remember(colors.surface) {
+                listOf(BlendColorEntry(colors.surface.copy(alpha = 0.3f)))
+            }
+            val blurColors = BlurDefaults.blurColors(blendColors = blendColors)
+            val localDensity = LocalDensity.current
+            val bandHeight = with(localDensity) { topInsets.getTop(this).toDp() } +
+                searchTopPadding() +
+                SearchBarBlockHeight +
+                SearchTabRowGap
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bandHeight)
+                    .zIndex(1f)
+                    .graphicsLayer { alpha = (progress.value * bandStrength).coerceIn(0f, 1f) }
+                    .progressiveTextureBlur(
+                        backdrop = backdrop,
+                        shape = RectangleShape,
+                        gradient = SearchOverlayProgressiveGradient,
+                        blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
+                        colors = blurColors,
+                        enabled = true,
+                    ),
+            )
         }
         Column(
             modifier = Modifier
@@ -237,69 +290,127 @@ internal fun GlassSearchOverlay(
 
                     .zIndex(2f),
             ) {
-                Row(
+                SearchPillBackground(
+                    backdrop = backdrop,
+                    shape = pillShape,
+                    material = pillMaterial,
+                    stroke = pillStroke,
+                    fill = colors.surfaceContainerHigh,
+                    strength = { if (glassActive) pillStrength else 0f },
                     modifier = Modifier
                         .fillMaxWidth()
-
                         .padding(end = 52.dp * progress.value)
-                        .height(44.dp)
-                        .background(colors.surfaceContainerHigh, CircleShape)
-                        .padding(start = 11.dp, end = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        .height(44.dp),
                 ) {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = colors.disabledOnSurface,
-                    )
-                    NativeTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        hint = label,
-                        textStyle = MiuixTheme.textStyles.body1.copy(color = colors.onSurface),
-                        singleLine = true,
-                        enabled = expanded,
-                        autoFocus = expanded,
-                        handle = fieldHandle,
-                        onDone = { keyboard?.hide() },
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (query.isNotEmpty()) {
-
-                        SearchClearButton(
-                            onClick = {
-                                onQueryChange("")
-                                fieldHandle.requestFocus()
-                            },
-                            modifier = Modifier.size(24.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 11.dp, end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = colors.disabledOnSurface,
                         )
+                        NativeTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            hint = label,
+                            textStyle = MiuixTheme.textStyles.body1.copy(color = colors.onSurface),
+                            singleLine = true,
+                            enabled = expanded,
+                            autoFocus = expanded,
+                            handle = fieldHandle,
+                            onDone = { keyboard?.hide() },
+
+                            bare = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (query.isNotEmpty()) {
+                            SearchClearButton(
+                                onClick = {
+                                    onQueryChange("")
+                                    fieldHandle.requestFocus()
+                                },
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                    .graphicsLayer {
-                        val fraction = progress.value
-                        translationX = 66.dp.toPx() * (1f - fraction)
-                        scaleX = fraction
-                        scaleY = fraction
-                        alpha = cancelAlpha.value
-                        val blur = 50f * (1f - cancelAlpha.value)
-                        renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
-                    },
-            ) {
-                IconButton(
-                    onClick = onDismissRequest,
-                    enabled = expanded,
-                    modifier = Modifier.size(44.dp).background(colors.surfaceContainerHigh, CircleShape),
+                        .graphicsLayer {
+                            val fraction = progress.value
+                            translationX = 66.dp.toPx() * (1f - fraction)
+                            scaleX = fraction
+                            scaleY = fraction
+                            alpha = cancelAlpha.value
+                            val blur = 50f * (1f - cancelAlpha.value)
+                            renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
+                        },
                 ) {
-                    Icon(MiuixIcons.Glass.Close, contentDescription = "Cancel", modifier = Modifier.size(28.dp), tint = colors.onSurface)
+                    SearchPillBackground(
+                        backdrop = backdrop,
+                        shape = pillShape,
+                        material = pillMaterial,
+                        stroke = pillStroke,
+                        fill = colors.surfaceContainerHigh,
+                        strength = { if (glassActive) pillStrength else 0f },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = onDismissRequest,
+                                enabled = expanded,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(MiuixIcons.Symbol.Close1.toImageVector(), contentDescription = "Cancel", modifier = Modifier.size(28.dp), tint = colors.onSurface)
+                            }
+                        }
+                    }
                 }
             }
-            }
         }
+    }
+}
+
+@Composable
+private fun SearchPillBackground(
+    backdrop: LayerBackdrop,
+    shape: GlassShape,
+    material: GlassMaterial,
+    stroke: EdgeStroke?,
+    fill: Color,
+    strength: () -> Float,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val currentStrength by rememberUpdatedState(strength)
+    val showGlass by remember { derivedStateOf { currentStrength() > 0.001f } }
+    Box(
+        modifier = modifier
+            .glassShadow(shape, GlassShadows.Float, if (showGlass) currentStrength() else 0f)
+            .background(fill, shape),
+    ) {
+        if (showGlass) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = currentStrength() }
+                    .glass(
+                        backdrop = backdrop,
+                        shape = shape,
+                        material = material,
+                        stroke = stroke,
+                        shading = false,
+                    ),
+            )
+        }
+        content()
     }
 }
 

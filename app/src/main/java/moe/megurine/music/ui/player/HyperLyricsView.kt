@@ -12,7 +12,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -34,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,7 +42,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -57,8 +62,8 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.LyricLine
@@ -66,18 +71,29 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.PlaybackController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Text
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val LyricsInnerPadding = 8.dp
 
+private val LyricsKeepAliveZone = 100.dp
+
+private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layout { measurable, constraints ->
+    val keepAlive = reservePx().coerceAtLeast(0)
+    val placeable = measurable.measure(
+        constraints.copy(maxHeight = constraints.maxHeight + keepAlive * 2),
+    )
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        placeable.place(0, -keepAlive)
+    }
+}
+
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 
-private val LyricScrollSpec = spring<Float>(
-    dampingRatio = 1.1f,
-    stiffness = 420f,
-    visibilityThreshold = 0.5f,
-)
+private const val LYRIC_RETURN_SCROLL_MS = 640
+private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
 @Composable
 fun HyperLyricsView(
@@ -92,17 +108,24 @@ fun HyperLyricsView(
     onDismiss: (() -> Unit)? = null,
 ) {
     val settings by MusicLibrary.settings.collectAsState()
-    val reservePx = with(LocalDensity.current) { bottomReserve.toPx() }
     val playback by PlaybackController.state.collectAsState()
     val baseFontSize = settings.lyricFontSize
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = currentIndex.coerceIn(0, lines.lastIndex.coerceAtLeast(0)),
     )
 
+    val motion = remember(lines) { LyricRowMotion() }
+
     var isUserBrowsing by remember(lines) { mutableStateOf(false) }
     var positioned by remember(lines) { mutableStateOf(false) }
     var followResumeKey by remember(lines) { mutableStateOf(0) }
 
+    var lastFocusIndex by remember(lines) { mutableIntStateOf(currentIndex) }
+
+    var retainedTravelPx by remember(lines) { mutableFloatStateOf(0f) }
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val keepAliveZonePx = with(density) { LyricsKeepAliveZone.roundToPx() }
 
     val revealAlpha = remember(lines) { Animatable(0f) }
     LaunchedEffect(positioned) {
@@ -150,53 +173,190 @@ fun HyperLyricsView(
     }
 
     LaunchedEffect(currentIndex, lines, followResumeKey) {
-        if (currentIndex < 0 || lines.isEmpty()) return@LaunchedEffect
+        if (currentIndex !in lines.indices || viewportHeightPx == 0) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
         if (isManualScrolling) {
             snapshotFlow { isManualScrolling }.first { !it }
         }
         if (browsingState.value) {
 
+            val consumed = listState.dispatchRawDelta(-motion.offset(lastFocusIndex))
+            motion.absorbScroll(consumed)
+            retainedTravelPx = maxOf(
+                retainedTravelPx,
+                motion.retainedTravel(LYRIC_CENTERING_BASE_STIFFNESS),
+            )
             positioned = true
             return@LaunchedEffect
         }
 
-        val info = listState.layoutInfo
-        val target = info.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+        var animateCentering = false
+        var centeringSpringStiffness = LYRIC_CENTERING_BASE_STIFFNESS
+        var visibleRowOrder = emptyList<Int>()
+        var placementCommitted = false
 
-        if (!positioned) {
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) {
             scrollInCode.value = true
             try {
-                if (target == null) listState.scrollToItem(currentIndex.coerceAtMost(lines.lastIndex))
-
-                val after = listState.layoutInfo
-                val item = after.visibleItemsInfo.firstOrNull { it.index == currentIndex }
-                if (item != null) {
-                    val d = item.offset + item.size / 2f -
-                        (after.viewportStartOffset + after.viewportEndOffset) / 2f - reservePx / 2f
-                    if (abs(d) > 0.5f) listState.dispatchRawDelta(d)
+                withTimeoutOrNull(LYRIC_RETURN_SCROLL_TIMEOUT_MS) {
+                    listState.animateScrollToItem(currentIndex.coerceAtMost(lines.lastIndex))
+                    val info = listState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+                    if (item != null) {
+                        val d = item.offset + item.size / 2f -
+                            (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                        if (abs(d) > 0.5f) {
+                            listState.animateScrollBy(
+                                d,
+                                tween(LYRIC_RETURN_SCROLL_MS, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    }
                 }
             } finally {
                 scrollInCode.value = false
             }
-            positioned = true
-            return@LaunchedEffect
         }
-
-        scrollInCode.value = true
         try {
+            scrollInCode.value = true
 
-            if (target == null) {
-                listState.animateScrollToItem(currentIndex.coerceAtMost(lines.lastIndex))
+            val layoutInfo = listState.layoutInfo
+            val targetItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+            animateCentering = positioned
+            val gapMs = lines.getOrNull(currentIndex + 1)?.timeMs?.minus(lines[currentIndex].timeMs)
+            centeringSpringStiffness = lyricCenteringSpringStiffness(gapMs)
+            val estimatedItemSize = layoutInfo.visibleItemsInfo
+                .map { it.size }
+                .average()
+                .takeIf { !it.isNaN() }
+                ?.roundToInt()
+                ?: with(density) { 64.dp.roundToPx() }
+            val itemSize = targetItem?.size ?: estimatedItemSize
+            val anchor = itemSize / 2f
+            val measuredScrollDelta = targetItem?.let { visibleTarget ->
+                lyricCenterScrollDelta(
+                    itemOffset = visibleTarget.offset,
+                    anchorFromItemTopPx = anchor,
+                    viewportStartOffset = layoutInfo.viewportStartOffset,
+                    viewportEndOffset = layoutInfo.viewportEndOffset,
+                )
             }
-            val after = listState.layoutInfo
-            val item = after.visibleItemsInfo.firstOrNull { it.index == currentIndex }
-                ?: return@LaunchedEffect
-            val d = item.offset + item.size / 2f -
-                (after.viewportStartOffset + after.viewportEndOffset) / 2f - reservePx / 2f
-            if (abs(d) > 0.5f) listState.animateScrollBy(d, LyricScrollSpec)
+            val offscreenCenteringTravelPx = lyricOffscreenTranslationDistance(
+                viewportStartOffset = 0,
+                viewportEndOffset = viewportHeightPx + keepAliveZonePx * 2,
+                itemSize = itemSize,
+            )
+            val previousTranslation = motion.offset(currentIndex)
+            val requestedTranslation = if (animateCentering) {
+                val translationStart = lyricProgrammaticTranslationStart(
+                    currentTranslationY = previousTranslation,
+                    measuredScrollDelta = measuredScrollDelta,
+                    targetRenderIndex = currentIndex,
+                    previousRenderIndex = lastFocusIndex,
+                    offscreenTravelPx = offscreenCenteringTravelPx,
+                )
+
+                retainedTravelPx = maxOf(
+                    retainedTravelPx,
+                    motion.retainedTravel(centeringSpringStiffness) +
+                        abs(translationStart - previousTranslation),
+                    lyricRetainedTravelPx(
+                        translationStartPx = translationStart,
+                        velocityPxPerSecond = motion.velocity(currentIndex),
+                        stiffness = centeringSpringStiffness,
+                    ),
+                )
+                translationStart
+            } else {
+                retainedTravelPx = 0f
+                0f
+            }
+            val reservePx = keepAliveZonePx + retainedTravelPx.roundToInt()
+
+            withTimeoutOrNull(1_000L) {
+                snapshotFlow { listState.layoutInfo }.first { measured ->
+                    lyricRetentionIsMeasured(
+                        viewportHeightPx = viewportHeightPx,
+                        reservePx = reservePx,
+                        measuredHeightPx = measured.viewportSize.height,
+                        beforePaddingPx = measured.beforeContentPadding,
+                        afterPaddingPx = measured.afterContentPadding,
+                    )
+                }
+            }
+
+            val readyLayout = listState.layoutInfo
+            val readyTarget = readyLayout.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+            val previousVisualOffsets = readyLayout.visibleItemsInfo.associate { item ->
+                item.index to item.offset + motion.offset(item.index)
+            }
+            val viewportStart = readyLayout.viewportStartOffset + reservePx
+            visibleRowOrder = lyricVisibleRowOrder(
+                rows = readyLayout.visibleItemsInfo.map { item ->
+                    LyricVisualRow(
+                        index = item.index,
+                        top = previousVisualOffsets.getValue(item.index),
+                        height = item.size,
+                    )
+                },
+                viewportStart = viewportStart.toFloat(),
+                viewportEnd = viewportStart + viewportHeightPx.toFloat(),
+            )
+            val placementTranslation = motion.offset(currentIndex)
+            val placementVelocity = motion.velocity(currentIndex)
+
+            listState.scrollToItem(
+                index = currentIndex,
+                scrollOffset = lyricTargetScrollOffset(
+                    anchorFromItemTopPx = anchor,
+                    viewportStartOffset = readyLayout.viewportStartOffset,
+                    viewportEndOffset = readyLayout.viewportEndOffset,
+                ),
+            )
+
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }?.let { centeredItem ->
+                val centeredLayoutInfo = listState.layoutInfo
+                val correction = lyricCenterScrollDelta(
+                    itemOffset = centeredItem.offset,
+                    anchorFromItemTopPx = centeredItem.size / 2f,
+                    viewportStartOffset = centeredLayoutInfo.viewportStartOffset,
+                    viewportEndOffset = centeredLayoutInfo.viewportEndOffset,
+                )
+                if (abs(correction) > 0.5f) {
+                    listState.scrollToItem(
+                        index = currentIndex,
+                        scrollOffset = lyricTargetScrollOffset(
+                            anchorFromItemTopPx = centeredItem.size / 2f,
+                            viewportStartOffset = centeredLayoutInfo.viewportStartOffset,
+                            viewportEndOffset = centeredLayoutInfo.viewportEndOffset,
+                        ),
+                    )
+                }
+            }
+            val placedOffsets = listState.layoutInfo.visibleItemsInfo
+                .associate { item -> item.index to item.offset }
+            motion.place(
+                previousVisualOffsets = previousVisualOffsets,
+                placedOffsets = placedOffsets,
+                fallbackTranslation = lyricActualPlacementTranslation(
+                    previousTranslationPx = placementTranslation,
+                    previousTargetOffsetPx = readyTarget?.offset,
+                    placedTargetOffsetPx = placedOffsets[currentIndex],
+                    offscreenTranslationPx = requestedTranslation,
+                ),
+                fallbackVelocity = placementVelocity,
+                animate = animateCentering,
+            )
+            placementCommitted = true
         } finally {
             scrollInCode.value = false
+        }
+        if (!placementCommitted) return@LaunchedEffect
+        positioned = true
+        lastFocusIndex = currentIndex
+        if (animateCentering) {
+            motion.settle(centeringSpringStiffness, visibleRowOrder, cascade = true)
+            retainedTravelPx = 0f
         }
     }
 
@@ -205,11 +365,24 @@ fun HyperLyricsView(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged { viewportHeightPx = it.height }
             .then(browsingModifier),
     ) {
-        val center = (maxHeight - bottomReserve).coerceAtLeast(0.dp) / 2
-        val half = center - 46.dp
-        val halfBottom = (maxHeight - center).coerceAtLeast(0.dp) - 46.dp
+
+        val listContentPadding = remember(density, horizontalInset, centered, maxWidth) {
+            val sideInset = horizontalInset
+                ?: if (centered) LyricsInnerPadding else maxWidth * (1f - CoverSizeFraction) / 2f
+            object : PaddingValues {
+                override fun calculateLeftPadding(layoutDirection: LayoutDirection) = sideInset
+                override fun calculateRightPadding(layoutDirection: LayoutDirection) = sideInset
+                override fun calculateTopPadding() = verticalPadding()
+                override fun calculateBottomPadding() = verticalPadding()
+
+                private fun verticalPadding() = with(density) {
+                    (viewportHeightPx / 2 + keepAliveZonePx + retainedTravelPx.roundToInt()).toDp()
+                }
+            }
+        }
 
         if (lines.isEmpty()) {
             Box(
@@ -230,27 +403,27 @@ fun HyperLyricsView(
                 0.86f to Color.Black,
                 1f to Color.Transparent,
             )
-            val sideInset = horizontalInset
-                ?: if (centered) LyricsInnerPadding else maxWidth * (1f - CoverSizeFraction) / 2f
-            LazyColumn(
-                state = listState,
+
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clipToBounds()
                     .graphicsLayer {
                         compositingStrategy = CompositingStrategy.Offscreen
-
                         alpha = revealAlpha.value
                     }
                     .drawWithContent {
                         drawContent()
                         drawRect(brush = edgeFade, blendMode = BlendMode.DstIn)
                     },
-                contentPadding = PaddingValues(
-                    start = sideInset,
-                    end = sideInset,
-                    top = half.coerceAtLeast(0.dp),
-                    bottom = halfBottom.coerceAtLeast(0.dp),
-                ),
+            ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+
+                    .lyricRetentionLayout { keepAliveZonePx + retainedTravelPx.roundToInt() },
+                contentPadding = listContentPadding,
                 horizontalAlignment = if (centered) {
                     Alignment.CenterHorizontally
                 } else {
@@ -266,6 +439,7 @@ fun HyperLyricsView(
                         centered = centered,
                         baseFontSize = baseFontSize,
                         blurEnabled = blurEnabled,
+                        shift = { motion.offset(i) },
                         onSeek = { time ->
                             isUserBrowsing = false
                             onSeek(time)
@@ -273,6 +447,7 @@ fun HyperLyricsView(
                         onDismiss = onDismiss,
                     )
                 }
+            }
             }
         }
     }
@@ -287,6 +462,7 @@ private fun LyricRow(
     centered: Boolean,
     baseFontSize: Float,
     blurEnabled: Boolean,
+    shift: () -> Float,
     onSeek: (Long) -> Unit,
     onDismiss: (() -> Unit)?,
 ) {
@@ -326,7 +502,6 @@ private fun LyricRow(
     val fontWeight = FontWeight(baseWeight)
     val translationWeight = FontWeight((baseWeight - 100).coerceAtLeast(300))
 
-
     val alignFraction = animateFloatAsState(
         targetValue = if (centered) 1f else 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -338,6 +513,8 @@ private fun LyricRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+
+            .graphicsLayer { translationY = shift() }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -394,8 +571,6 @@ private fun LyricRow(
         }
     }
 }
-
-
 
 private fun Modifier.animatedTextAlignment(
     layout: TextLayoutResult?,

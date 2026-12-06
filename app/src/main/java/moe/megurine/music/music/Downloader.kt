@@ -86,7 +86,7 @@ object Downloader {
             val display = MusicLibrary.settings.value.downloadPath
             Result.Success("已保存到 $display$fileName")
         } catch (t: Throwable) {
-            runCatching { doc.delete() }
+            val _ = runCatching { doc.delete() }
             Result.Failure(t.message ?: "下载失败")
         }
     }
@@ -126,7 +126,7 @@ object Downloader {
                 null,
             )
         } catch (t: Throwable) {
-            runCatching { resolver.delete(uri, null, null) }
+            val _ = runCatching { resolver.delete(uri, null, null) }
             return Result.Failure(t.message ?: "下载失败")
         }
         return Result.Success("已保存到 音乐/$fileName")

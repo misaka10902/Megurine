@@ -14,9 +14,12 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -27,6 +30,8 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     confirmText: String = "删除",
+
+    destructive: Boolean = false,
 
     backdrop: Backdrop? = rememberPopupBackdrop(),
 ) {
@@ -47,28 +52,43 @@ fun ConfirmDialog(
                 .padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(
-                text = "取消",
+            GlassDialogButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     onDismiss()
                 },
                 modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                text = confirmText,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onConfirm()
-                },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColors(
-                    color = scheme.error,
-                    disabledColor = scheme.error,
-                    textColor = Color.White,
-                    disabledTextColor = Color.White,
-                ),
-            )
+                role = GlassDialogButtonRole.Normal,
+            ) {
+                Text("取消", style = MiuixTheme.textStyles.button)
+            }
+            if (destructive) {
+                GlassDialogButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onConfirm()
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive,
+                ) {
+                    Text(confirmText, style = MiuixTheme.textStyles.button)
+                }
+            } else {
+                TextButton(
+                    text = confirmText,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onConfirm()
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColors(
+                        color = scheme.error,
+                        disabledColor = scheme.error,
+                        textColor = Color.White,
+                        disabledTextColor = Color.White,
+                    ),
+                )
+            }
         }
     }
 }
