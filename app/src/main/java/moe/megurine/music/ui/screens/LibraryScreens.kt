@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -46,7 +43,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
+import moe.megurine.music.ui.components.EmptyState
+import moe.megurine.music.ui.effects.contentFade
+import moe.megurine.music.ui.effects.rememberContentFade
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -70,10 +69,13 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
+import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.dragReorderItem
 import moe.megurine.music.ui.components.dragReorderSurface
 import moe.megurine.music.ui.components.rememberDragReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
+import moe.megurine.music.ui.basic.chipBounce
+import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isLargeScreen
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -85,16 +87,14 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Image
-import top.yukonga.miuix.kmp.icon.glass.Item
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Rename
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.Rename
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-
-private val ContentBottomReserve = 145.dp
 
 @Composable
 fun PlaylistScreen(
@@ -113,19 +113,8 @@ fun PlaylistScreen(
     val haptic = LocalHapticFeedback.current
     val pickCover = rememberPlaylistCoverPick()
 
-    var shownPlaylists by remember { mutableStateOf(playlists) }
-    val listAlpha = remember { Animatable(1f) }
-    LaunchedEffect(playlists) {
-        if (playlists.isEmpty() && shownPlaylists.isNotEmpty()) {
-            listAlpha.snapTo(1f)
-            listAlpha.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
-            shownPlaylists = emptyList()
-            listAlpha.snapTo(1f)
-        } else if (playlists.isNotEmpty()) {
-            shownPlaylists = playlists
-            listAlpha.snapTo(1f)
-        }
-    }
+    val contentFade = rememberContentFade(playlists)
+    val shownPlaylists = contentFade.shown
 
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -154,7 +143,7 @@ fun PlaylistScreen(
 
                     SelectionAction(
                         label = "设置封面",
-                        icon = MiuixIcons.Image,
+                        icon = MiuixIcons.Symbol.Image.toImageVector(),
                         enabled = picked.size == 1,
                     ) {
                         picked.singleOrNull()?.let { pickCover(it.id) }
@@ -162,7 +151,7 @@ fun PlaylistScreen(
                     },
                     SelectionAction(
                         label = "重命名",
-                        icon = MiuixIcons.Rename,
+                        icon = MiuixIcons.Symbol.Rename.toImageVector(),
                         enabled = picked.size == 1,
                     ) {
                         picked.singleOrNull()?.let { onRename(it) }
@@ -170,7 +159,7 @@ fun PlaylistScreen(
                     },
                     SelectionAction(
                         label = "删除",
-                        icon = MiuixIcons.Delete,
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
                         tint = scheme.error,
                         enabled = picked.isNotEmpty(),
                     ) {
@@ -188,7 +177,7 @@ fun PlaylistScreen(
                 ),
                 selectAllAction = SelectionAction(
                     label = if (allSelected) "取消全选" else "全选",
-                    icon = MiuixIcons.SelectAll,
+                    icon = MiuixIcons.Symbol.SelectAll.toTopBarVector(),
                     tint = if (allSelected) scheme.primary else Color.Unspecified,
                 ) {
 
@@ -249,7 +238,7 @@ fun PlaylistScreen(
             contentAlignment = Alignment.Center,
         ) {
             LibraryEmptyState(
-                icon = MiuixIcons.Glass.Item,
+                icon = MiuixIcons.Symbol.Item.toImageVector(),
                 text = "没有歌单",
             )
         }
@@ -267,7 +256,7 @@ fun PlaylistScreen(
         columns = GridCells.Fixed(playlistCols),
         modifier = insetModifier
             .fillMaxSize()
-            .graphicsLayer { alpha = listAlpha.value }
+            .contentFade(contentFade)
             .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
             .then(
@@ -278,8 +267,7 @@ fun PlaylistScreen(
             start = 16.dp,
             end = 16.dp,
             top = topInset,
-            bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-                .asPaddingValues().calculateBottomPadding() + ContentBottomReserve,
+            bottom = secondaryBottomInset(),
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -347,30 +335,14 @@ internal fun LibraryEmptyState(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        androidx.compose.foundation.Image(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(56.dp),
-            colorFilter = ColorFilter.tint(scheme.disabledOnSecondaryVariant),
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = text,
-            color = scheme.onSurfaceSecondary.copy(alpha = 0.7f),
-            fontSize = 17.sp,
-        )
-    }
+
+    EmptyState(icon = icon, text = text, modifier = modifier)
 }
 
-private val PlaylistCoverCorner = 16.dp
+private val PlaylistCoverCorner = 12.dp
 
 @Composable
-private fun PlaylistCard(
+internal fun PlaylistCard(
     playlist: Playlist,
     selected: Boolean,
     selectionMode: Boolean,
@@ -386,20 +358,25 @@ private fun PlaylistCard(
             }.orEmpty()
         }.ifBlank { null }
     }
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(20.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interaction)
+
+    val cardModifier = dragModifier
+        .fillMaxWidth()
+        .then(if (selectionMode) Modifier else Modifier.chipBounce(bounce))
+        .cardGlass(cardShape)
+        .combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongPress,
+        )
 
     Card(
-        cornerRadius = 24.dp,
-        modifier = dragModifier
-            .fillMaxWidth()
-            .cardGlass(cardShape)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongPress,
-            ),
-        insideMargin = PaddingValues(12.dp),
+        cornerRadius = 20.dp,
+        modifier = cardModifier,
+        insideMargin = PaddingValues(8.dp),
         colors = cardGlassColors(),
     ) {
         Column(modifier = Modifier.alpha(if (selectionMode && !selected) 0.68f else 1f)) {
@@ -409,7 +386,7 @@ private fun PlaylistCard(
                         url = cover,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(4f / 3f),
+                            .aspectRatio(3f / 2f),
                         corner = PlaylistCoverCorner,
                         maxSize = CoverSize.MEDIUM.decode,
                     )
@@ -427,18 +404,18 @@ private fun PlaylistCard(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
             Text(
                 text = playlist.name,
+                modifier = Modifier.padding(start = 6.dp, top = 12.dp),
                 color = scheme.onSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
             Text(
                 text = "${playlist.songs.size} 首",
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
                 color = scheme.onSurfaceSecondary,
                 fontSize = 12.sp,
             )
@@ -453,7 +430,7 @@ private fun PlaylistCoverPlaceholder(corner: Dp) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .aspectRatio(3f / 2f)
             .clip(RoundedCornerShape(corner))
             .background(placeholderGray),
     )

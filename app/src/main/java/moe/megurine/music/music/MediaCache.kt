@@ -2,6 +2,7 @@ package moe.megurine.music.music
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -9,23 +10,25 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import moe.megurine.music.HyperApp
 
 object MediaCache {
 
     private const val DIR_NAME = AppCache.MEDIA_DIR
-
-    private const val MAX_BYTES = AppCache.MAX_BYTES
 
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
     @Volatile private var cache: SimpleCache? = null
     @Volatile private var appContext: Context? = null
+    @Volatile private var builtLimitBytes: Long = 0L
 
     private fun ensureContext(context: Context) {
         if (appContext == null) appContext = context.applicationContext
@@ -35,13 +38,28 @@ object MediaCache {
     private fun cache(context: Context): SimpleCache {
         cache?.let { return it }
         val dir = File(context.applicationContext.cacheDir, DIR_NAME)
+        val limit = AppCache.maxBytes(context)
         val created = SimpleCache(
             dir,
-            LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+            LeastRecentlyUsedCacheEvictor(limit),
             StandaloneDatabaseProvider(context.applicationContext),
         )
+        builtLimitBytes = limit
         cache = created
         return created
+    }
+
+    fun reloadForNewLimit(context: Context) {
+        ensureContext(context)
+        if (PlaybackController.state.value.song != null) return
+        val limit = AppCache.maxBytes(context)
+        synchronized(this) {
+            val current = cache ?: return
+            if (builtLimitBytes == limit) return
+            val _ = runCatching { current.release() }
+            cache = null
+            builtLimitBytes = 0L
+        }
     }
 
     fun dataSourceFactory(context: Context): DataSource.Factory {
@@ -79,7 +97,7 @@ object MediaCache {
             .setCache(cache(context))
             .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return LocalAwareDataSource.Factory(cached, upstream)
+        return LocalAwareDataSource.Factory(context.applicationContext, cached, upstream)
     }
 
     fun usageBytes(context: Context): Long {
@@ -90,7 +108,7 @@ object MediaCache {
     fun removeByLocalUris(context: Context, uris: Collection<String>) {
         if (uris.isEmpty()) return
         ensureContext(context)
-        runCatching {
+        val _ = runCatching {
             val c = cache(context)
             c.keys.toList().forEach { key ->
                 if (key in uris) c.removeResource(key)
@@ -101,18 +119,102 @@ object MediaCache {
     fun clear(context: Context) {
         ensureContext(context)
 
-        runCatching {
+        val _ = runCatching {
             val c = cache(context)
             c.keys.toList().forEach { key -> c.removeResource(key) }
         }
+        clearSuspects(context)
         StreamApi.clearStreamCache()
     }
 
-
-
     fun removeVirtualKey(context: Context, key: String) {
         ensureContext(context)
-        runCatching { cache(context).removeResource(Uri.parse(key).toString()) }
+        val _ = runCatching {
+            val c = cache(context)
+
+            c.removeResource(key)
+            if (key in c.keys) {
+
+                val normalized = cacheKeyOf(key)
+                if (normalized != key) c.removeResource(normalized)
+            }
+            if (key in c.keys || cacheKeyOf(key) in c.keys) {
+
+                val target = Uri.parse(key)
+                val id = target.getQueryParameter("id") ?: return@runCatching
+                val br = target.getQueryParameter("br")
+                val source = target.getQueryParameter("source")
+                c.keys.toList().forEach { candidate ->
+                    val parsed = runCatching { Uri.parse(candidate) }.getOrNull() ?: return@forEach
+                    if (parsed.getQueryParameter("id") == id &&
+                        parsed.getQueryParameter("br") == br &&
+                        parsed.getQueryParameter("source") == source
+                    ) {
+                        c.removeResource(candidate)
+                    }
+                }
+            }
+        }
+    }
+
+    private const val SUSPECT_PREFS = "stream_suspect"
+    private const val SUSPECT_KEY = "keys"
+
+    @Volatile private var suspectKeys: MutableSet<String>? = null
+
+    private fun suspectSet(context: Context): MutableSet<String> {
+        suspectKeys?.let { return it }
+        synchronized(this) {
+            suspectKeys?.let { return it }
+            val stored = context.applicationContext
+                .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
+                .getStringSet(SUSPECT_KEY, null)
+                .orEmpty()
+            val set = HashSet(stored)
+            suspectKeys = set
+            return set
+        }
+    }
+
+    private fun persistSuspects(context: Context, set: MutableSet<String>) {
+        val _ = runCatching {
+            context.applicationContext
+                .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
+                .edit().putStringSet(SUSPECT_KEY, HashSet(set)).apply()
+        }
+    }
+
+    private fun cacheKeyOf(uri: String): String =
+        runCatching { Uri.parse(uri).toString() }.getOrDefault(uri)
+
+    fun markSuspect(context: Context, uri: String) {
+        ensureContext(context)
+        val set = suspectSet(context)
+        synchronized(this) {
+            if (set.add(cacheKeyOf(uri))) persistSuspects(context, set)
+        }
+    }
+
+    fun clearSuspect(context: Context, uri: String) {
+        ensureContext(context)
+        val set = suspectSet(context)
+        synchronized(this) {
+            if (set.remove(cacheKeyOf(uri))) persistSuspects(context, set)
+        }
+    }
+
+    fun isSuspect(context: Context, uri: String): Boolean =
+        suspectSet(context).contains(cacheKeyOf(uri))
+
+    private fun clearSuspects(context: Context) {
+        synchronized(this) {
+            suspectKeys = HashSet()
+            val _ = runCatching {
+                context.applicationContext
+                    .getSharedPreferences(SUSPECT_PREFS, Context.MODE_PRIVATE)
+                    .edit().clear().apply()
+            }
+        }
     }
 
     private class GdStreamDataSource(
@@ -123,6 +225,11 @@ object MediaCache {
 
         private var delegate: DataSource? = null
         private var listener: TransferListener? = null
+
+        private var streamId: String? = null
+        private var streamBr: Int = 0
+        private var streamSource: String = StreamApi.NETEASE
+        private var bytesRemainingCheck: Long = C.LENGTH_UNSET.toLong()
 
         override fun addTransferListener(listener: TransferListener) {
             this.listener = listener
@@ -136,6 +243,8 @@ object MediaCache {
         }
 
         override fun open(dataSpec: DataSpec): Long {
+            streamId = null
+            bytesRemainingCheck = C.LENGTH_UNSET.toLong()
             val uri = dataSpec.uri
             if (WebDavApi.isCloudUrl(uri.toString())) {
                 val headers = WebDavApi.authorizationHeader()
@@ -156,13 +265,30 @@ object MediaCache {
             fun factoryFor(src: String): DataSource.Factory =
                 if (src == StreamApi.BILI_SOURCE) biliFactory else upstreamFactory
 
+            fun totalAudioSize(ds: DataSource): Long {
+                val headers = ds.responseHeaders
+                for ((k, v) in headers) {
+                    if (k.equals("Content-Range", ignoreCase = true)) {
+
+                        val total = v.firstOrNull()?.substringAfterLast('/')
+                            ?.trim()?.toLongOrNull()
+                        if (total != null && total > 0L) return total
+                    }
+                }
+                return headers.entries
+                    .firstOrNull { it.key.equals("Content-Length", ignoreCase = true) }
+                    ?.value?.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+            }
+
             fun openResolved(real: String, src: String): Long {
                 val ds = attach(factoryFor(src).createDataSource())
-                val length = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
-                
-                
-                
-                
+                val opened = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
+
+                val length = if (opened >= 0L && dataSpec.length >= 0L) {
+                    minOf(opened, dataSpec.length)
+                } else {
+                    opened
+                }
                 val type = ds.responseHeaders.entries
                     .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
                     ?.value?.firstOrNull().orEmpty()
@@ -170,6 +296,45 @@ object MediaCache {
                     ds.close()
                     delegate = null
                     throw IOException("非音频响应: $type")
+                }
+
+                val total = totalAudioSize(ds)
+                if (total > 0L) {
+                    val stored = StreamApi.storedStreamSizeFor(id, br, source)
+                    if (stored != total) StreamApi.rememberStreamSize(id, br, source, total)
+                    if (stored > 0L && stored != total) {
+                        ds.close()
+                        delegate = null
+                        MediaCache.removeVirtualKey(HyperApp.instance, uri.toString())
+                        MediaCache.markSuspect(HyperApp.instance, uri.toString())
+                        StreamApi.invalidateStreamUrl(id, br, source)
+                        throw IOException("上游文件已更换: $stored -> $total")
+                    }
+                }
+
+                if (total > 0L && dataSpec.length == C.LENGTH_UNSET.toLong()) {
+                    val cacheKey = uri.toString()
+                    val indexed = runCatching {
+                        ContentMetadata.getContentLength(
+                            cache(HyperApp.instance).getContentMetadata(cacheKey),
+                        )
+                    }.getOrDefault(C.LENGTH_UNSET.toLong())
+                    if (indexed != C.LENGTH_UNSET.toLong() && indexed != total) {
+                        val _ = runCatching {
+                            val mutations = ContentMetadataMutations()
+                            mutations.remove(ContentMetadata.KEY_CONTENT_LENGTH)
+                            cache(HyperApp.instance)
+                                .applyContentMetadataMutations(cacheKey, mutations)
+                        }
+                        MediaCache.markSuspect(HyperApp.instance, cacheKey)
+                    }
+                }
+
+                if (length > 0L) {
+                    streamId = id
+                    streamBr = br
+                    streamSource = source
+                    bytesRemainingCheck = length
                 }
                 return length
             }
@@ -188,9 +353,21 @@ object MediaCache {
             }
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            delegate?.read(buffer, offset, length)
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val result = delegate?.read(buffer, offset, length)
                 ?: throw IOException("DataSource 尚未打开")
+            if (bytesRemainingCheck != C.LENGTH_UNSET.toLong()) {
+                if (result == C.RESULT_END_OF_INPUT) {
+
+                    val id = streamId
+                    if (id != null) StreamApi.invalidateStreamUrl(id, streamBr, streamSource)
+                    throw IOException("上游提前断流，还差 $bytesRemainingCheck 字节")
+                }
+                bytesRemainingCheck -= result
+                if (bytesRemainingCheck <= 0L) bytesRemainingCheck = C.LENGTH_UNSET.toLong()
+            }
+            return result
+        }
 
         override fun getUri(): Uri = delegate?.uri ?: Uri.EMPTY
 
@@ -213,6 +390,7 @@ object MediaCache {
     }
 
     private class LocalAwareDataSource(
+        private val context: Context,
         private val cachedFactory: DataSource.Factory,
         private val directFactory: DataSource.Factory,
     ) : DataSource {
@@ -233,7 +411,9 @@ object MediaCache {
 
             val offlineCloud = MusicLibrary.settings.value.webdavCacheWhileListening &&
                 WebDavApi.isCloudUrl(dataSpec.uri.toString())
-            val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud) {
+
+            val suspect = MediaCache.isSuspect(context, dataSpec.uri.toString())
+            val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
                 directFactory
             } else {
                 cachedFactory
@@ -259,11 +439,12 @@ object MediaCache {
         }
 
         class Factory(
+            private val context: Context,
             private val cachedFactory: DataSource.Factory,
             private val directFactory: DataSource.Factory,
         ) : DataSource.Factory {
             override fun createDataSource(): DataSource =
-                LocalAwareDataSource(cachedFactory, directFactory)
+                LocalAwareDataSource(context, cachedFactory, directFactory)
         }
     }
 

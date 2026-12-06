@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -52,15 +53,25 @@ import kotlin.math.roundToInt
 
 data class WallpaperState(
     val hasImage: Boolean = false,
+    val enabled: Boolean = true,
     val blur: Float = 0f,
     val dim: Float = 0.2f,
 
     val cardOpacity: Float = 0.8f,
     val cardBlur: Float = 0f,
     val version: Int = 0,
-)
+) {
+
+    val showing: Boolean get() = hasImage && enabled
+}
 
 data class RenderedWallpaper(val version: Int, val image: ImageBitmap?)
+
+data class WallpaperDisplay(
+    val hasImage: Boolean = false,
+    val version: Int = 0,
+    val dim: Float = 0.2f,
+)
 
 object WallpaperManager {
     const val PREFS_FILE = "wallpaper_prefs"
@@ -69,9 +80,9 @@ object WallpaperManager {
     private const val KEY_DIM = "dim"
     private const val KEY_CARD_OPACITY = "card_opacity"
     private const val KEY_CARD_BLUR = "card_blur"
+    private const val KEY_ENABLED = "enabled"
     private const val FILE_NAME = "wallpaper.jpg"
-    
-    
+
     private const val MAX_EDGE = 4096
 
     private const val BLUR_BASE_EDGE = 360
@@ -86,7 +97,14 @@ object WallpaperManager {
 
     val cardOpacityFlow = state.map { it.cardOpacity }.distinctUntilChanged()
     val cardBlurFlow = state.map { it.cardBlur }.distinctUntilChanged()
-    val hasImageFlow = state.map { it.hasImage }.distinctUntilChanged()
+    val hasImageFlow = state.map { it.showing }.distinctUntilChanged()
+    val displayFlow = state
+        .map { WallpaperDisplay(it.showing, it.version, it.dim) }
+        .distinctUntilChanged()
+
+    fun display(): WallpaperDisplay = _state.value.let {
+        WallpaperDisplay(it.showing, it.version, it.dim)
+    }
 
     private val _render = MutableStateFlow<RenderedWallpaper?>(null)
     val render: StateFlow<RenderedWallpaper?> = _render
@@ -114,6 +132,7 @@ object WallpaperManager {
         prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _state.value = WallpaperState(
             hasImage = file().exists(),
+            enabled = prefs.getBoolean(KEY_ENABLED, true),
             blur = prefs.getFloat(KEY_BLUR, 0f).coerceIn(0f, MAX_BLUR),
             dim = prefs.getFloat(KEY_DIM, 0.2f).coerceIn(0f, MAX_DIM),
             cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.8f).coerceIn(MIN_CARD_OPACITY, 1f),
@@ -125,7 +144,7 @@ object WallpaperManager {
     private fun startRenderPipeline() {
         renderScope.launch {
             state
-                .map { Triple(it.version, it.blur, it.hasImage) }
+                .map { Triple(it.version, it.blur, it.showing) }
                 .distinctUntilChanged()
                 .collectLatest { (version, blur, hasImage) ->
                     val image = if (!hasImage) {
@@ -192,17 +211,22 @@ object WallpaperManager {
         persist(KEY_CARD_BLUR, v)
     }
 
-    
     fun reloadSettings() {
         if (!::appContext.isInitialized || !::prefs.isInitialized) return
         persistJob?.cancel()
         _state.value = _state.value.copy(
             hasImage = file().exists(),
+            enabled = prefs.getBoolean(KEY_ENABLED, true),
             blur = prefs.getFloat(KEY_BLUR, 0f).coerceIn(0f, MAX_BLUR),
             dim = prefs.getFloat(KEY_DIM, 0.2f).coerceIn(0f, MAX_DIM),
             cardOpacity = prefs.getFloat(KEY_CARD_OPACITY, 0.8f).coerceIn(MIN_CARD_OPACITY, 1f),
             cardBlur = prefs.getFloat(KEY_CARD_BLUR, 0f).coerceIn(0f, MAX_CARD_BLUR),
         )
+    }
+
+    fun setEnabled(value: Boolean) {
+        _state.value = _state.value.copy(enabled = value)
+        if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_ENABLED, value).apply()
     }
 
     suspend fun setImage(context: Context, uri: Uri): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -236,7 +260,9 @@ object WallpaperManager {
     }
 
     fun clear() {
-        if (::appContext.isInitialized) runCatching { file().delete() }
+        if (::appContext.isInitialized) {
+            val _ = runCatching { file().delete() }
+        }
         blurBase = null
         blurBaseVersion = -1
         shownImage = null
@@ -372,28 +398,28 @@ object WallpaperManager {
 
 @Composable
 fun WallpaperBackground() {
-    val state by WallpaperManager.state.collectAsState()
+    val display by WallpaperManager.displayFlow.collectAsState(initial = WallpaperManager.display())
     val rendered by WallpaperManager.render.collectAsState()
 
     var front by remember {
-        mutableStateOf(if (WallpaperManager.state.value.hasImage) WallpaperManager.shownImage else null)
+        mutableStateOf(if (WallpaperManager.state.value.showing) WallpaperManager.shownImage else null)
     }
     var frontVersion by remember {
-        mutableIntStateOf(if (WallpaperManager.state.value.hasImage) WallpaperManager.shownVersion else -1)
+        mutableIntStateOf(if (WallpaperManager.state.value.showing) WallpaperManager.shownVersion else -1)
     }
     var back by remember { mutableStateOf<ImageBitmap?>(null) }
     val backAlpha = remember { Animatable(0f) }
 
     val layerAlpha = remember {
         Animatable(
-            if (WallpaperManager.state.value.hasImage && WallpaperManager.shownImage != null) 1f else 0f,
+            if (WallpaperManager.state.value.showing && WallpaperManager.shownImage != null) 1f else 0f,
         )
     }
 
-    val ready = rendered?.image?.takeIf { rendered?.version == state.version }
+    val ready = rendered?.image?.takeIf { rendered?.version == display.version }
 
-    LaunchedEffect(state.hasImage, state.version, ready) {
-        if (!state.hasImage) {
+    LaunchedEffect(display.hasImage, display.version, ready) {
+        if (!display.hasImage) {
 
             back = null
             backAlpha.snapTo(0f)
@@ -410,17 +436,17 @@ fun WallpaperBackground() {
         if (front == null) {
 
             front = ready
-            frontVersion = state.version
-            WallpaperManager.markShown(state.version, ready)
+            frontVersion = display.version
+            WallpaperManager.markShown(display.version, ready)
             return@LaunchedEffect
         }
-        if (state.version == frontVersion) {
+        if (display.version == frontVersion) {
 
             front = ready
             return@LaunchedEffect
         }
         if (ready === front) {
-            frontVersion = state.version
+            frontVersion = display.version
             return@LaunchedEffect
         }
         back = ready
@@ -428,13 +454,13 @@ fun WallpaperBackground() {
         backAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
 
         front = ready
-        frontVersion = state.version
-        WallpaperManager.markShown(state.version, ready)
+        frontVersion = display.version
+        WallpaperManager.markShown(display.version, ready)
         back = null
     }
 
-    LaunchedEffect(state.hasImage, front) {
-        if (state.hasImage) {
+    LaunchedEffect(display.hasImage, front) {
+        if (display.hasImage) {
             if (front != null) {
                 layerAlpha.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
             } else {
@@ -455,14 +481,14 @@ fun WallpaperBackground() {
             .fillMaxSize()
             .graphicsLayer { alpha = layerAlpha.value },
     ) {
-        front?.let { bmp -> WallpaperLayer(bmp, state.dim) }
+        front?.let { bmp -> WallpaperLayer(bmp, display.dim) }
         back?.let { bmp ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = backAlpha.value },
             ) {
-                WallpaperLayer(bmp, state.dim)
+                WallpaperLayer(bmp, display.dim)
             }
         }
     }
@@ -487,37 +513,30 @@ private fun WallpaperLayer(bitmap: ImageBitmap, dim: Float) {
     }
 }
 
-
-
 val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-
 
 val LocalIsWideScreen = staticCompositionLocalOf { false }
 
-
-
-
-
 val LocalRailContentInset = staticCompositionLocalOf<() -> Dp> { { 0.dp } }
-
-
 
 val LocalRailObstructionStart = staticCompositionLocalOf<() -> Dp?> { { null } }
 
-
-
 @Composable
-fun Modifier.fixedWallpaperRegion(backdrop: LayerBackdrop): Modifier {
+fun Modifier.fixedWallpaperRegion(
+    backdrop: LayerBackdrop,
+    refresh: (() -> Float)? = null,
+): Modifier {
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-
     var positionInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val currentRefresh by rememberUpdatedState(refresh)
     return onGloballyPositioned { c ->
         coordinates = c
         if (c.isAttached) positionInRoot = c.positionInRoot()
     }.drawWithCache {
         onDrawBehind {
-            @Suppress("UNUSED_VARIABLE")
-            val motion = positionInRoot
+
+            val motion = positionInRoot.x + positionInRoot.y + (currentRefresh?.invoke() ?: 0f)
+            if (!motion.isFinite()) return@onDrawBehind
             val current = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind
             clipRect {
                 with(backdrop) {

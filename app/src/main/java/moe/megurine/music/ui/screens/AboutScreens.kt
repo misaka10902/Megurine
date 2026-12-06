@@ -65,12 +65,13 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Recording
+import top.yukonga.miuix.kmp.icon.symbol.Recording
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun openUrl(context: Context, url: String) {
-    runCatching {
+    val _ = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
     }
 }
@@ -283,7 +284,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                 }
             }
             item {
-                // Hyperify Project 徽标：与上方卡片留出间距，图标居中，下面接一行说明。
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -339,7 +340,7 @@ private fun AboutLogoIcon(
     val advanced = LocalAdvancedMaterialEnabled.current
     if (advanced) {
         Image(
-            imageVector = MiuixIcons.Glass.Recording,
+            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
             contentDescription = null,
             modifier = modifier.textureBlur(
                 backdrop = backdrop,
@@ -351,7 +352,7 @@ private fun AboutLogoIcon(
         )
     } else {
         Image(
-            imageVector = MiuixIcons.Glass.Recording,
+            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
             contentDescription = null,
             colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onBackground),
             modifier = modifier,

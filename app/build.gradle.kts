@@ -76,7 +76,6 @@ android {
             excludes += "META-INF/version-control-info.textproto"
             excludes += "META-INF/com/android/build/gradle/app-metadata.properties"
 
-
             excludes += "okhttp3/internal/publicsuffix/**"
         }
     }
@@ -108,16 +107,16 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
 
-    implementation("androidx.compose.foundation:foundation:1.12.0")
-    implementation("androidx.compose.foundation:foundation-layout:1.12.0")
-    implementation("androidx.compose.animation:animation:1.12.0")
-    implementation("androidx.compose.animation:animation-core:1.12.0")
-    implementation("androidx.compose.ui:ui:1.12.0")
-    implementation("androidx.compose.ui:ui-graphics:1.12.0")
-    implementation("androidx.compose.ui:ui-text:1.12.0")
-    implementation("androidx.compose.ui:ui-unit:1.12.0")
-    implementation("androidx.compose.ui:ui-geometry:1.12.0")
-    implementation("androidx.compose.ui:ui-util:1.12.0")
+    implementation("androidx.compose.foundation:foundation:1.13.0")
+    implementation("androidx.compose.foundation:foundation-layout:1.13.0")
+    implementation("androidx.compose.animation:animation:1.13.0")
+    implementation("androidx.compose.animation:animation-core:1.13.0")
+    implementation("androidx.compose.ui:ui:1.13.0")
+    implementation("androidx.compose.ui:ui-graphics:1.13.0")
+    implementation("androidx.compose.ui:ui-text:1.13.0")
+    implementation("androidx.compose.ui:ui-unit:1.13.0")
+    implementation("androidx.compose.ui:ui-geometry:1.13.0")
+    implementation("androidx.compose.ui:ui-util:1.13.0")
 
     implementation(libs.androidx.core.ktx)
 
@@ -129,12 +128,10 @@ dependencies {
     implementation(libs.miuix.squircle)
     implementation(libs.miuix.preference)
     implementation(libs.miuix.glass)
-    implementation(libs.miuix.icons)
-    implementation(libs.miuix.glass.icons)
+    implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.nav)
 
     implementation(libs.navigationevent.compose)
-
 
     implementation("androidx.media3:media3-exoplayer:1.11.0")
 

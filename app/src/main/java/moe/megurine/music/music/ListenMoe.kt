@@ -107,14 +107,15 @@ object ListenMoeController {
         neteaseCache = null
     }
 
-    fun enter(station: ListenMoeStation = _state.value.station) {
+    fun enter(station: ListenMoeStation = _state.value.station, autoPlay: Boolean = true) {
         val current = _state.value
+        MusicLibrary.saveRadioSession(station.key)
         if (current.active && current.station == station) {
-            PlaybackController.play()
+            if (autoPlay) PlaybackController.play()
             ensureStationGateways()
             return
         }
-        
+
         val queues = if (current.active) current.queues else emptyMap()
         val queue = queues[station].orEmpty()
         _state.value = ListenMoeState(
@@ -125,12 +126,23 @@ object ListenMoeController {
             queues = queues,
             loading = true,
         )
-        PlaybackController.startRadio(station)
+        PlaybackController.startRadio(station, autoPlay)
         ensureStationGateways()
         onSessionInvalidate?.invoke()
     }
 
-    
+    fun restorePersistedSession(): Boolean {
+        if (_state.value.active) return false
+        val key = MusicLibrary.loadRadioSession() ?: return false
+        val station = ListenMoeStation.values().firstOrNull { it.key == key }
+        if (station == null) {
+            MusicLibrary.clearRadioSession()
+            return false
+        }
+        enter(station, autoPlay = MusicLibrary.settings.value.autoResume)
+        return true
+    }
+
     fun ensureStationGateways() {
         if (!_state.value.active) return
         ListenMoeStation.values().forEach { target ->
@@ -163,19 +175,14 @@ object ListenMoeController {
                 state.copy(queues = updatedQueues)
             }
         }
-        
+
         if (_state.value.station == station) {
             PlaybackController.onRadioSong(song)
             onSessionInvalidate?.invoke()
         }
-        
-        
+
         refreshPlayHistory(station)
     }
-
-    
-
-
 
     private fun refreshPlayHistory(station: ListenMoeStation) {
         historyJobs[station]?.cancel()
@@ -244,11 +251,12 @@ object ListenMoeController {
         }
     }
 
-    fun exit() {
+    fun exit(keepSession: Boolean = false) {
         historyJobs.values.forEach { it.cancel() }
         historyJobs.clear()
         gateways.values.forEach { it.close() }
         gateways.clear()
+        if (!keepSession) MusicLibrary.clearRadioSession()
         if (_state.value.active) _state.value = ListenMoeState()
         onSessionInvalidate?.invoke()
     }
@@ -288,7 +296,6 @@ object ListenMoeController {
         }
     }
 }
-
 
 internal fun parseMoeSong(json: JSONObject?, startTime: String): ListenMoeSong? {
     json ?: return null
@@ -359,7 +366,7 @@ internal class ListenMoeGateway(
 
     fun close() {
         running = false
-        runCatching { socket?.close() }
+        val _ = runCatching { socket?.close() }
         socket = null
         output = null
         heartbeat?.interrupt()
@@ -383,10 +390,10 @@ internal class ListenMoeGateway(
                     onFailed()
                 }
                 attempt++
-                runCatching { Thread.sleep((1500L * attempt).coerceAtMost(10_000L)) }
+                val _ = runCatching { Thread.sleep((1500L * attempt).coerceAtMost(10_000L)) }
             } finally {
                 output = null
-                runCatching { socket?.close() }
+                val _ = runCatching { socket?.close() }
                 socket = null
             }
         }
@@ -455,7 +462,7 @@ internal class ListenMoeGateway(
                     break
                 }
                 if (!running) break
-                runCatching { writeFrame(0x1, """{"op":9}""".toByteArray()) }
+                val _ = runCatching { writeFrame(0x1, """{"op":9}""".toByteArray()) }
             }
         }, "listen-moe-heartbeat").apply {
             isDaemon = true
@@ -504,9 +511,11 @@ internal class ListenMoeGateway(
                         builder.reset()
                     }
                 }
-                0x9 -> runCatching { writeFrame(0xA, payload) }
+                0x9 -> {
+                    val _ = runCatching { writeFrame(0xA, payload) }
+                }
                 0x8 -> {
-                    runCatching { writeFrame(0x8, ByteArray(0)) }
+                    val _ = runCatching { writeFrame(0x8, ByteArray(0)) }
                     throw IOException("连接已关闭")
                 }
             }

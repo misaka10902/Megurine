@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import moe.megurine.music.music.AppCache
+import moe.megurine.music.music.MediaCache
 import moe.megurine.music.music.BackupStore
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
@@ -60,6 +58,7 @@ import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.components.SheetHeader
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.player.PlayerArtwork
 import java.util.Locale
@@ -69,7 +68,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
-import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.DialogTextField
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.basic.Text
@@ -78,11 +77,15 @@ import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.glass.Backup
+import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -90,6 +93,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun DataSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
+    cloudOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -98,6 +102,7 @@ fun DataSettingsScreen(
     val webdavReady = settings.webdavUrl.isNotBlank()
 
     var cacheBytes by remember { mutableLongStateOf(0L) }
+    var maxCacheMb by remember { mutableStateOf(AppCache.maxCacheMb(context)) }
     var cloudCacheBytes by remember { mutableLongStateOf(0L) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showClearCloudCacheDialog by remember { mutableStateOf(false) }
@@ -133,11 +138,12 @@ fun DataSettingsScreen(
     }
 
     DetailPage(
-        title = "数据管理",
+        title = if (cloudOnly) "云端服务器" else "数据管理",
         onBack = onBack,
         backdrop = backdrop,
         header = {},
         endAction = {
+            if (cloudOnly) {
 
             val density = LocalDensity.current
             val tooltipProvider = remember(density) {
@@ -172,14 +178,13 @@ fun DataSettingsScreen(
                         scope.launch { infoTooltip.show() }
                     },
                 ) {
-                    top.yukonga.miuix.kmp.basic.Icon(
-                        imageVector = MiuixIcons.Info,
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.Info,
                         contentDescription = "说明",
-                        modifier = Modifier.size(22.dp),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
-            }
+            }            }
         },
     ) {
         item {
@@ -189,40 +194,8 @@ fun DataSettingsScreen(
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsSection(title = "备份和恢复") {
-                    ArrowPreference(
-                        title = "导出数据",
-                        summary = if (exporting) "正在导出…" else "支持备份歌单、收藏、历史与应用设置",
-                        onClick = {
-                            if (exporting) return@ArrowPreference
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            exporting = true
-                            scope.launch {
-                                val name = withContext(Dispatchers.IO) {
-                                    BackupStore.exportToDownloads(context)
-                                }
-                                exporting = false
-                                Toast.makeText(
-                                    context,
-                                    if (name != null) "已导出到 Download/$name" else "导出失败",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                    )
-                    ArrowPreference(
-                        title = "恢复数据",
-                        summary = "从备份的 JSON 文件恢复",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            restoreLauncher.launch(
-                                arrayOf("application/json", "text/plain", "application/octet-stream"),
-                            )
-                        },
-                    )
-                }
-
-                SettingsSection(title = "云端服务") {
+                if (cloudOnly) {
+                SettingsSection {
                     ArrowPreference(
                         title = "WebDAV 服务器配置",
                         onClick = {
@@ -311,8 +284,65 @@ fun DataSettingsScreen(
                         },
                     )
                 }
-
+                } else {
                 SettingsSection {
+                    val cacheOptions = AppCache.MAX_CACHE_OPTIONS_MB
+                    SliderPreference(
+                        title = "最大缓存大小",
+                        value = cacheOptions.indexOf(maxCacheMb).coerceAtLeast(0).toFloat(),
+                        onValueChange = { index ->
+                            val target = cacheOptions[index.toInt().coerceIn(cacheOptions.indices)]
+                            if (target != maxCacheMb) {
+                                maxCacheMb = target
+                                AppCache.setMaxCacheMb(context, target)
+                                MediaCache.reloadForNewLimit(context)
+                            }
+                        },
+                        valueText = if (maxCacheMb >= 1024) {
+                            "${maxCacheMb / 1024} GB"
+                        } else {
+                            "$maxCacheMb MB"
+                        },
+                        valueRange = 0f..(cacheOptions.lastIndex).toFloat(),
+                        steps = (cacheOptions.size - 2).coerceAtLeast(0),
+                        keyPoints = cacheOptions.indices.map { it.toFloat() },
+                        showKeyPoints = true,
+                    )
+                }
+                SettingsSection(title = "备份和恢复") {
+                    ArrowPreference(
+                        title = "导出数据",
+                        summary = if (exporting) "正在导出…" else "支持备份歌单、收藏、历史与应用设置",
+                        onClick = {
+                            if (exporting) return@ArrowPreference
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            exporting = true
+                            scope.launch {
+                                val name = withContext(Dispatchers.IO) {
+                                    BackupStore.exportToDownloads(context)
+                                }
+                                exporting = false
+                                Toast.makeText(
+                                    context,
+                                    if (name != null) "已导出到 Download/$name" else "导出失败",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    )
+                    ArrowPreference(
+                        title = "恢复数据",
+                        summary = "从备份的 JSON 文件恢复",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            restoreLauncher.launch(
+                                arrayOf("application/json", "text/plain", "application/octet-stream"),
+                            )
+                        },
+                    )
+                }
+
+                SettingsSection(title = "清除数据") {
                     ArrowPreference(
                         title = "清理云端歌曲缓存",
                         titleColor = errorTitleColors(),
@@ -343,6 +373,7 @@ fun DataSettingsScreen(
                             showClearCacheDialog = true
                         },
                     )
+                }
                 }
             }
         }
@@ -480,7 +511,7 @@ private fun BackupEntry(
     ) {
         Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Image(
-                imageVector = MiuixIcons.Glass.Backup,
+                imageVector = MiuixIcons.Symbol.Backup.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
                 colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
@@ -526,7 +557,7 @@ private fun WebDavConfigDialog(
     var url by remember(show) { mutableStateOf(if (show) current.webdavUrl else "") }
     var username by remember(show) { mutableStateOf(if (show) current.webdavUsername else "") }
     var password by remember(show) { mutableStateOf(if (show) current.webdavPassword else "") }
-    
+
     var removeArmed by remember(show) { mutableStateOf(false) }
     var connecting by remember(show) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -550,7 +581,6 @@ private fun WebDavConfigDialog(
         onDismiss()
     }
 
-    // 弹窗一出现就直接进入输入状态（焦点 + 输入法一起），落在第一栏「服务器地址」上。
     AutoFocusImeEffect(urlHandle, show)
 
     GlassDialog(
@@ -562,76 +592,73 @@ private fun WebDavConfigDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             FieldLabel(text = "服务器地址")
-            InputBox {
-                NativeTextField(
-                    value = url,
-                    onValueChange = {
-                        url = it
-                        removeArmed = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "https://example.com/dav",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    handle = urlHandle,
-                    onDone = { close() },
-                )
-            }
+            DialogTextField(
+                value = url,
+                onValueChange = {
+                    url = it
+                    removeArmed = false
+                },
+                hint = "https://example.com/dav",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = urlHandle,
+                onDone = { close() },
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
             FieldLabel(text = "用户名")
-            InputBox {
-                NativeTextField(
-                    value = username,
-                    onValueChange = {
-                        username = it
-                        removeArmed = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "用户名由服务商指定",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    handle = userHandle,
-                    onDone = { close() },
-                )
-            }
+            DialogTextField(
+                value = username,
+                onValueChange = {
+                    username = it
+                    removeArmed = false
+                },
+                hint = "用户名由服务商指定",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = userHandle,
+                onDone = { close() },
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
             FieldLabel(text = "密码")
-            InputBox {
-                NativeTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        removeArmed = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    hint = "请填写授权密码",
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontSize = 16.sp,
-                        color = scheme.onSurface,
-                    ),
-                    handle = passHandle,
-                    onDone = { close() },
-                    password = true,
-                )
-            }
+            DialogTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    removeArmed = false
+                },
+                hint = "请填写授权密码",
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = passHandle,
+                onDone = { close() },
+                password = true,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
-                    text = "取消",
-                    enabled = !connecting,
+                GlassDialogButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         close()
                     },
                     modifier = Modifier.weight(1f),
-                )
-                if (current.webdavUrl.isNotBlank() || url.isNotBlank()) {
+                    enabled = !connecting,
+                    role = GlassDialogButtonRole.Normal,
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+
+                if (current.webdavUrl.isNotBlank()) {
                     TextButton(
                         text = "移除",
                         enabled = !connecting,
@@ -703,22 +730,10 @@ private fun WebDavConfigDialog(
 private fun FieldLabel(text: String) {
     Text(
         text = text,
-        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        fontSize = 12.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = MiuixTheme.textStyles.footnote1,
         modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
     )
-}
-
-@Composable
-private fun InputBox(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 14.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MiuixTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
-    ) { content() }
 }
 
 private fun formatCacheSize(bytes: Long): String {

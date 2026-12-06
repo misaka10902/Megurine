@@ -15,7 +15,6 @@ object LocalLyrics {
         return split(raw)
     }
 
-    
     fun parse(bytes: ByteArray): LyricResult? {
         if (bytes.size < 10) return null
         val raw = parseId3(bytes) ?: parseFlac(bytes) ?: return null

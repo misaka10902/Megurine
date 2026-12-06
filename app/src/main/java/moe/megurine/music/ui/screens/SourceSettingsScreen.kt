@@ -49,7 +49,7 @@ fun SourceSettingsScreen(
     }
 
     DetailPage(
-        title = "音源设置",
+        title = "在线音源",
         onBack = onBack,
         backdrop = backdrop,
         header = {},

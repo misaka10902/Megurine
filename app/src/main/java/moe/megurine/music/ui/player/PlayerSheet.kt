@@ -24,8 +24,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal object PlayerSheetSpec {
-    const val HandoffEnd = 0.2f
-    const val MiniContentEnd = 0.3f
+    const val HandoffEnd = 0.5f
+    const val MiniContentEnd = 0.5f
     const val Settled = 0.9995f
     const val VelocityThresholdDp = 125f
     const val PositionThresholdDp = 56f
@@ -79,6 +79,12 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     var barArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkCorner by mutableFloatStateOf(0f)
+
+    var immersiveTapLyrics by mutableStateOf(false)
+
+    var pageArtworkAnchored by mutableStateOf(false)
+
+    var pageOnLyricsPage by mutableStateOf(false)
     var windowWidth by mutableFloatStateOf(0f)
     var windowHeight by mutableFloatStateOf(0f)
     var pageProgress by mutableFloatStateOf(0f)
@@ -96,6 +102,13 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     val isTransitionActive: Boolean
         get() = isDragging ||
             (renderedProgress > 0.0005f && !(targetOpen && renderedProgress > PlayerSheetSpec.Settled))
+
+    val isCollapsing: Boolean
+        get() = if (isDragging) {
+            dragOriginOpen && renderedProgress < dragOriginProgress
+        } else {
+            !targetOpen
+        }
 
     fun open() {
         if (targetOpen) return
@@ -154,8 +167,6 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
         return lerpRect(source, full, progress.coerceIn(0f, 1f))
     }
 
-    
-    
     fun contentDriftY(progress: Float): Float =
         containerRect(progress).top - containerRect(1f).top
 

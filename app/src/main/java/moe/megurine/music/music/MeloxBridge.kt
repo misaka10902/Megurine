@@ -33,7 +33,7 @@ object MeloxBridge {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             clipData = ClipData.newRawUri("audio", uri)
         }
-        runCatching {
+        val _ = runCatching {
             context.grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return runCatching {
@@ -47,8 +47,6 @@ object MeloxBridge {
             if (it is android.content.ActivityNotFoundException) Result.NotInstalled else Result.Failed
         }
     }
-
-
 
     private fun ensureTagged(song: Song, uri: Uri): Uri {
         if (uri.scheme != "file") return uri
@@ -83,11 +81,9 @@ object MeloxBridge {
         }
     }
 
-    
     private fun localFileUri(context: Context, uri: Uri): Uri? =
         resolveFile(context, uri)?.let(Uri::fromFile)
 
-    
     internal fun resolveFile(context: Context, uri: Uri): File? {
         val path = when (uri.authority) {
             LOCAL_AUDIO_AUTHORITY -> uri.getQueryParameter("path")
@@ -113,7 +109,6 @@ object MeloxBridge {
         }
     }.getOrNull()
 
-    
     private fun safDocumentPath(uri: Uri): String? {
         val docId = uri.lastPathSegment ?: return null
         val parts = docId.split(":", limit = 2)

@@ -7,22 +7,30 @@ import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 
 @UnstableApi
-internal class PcmPlaybackProcessorChain : AudioProcessorChain {
-    private val sonic = SonicAudioProcessor()
-    private val processors = arrayOf<AudioProcessor>(sonic)
+internal class PcmPlaybackProcessorChain(
+    gain: (() -> Float)? = null,
+    private val useSonic: Boolean = true,
+) : AudioProcessorChain {
+    private val sonic = if (useSonic) SonicAudioProcessor() else null
+    private val processors = listOfNotNull(
+        gain?.let(::ReplayGainAudioProcessor),
+        sonic,
+    ).toTypedArray<AudioProcessor>()
 
     override fun getAudioProcessors(): Array<AudioProcessor> = processors
 
     override fun applyPlaybackParameters(parameters: PlaybackParameters): PlaybackParameters {
-        sonic.setSpeed(parameters.speed)
-        sonic.setPitch(parameters.pitch)
+        if (sonic != null) {
+            sonic.setSpeed(parameters.speed)
+            sonic.setPitch(parameters.pitch)
+        }
         return parameters
     }
 
     override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean): Boolean = false
 
     override fun getMediaDuration(playoutDuration: Long): Long =
-        if (sonic.isActive) sonic.getMediaDuration(playoutDuration) else playoutDuration
+        if (sonic?.isActive == true) sonic.getMediaDuration(playoutDuration) else playoutDuration
 
     override fun getSkippedOutputFrameCount(): Long = 0L
 }

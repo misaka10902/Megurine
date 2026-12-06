@@ -21,7 +21,6 @@ import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
-
 object WebDavApi {
 
     const val SOURCE = "webdav"
@@ -30,14 +29,12 @@ object WebDavApi {
     private const val LEGACY_BACKUP_FILE = "Megurine-backup.json"
     private const val CACHE_DIR = "webdav_offline"
 
-    
     data class CloudBackup(
         val name: String,
     ) {
-        
+
         val isLegacy: Boolean get() = !name.startsWith("Megurine-backup-")
 
-        
         val timeLabel: String
             get() {
                 if (isLegacy) return "旧版备份"
@@ -129,7 +126,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun checkConnection(
         url: String,
         username: String,
@@ -176,12 +172,13 @@ object WebDavApi {
                     audioExtensions.contains(
                         relativePath(entry.href).substringAfterLast('.', "").lowercase(Locale.US),
                     )
-            }.map { entry -> songWithTags(relativePath(entry.href)) }
+            }.map { entry ->
+                songWithTags(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs)
+            }
                 .sortedBy { it.name.lowercase(Locale.US) }
         }
     }
 
-    
     suspend fun enrichSongs(songs: List<Song>, onUpdate: (List<Song>) -> Unit) =
         withContext(Dispatchers.IO) {
             val ctx = appContext ?: return@withContext
@@ -195,13 +192,12 @@ object WebDavApi {
             }
         }
 
-    private fun songWithTags(path: String): Song {
-        val base = songFromPath(path)
+    private fun songWithTags(path: String, sizeBytes: Long = 0L, modifiedMs: Long = 0L): Song {
+        val base = songFromPath(path, sizeBytes, modifiedMs)
         val tags = appContext?.let { CloudTags.read(it, path) } ?: return base
         return CloudTags.apply(base, tags)
     }
 
-    
     internal suspend fun readHead(path: String, limit: Int): ByteArray? =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -281,8 +277,6 @@ object WebDavApi {
         }
     }
 
-
-
     suspend fun uploadBackup(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -304,7 +298,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun listBackups(): Result<List<CloudBackup>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -331,7 +324,6 @@ object WebDavApi {
         }
     }
 
-    
     suspend fun downloadBackup(name: String): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
@@ -354,7 +346,6 @@ object WebDavApi {
         return File(dir, "${song.id.hashCode().toString(16)}.$extension")
     }
 
-    
     private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     suspend fun ensureOffline(context: Context, song: Song): Result<Unit> = withContext(Dispatchers.IO) {
@@ -384,7 +375,6 @@ object WebDavApi {
         return if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
     }
 
-    
     fun clearOfflineCache(context: Context) {
         val dir = File(context.applicationContext.filesDir, CACHE_DIR)
         if (!dir.exists()) return
@@ -402,7 +392,6 @@ object WebDavApi {
                 .build(),
         ).execute()
 
-    
     suspend fun checkPlayable(context: Context, song: Song): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             if (!song.isCloud) return@runCatching true
@@ -419,7 +408,7 @@ object WebDavApi {
         return decoded.substring(index + marker.length).trim('/')
     }
 
-    private fun songFromPath(path: String): Song {
+    private fun songFromPath(path: String, sizeBytes: Long = 0L, modifiedMs: Long = 0L): Song {
         val fileName = path.substringAfterLast('/')
         val stem = fileName.substringBeforeLast('.', fileName)
         val parts = stem.split(" - ", limit = 2)
@@ -447,10 +436,17 @@ object WebDavApi {
             lyricId = "",
             source = SOURCE,
             remotePath = path,
+            fileSizeBytes = sizeBytes,
+            addedAtMs = modifiedMs,
         )
     }
 
-    private data class DavEntry(val href: String, val isCollection: Boolean)
+    private data class DavEntry(
+        val href: String,
+        val isCollection: Boolean,
+        val sizeBytes: Long = 0L,
+        val modifiedMs: Long = 0L,
+    )
 
     private fun parsePropfind(xml: String): List<DavEntry> {
         if (xml.isBlank()) return emptyList()
@@ -459,6 +455,8 @@ object WebDavApi {
         parser.setInput(StringReader(xml))
         var href = ""
         var collection = false
+        var sizeBytes = 0L
+        var modifiedMs = 0L
         var field = ""
         while (parser.eventType != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -466,21 +464,38 @@ object WebDavApi {
                     "response" -> {
                         href = ""
                         collection = false
+                        sizeBytes = 0L
+                        modifiedMs = 0L
                     }
                     "href" -> field = "href"
+                    "getcontentlength" -> field = "size"
+                    "getlastmodified" -> field = "modified"
                     "collection" -> collection = true
                 }
                 XmlPullParser.TEXT -> {
                     val text = parser.text?.trim().orEmpty()
-                    if (text.isNotBlank() && field == "href" && href.isBlank()) href = text
+                    when {
+                        text.isBlank() -> Unit
+                        field == "href" && href.isBlank() -> href = text
+                        field == "size" -> sizeBytes = text.toLongOrNull() ?: 0L
+                        field == "modified" -> modifiedMs = parseDavTime(text)
+                    }
                 }
                 XmlPullParser.END_TAG -> when (parser.name.substringAfter(':')) {
-                    "href" -> field = ""
-                    "response" -> if (href.isNotBlank()) result.add(DavEntry(href, collection))
+                    "href", "getcontentlength", "getlastmodified" -> field = ""
+                    "response" -> if (href.isNotBlank()) {
+                        result.add(DavEntry(href, collection, sizeBytes, modifiedMs))
+                    }
                 }
             }
             parser.next()
         }
         return result
     }
+
+    private fun parseDavTime(value: String): Long = runCatching {
+        java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant()
+            .toEpochMilli()
+    }.getOrDefault(0L)
 }

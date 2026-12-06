@@ -58,6 +58,8 @@ import moe.megurine.music.ui.utils.ThemeModeKey
 import moe.megurine.music.ui.utils.ThemeModeLight
 import moe.megurine.music.ui.utils.ThemeModeSystem
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
+import moe.megurine.music.ui.utils.isLandscapeOrTablet
+import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import moe.megurine.music.ui.utils.resolveDarkTheme
 import moe.megurine.music.ui.utils.savedThemeMode
 import moe.megurine.music.ui.utils.themePreferences
@@ -67,7 +69,6 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -76,12 +77,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun PlayerSettingsScreen(
     onBack: () -> Unit,
-    onOpenLyricsSettings: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val settings by MusicLibrary.settings.collectAsState()
+
+    val dynamicColorSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
     val cardShape = RoundedCornerShape(20.dp)
@@ -119,8 +121,7 @@ fun PlayerSettingsScreen(
     val effectiveDark = resolveDarkTheme(themeMode, systemDark)
 
     DetailPage(
-        title = "界面设置",
-        subtitle = "部分设置对电台模式无效",
+        title = "主题风格",
         onBack = onBack,
         backdrop = backdrop,
         header = {},
@@ -151,9 +152,11 @@ fun PlayerSettingsScreen(
                     )
                 }
 
-                SettingsSection(title = "主界面") {
+                SettingsSection(title = "颜色与材质") {
                     OverlayDropdownMenu(
                         title = "主题颜色",
+
+                        enabled = !settings.dynamicColor,
                         entry = remember(themeColor) {
                             DropdownEntry(
                                 items = listOf(
@@ -192,195 +195,53 @@ fun PlayerSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "播放栏歌词",
-                        checked = settings.playBarLyrics,
+                        title = "动态取色",
+                        summary = if (dynamicColorSupported) {
+                            "根据来源调整应用配色"
+                        } else {
+                            "动态取色需要 Android 12 或更高版本"
+                        },
+                        checked = settings.dynamicColor && dynamicColorSupported,
+                        enabled = dynamicColorSupported,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setPlayBarLyrics(it)
+                            MusicLibrary.setDynamicColor(it)
                         },
-                    )
-                    SwitchPreference(
-                        title = "歌曲列表隐藏时长数据",
-                        summary = "此设置对JOOX和云端歌曲无效",
-                        checked = settings.hideSongDuration,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setHideSongDuration(it)
-                        },
-                    )
-                }
-
-                SettingsSection(title = "媒体控制器") {
-                    SwitchPreference(
-                        title = "实时歌词",
-                        summary = "将歌词实时广播到系统媒体控制器以及智能穿戴、车载蓝牙等设备上",
-                        checked = settings.liveLyric,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setLiveLyric(it)
-                            PlaybackController.refreshLiveLyric()
-                        },
-                    )
-                    SwitchPreference(
-                        title = "隐藏控制器图标",
-                        checked = settings.hideControllerIcons,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setHideControllerIcons(it)
-                        },
-                    )
-                    OverlayDropdownMenu(
-                        title = "右侧图标",
-                        enabled = !settings.hideControllerIcons,
-                        entry = remember(settings.controllerRightIcon) {
-                            DropdownEntry(
-                                items = listOf(
-                                    DropdownItem(
-                                        text = "收藏",
-                                        selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_FAVORITE,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_FAVORITE)
-                                                        },
-                                    ),
-                                    DropdownItem(
-                                        text = "关闭应用",
-                                        selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_CLOSE,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_CLOSE)
-                                                        },
-                                    ),
-                                ),
-                            )
-                        },
-                        backdrop = dropdownBackdrop,
-                    )
-                }
-
-                SettingsSection(title = "播放界面") {
-                    ArrowPreference(title = "歌词设置", onClick = onOpenLyricsSettings)
-                    OverlayDropdownMenu(
-                        title = "标题位置",
-                        entry = remember(settings.titleCentered) {
-                            DropdownEntry(
-                                items = listOf(
-                                    DropdownItem(
-                                        text = "居中",
-                                        selected = settings.titleCentered,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setTitleCentered(true)
-                                        },
-                                    ),
-                                    DropdownItem(
-                                        text = "左对齐",
-                                        selected = !settings.titleCentered,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setTitleCentered(false)
-                                        },
-                                    ),
-                                ),
-                            )
-                        },
-                        backdrop = dropdownBackdrop,
-                    )
-                    OverlayDropdownMenu(
-                        title = "专辑封面形状",
-                        entry = remember(settings.coverCircular) {
-                            DropdownEntry(
-                                items = listOf(
-                                    DropdownItem(
-                                        text = "圆角矩形",
-                                        selected = !settings.coverCircular,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setCoverCircular(false)
-                                        },
-                                    ),
-                                    DropdownItem(
-                                        text = "圆形",
-                                        selected = settings.coverCircular,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setCoverCircular(true)
-                                        },
-                                    ),
-                                ),
-                            )
-                        },
-                        backdrop = dropdownBackdrop,
-                    )
-                    OverlayDropdownMenu(
-                        title = "播放页背景",
-                        entry = remember(settings.playerBackground) {
-                            DropdownEntry(
-                                items = listOf(
-                                    DropdownItem(
-                                        text = "封面模糊",
-                                        selected = settings.playerBackground == "blur",
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setPlayerBackground("blur")
-                                        },
-                                    ),
-                                    DropdownItem(
-                                        text = "动态流光",
-                                        selected = settings.playerBackground == "flow",
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setPlayerBackground("flow")
-                                        },
-                                    ),
-                                ),
-                            )
-                        },
-                        backdrop = dropdownBackdrop,
                     )
                     AnimatedVisibility(
-                        visible = settings.playerBackground == "flow",
+                        visible = settings.dynamicColor && dynamicColorSupported,
                         modifier = Modifier.fillMaxWidth(),
                         enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
                         exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
                     ) {
                         OverlayDropdownMenu(
-                            title = "流光样式",
-                            summary = "为保证视觉效果，浅色流光背景下将启用无流光效果的进度条",
-                            entry = remember(settings.flowStyle) {
+                            title = "颜色来源",
+                            entry = remember(settings.dynamicColorSource) {
                                 DropdownEntry(
-                                    items = listOf(
+                                    items = MusicSettings.DYNAMIC_COLOR_SOURCES.mapIndexed { index, source ->
                                         DropdownItem(
-                                            text = "跟随系统",
-                                            selected = settings.flowStyle == "system",
+                                            text = MusicSettings.DYNAMIC_COLOR_SOURCE_LABELS[index],
+                                            selected = settings.dynamicColorSource == source,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                MusicLibrary.setFlowStyle("system")
+                                                MusicLibrary.setDynamicColorSource(source)
                                             },
-                                        ),
-                                        DropdownItem(
-                                            text = "深色流光",
-                                            selected = settings.flowStyle == "dark",
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                MusicLibrary.setFlowStyle("dark")
-                                            },
-                                        ),
-                                        DropdownItem(
-                                            text = "浅色流光",
-                                            selected = settings.flowStyle == "light",
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                MusicLibrary.setFlowStyle("light")
-                                            },
-                                        ),
-                                    ),
+                                        )
+                                    },
                                 )
                             },
                             backdrop = dropdownBackdrop,
                         )
                     }
                 }
+
+                SettingsSection(title = "播放界面") {
+                    PlayInterfaceThemeRows(
+                        settings = settings,
+                        dropdownBackdrop = dropdownBackdrop,
+                    )
+                }
+
             }
         }
     }
@@ -498,5 +359,320 @@ private fun ThemeModeIllustration(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun PlayInterfaceSettingsScreen(
+    onBack: () -> Unit,
+    backdrop: LayerBackdrop,
+) {
+    val settings by MusicLibrary.settings.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
+    val dropdownBackdrop = if (advancedMaterial) backdrop else null
+    DetailPage(
+        title = "界面交互",
+        onBack = onBack,
+        backdrop = backdrop,
+        header = {},
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SettingsSection(title = "主界面") {
+                    SwitchPreference(
+                        title = "播放栏歌词",
+                        checked = settings.playBarLyrics,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setPlayBarLyrics(it)
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = settings.playBarLyrics,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    ) {
+                        SwitchPreference(
+                            title = "播放栏显示歌词翻译",
+                            checked = settings.playBarLyricsTranslation,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setPlayBarLyricsTranslation(it)
+                            },
+                        )
+                    }
+                    SwitchPreference(
+                        title = "歌曲列表隐藏时长数据",
+                        summary = "此设置对JOOX和云端歌曲无效",
+                        checked = settings.hideSongDuration,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setHideSongDuration(it)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "预测性返回手势",
+                        checked = settings.predictiveBack,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setPredictiveBack(it)
+                        },
+                    )
+                }
+                SettingsSection(title = "媒体控制器") {
+                    SwitchPreference(
+                        title = "实时歌词",
+                        summary = "将歌词实时广播到系统媒体控制器以及智能穿戴、车载蓝牙等设备上",
+                        checked = settings.liveLyric,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setLiveLyric(it)
+                            PlaybackController.refreshLiveLyric()
+                        },
+                    )
+                    SwitchPreference(
+                        title = "隐藏控制器图标",
+                        checked = settings.hideControllerIcons,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setHideControllerIcons(it)
+                        },
+                    )
+                    OverlayDropdownMenu(
+                        title = "右侧图标",
+                        enabled = !settings.hideControllerIcons,
+                        entry = remember(settings.controllerRightIcon) {
+                            DropdownEntry(
+                                items = listOf(
+                                    DropdownItem(
+                                        text = "收藏",
+                                        selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_FAVORITE,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            MusicLibrary.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_FAVORITE)
+                                                        },
+                                    ),
+                                    DropdownItem(
+                                        text = "关闭应用",
+                                        selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_CLOSE,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            MusicLibrary.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_CLOSE)
+                                                        },
+                                    ),
+                                ),
+                            )
+                        },
+                        backdrop = dropdownBackdrop,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LyricsSettingsScreen(
+    onBack: () -> Unit,
+    backdrop: LayerBackdrop,
+) {
+    val settings by MusicLibrary.settings.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
+    val dropdownBackdrop = if (advancedMaterial) backdrop else null
+    DetailPage(
+        title = "歌词设置",
+        onBack = onBack,
+        backdrop = backdrop,
+        header = {},
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SettingsSection(title = "布局与交互") {
+                    OverlayDropdownMenu(
+                        title = "标题位置",
+                        entry = remember(settings.titleCentered) {
+                            DropdownEntry(
+                                items = listOf(
+                                    DropdownItem(
+                                        text = "居中",
+                                        selected = settings.titleCentered,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            MusicLibrary.setTitleCentered(true)
+                                        },
+                                    ),
+                                    DropdownItem(
+                                        text = "左对齐",
+                                        selected = !settings.titleCentered,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            MusicLibrary.setTitleCentered(false)
+                                        },
+                                    ),
+                                ),
+                            )
+                        },
+                        backdrop = dropdownBackdrop,
+                    )
+                    LyricsPositionRows(backdrop = dropdownBackdrop)
+                    LyricsSwitchRow(
+                        backdrop = dropdownBackdrop,
+                        lyricSwitchEnabled = !isLandscapeOrTablet(rememberWindowSizeDp()),
+                    )
+                    LyricsFontRows()
+                }
+                SettingsSection(title = "歌词翻译") {
+                    LyricsTranslationRows(translationTitle = "启用歌词翻译")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayInterfaceThemeRows(
+    settings: MusicSettings,
+    dropdownBackdrop: LayerBackdrop?,
+) {
+    val haptic = LocalHapticFeedback.current
+    SwitchPreference(
+        title = "沉浸封面",
+        summary = "仅在竖屏界面生效",
+        checked = settings.immersiveCover,
+        onCheckedChange = {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            MusicLibrary.setImmersiveCover(it)
+        },
+    )
+    SwitchPreference(
+        title = "封面翻转动画",
+        checked = settings.coverFlipAnimation,
+        onCheckedChange = {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            MusicLibrary.setCoverFlipAnimation(it)
+        },
+    )
+    OverlayDropdownMenu(
+        title = "背景风格",
+        entry = remember(settings.playerBackground) {
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "封面模糊",
+                        selected = settings.playerBackground == "blur",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setPlayerBackground("blur")
+                        },
+                    ),
+                    DropdownItem(
+                        text = "动态流光",
+                        selected = settings.playerBackground == "flow",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setPlayerBackground("flow")
+                        },
+                    ),
+                ),
+            )
+        },
+        backdrop = dropdownBackdrop,
+    )
+    AnimatedVisibility(
+        visible = settings.playerBackground == "flow",
+        modifier = Modifier.fillMaxWidth(),
+        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+    ) {
+        OverlayDropdownMenu(
+            title = "流光样式",
+            entry = remember(settings.flowStyle) {
+                DropdownEntry(
+                    items = listOf(
+                        DropdownItem(
+                            text = "跟随系统",
+                            selected = settings.flowStyle == "system",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setFlowStyle("system")
+                            },
+                        ),
+                        DropdownItem(
+                            text = "深色流光",
+                            selected = settings.flowStyle == "dark",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setFlowStyle("dark")
+                            },
+                        ),
+                        DropdownItem(
+                            text = "浅色流光",
+                            selected = settings.flowStyle == "light",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setFlowStyle("light")
+                            },
+                        ),
+                    ),
+                )
+            },
+            backdrop = dropdownBackdrop,
+        )
+    }
+    OverlayDropdownMenu(
+        title = "封面形状",
+        entry = remember(settings.coverCircular) {
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "圆角矩形",
+                        selected = !settings.coverCircular,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setCoverCircular(false)
+                        },
+                    ),
+                    DropdownItem(
+                        text = "圆形",
+                        selected = settings.coverCircular,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setCoverCircular(true)
+                        },
+                    ),
+                ),
+            )
+        },
+        backdrop = dropdownBackdrop,
+    )
+
+    AnimatedVisibility(
+        visible = settings.coverCircular,
+        modifier = Modifier.fillMaxWidth(),
+        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+    ) {
+        SwitchPreference(
+            title = "封面旋转",
+            checked = settings.coverRotate,
+            enabled = !settings.immersiveCover,
+            onCheckedChange = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                MusicLibrary.setCoverRotate(it)
+            },
+        )
     }
 }

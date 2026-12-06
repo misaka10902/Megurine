@@ -1,43 +1,60 @@
 package moe.megurine.music.ui.basic
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.viewinterop.AndroidView
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Stable
 class NativeTextFieldHandle {
     internal var editText: EditText? = null
-    fun requestFocus() { editText?.requestFocus() }
-    fun clearFocus() { editText?.clearFocus() }
+
+    internal var focusedFlag by mutableStateOf(false)
+
+    val isFocused: Boolean get() = focusedFlag
+
+    fun requestFocus() {
+        editText?.requestFocus()
+    }
+
+    fun clearFocus() {
+        editText?.clearFocus()
+    }
 
     fun requestFocusAndShowIme() {
         val view = editText ?: return
         view.requestFocus()
-        // 光标直接落到文末，弹输入法的同时就处在可输入状态。
-        val end = view.text?.length ?: 0
-        if (view.selectionStart != end || view.selectionEnd != end) runCatching { view.setSelection(end) }
+        moveCaretToEnd(view)
         view.post {
+            moveCaretToEnd(view)
             val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(view, 0)
         }
@@ -49,17 +66,39 @@ class NativeTextFieldHandle {
         val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
+
+    private fun moveCaretToEnd(view: EditText) {
+        (view as? CaretEditText)?.let { it.caretEndUntil = Long.MAX_VALUE }
+        val end = view.text?.length ?: 0
+        val _ = runCatching { view.setSelection(end) }
+    }
 }
 
 @Composable
 fun rememberNativeTextFieldHandle(): NativeTextFieldHandle = remember { NativeTextFieldHandle() }
 
-/**
- * 弹窗一出现就让里面的输入框进入输入状态：拿焦点 + 弹输入法，二者同时发生。
- *
- * 弹窗刚显示时窗口还没稳定，第一次 showSoftInput 常常被系统吞掉，所以这里在几百毫秒内
- * 重复尝试，直到输入框真正拿到焦点并且有窗口焦点（输入法已经挂上）为止。
- */
+private class CaretEditText(context: Context) : EditText(context) {
+    var caretEndUntil = 0L
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        val end = text?.length ?: 0
+        if (end == 0) {
+            scrollTo(0, 0)
+        } else if (selectionEnd == end) {
+            val _ = bringPointIntoView(end)
+        }
+    }
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        val end = text?.length ?: 0
+        if (end > 0 && caretEndUntil > 0L && selStart == 0 && selEnd == 0) {
+            val _ = runCatching { setSelection(end) }
+        }
+    }
+}
+
 @Composable
 fun AutoFocusImeEffect(
     handle: NativeTextFieldHandle,
@@ -92,97 +131,227 @@ fun NativeTextField(
     handle: NativeTextFieldHandle? = null,
     onDone: (() -> Unit)? = null,
     password: Boolean = false,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
+    bare: Boolean = false,
 ) {
-    val currentOnDone by rememberUpdatedState(onDone)
-    val textColor = textStyle.color.takeIf { it != Color.Unspecified }
-        ?: MiuixTheme.colorScheme.onSurface
-    val hintColor = MiuixTheme.colorScheme.onSurfaceVariantActions
-    val themeColor = MiuixTheme.colorScheme.primary
+    val scheme = MiuixTheme.colorScheme
+    val textColor = textStyle.color.takeIf { it != Color.Unspecified } ?: scheme.onSurface
+    val fieldFill = scheme.secondaryContainer
+    val hintColor = if (bare) scheme.onSurfaceVariantActions else scheme.onSecondaryContainer
+    val accent = scheme.primary
 
-    val textWatcher = remember(onValueChange) {
+    val doneState = rememberUpdatedState(onDone)
+    val focusState = rememberUpdatedState(onFocusChanged)
+    val changeState = rememberUpdatedState(onValueChange)
+    val valueState = rememberUpdatedState(value)
+
+    val fontSizeSp = textStyle.fontSize
+        .takeIf { it.type == TextUnitType.Sp }
+        ?.value
+        ?.takeIf { it > 0f }
+        ?: 16f
+    val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
+
+    val applied = remember { IntArray(6) { -1 } }
+    val accentHolder = remember { IntArray(1) }
+    val lastReported = remember { arrayOfNulls<String>(1) }
+
+    val watcher = remember {
         object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
             override fun afterTextChanged(s: Editable?) {
-                s?.toString()?.let { onValueChange(it) }
+                val text = s?.toString() ?: return
+                lastReported[0] = text
+                if (text != valueState.value) changeState.value(text)
             }
         }
     }
 
+    Box(modifier = modifier) {
     AndroidView(
         factory = { context ->
-            EditText(context).apply {
+            CaretEditText(context).apply {
                 handle?.editText = this
-                setText(value)
-                this.hint = hint
-                this.isSingleLine = singleLine
-                this.maxLines = maxLines
-                setTextColor(textColor.toArgb())
-                setHintTextColor(hintColor.toArgb())
-
-                inputType = if (password) {
-                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                val density = resources.displayMetrics.density
+                background = if (bare) {
+                    null
                 } else {
-                    InputType.TYPE_CLASS_TEXT
+                    GradientDrawable().apply {
+                        cornerRadius = 16 * density
+                        setStroke(0, 0)
+                    }
                 }
-
-                textSize = textStyle.fontSize.value
-
-                val weight = textStyle.fontWeight?.weight ?: FontWeight.Medium.weight
-                typeface = Typeface.create(Typeface.SANS_SERIF, weight, false)
-
-                gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-
+                val inset = if (bare) 0 else (16 * density).toInt()
+                setPadding(inset, inset, inset, inset)
+                minHeight = if (bare) 0 else (54 * density).toInt()
+                isSingleLine = singleLine
+                this.maxLines = if (singleLine) 1 else maxLines
+                gravity = if (singleLine) {
+                    Gravity.CENTER_VERTICAL or Gravity.START
+                } else {
+                    Gravity.TOP or Gravity.START
+                }
                 textAlignment = when (textAlign) {
                     TextAlign.Center -> EditText.TEXT_ALIGNMENT_CENTER
                     TextAlign.End, TextAlign.Right -> EditText.TEXT_ALIGNMENT_VIEW_END
                     else -> EditText.TEXT_ALIGNMENT_VIEW_START
                 }
-
+                inputType = if (password) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT
+                }
                 if (maxLength < Int.MAX_VALUE) {
                     filters = arrayOf(InputFilter.LengthFilter(maxLength))
                 }
-
                 imeOptions = EditorInfo.IME_ACTION_DONE
-
-                background = null
-                setPadding(0, 0, 0, 0)
-
-                textCursorDrawable?.setTint(themeColor.toArgb())
-
-                highlightColor = themeColor.copy(alpha = 0.2f).toArgb()
-
-                textSelectHandle?.setTint(themeColor.toArgb())
-                textSelectHandleLeft?.setTint(themeColor.toArgb())
-                textSelectHandleRight?.setTint(themeColor.toArgb())
-
-                addTextChangedListener(textWatcher)
-
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+                typeface = Typeface.create(Typeface.SANS_SERIF, weight, false)
+                setText(value)
+                setSelection(text.length)
+                addTextChangedListener(watcher)
                 setOnEditorActionListener { _, actionId, _ ->
                     if (actionId == EditorInfo.IME_ACTION_DONE) {
-                        currentOnDone?.invoke()
-                        currentOnDone != null
+                        doneState.value?.invoke()
+                        doneState.value != null
                     } else {
                         false
                     }
                 }
-
-                if (autoFocus) post { requestFocus() }
+                var focusedBeforeTouch = false
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            focusedBeforeTouch = view.isFocused
+                            caretEndUntil = 0L
+                        }
+                        MotionEvent.ACTION_UP -> if (!focusedBeforeTouch) {
+                            caretEndUntil = Long.MAX_VALUE
+                            view.post { setSelection(text.length) }
+                        }
+                    }
+                    false
+                }
+                setOnFocusChangeListener { _, focused ->
+                    handle?.focusedFlag = focused
+                    if (!bare) {
+                        (background as? GradientDrawable)?.setStroke(
+                            if (focused) (2 * resources.displayMetrics.density).toInt() else 0,
+                            accentHolder[0],
+                        )
+                    }
+                    if (focused) {
+                        caretEndUntil = Long.MAX_VALUE
+                        post {
+                            setSelection(text.length)
+                            postDelayed({ setSelection(text.length) }, 80)
+                        }
+                    } else {
+                        caretEndUntil = 0L
+                    }
+                    focusState.value?.invoke(focused)
+                }
+                if (autoFocus) {
+                    post {
+                        requestFocus()
+                        setSelection(text.length)
+                    }
+                }
             }
         },
-        update = { editText ->
-            if (editText.text.toString() != value) {
-                editText.removeTextChangedListener(textWatcher)
-                editText.setText(value)
-                editText.setSelection(editText.text.length)
-                editText.addTextChangedListener(textWatcher)
+        update = { field ->
+            val textArgb = textColor.toArgb()
+            if (applied[0] != textArgb) {
+                applied[0] = textArgb
+                field.setTextColor(textArgb)
             }
-            editText.isEnabled = enabled
-
-            editText.highlightColor = themeColor.copy(alpha = 0.2f).toArgb()
-
-            if (autoFocus && !editText.isFocused) editText.requestFocus()
+            val hintArgb = hintColor.toArgb()
+            if (applied[1] != hintArgb) {
+                applied[1] = hintArgb
+                field.setHintTextColor(hintArgb)
+            }
+            val accentArgb = accent.toArgb()
+            if (applied[2] != accentArgb) {
+                applied[2] = accentArgb
+                field.highlightColor = accent.copy(alpha = 0.2f).toArgb()
+                field.textCursorDrawable?.setTint(accentArgb)
+                field.textSelectHandle?.setTint(accentArgb)
+                field.textSelectHandleLeft?.setTint(accentArgb)
+                field.textSelectHandleRight?.setTint(accentArgb)
+            }
+            accentHolder[0] = accentArgb
+            if (!bare) {
+                val bgArgb = fieldFill.toArgb()
+                val strokePx = if (field.isFocused) {
+                    (2 * field.resources.displayMetrics.density).toInt()
+                } else {
+                    0
+                }
+                if (applied[3] != bgArgb || applied[4] != strokePx || applied[5] != accentArgb) {
+                    applied[3] = bgArgb
+                    applied[4] = strokePx
+                    applied[5] = accentArgb
+                    (field.background as? GradientDrawable)?.apply {
+                        setColor(bgArgb)
+                        setStroke(strokePx, accentArgb)
+                    }
+                }
+            }
+            if (field.hint?.toString() != hint) field.hint = hint
+            if (field.isEnabled != enabled) field.isEnabled = enabled
+            if (value != lastReported[0] && field.text.toString() != value) {
+                field.removeTextChangedListener(watcher)
+                field.setText(value)
+                field.setSelection(field.text.length)
+                lastReported[0] = value
+                field.addTextChangedListener(watcher)
+                field.post {
+                    field.setSelection(field.text.length)
+                    field.caretEndUntil = Long.MAX_VALUE
+                }
+            }
+            if (autoFocus && !field.isFocused) {
+                field.requestFocus()
+                field.setSelection(field.text.length)
+                field.caretEndUntil = Long.MAX_VALUE
+            }
         },
-        modifier = modifier
+        modifier = Modifier.fillMaxWidth(),
+    )
+    }
+}
+
+@Composable
+fun DialogTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = TextStyle.Default,
+    handle: NativeTextFieldHandle? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = 1,
+    password: Boolean = false,
+    onDone: (() -> Unit)? = null,
+) {
+    NativeTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        hint = hint,
+        textStyle = if (textStyle.color == Color.Unspecified) {
+            textStyle.copy(color = MiuixTheme.colorScheme.onSurface)
+        } else {
+            textStyle
+        },
+        singleLine = singleLine,
+        maxLines = maxLines,
+        textAlign = TextAlign.Start,
+        handle = handle,
+        onDone = onDone,
+        password = password,
     )
 }

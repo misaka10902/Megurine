@@ -1,8 +1,16 @@
 package moe.megurine.music.ui.player
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -42,15 +49,25 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.LyricLine
-import moe.megurine.music.music.NetCover
+import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.AfterSalesPolicy
+import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 private const val CoverFadeSpecMs = 320
+
+private const val LyricContentDurationMs = 400
+private const val LyricContentOverlapMs = 100
+private const val LyricContentPhaseMs = (LyricContentDurationMs + LyricContentOverlapMs) / 2
+private const val LyricContentEnterDelayMs = LyricContentDurationMs - LyricContentPhaseMs
+private const val LyricContentMinScale = 0.92f
+
+internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 private const val CoverPage = 0
 private const val LyricPage = 1
 private const val PagerSnapThreshold = 0.15f
@@ -80,13 +97,13 @@ internal fun PlayerStage(
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit = {},
+    coverFlipEnabled: Boolean = false,
+    coverFlipDirection: Int = 1,
 ) {
 
     Crossfade(
         targetState = lyricSwitchOnTap,
-        
-        
-        
+
         modifier = modifier.graphicsLayer {
             translationY = state.sheet.contentDriftY(
                 state.sheet.progress.coerceIn(0f, 1f),
@@ -119,6 +136,8 @@ internal fun PlayerStage(
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
                 onPageProgress = onPageProgress,
+                coverFlipEnabled = coverFlipEnabled,
+                coverFlipDirection = coverFlipDirection,
             )
         } else {
             SwipeSwitchStage(
@@ -144,6 +163,8 @@ internal fun PlayerStage(
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
                 onPageProgress = onPageProgress,
+                coverFlipEnabled = coverFlipEnabled,
+                coverFlipDirection = coverFlipDirection,
             )
         }
     }
@@ -173,6 +194,8 @@ private fun SwipeSwitchStage(
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
+    coverFlipEnabled: Boolean = false,
+    coverFlipDirection: Int = 1,
 ) {
     val pagerState = rememberPagerState(
         initialPage = if (showLyrics) LyricPage else CoverPage,
@@ -221,6 +244,8 @@ private fun SwipeSwitchStage(
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
                 onTap = null,
+                flipEnabled = coverFlipEnabled,
+                flipDirection = coverFlipDirection,
             )
         } else {
             PlayerLyricLayer(
@@ -262,6 +287,8 @@ private fun TapSwitchStage(
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
+    coverFlipEnabled: Boolean = false,
+    coverFlipDirection: Int = 1,
 ) {
     LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
     Crossfade(
@@ -295,6 +322,8 @@ private fun TapSwitchStage(
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
                 onTap = if (allowLyricSwitch) ({ onShowLyricsChange(true) }) else null,
+                flipEnabled = coverFlipEnabled,
+                flipDirection = coverFlipDirection,
             )
         }
     }
@@ -314,6 +343,13 @@ internal fun PlayerCoverLayer(
     fixedSize: Dp? = null,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    boundsOverride: (() -> ArtworkOverride?)? = null,
+
+    pageDriftWeight: () -> Float = { 0f },
+
+    pageFadeWeight: () -> Float = { 0f },
+    flipEnabled: Boolean = false,
+    flipDirection: Int = 1,
 ) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -330,15 +366,23 @@ internal fun PlayerCoverLayer(
         val sheet = state.sheet
         val transform = LocalSheetTransform.current
         val sharedArtwork = LocalSharedArtwork.current
-        
-        
-        
+
         val flyable = track.hasSong && track.coverUrl != null &&
             PlayerArtwork.peek(track.coverUrl) != null
         val density = LocalDensity.current
         val layoutRect = remember { mutableStateOf(Rect.Zero) }
 
         fun report(scale: Float) {
+            val override = boundsOverride?.invoke()
+            if (override != null) {
+                if (sheet.pageArtworkBounds != override.bounds) {
+                    sheet.pageArtworkBounds = override.bounds
+                }
+                if (abs(sheet.pageArtworkCorner - override.corner) > 0.15f) {
+                    sheet.pageArtworkCorner = override.corner
+                }
+                return
+            }
             val rect = layoutRect.value
             if (rect.width <= 0f || rect.height <= 0f) return
             val applied = scale.coerceIn(0.05f, 1f)
@@ -369,21 +413,21 @@ internal fun PlayerCoverLayer(
             modifier = Modifier
                 .offset(y = appliedOffset)
                 .size(coverSize)
-                .coverFrame(circular, pageCorner)
                 .graphicsLayer {
                     alpha = if (sharedArtwork) 0f else 1f
                     val p = sheet.progress.coerceIn(0f, 1f)
+                    val fadeWeight = pageFadeWeight().coerceIn(0f, 1f)
+                    if (fadeWeight > 0f) {
+                        alpha *= lerpF(1f, easeInCubic((p - 0.1f) / 0.5f), fadeWeight)
+                    }
                     if (flyable) {
-                        
-                        
-                        
-                        
-                        translationY = -sheet.contentDriftY(p)
+                        val yield = pageDriftWeight().coerceIn(0f, 1f)
+                        translationY = -sheet.contentDriftY(p) * (1f - yield)
                     } else {
-                        
                         alpha *= easeInCubic((p - 0.1f) / 0.5f)
                     }
                 }
+
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
@@ -395,6 +439,11 @@ internal fun PlayerCoverLayer(
                     )
                     report(coverScale)
                 }
+
+                .graphicsLayer {
+                    scaleX = coverScale
+                    scaleY = coverScale
+                }
                 .then(
                     if (track.hasSong) {
                         Modifier
@@ -403,13 +452,16 @@ internal fun PlayerCoverLayer(
                             MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
                         )
                     }
-                ),
+                )
+                .coverFrame(circular, pageCorner),
             contentAlignment = Alignment.Center,
         ) {
             CoverArt(
                 track = track,
                 pageCorner = pageCorner,
-                coverScale = coverScale,
+                circular = circular,
+                flipEnabled = flipEnabled,
+                flipDirection = flipDirection,
                 onTap = onTap,
             )
         }
@@ -435,18 +487,32 @@ internal fun PlayerLyricLayer(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                
-                
-                
+
                 val p = state.sheet.progress.coerceIn(0f, 1f)
                 alpha = easeInCubic((p - 0.1f) / 0.5f)
             },
     ) {
         if (hasLyrics) {
 
-            key(lines) {
+            AnimatedContent(
+                targetState = lines,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val enter = tween<Float>(
+                        LyricContentPhaseMs,
+                        LyricContentEnterDelayMs,
+                        easing = LinearOutSlowInEasing,
+                    )
+                    val exit = tween<Float>(LyricContentPhaseMs, easing = LinearEasing)
+                    (fadeIn(enter) + scaleIn(enter, LyricContentMinScale)).togetherWith(
+                        fadeOut(exit) + scaleOut(exit, LyricContentMinScale)
+                    ).using(null)
+                },
+                contentAlignment = Alignment.Center,
+                label = "playerLyricContent",
+            ) { targetLines ->
                 HyperLyricsView(
-                    lines = lines,
+                    lines = targetLines,
                     currentIndex = currentIndex,
                     showTranslation = showTranslation,
                     centered = lyricCentered,
@@ -467,16 +533,16 @@ internal fun PlayerLyricLayer(
 private fun CoverArt(
     track: PlayerTrack,
     pageCorner: Dp,
-    coverScale: Float,
+    circular: Boolean,
+    flipEnabled: Boolean,
+    flipDirection: Int,
     onTap: (() -> Unit)?,
 ) {
+
+    val spin = circular && rememberSetting { it.coverRotate } && !rememberSetting { it.immersiveCover }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                scaleX = coverScale
-                scaleY = coverScale
-            }
             .saveCoverOnLongPress(
                 url = track.coverUrl,
                 name = track.title,
@@ -485,19 +551,19 @@ private fun CoverArt(
         contentAlignment = Alignment.Center,
     ) {
         if (track.hasSong) {
-            Crossfade(
-                targetState = track.coverUrl ?: "",
-                animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
-                label = "albumCrossfade",
-            ) { url ->
-                NetCover(
-                    url = url,
-                    modifier = Modifier.fillMaxSize(),
-                    corner = pageCorner,
-                    contentDescription = track.title,
-                    maxSize = CoverSize.LARGE.decode,
-                )
-            }
+            FlippingCover(
+                url = track.coverUrl,
+                enabled = flipEnabled,
+
+                spin = spin,
+                direction = flipDirection,
+                circular = circular,
+
+                corner = pageCorner,
+                contentDescription = track.title,
+                maxSize = CoverSize.LARGE.decode,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -522,16 +588,16 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false)
         verticalArrangement = Arrangement.Center,
     ) {
         Image(
-            imageVector = MiuixIcons.Glass.AfterSalesPolicy,
+            imageVector = MiuixIcons.Symbol.AfterSalesPolicy.toImageVector(SymbolWeights.Demibold),
             contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            colorFilter = ColorFilter.tint(PlayerPagePalette.secondary.copy(alpha = 0.7f)),
+            modifier = Modifier.size(56.dp),
+            colorFilter = ColorFilter.tint(PlayerPagePalette.primary.copy(alpha = 0.42f)),
         )
         Spacer(Modifier.height(14.dp))
         Text(
             text = if (loading) "加载歌词中..." else "没有歌词",
             color = PlayerPagePalette.secondary,
-            fontSize = 15.sp,
+            fontSize = 17.sp,
         )
     }
 }

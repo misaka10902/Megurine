@@ -3,14 +3,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,8 +45,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,38 +55,38 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.LocalRailContentInset
-import moe.megurine.music.music.LocalRailObstructionStart
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.basic.chipBounce
+import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
-import moe.megurine.music.ui.components.GlassTopBarBandDefaults
+import moe.megurine.music.ui.components.GlassExpandedTopBar
 import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
-import moe.megurine.music.ui.glass.GlassContextBridge
+import moe.megurine.music.ui.effects.ContentFadeState
+import moe.megurine.music.ui.effects.contentCrossfade
+import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.utils.globalTabRowWidth
+import moe.megurine.music.ui.utils.isAppDarkTheme
+import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.songColumns
 import kotlinx.coroutines.launch
@@ -102,24 +99,22 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTabRow
-import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Album
-import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Music1
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private val ArtistHeaderGap = 12.dp
-private val ArtistAvatarSize = 61.dp
+private val ArtistHeaderGap = 6.dp
 
-private val ArtistAvatarBlockExtent = ArtistAvatarSize + 14.dp
 private val ArtistBottomReserve = 76.dp
 
 @Composable
@@ -136,10 +131,12 @@ fun ArtistScreen(
     val albumColumns = artistAlbumColumns()
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+
+    val contentFade = remember { ContentFadeState(emptyList<Unit>()) }
+    LaunchedEffect(loading) { if (!loading) contentFade.blink() }
     var artistPic by remember { mutableStateOf("") }
     var resolvedId by remember { mutableStateOf(artistId) }
     var songOffset by remember { mutableIntStateOf(0) }
@@ -152,7 +149,6 @@ fun ArtistScreen(
     var albumLoading by remember { mutableStateOf(true) }
     var loadingMoreAlbums by remember { mutableStateOf(false) }
     var hasMoreAlbums by remember { mutableStateOf(true) }
-
 
     var albumTotal by remember { mutableIntStateOf(0) }
     var infoBrief by remember { mutableStateOf("") }
@@ -174,7 +170,6 @@ fun ArtistScreen(
     }
     fun itemAlpha(index: Int): Float =
         ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
-
 
     LaunchedEffect(artistName, artistId) {
         loading = true
@@ -248,7 +243,6 @@ fun ArtistScreen(
         }
     }
 
-
     LaunchedEffect(pagerState.currentPage, resolvedId) {
         if (pagerState.currentPage != 2) return@LaunchedEffect
         if (infoLoaded || resolvedId.isBlank()) return@LaunchedEffect
@@ -261,7 +255,6 @@ fun ArtistScreen(
         infoLoaded = true
         infoLoading = false
     }
-
 
     LaunchedEffect(songListState, songs.size, hasMoreSongs, loadingMoreSongs) {
         snapshotFlow { songListState.layoutInfo }
@@ -292,34 +285,31 @@ fun ArtistScreen(
         }.ifBlank { null }
     }
 
-
-    
-    
     val scrollBehavior = MiuixScrollBehavior()
-    val collapseDistancePx = with(density) { ArtistAvatarBlockExtent.toPx() }
-    val progress by remember(scrollBehavior) {
-        derivedStateOf {
-            (-scrollBehavior.state.contentOffset / collapseDistancePx).coerceIn(0f, 1f)
-        }
+    val bandStrength = rememberGlassTopBarBandStrength(
+        scrollBehavior = scrollBehavior,
+        expandable = true,
+    )
+    val barScrolled by remember(scrollBehavior) {
+        derivedStateOf { scrollBehavior.state.collapsedFraction > 0.001f }
     }
 
     BackHandler(onBack = onBack)
 
-
     val railInset = LocalRailContentInset.current()
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val contentStart = railInset + cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
-    
+
     val contentEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-            
-            
+
             ArtistTopBar(
                 artistName = artistName,
                 songCount = songTotal,
+                albumCount = albumTotal,
                 cover = cover,
                 selectedTab = pagerState.currentPage,
                 onSelectTab = { index ->
@@ -328,7 +318,8 @@ fun ArtistScreen(
                 onBack = onBack,
                 backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
-                progress = progress,
+                bandStrength = bandStrength,
+                scrolled = barScrolled,
             )
         },
     ) { contentPadding ->
@@ -350,13 +341,11 @@ fun ArtistScreen(
                 modifier = Modifier.fillMaxSize().padding(start = contentStart, end = contentEnd),
                 beyondViewportPageCount = 1,
             ) { tab ->
-            
-            
+
             val infoRevealed = tab == 2 && !infoLoading &&
                 (infoBrief.isNotBlank() || infoSections.isNotEmpty())
             val infoAlpha by animateFloatAsState(
-                
-                
+
                 targetValue = when {
                     tab != 2 -> 1f
                     pagerState.currentPage != 2 -> 0f
@@ -372,6 +361,7 @@ fun ArtistScreen(
                         columns = GridCells.Fixed(albumColumns),
                         modifier = Modifier
                             .fillMaxSize()
+                            .contentFade(contentFade)
                             .overScrollVertical(onOffsetChanged = { offset ->
                                 scrollBehavior.state.overscrollOffset = offset
                             })
@@ -396,7 +386,7 @@ fun ArtistScreen(
                         if (albums.isEmpty()) {
                             if (!albumLoading) {
                                 item(key = "artist-album-empty", span = { GridItemSpan(maxLineSpan) }) {
-                                    EmptyHint("没有专辑", icon = MiuixIcons.Album)
+                                    EmptyHint("没有专辑", icon = MiuixIcons.Symbol.Album2.toImageVector())
                                 }
                             }
                         } else {
@@ -433,6 +423,7 @@ fun ArtistScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = infoAlpha }
+                            .contentFade(contentFade)
                             .overScrollVertical(onOffsetChanged = { offset ->
                                 scrollBehavior.state.overscrollOffset = offset
                             })
@@ -474,15 +465,15 @@ fun ArtistScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = loading,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(240)),
+            AnimatedContent(
+                targetState = loading,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(top = topBarHeight),
-            ) {
-                RefreshIndicator(text = "正在刷新")
+                transitionSpec = { contentCrossfade().using(SizeTransform(clip = false)) },
+                label = "artistLoading",
+            ) { busy ->
+                if (busy) RefreshIndicator(text = "正在刷新") else Box(Modifier)
             }
         }
     }
@@ -492,156 +483,155 @@ fun ArtistScreen(
 private fun ArtistTopBar(
     artistName: String,
     songCount: Int,
+    albumCount: Int,
     cover: String?,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     scrollBehavior: ScrollBehavior,
-    progress: Float,
+    bandStrength: () -> Float,
+    scrolled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
     val advanced = LocalAdvancedMaterialEnabled.current
-    val scrolled = progress > 0.001f
 
-    
-    val avatarAlpha = (1f - progress / 0.5f).coerceIn(0f, 1f)
-
-    
-    
-    val density = LocalDensity.current
-    val headerShrinkPx = with(density) { ArtistAvatarBlockExtent.toPx() * progress }
-    val headerFeatherPx = with(density) { 18.dp.toPx() }
-
-    val bandStrength = rememberGlassTopBarBandStrength(
-        scrollBehavior = scrollBehavior,
-        expandable = false,
-        isContentScrolled = scrolled,
-    )
     GlassTopBarBandHost(
         backdrop = backdrop,
         advanced = advanced,
         strength = bandStrength,
     ) {
-    GlassTopAppBar(
-        title = artistName,
-        modifier = modifier,
-        contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
-        isContentScrolled = scrolled,
-        largeTitle = "",
-        expandable = false,
-        progressiveBlur = false,
-        bandBrush = GlassTopBarBandDefaults.TransparentBrush,
-        bandOverhang = 0.dp,
-        backdrop = backdrop,
-        scrollBehavior = scrollBehavior,
-        titleAlpha = { progress },
+        GlassExpandedTopBar(
+            title = artistName,
+            scrollBehavior = scrollBehavior,
+            modifier = modifier.padding(start = LocalRailContentInset.current()),
+            navigationIcon = {
 
-        centerObstructionStart = LocalRailObstructionStart.current() ?: Dp.Unspecified,
-        navigationIcon = {
-            GlassIconButton(
-                onClick = onBack,
-
-                shadow = if (scrolled) GlassShadows.Regular else null,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Glass.ChevronBackward,
-                    contentDescription = "返回",
-                    modifier = Modifier.size(25.dp),
-                    tint = scheme.onSurface,
+                val backAlpha by animateFloatAsState(
+                    targetValue = if (scrolled) 1f else 0f,
+                    animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+                    label = "artistBackGlass",
                 )
-            }
-        },
-        bottomContent = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(ArtistAvatarBlockExtent * (1f - progress))
-                        .clipToBounds()
-                        
-                        
-                        
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            val feathered = minOf(headerShrinkPx, headerFeatherPx)
-                            if (feathered > 1f) {
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, Color.Black),
-                                        startY = 0f,
-                                        endY = feathered,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .requiredHeight(ArtistAvatarSize)
-                            .graphicsLayer {
-                                alpha = avatarAlpha
-                                
-                                
-                                translationY = -ArtistAvatarBlockExtent.toPx() * progress
-                            }
-                            .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NetCover(
-                            url = cover,
+                Box(modifier = Modifier.size(GlassTopAppBarDefaults.ButtonSize)) {
+                    if (backAlpha > 0.002f) {
+
+                        Box(
                             modifier = Modifier
-                                .size(ArtistAvatarSize)
-                                .clip(CircleShape),
-                            corner = 100.dp,
-                            maxSize = CoverSize.MEDIUM.decode,
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = artistName,
-                                color = scheme.onSurface,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (songCount > 0) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "${songCount}首歌曲",
-                                    color = scheme.onSurfaceSecondary,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                )
-                            }
+                                .matchParentSize()
+                                .graphicsLayer { alpha = backAlpha },
+                        ) {
+                            GlassIconButton(
+                                onClick = onBack,
+                                inheritTopBarMaterial = false,
+                                backdrop = backdrop,
+                                material = GlassMaterials.puredThinGlass(isAppDarkTheme()),
+                                size = GlassTopAppBarDefaults.ButtonSize,
+                                shadow = GlassShadows.Regular,
+                                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                            ) {}
                         }
                     }
-                }
-
-
-                @Suppress("UNCHECKED_CAST")
-                val barContext = GlassContextBridge.localGlassTopAppBarContext()
-                        as ProvidableCompositionLocal<Any?>
-                CompositionLocalProvider(barContext provides null) {
-                    GlassTabRow(
-                        tabs = listOf("歌曲", "专辑", "百科"),
-                        selectedIndex = selectedTab,
-                        onSelect = onSelectTab,
-                        backdrop = if (advanced) backdrop else null,
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
-                        colors = GlassTabRowDefaults.primaryColors(),
-                    )
+                            .matchParentSize()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onBack,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TopBarIcon(
+                            symbol = MiuixIcons.Symbol.ChevronBackward,
+                            contentDescription = "返回",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
+            },
+            bottomContent = {
+
+                GlassSegmentedTabRow(
+                    tabs = listOf("歌曲", "专辑", "百科"),
+                    selectedIndex = selectedTab,
+                    onSelect = onSelectTab,
+                    backdrop = backdrop,
+
+                    surfaceAlpha = if (advanced) 1f else 0f,
+                    trackColor = scheme.onSurface.copy(alpha = 0.06f),
+                    modifier = Modifier
+                        .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                        .padding(top = 6.dp, bottom = 6.dp)
+
+                        .globalTabRowWidth(isTabRowWidthLimited()),
+                )
+            },
+            expandedContent = {
+                ArtistHeader(
+                    artistName = artistName,
+                    artistPic = cover,
+                    songCount = songCount,
+                    albumCount = albumCount,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ArtistHeader(
+    artistName: String,
+    artistPic: String?,
+    songCount: Int,
+    albumCount: Int,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NetCover(
+            url = artistPic,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape),
+            corner = 100.dp,
+            maxSize = CoverSize.MEDIUM.decode,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = artistName,
+                color = scheme.onSurface,
+                style = MiuixTheme.textStyles.title3,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (songCount > 0) {
+                Text(
+                    text = "${songCount}首歌曲",
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                    maxLines = 1,
+                )
             }
-        },
-    )
+            if (albumCount > 0) {
+                Text(
+                    text = "${albumCount}张专辑",
+                    color = scheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -660,7 +650,7 @@ private fun LazyListScope.songsContent(
                     .fillMaxWidth()
                     .graphicsLayer { this.alpha = alpha(0) },
             ) {
-                EmptyHint("暂无歌曲", icon = MiuixIcons.Glass.Music1)
+                EmptyHint("暂无歌曲", icon = MiuixIcons.Symbol.Music2.toImageVector())
             }
         }
     }
@@ -678,9 +668,9 @@ private fun LazyListScope.songsContent(
 
                 showSourceTag = false,
                 contentPadding = if (columns == 2) {
-                    PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    PaddingValues(vertical = 8.dp)
                 } else {
-                    PaddingValues(start = 28.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                    PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                 },
                 modifier = Modifier.graphicsLayer { this.alpha = a },
             )
@@ -712,8 +702,8 @@ private fun LazyListScope.infoContent(
         if (!loading) {
             item(key = "artist-info-empty") {
                 EmptyHint(
-                    text = "无歌手信息",
-                    icon = MiuixIcons.ContactsCircle,
+                    text = "没有百科",
+                    icon = MiuixIcons.Symbol.Book.toImageVector(),
                 )
             }
         }
@@ -799,10 +789,13 @@ private fun AlbumGridCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interactionSource)
     Column(
         modifier = modifier
+            .chipBounce(bounce)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             ),
@@ -812,14 +805,15 @@ private fun AlbumGridCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            corner = 16.dp,
+            corner = 18.dp,
             maxSize = CoverSize.MEDIUM.decode,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = album.name,
+            modifier = Modifier.padding(horizontal = 6.dp),
             color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -828,8 +822,9 @@ private fun AlbumGridCell(
         if (album.size > 0) {
             Text(
                 text = "${album.size}首",
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
                 maxLines = 1,
             )
         }
