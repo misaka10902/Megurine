@@ -145,8 +145,6 @@ object MusicFreeRuntime {
     }
 
     /** 插件是否已安装且启用 */
-    fun isReady(): Boolean = MusicFreePluginStore.enabledPlugins().isNotEmpty()
-
     fun sourceOf(pluginId: String, platform: String): String =
         "$SOURCE_PREFIX${MusicFreePlatforms.normalize(platform)}@$pluginId"
 

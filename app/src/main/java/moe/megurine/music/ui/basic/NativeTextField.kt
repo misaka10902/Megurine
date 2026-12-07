@@ -39,6 +39,9 @@ class NativeTextFieldHandle {
 
     internal var focusedFlag by mutableStateOf(false)
 
+    /** 每次主动收键盘都自增，让上一次 autofocus 排队中的 post 不再把键盘弹回来。 */
+    private var imeGeneration = 0
+
     val isFocused: Boolean get() = focusedFlag
 
     fun requestFocus() {
@@ -51,9 +54,11 @@ class NativeTextFieldHandle {
 
     fun requestFocusAndShowIme() {
         val view = editText ?: return
+        val generation = ++imeGeneration
         view.requestFocus()
         moveCaretToEnd(view)
         view.post {
+            if (generation != imeGeneration) return@post
             moveCaretToEnd(view)
             val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(view, 0)
@@ -61,10 +66,14 @@ class NativeTextFieldHandle {
     }
 
     fun hideIme() {
+        imeGeneration++
         val view = editText ?: return
         view.clearFocus()
         val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        view.post {
+            imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        }
     }
 
     private fun moveCaretToEnd(view: EditText) {
