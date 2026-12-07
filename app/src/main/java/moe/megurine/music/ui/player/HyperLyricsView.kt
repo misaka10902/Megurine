@@ -864,10 +864,14 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
         val line = layout.getLineForOffset(index)
         val visibleEnd = layout.getLineEnd(line, visibleEnd = true)
         val left = layout.getHorizontalPosition(index, true)
-        val right = if (index + 1 <= visibleEnd) {
-            layout.getHorizontalPosition(index + 1, true)
+        // 软换行处 index + 1 已经属于下一行，取到的坐标会退回到下一行行首，
+        // 若直接当右边界会把该行最后一个字算成零宽、整字在逐字路径里被丢弃（吞字）。
+        val lineRight = layout.getLineRight(line)
+        val nextOnSameLine = index + 1 <= visibleEnd && layout.getLineForOffset(index + 1) == line
+        val right = if (nextOnSameLine) {
+            layout.getHorizontalPosition(index + 1, true).takeIf { it > left } ?: lineRight
         } else {
-            layout.getLineRight(line)
+            lineRight
         }
         if (right <= left) continue
 

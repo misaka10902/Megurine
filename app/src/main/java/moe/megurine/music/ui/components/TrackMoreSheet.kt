@@ -1143,6 +1143,9 @@ fun ArtistPickerSheet(
         val target = lastSong ?: return@HyperSheet
         val visible = song != null
         val listState = rememberLazyListState()
+        // 音源条目的歌手 ID 属于原平台，不能当作网易云歌手 ID 使用，按名称解析。
+        fun artistIdAt(index: Int): String =
+            target.artistIds.getOrNull(index).orEmpty().takeIf { !target.isMusicFree }.orEmpty()
         var avatars by remember(target.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
         LaunchedEffect(target.id, visible) {
             if (!visible) return@LaunchedEffect
@@ -1150,7 +1153,7 @@ fun ArtistPickerSheet(
             target.artists.forEachIndexed { index, artist ->
                 launch {
                     val url = runCatching {
-                        StreamApi.artistAvatar(artist, target.artistIds.getOrNull(index).orEmpty())
+                        StreamApi.artistAvatar(artist, artistIdAt(index))
                     }.getOrDefault("")
                     if (url.isNotBlank()) avatars = avatars + (index to url)
                 }
@@ -1189,7 +1192,7 @@ fun ArtistPickerSheet(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
                                     ) {
-                                        onPick(artist, target.artistIds.getOrNull(index).orEmpty())
+                                        onPick(artist, artistIdAt(index))
                                         onDismiss()
                                     }
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
