@@ -1,10 +1,9 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.effects.ContentFadeMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -81,7 +80,6 @@ import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.effects.ContentFadeState
-import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.globalTabRowWidth
@@ -186,7 +184,7 @@ fun ArtistScreen(
         resolvedId = id
         artistPic = info?.avatar.orEmpty()
         val hot = info?.hotSongs.orEmpty()
-        songs = hot
+        songs = hot.map { StreamApi.asAuto(it) }
         songOffset = hot.size
         songTotal = info?.songCount ?: hot.size
         albumTotal = info?.albumCount ?: 0
@@ -216,7 +214,7 @@ fun ArtistScreen(
             val (more, next) = runCatching {
                 StreamApi.artistSongs(resolvedId, songOffset, 100)
             }.getOrDefault(emptyList<Song>() to false)
-            val fresh = more.filter { s -> songs.none { it.id == s.id } }
+            val fresh = more.map { StreamApi.asAuto(it) }.filter { s -> songs.none { it.id == s.id } }
             if (fresh.isNotEmpty()) {
                 songs = songs + fresh
                 songOffset += more.size
@@ -465,15 +463,21 @@ fun ArtistScreen(
                 }
             }
 
-            AnimatedContent(
-                targetState = loading,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = topBarHeight),
-                transitionSpec = { contentCrossfade().using(SizeTransform(clip = false)) },
-                label = "artistLoading",
-            ) { busy ->
-                if (busy) RefreshIndicator(text = "正在刷新") else Box(Modifier)
+            // 只做原地淡出：容器尺寸不变，loading 消失时不会向右下角漂移。
+            val loadingAlpha by animateFloatAsState(
+                targetValue = if (loading) 1f else 0f,
+                animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
+                label = "artistLoadingAlpha",
+            )
+            if (loadingAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = topBarHeight)
+                        .graphicsLayer { alpha = loadingAlpha },
+                ) {
+                    RefreshIndicator(text = "正在刷新")
+                }
             }
         }
     }

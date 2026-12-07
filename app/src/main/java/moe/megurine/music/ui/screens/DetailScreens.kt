@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.animation.core.animateFloatAsState
+import moe.megurine.music.ui.effects.ContentFadeMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.widget.Toast
@@ -11,9 +13,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -171,6 +170,7 @@ import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
 import moe.megurine.music.ui.player.BottomBarAreaHeight
+import moe.megurine.music.ui.effects.ContentFadeState
 import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.rememberContentFade
 
@@ -1643,15 +1643,9 @@ fun AlbumScreen(
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(loading) {
-        if (!loading) {
-            reveal.snapTo(0f)
-            reveal.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-        }
-    }
-    fun itemAlpha(index: Int): Float =
-        ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
+    // 与搜索结果页一致：加载期间内容保持透明（布局照常测量），加载完成后整页淡入。
+    val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
+    LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
     LaunchedEffect(albumName, artistName, albumId, songId) {
         loading = true
@@ -1672,39 +1666,18 @@ fun AlbumScreen(
             null
         }
         if (info != null) {
-            songs = info.songs
+            songs = info.songs.map { StreamApi.asAuto(it) }
             albumTitle = info.name.ifBlank { albumName }
             cover = StreamApi.sizedCover(info.cover, CoverSize.MEDIUM.request).ifBlank { null }
             albumArtist = info.artist
             publishDate = info.publishDate
         } else if (exactSong != null && exactSong.album.isNotBlank()) {
-
+            // 专辑信息取不到时只展示歌曲自带的专辑名，不再用搜索结果硬凑曲目（那要多一次搜索且容易串专辑）
             songs = emptyList()
             albumTitle = exactSong.album
             cover = exactSong.cover.ifBlank { null }
             publishDate = ""
-        } else {
-
-            val kw = listOf(albumName, artistName)
-                .filter { it.isNotBlank() }
-                .joinToString(" ")
-                .trim()
-            val guess = if (kw.isBlank()) {
-                emptyList()
-            } else {
-                runCatching { StreamApi.searchNetease(kw, 50, 1) }.getOrDefault(emptyList())
-            }
-            val target = StreamApi.normalizeName(albumName)
-            val picked = if (target.isEmpty()) {
-                emptyList()
-            } else {
-                guess.filter { StreamApi.normalizeName(it.album) == target }
-            }
-            songs = picked
-            cover = picked.firstOrNull()
-                ?.let { StreamApi.coverUrl(it, CoverSize.MEDIUM.request) }
-                ?.ifBlank { null }
-            publishDate = ""
+            albumArtist = exactSong.artistText
         }
         loading = false
     }
@@ -1747,6 +1720,7 @@ fun AlbumScreen(
                 )
             }
         },
+        listModifier = Modifier.contentFade(contentFade),
         header = {
             Column(
                 modifier = Modifier
@@ -1790,13 +1764,20 @@ fun AlbumScreen(
             }
         },
         overlay = {
-            AnimatedVisibility(
-                visible = loading,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(240)),
-                modifier = Modifier.align(Alignment.Center),
-            ) {
-                RefreshIndicator(text = "正在刷新")
+            // 只做原地淡出：容器尺寸不变，loading 消失时不会向右下角漂移。
+            val loadingAlpha by animateFloatAsState(
+                targetValue = if (loading) 1f else 0f,
+                animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
+                label = "albumLoadingAlpha",
+            )
+            if (loadingAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer { alpha = loadingAlpha },
+                ) {
+                    RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
+                }
             }
         },
     ) {
@@ -1808,21 +1789,18 @@ fun AlbumScreen(
                     startIndex = groupIndex * columns,
                     columns = columns,
                 ) { index, song ->
-                    val a = itemAlpha(index)
                     TrackRow(
                         song = song,
                         onClick = { onPlay(songs, index) },
                         onMore = { onMore(song) },
                         showCover = false,
                         showAlbum = false,
+                        showSourceTag = false,
                         trackNumber = index + 1,
                         contentPadding = if (columns == 2) {
                             PaddingValues(vertical = 8.dp)
                         } else {
                             PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
-                        },
-                        modifier = Modifier.graphicsLayer {
-                            alpha = a
                         },
                     )
                 }

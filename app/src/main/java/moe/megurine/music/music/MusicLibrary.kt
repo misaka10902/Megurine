@@ -20,7 +20,6 @@ object MusicLibrary {
     private const val KEY_HISTORY = "history"
     private const val KEY_PLAYLISTS = "playlists"
     private const val KEY_FAVORITES = "favorites"
-    private const val KEY_API = "api_base"
     private const val KEY_QUALITY = "quality"
     private const val KEY_VOLUME = "volume"
     private const val KEY_PLAYBACK_SPEED = "playback_speed"
@@ -36,6 +35,7 @@ object MusicLibrary {
     private const val KEY_FLOW_STYLE = "flow_style"
     private const val KEY_LYRIC_FONT_SIZE = "lyric_font_size"
     private const val KEY_LYRIC_FONT_WEIGHT = "lyric_font_weight"
+    private const val KEY_DROP_EMPTY_LYRIC_LINES = "drop_empty_lyric_lines"
     private const val KEY_TITLE_CENTERED = "title_centered"
     private const val KEY_LYRIC_TRANSLATION = "lyric_translation"
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
@@ -53,11 +53,8 @@ object MusicLibrary {
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_AUTO_RESUME = "auto_resume"
     private const val KEY_SHOW_LYRIC_ROMAN = "show_lyric_roman"
-    private const val KEY_SEARCH_SOURCE = "search_source"
+    private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
-    private const val KEY_BILI_ENABLED = "bili_enabled"
-    private const val KEY_BILI_KEYWORDS = "bili_keywords"
-    private const val KEY_BILI_LYRICS = "bili_lyrics"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
     private const val KEY_DOWNLOAD_NAME_PATTERN = "download_name_pattern"
@@ -171,9 +168,6 @@ object MusicLibrary {
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
-        apiBase = prefs.getString(KEY_API, MusicSettings.DEFAULT_API_BASE)
-            ?.ifBlank { MusicSettings.DEFAULT_API_BASE }
-            ?: MusicSettings.DEFAULT_API_BASE,
         quality = AudioQuality.entries.firstOrNull { it.br == prefs.getInt(KEY_QUALITY, 192) }
             ?: AudioQuality.HIGH,
         volume = prefs.getFloat(KEY_VOLUME, 1f),
@@ -194,6 +188,7 @@ object MusicLibrary {
         flowStyle = prefs.getString(KEY_FLOW_STYLE, "system") ?: "system",
         lyricFontSize = prefs.getFloat(KEY_LYRIC_FONT_SIZE, 24f).coerceIn(14f, 36f),
         lyricFontWeight = prefs.getInt(KEY_LYRIC_FONT_WEIGHT, 500).coerceIn(300, 900),
+        dropEmptyLyricLines = prefs.getBoolean(KEY_DROP_EMPTY_LYRIC_LINES, true),
         titleCentered = prefs.getBoolean(KEY_TITLE_CENTERED, true),
         showLyricsTranslation = prefs.getBoolean(KEY_LYRIC_TRANSLATION, true),
         playBarLyrics = prefs.getBoolean(KEY_PLAY_BAR_LYRICS, false),
@@ -211,13 +206,8 @@ object MusicLibrary {
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
-        searchSource = prefs.getString(KEY_SEARCH_SOURCE, null)
-            ?.takeIf { it in MusicSettings.SEARCH_SOURCES } ?: MusicSettings.SEARCH_SOURCE_NETEASE,
+        searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
-        biliEnabled = prefs.getBoolean(KEY_BILI_ENABLED, false),
-        biliKeywords = prefs.getString(KEY_BILI_KEYWORDS, null)
-            ?.takeIf { it.isNotBlank() } ?: MusicSettings.DEFAULT_BILI_KEYWORDS,
-        biliLyrics = prefs.getBoolean(KEY_BILI_LYRICS, false),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
         } ?: AudioQuality.STANDARD,
@@ -433,6 +423,12 @@ object MusicLibrary {
         prefs.edit().putFloat(KEY_LYRIC_FONT_SIZE, v).apply()
     }
 
+    fun setDropEmptyLyricLines(enabled: Boolean) {
+        _settings.value = _settings.value.copy(dropEmptyLyricLines = enabled)
+        prefs.edit().putBoolean(KEY_DROP_EMPTY_LYRIC_LINES, enabled).apply()
+        PlaybackController.refreshLiveLyric()
+    }
+
     fun setTitleCentered(centered: Boolean) {
         _settings.value = _settings.value.copy(titleCentered = centered)
         prefs.edit().putBoolean(KEY_TITLE_CENTERED, centered).apply()
@@ -469,33 +465,16 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_SHOW_LYRIC_ROMAN, enabled).apply()
     }
 
-    fun setBiliEnabled(enabled: Boolean) {
-        _settings.value = _settings.value.copy(biliEnabled = enabled)
-        prefs.edit().putBoolean(KEY_BILI_ENABLED, enabled).apply()
-    }
-
-    fun setSearchSource(source: String) {
-        val normalized = source.takeIf { it in MusicSettings.SEARCH_SOURCES }
-            ?: MusicSettings.SEARCH_SOURCE_ALL
-        _settings.value = _settings.value.copy(searchSource = normalized)
-        prefs.edit().putString(KEY_SEARCH_SOURCE, normalized).apply()
+    fun setSearchPluginId(id: String) {
+        val normalized = id.trim()
+        if (_settings.value.searchPluginId == normalized) return
+        _settings.value = _settings.value.copy(searchPluginId = normalized)
+        prefs.edit().putString(KEY_SEARCH_PLUGIN_ID, normalized).apply()
     }
 
     fun setShowSourceTags(show: Boolean) {
         _settings.value = _settings.value.copy(showSourceTags = show)
         prefs.edit().putBoolean(KEY_SHOW_SOURCE_TAGS, show).apply()
-    }
-
-    fun setBiliKeywords(keywords: String) {
-        val normalized = keywords.trim().ifBlank { MusicSettings.DEFAULT_BILI_KEYWORDS }
-        _settings.value = _settings.value.copy(biliKeywords = normalized)
-        prefs.edit().putString(KEY_BILI_KEYWORDS, normalized).apply()
-    }
-
-    fun setBiliLyrics(enabled: Boolean) {
-        _settings.value = _settings.value.copy(biliLyrics = enabled)
-        prefs.edit().putBoolean(KEY_BILI_LYRICS, enabled).apply()
-        StreamApi.clearLyricCache()
     }
 
     fun setDownloadNamePattern(pattern: String) {
@@ -661,8 +640,34 @@ object MusicLibrary {
         }
     }
 
-    fun clearHistory() {
-        setHistory(emptyList())
+    /** 收藏 / 本地歌单里的歌曲重新匹配到新音源后，原地替换条目（保持顺序与归属）。 */
+    fun updateSongSource(oldId: String, song: Song) {
+        val replace: (Song) -> Song = { old -> if (old.id == oldId) song else old }
+
+        val favorites = _favorites.value
+        val patchedFavorites = favorites.map(replace)
+        if (patchedFavorites != favorites) {
+            setFavorites(patchedFavorites)
+            prefs.edit().putString(KEY_FAVORITES, encodeSongs(patchedFavorites)).apply()
+        }
+
+        var changed = false
+        val playlists = _playlists.value.map { playlist ->
+            val songs = playlist.songs.map(replace)
+            if (songs == playlist.songs) {
+                playlist
+            } else {
+                changed = true
+                playlist.copy(songs = songs)
+            }
+        }
+        if (changed) {
+            setPlaylists(playlists)
+            persistPlaylists(playlists)
+        }
+    }
+
+    fun clearHistory() {        setHistory(emptyList())
         prefs.edit().remove(KEY_HISTORY).apply()
     }
 
@@ -987,6 +992,7 @@ internal fun Song.toJson(): JSONObject = JSONObject().apply {
     put("localUri", localUri)
     put("remotePath", remotePath)
     if (folderPath.isNotEmpty()) put("folderPath", folderPath)
+    if (albumId.isNotEmpty()) put("albumId", albumId)
     if (artistIds.isNotEmpty()) put("artistIds", JSONArray().also { a -> artistIds.forEach { a.put(it) } })
     if (popularity != 0) put("popularity", popularity)
 }
@@ -1010,6 +1016,7 @@ internal fun songFromJson(o: JSONObject): Song {
         cover = o.optString("cover"),
         artistIds = artistIds,
         popularity = o.optInt("popularity", 0),
+        albumId = o.optString("albumId"),
         localUri = o.optString("localUri"),
         remotePath = o.optString("remotePath"),
         folderPath = o.optString("folderPath"),

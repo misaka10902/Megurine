@@ -570,12 +570,10 @@ fun HyperApp() {
     var showLinkImport by remember { mutableStateOf(false) }
     var linkImportBusy by remember { mutableStateOf(false) }
     var linkImportStatus by remember { mutableStateOf<String?>(null) }
-    var linkImportError by remember { mutableStateOf<String?>(null) }
     var linkImportJob by remember { mutableStateOf<Job?>(null) }
     var showJsonImport by remember { mutableStateOf(false) }
     var jsonImportBusy by remember { mutableStateOf(false) }
     var jsonImportStatus by remember { mutableStateOf<String?>(null) }
-    var jsonImportError by remember { mutableStateOf<String?>(null) }
     var jsonImportJob by remember { mutableStateOf<Job?>(null) }
 
     var confirmDeletePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
@@ -585,6 +583,9 @@ fun HyperApp() {
     var hideSongsConfirm by remember { mutableStateOf(emptyList<Song>()) }
     var pendingDirectDelete by remember { mutableStateOf(emptyList<Song>()) }
     var pendingMediaDelete by remember { mutableStateOf(emptyList<Song>()) }
+
+    /** 收藏页 / 本地歌单里音源已失效的歌曲：等待用户决定重新匹配还是移除。 */
+    var rematchRequest by remember { mutableStateOf<SourceRematchRequest?>(null) }
 
     val rootView = LocalView.current
     val focusManager = LocalFocusManager.current
@@ -602,6 +603,7 @@ fun HyperApp() {
         showCreateDialog || renameTarget != null || showQualitySheet || appPickerSong != null ||
         showQueueSheet || showSleepTimer || confirmDeletePlaylists.isNotEmpty() ||
         downloadDeleteConfirm != null ||
+        rematchRequest != null ||
         showLinkImport || showJsonImport || addMenuExpanded
 
     TabSwitchEffects(
@@ -649,6 +651,13 @@ fun HyperApp() {
         moreDeleteIcon = deleteIcon
         moreFromFavorites = fromFavorites
         moreSong = song
+        if (song.album.isBlank()) {
+            // 汽水音源的搜索接口不下发专辑名，打开「更多选项」时按曲目 ID 补一次
+            scope.launch {
+                val filled = StreamApi.fillAlbum(song) ?: return@launch
+                if (moreSong?.id == filled.id) moreSong = filled
+            }
+        }
     }
 
     fun finishDownloadDelete(mediaSongs: List<Song>, mediaOk: Boolean) {
@@ -732,7 +741,6 @@ fun HyperApp() {
         if (uri == null) return@rememberLauncherForActivityResult
         showJsonImport = true
         jsonImportBusy = true
-        jsonImportError = null
         jsonImportStatus = "读取文件中…"
         jsonImportJob = scope.launch {
             try {
@@ -742,7 +750,7 @@ fun HyperApp() {
                         ?.use { it.readText() }
                 } ?: throw IllegalStateException("无法读取该文件")
                 val res = PlaylistImporter.importFromJson(text) { done, total ->
-                    jsonImportStatus = "匹配网易云歌曲 $done/$total"
+                    jsonImportStatus = "匹配歌曲 $done/$total"
                 }
                 val playlist = MusicLibrary.createPlaylist(res.name)
                 var added = 0
@@ -755,7 +763,7 @@ fun HyperApp() {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 jsonImportBusy = false
                 jsonImportStatus = null
-                jsonImportError = e.message ?: "导入失败"
+                Toast.makeText(context, e.message ?: "导入失败", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -849,9 +857,51 @@ fun HyperApp() {
         }
     }.getOrDefault(false)
 
-    fun playList(songs: List<Song>, index: Int, hapticFeedback: Boolean = true) {
+    fun openMatchedArtist(name: String, fallbackId: String = "") {
+        if (name.isBlank()) return
+        scope.launch {
+            val id = withContext(Dispatchers.IO) {
+                StreamApi.resolveArtistId(name).ifBlank { fallbackId }
+            }
+            playerState.collapse()
+            searchExpanded = false
+            pushRoute(MusicRoute.Artist(name, id))
+        }
+    }
+
+    fun openMatchedAlbum(name: String, artist: String, fallbackId: String = "", songId: String = "") {
+        if (name.isBlank()) return
+        // 直接进入专辑页，专辑 ID 的解析与内容加载交给页面自己做，
+        // 页面加载期间显示 loading，加载完成后内容淡入。
+        playerState.collapse()
+        searchExpanded = false
+        pushRoute(
+            MusicRoute.Album(
+                name = name,
+                artist = artist,
+                albumId = fallbackId,
+                songId = songId,
+            ),
+        )
+    }
+
+    fun playList(
+        songs: List<Song>,
+        index: Int,
+        hapticFeedback: Boolean = true,
+        preferFirstSource: Boolean = false,
+        /**
+         * 收藏页 / 本地歌单页传入「从该列表移除这首歌」的回调：
+         * 表示这批歌曲固定绑定添加时的音源，不参与自动换源。
+         */
+        onUnavailableSource: ((Song) -> Unit)? = null,
+    ) {
         if (songs.isEmpty()) return
         val target = songs.getOrNull(index) ?: return
+        if (onUnavailableSource != null && StreamApi.needsSourceRematch(target)) {
+            rematchRequest = SourceRematchRequest(songs, index, target, onUnavailableSource)
+            return
+        }
         scope.launch {
 
             val playable = withContext(Dispatchers.IO) {
@@ -862,6 +912,16 @@ fun HyperApp() {
                 }
             }
             if (playable) {
+                withContext(Dispatchers.IO) {
+                    if (preferFirstSource && target.isAutoSource) {
+                        StreamApi.preferFirstAutoSource(
+                            target.id,
+                            MusicLibrary.settings.value.quality.br,
+                        )
+                    }
+                    // 预热分享链接，通知栏构造超级岛参数时可同步读取。
+                    val _ = StreamApi.warmShareUrl(target)
+                }
                 PlaybackController.playSongs(songs, index)
                 if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             } else {
@@ -1526,7 +1586,6 @@ fun HyperApp() {
                                 onImportPlaylist = {
                                     linkImportBusy = false
                                     linkImportStatus = null
-                                    linkImportError = null
                                     showLinkImport = true
                                 },
                                 onCreatePlaylist = {
@@ -1665,7 +1724,7 @@ fun HyperApp() {
                         artistId = current.id,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index -> playList(list, index) },
+                        onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
                         onOpenAlbum = { album, id ->
                             pushRoute(MusicRoute.Album(album, current.name, id))
@@ -1682,7 +1741,7 @@ fun HyperApp() {
                         songId = current.songId,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index -> playList(list, index) },
+                        onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
                     )
                 }
@@ -1693,7 +1752,15 @@ fun HyperApp() {
                         playlistId = current.playlistId,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index -> playList(list, index) },
+                        onPlay = { list, index ->
+                            playList(
+                                list,
+                                index,
+                                onUnavailableSource = { song ->
+                                    MusicLibrary.removeSongFromPlaylist(current.playlistId, song.id)
+                                },
+                            )
+                        },
                         onMore = { song, removable ->
                             openMore(
                                 song,
@@ -1761,7 +1828,7 @@ fun HyperApp() {
                         fromTrendRanking = current.fromTrendRanking,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index -> playList(list, index) },
+                        onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
                     )
                 }
@@ -1870,7 +1937,13 @@ fun HyperApp() {
                     FavoritesScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index -> playList(list, index) },
+                        onPlay = { list, index ->
+                            playList(
+                                list,
+                                index,
+                                onUnavailableSource = { song -> MusicLibrary.removeFavorite(song.id) },
+                            )
+                        },
                         onMore = { song ->
                             openMore(
                                 song,
@@ -1948,6 +2021,12 @@ fun HyperApp() {
                 }
             },
             contentStartInset = if (wideScreen) railInset() else 0.dp,
+            searchSourceFab = searchMode == SearchMode.Online,
+            searchSourceFabBottomBar = if (wideScreen) {
+                MiniPlayerHeight + MiniPlayerToNavBarSpacing + 12.dp
+            } else {
+                BottomBarAreaHeight
+            },
             modifier = Modifier
                 .bottomContentFade(
                     startFromBottom = MiniPlayerToNavBarSpacing +
@@ -2213,37 +2292,24 @@ fun HyperApp() {
                     MusicLibrary.toggleFavoriteWithToast(context, song)
                 },
                 onOpenAlbum = { song ->
-
-                    playerState.collapse()
-                    searchExpanded = false
-
-                    pushRoute(
-                        MusicRoute.Album(
-                            name = song.albumText,
-                            artist = song.artists.firstOrNull() ?: "",
-                            albumId = song.albumId,
-                            songId = song.id,
-                        ),
+                    openMatchedAlbum(
+                        name = song.albumText,
+                        artist = song.artists.firstOrNull().orEmpty(),
+                        // 音源条目的 albumId 属于原平台，不能当作网易云专辑 ID 使用；
+                        // 网易云元数据（歌手页/专辑页/歌单页）的曲目可以直接带上。
+                        fallbackId = song.albumId.takeIf { !song.isMusicFree }.orEmpty(),
+                        songId = song.id.takeIf { !song.isMusicFree }.orEmpty(),
                     )
                 },
                 onOpenArtist = { song ->
                     searchExpanded = false
                     when {
-
                         song.artists.size > 1 -> artistPickerSong = song
-                        song.artists.isEmpty() -> {
-                            playerState.collapse()
-                            pushRoute(MusicRoute.Artist(song.artistText))
-                        }
-                        else -> {
-                            playerState.collapse()
-                            pushRoute(
-                                MusicRoute.Artist(
-                                    song.artists.first(),
-                                    song.artistIds.firstOrNull().orEmpty(),
-                                ),
-                            )
-                        }
+                        song.artists.isEmpty() -> openMatchedArtist(song.artistText)
+                        else -> openMatchedArtist(
+                            name = song.artists.first(),
+                            fallbackId = song.artistIds.firstOrNull().orEmpty(),
+                        )
                     }
                 },
                 onOpenComments = { song -> commentsSong = song },
@@ -2268,20 +2334,19 @@ fun HyperApp() {
                     }
                 },
                 onShare = { song ->
-                    val text = "${song.name} - ${song.artistText}\n${StreamApi.shareUrl(song)}"
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, song.name)
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }
-                    context.startActivity(Intent.createChooser(intent, "分享歌曲"))
-                },
-                onOpenOriginalVideo = { song ->
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(StreamApi.shareUrl(song)))
-                        context.startActivity(intent)
-                    }.onFailure {
-                        Toast.makeText(context, "无法打开原视频", Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        val link = StreamApi.warmShareUrl(song)
+                        if (link.isNullOrBlank()) {
+                            Toast.makeText(context, "未找到可分享的歌曲链接", Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+                        val text = "${song.name} - ${song.artistText}\n$link"
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, song.name)
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "分享歌曲"))
                     }
                 },
                 onDelete = moreDelete,
@@ -2342,7 +2407,6 @@ fun HyperApp() {
                 onImportLink = {
                     linkImportBusy = false
                     linkImportStatus = null
-                    linkImportError = null
                     showLinkImport = true
                 },
                 onImportJson = {
@@ -2417,7 +2481,6 @@ fun HyperApp() {
                 show = showLinkImport,
                 busy = linkImportBusy,
                 status = linkImportStatus,
-                error = linkImportError,
                 backdrop = activeBackdrop,
                 onDismiss = {
 
@@ -2426,17 +2489,15 @@ fun HyperApp() {
                     linkImportBusy = false
                     showLinkImport = false
                     linkImportStatus = null
-                    linkImportError = null
                 },
                 onImport = { link ->
                     linkImportJob?.cancel()
                     linkImportJob = scope.launch {
                         linkImportBusy = true
-                        linkImportError = null
                         linkImportStatus = "获取歌单…"
                         try {
                             val res = PlaylistImporter.importFromLink(link) { done, total ->
-                                linkImportStatus = "匹配网易云歌曲 $done/$total"
+                                linkImportStatus = "匹配歌曲 $done/$total"
                             }
                             val playlist = MusicLibrary.createPlaylist(res.name)
                             var added = 0
@@ -2454,7 +2515,7 @@ fun HyperApp() {
                             if (e is kotlinx.coroutines.CancellationException) throw e
                             linkImportBusy = false
                             linkImportStatus = null
-                            linkImportError = e.message ?: "导入失败"
+                            Toast.makeText(context, e.message ?: "导入失败", Toast.LENGTH_LONG).show()
                         } finally {
                             linkImportJob = null
                         }
@@ -2466,14 +2527,12 @@ fun HyperApp() {
                 show = showJsonImport,
                 busy = jsonImportBusy,
                 status = jsonImportStatus,
-                error = jsonImportError,
                 backdrop = activeBackdrop,
                 onDismiss = {
                     jsonImportJob?.cancel()
                     jsonImportJob = null
                     jsonImportBusy = false
                     jsonImportStatus = null
-                    jsonImportError = null
                     showJsonImport = false
                 },
             )
@@ -2488,10 +2547,7 @@ fun HyperApp() {
                 song = artistPickerSong,
                 onDismiss = { artistPickerSong = null },
                 backdrop = sheetBackdrop,
-                onPick = { name, id ->
-                    playerState.collapse()
-                    pushRoute(MusicRoute.Artist(name, id))
-                },
+                onPick = { name, id -> openMatchedArtist(name, id) },
             )
 
             PlaybackQueueSheet(
@@ -2567,6 +2623,39 @@ fun HyperApp() {
                     HiddenLibrary.hideSongs(targets)
                 },
                 onDismiss = { hideSongsConfirm = emptyList() },
+                backdrop = activeBackdrop,
+            )
+
+            ConfirmDialog(
+                show = rematchRequest != null,
+                title = "重新匹配",
+                summary = "当前歌曲对应音源可能已经被移除，是否为该歌曲重新匹配音源？",
+                confirmText = "重新匹配",
+                cancelText = "取消并移除",
+                cancelDestructive = true,
+                onConfirm = {
+                    val request = rematchRequest ?: return@ConfirmDialog
+                    rematchRequest = null
+                    scope.launch {
+                        val matched = withContext(Dispatchers.IO) {
+                            runCatching { StreamApi.rematchSong(request.song) }.getOrNull()
+                        }
+                        if (matched == null) {
+                            Toast.makeText(context, "未找到可用的音源", Toast.LENGTH_SHORT).show()
+                        } else {
+                            MusicLibrary.updateSongSource(request.song.id, matched)
+                            val replaced = request.songs.toMutableList()
+                                .also { it[request.index] = matched }
+                            playList(replaced, request.index)
+                        }
+                    }
+                },
+                onCancel = {
+                    val request = rematchRequest ?: return@ConfirmDialog
+                    rematchRequest = null
+                    request.onUnavailableSource(request.song)
+                },
+                onDismiss = { rematchRequest = null },
                 backdrop = activeBackdrop,
             )
 
@@ -2828,3 +2917,13 @@ private fun QualitySheet(
 }
 
 private enum class SearchMode { Online, Library }
+
+/**
+ * 收藏页 / 本地歌单里「音源已失效」的歌曲：等待用户决定重新匹配，还是取消并移除。
+ */
+private data class SourceRematchRequest(
+    val songs: List<Song>,
+    val index: Int,
+    val song: Song,
+    val onUnavailableSource: (Song) -> Unit,
+)

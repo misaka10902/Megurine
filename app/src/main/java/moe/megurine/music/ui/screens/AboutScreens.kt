@@ -192,9 +192,9 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     AboutSection(title = "项目", backdrop = auroraBackdrop) {
                         ArrowPreference(
                             title = "开源许可",
-                            summary = "GPL-3.0",
+                            summary = "AGPL-3.0 License",
                             onClick = {
-                                openUrl(context, "https://www.gnu.org/licenses/gpl-3.0.en.html")
+                                openUrl(context, "https://www.gnu.org/licenses/agpl-3.0.en.html")
                             },
                         )
                         ArrowPreference(
@@ -219,14 +219,14 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                         )
                         ArrowPreference(
                             title = "AndroidX Media3",
-                            summary = "音频播放基础框架",
+                            summary = "音频播放框架",
                             onClick = {
                                 openUrl(context, "https://developer.android.com/media/media3")
                             },
                         )
                         ArrowPreference(
                             title = "OkHttp3",
-                            summary = "网络数据框架",
+                            summary = "网络连接框架",
                             onClick = {
                                 openUrl(context, "https://okhttp.org/")
                             },
@@ -239,10 +239,17 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                 Box(Modifier.padding(horizontal = horizontalPadding)) {
                     AboutSection(title = "致谢", backdrop = auroraBackdrop) {
                         ArrowPreference(
-                            title = "GD Studio",
+                            title = "MusicFree",
                             summary = "音源服务提供",
                             onClick = {
-                                openUrl(context, "https://music.gdstudio.org/")
+                                openUrl(context, "https://github.com/maotoumao/MusicFree")
+                            },
+                        )
+                        ArrowPreference(
+                            title = "Melox",
+                            summary = "部分 UI/UX 方案参考",
+                            onClick = {
+                                openUrl(context, "https://github.com/Inefy-03/Melox")
                             },
                         )
                         ArrowPreference(
@@ -250,34 +257,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                             summary = "电台模式服务提供",
                             onClick = {
                                 openUrl(context, "https://listen.moe/")
-                            },
-                        )
-                        ArrowPreference(
-                            title = "Melox",
-                            summary = "UX细节方案提供",
-                            onClick = {
-                                openUrl(context, "https://github.com/Inefy-03/Melox")
-                            },
-                        )
-                        ArrowPreference(
-                            title = "Otter Music",
-                            summary = "API适配方案参考",
-                            onClick = {
-                                openUrl(context, "https://otter-music.pages.dev/")
-                            },
-                        )
-                        ArrowPreference(
-                            title = "Halcyon",
-                            summary = "部分控件适配参考",
-                            onClick = {
-                                openUrl(context, "https://github.com/Kifranei/Halcyon/")
-                            },
-                        )
-                        ArrowPreference(
-                            title = "Nexio Scheduler",
-                            summary = "项目初期界面构建参考",
-                            onClick = {
-                                openUrl(context, "https://haozai000.github.io/NexioSchedule/")
                             },
                         )
                     }
