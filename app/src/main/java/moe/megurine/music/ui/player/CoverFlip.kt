@@ -6,8 +6,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -33,11 +35,17 @@ import kotlin.math.sin
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val FlipDurationMs = 400
 private const val FlipOvershoot = 1.04f
 private const val BlurEdgeFraction = 0.08f
 private const val CoverFadeMs = 400
+private const val CoverPlaceholderIconFraction = 0.46f
 
 internal data class CoverFlipFrame(
     val showBack: Boolean,
@@ -72,15 +80,15 @@ internal fun coverFlipFrame(progress: Float, direction: Int): CoverFlipFrame {
 }
 
 internal class CoverFlipState(
-    initialValue: CoverFace?,
-    initialKey: String?,
+    initialValue: CoverFace,
+    initialKey: String,
 ) {
     var front by mutableStateOf(initialValue)
         private set
     var back by mutableStateOf<CoverFace?>(null)
         private set
 
-    private var frontKey: String? = initialKey
+    private var frontKey: String = initialKey
     private var backKey: String? = null
     private var direction = 1
 
@@ -90,24 +98,12 @@ internal class CoverFlipState(
 
     private val visibleIsBack by derivedStateOf { isRunning && progress.value >= 0.5f }
 
-    val visibleValue: CoverFace? get() = if (visibleIsBack) back ?: front else front
+    val visibleValue: CoverFace get() = if (visibleIsBack) back ?: front else front
 
     val frame: CoverFlipFrame
         get() = coverFlipFrame(if (isRunning) progress.value else 0f, direction)
 
-    suspend fun snapTo(value: CoverFace?, key: String?) {
-        front = value
-        frontKey = key
-        back = null
-        backKey = null
-        progress.snapTo(1f)
-    }
-
     suspend fun transitionTo(value: CoverFace, key: String, requestedDirection: Int) {
-        if (front == null) {
-            snapTo(value, key)
-            return
-        }
         if (isRunning) {
             if (key == backKey) {
 
@@ -166,7 +162,7 @@ internal class CoverFlipState(
         val incoming = back
         if (incoming != null) {
             front = incoming
-            frontKey = backKey
+            frontKey = backKey ?: frontKey
 
             CoverSpinClock.resetForTrack(frontKey)
         }
@@ -188,6 +184,7 @@ internal fun FlippingCover(
     modifier: Modifier = Modifier,
 
     shape: Shape? = null,
+    placeholderIconFraction: Float = CoverPlaceholderIconFraction,
 ) {
     if (enabled) {
         FlipCover(
@@ -199,6 +196,7 @@ internal fun FlippingCover(
             contentDescription = contentDescription,
             maxSize = maxSize,
             shape = shape,
+            placeholderIconFraction = placeholderIconFraction,
             modifier = modifier,
         )
     } else {
@@ -211,6 +209,7 @@ internal fun FlippingCover(
             corner = corner,
             contentDescription = contentDescription,
             maxSize = maxSize,
+            placeholderIconFraction = placeholderIconFraction,
             modifier = if (spin) {
                 modifier.graphicsLayer { rotationZ = CoverSpinClock.angle }
             } else {
@@ -226,20 +225,50 @@ private fun FadingCover(
     corner: Dp,
     contentDescription: String?,
     maxSize: Int,
+    placeholderIconFraction: Float,
     modifier: Modifier,
 ) {
 
     Crossfade(
-        targetState = url ?: "",
+        targetState = url,
         animationSpec = tween(durationMillis = CoverFadeMs, easing = FastOutSlowInEasing),
         label = "coverCrossfade",
     ) { target ->
-        NetCover(
-            url = target.ifBlank { null },
-            modifier = modifier,
-            corner = corner,
-            contentDescription = contentDescription,
-            maxSize = maxSize,
+        if (target == null) {
+            CoverPlaceholderFace(
+                corner = corner,
+                iconFraction = placeholderIconFraction,
+                modifier = modifier,
+            )
+        } else {
+            NetCover(
+                url = target,
+                modifier = modifier,
+                corner = corner,
+                contentDescription = contentDescription,
+                maxSize = maxSize,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CoverPlaceholderFace(
+    corner: Dp,
+    iconFraction: Float,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(corner))
+            .background(MiuixTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(iconFraction),
+            tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
         )
     }
 }
@@ -254,6 +283,7 @@ private fun FlipCover(
     contentDescription: String?,
     maxSize: Int,
     shape: Shape?,
+    placeholderIconFraction: Float,
     modifier: Modifier,
 ) {
 
@@ -262,13 +292,12 @@ private fun FlipCover(
         url?.let { CoverLoader.cached(it, maxSize) }?.let { CoverFace.Bitmap(it) }
     }
     val flip = remember {
-        CoverFlipState(cached, if (cached != null) key else null)
+        CoverFlipState(cached ?: CoverFace.Placeholder, if (cached != null) key else PlaceholderCoverKey)
     }
     val latestDirection by rememberUpdatedState(direction)
 
     LaunchedEffect(key) {
         if (url == null) {
-
             flip.transitionTo(CoverFace.Placeholder, PlaceholderCoverKey, latestDirection)
             return@LaunchedEffect
         }
@@ -278,68 +307,54 @@ private fun FlipCover(
     }
 
     val face = flip.visibleValue
-    if (face == null) {
+    Box(
+        modifier = modifier.graphicsLayer {
+            val current = flip.frame
+            rotationY = current.rotationY
 
-        NetCover(
-            url = url,
-            modifier = modifier,
-            corner = corner,
-            contentDescription = contentDescription,
-            maxSize = maxSize,
-        )
-    } else {
+            rotationZ = if (spin) CoverSpinClock.angle * current.spinWeight else 0f
+            cameraDistance = coverFlipCameraDistance(size.width, size.height)
+
+            clip = false
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
-            modifier = modifier.graphicsLayer {
-                val current = flip.frame
-                rotationY = current.rotationY
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (shape != null) {
+                        Modifier.clip(shape)
+                    } else {
 
-                rotationZ = if (spin) CoverSpinClock.angle * current.spinWeight else 0f
-                cameraDistance = coverFlipCameraDistance(size.width, size.height)
-
-                clip = false
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (shape != null) {
-                            Modifier.clip(shape)
-                        } else {
-
-                            Modifier.coverFrame(circular, corner)
-                        },
-                    )
-                    .graphicsLayer {
-                        val current = flip.frame
-                        val radius = minOf(size.width, size.height) *
-                            BlurEdgeFraction * current.blurFraction
-                        renderEffect = if (radius > 0.1f) {
-                            BlurEffect(radius, radius, TileMode.Clamp)
-                        } else {
-                            null
-                        }
+                        Modifier.coverFrame(circular, corner)
                     },
-            ) {
-                when (face) {
-                    is CoverFace.Bitmap -> Image(
-                        bitmap = face.image,
-                        contentDescription = contentDescription,
-                        contentScale = ContentScale.Crop,
-                        filterQuality = FilterQuality.High,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                )
+                .graphicsLayer {
+                    val current = flip.frame
+                    val radius = minOf(size.width, size.height) *
+                        BlurEdgeFraction * current.blurFraction
+                    renderEffect = if (radius > 0.1f) {
+                        BlurEffect(radius, radius, TileMode.Clamp)
+                    } else {
+                        null
+                    }
+                },
+        ) {
+            when (face) {
+                is CoverFace.Bitmap -> Image(
+                    bitmap = face.image,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-                    CoverFace.Placeholder -> NetCover(
-                        url = null,
-                        modifier = Modifier.fillMaxSize(),
-
-                        corner = 0.dp,
-                        contentDescription = contentDescription,
-                        maxSize = maxSize,
-                    )
-                }
+                CoverFace.Placeholder -> CoverPlaceholderFace(
+                    corner = 0.dp,
+                    iconFraction = placeholderIconFraction,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
