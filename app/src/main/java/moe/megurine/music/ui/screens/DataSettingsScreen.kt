@@ -49,6 +49,7 @@ import moe.megurine.music.music.AppCache
 import moe.megurine.music.music.MediaCache
 import moe.megurine.music.music.BackupStore
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.WebDavApi
@@ -81,7 +82,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -442,6 +443,9 @@ fun DataSettingsScreen(
             val payload = pendingRestore
             pendingRestore = null
             if (payload != null) {
+                MusicFreePluginStore.importJson(payload.musicFreePlugins)
+                AppCache.importSettingsJson(context, payload.cacheSettings)
+                maxCacheMb = AppCache.maxCacheMb(context)
                 MusicLibrary.replaceAll(payload.playlists, payload.favorites, payload.history)
                 payload.settings?.let { json ->
                     MusicLibrary.importSettingsJson(json)
@@ -511,7 +515,7 @@ private fun BackupEntry(
     ) {
         Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Image(
-                imageVector = MiuixIcons.Symbol.Backup.toImageVector(),
+                imageVector = MiuixIcons.Symbol.BackupData.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
                 colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),

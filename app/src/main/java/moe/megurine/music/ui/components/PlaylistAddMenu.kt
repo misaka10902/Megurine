@@ -158,17 +158,25 @@ internal fun PlaylistLinkImportDialog(
     val focusManager = LocalFocusManager.current
 
     var link by remember { mutableStateOf("") }
+    var imeEnabled by remember { mutableStateOf(true) }
     val fieldHandle = rememberNativeTextFieldHandle()
     LaunchedEffect(show) {
-        if (show) link = ""
+        if (show) {
+            link = ""
+            imeEnabled = true
+        }
     }
 
-    AutoFocusImeEffect(fieldHandle, show && !busy)
+    AutoFocusImeEffect(fieldHandle, show && !busy && imeEnabled)
 
-    val dismiss: () -> Unit = {
+    val hideIme: () -> Unit = {
+        imeEnabled = false
         fieldHandle.hideIme()
         keyboard?.hide()
         focusManager.clearFocus()
+    }
+    val dismiss: () -> Unit = {
+        hideIme()
         onDismiss()
     }
 
@@ -212,7 +220,7 @@ internal fun PlaylistLinkImportDialog(
                     text = if (busy) "导入中…" else "导入",
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        keyboard?.hide()
+                        hideIme()
                         onImport(link.trim())
                     },
                     modifier = Modifier.weight(1f),

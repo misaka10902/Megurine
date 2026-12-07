@@ -12,6 +12,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -150,6 +151,14 @@ private object SongMatch {
     private const val DURATION_CLOSE_MS = 3_000L
     private const val DURATION_FAR_MS = 15_000L
 
+    /** 「不是原版录音」的标记词：匹配基准里没有、候选里出现，就拒收该候选。 */
+    private val DERIVATIVE_MARKERS = listOf(
+        "翻唱", "翻自", "翻录", "伴奏", "offvocal", "off vocal", "instrumental", "karaoke",
+        "ok版", "cover", "covered", "tribute", "remix", "nightcore",
+        "女声版", "男声版", "童声版", "抖音", "铃声", "串烧", "降调", "升调",
+        "慢摇", "电音", "dj版",
+    )
+
     /**
      * 匹配基准。必须取自**列表条目**的元数据（歌手页/专辑页即网易云下发的那条），
      * 绝不能用上一个音源匹配出来的歌曲，否则会一路污染下去（多米诺骨牌）。
@@ -190,19 +199,22 @@ private object SongMatch {
     ): Float {
         val titleKey = normalize(target.title)
         if (titleKey.isEmpty()) return 0f
+        // 翻唱 / 伴奏 / 改编这类条目在原版元数据里不会出现：候选带上一律拒收，
+        // 否则「歌名 + 歌手」都撞上（翻唱者常被平台登记成原唱）时就会选到翻唱版。
+        if (isDerivative(target.title, title) || isDerivative(target.album, album)) return 0f
         val titleScore = similarity(titleKey, normalize(title))
         if (titleScore < TITLE_GATE) return 0f
 
-        val artistKey = normalize(target.artists.joinToString(" "))
-        val artistScore = if (artistKey.isEmpty()) 1f else artistMatch(artistKey, artists)
-        if (artistKey.isNotEmpty() && artistScore < ARTIST_GATE) return 0f
+        val artistKeys = target.artists.map { normalize(it) }.filter { it.isNotEmpty() }
+        val artistScore = if (artistKeys.isEmpty()) 1f else artistMatch(artistKeys, artists)
+        if (artistKeys.isNotEmpty() && artistScore < ARTIST_GATE) return 0f
 
         val albumKey = albumKeyOf(target.album)
         val albumScore = if (albumKey.isEmpty()) -1f else albumMatch(albumKey, album)
 
         var total = when {
             // 歌手缺失（异常数据）：只能靠歌名，要求接近完全一致
-            artistKey.isEmpty() -> titleScore * 0.9f
+            artistKeys.isEmpty() -> titleScore * 0.9f
             // 专辑缺失或不可靠（各平台译名不同）：权重让给歌名与歌手
             albumScore < 0f -> titleScore * 0.55f + artistScore * 0.45f
             else -> titleScore * 0.45f + artistScore * 0.35f + albumScore * 0.20f
@@ -299,24 +311,53 @@ private object SongMatch {
         return 0.6f * common / long.length
     }
 
-    private fun artistMatch(targetKey: String, candidates: List<String>): Float {
+    /**
+     * 歌手比对：只认「归一化后完全一致」或「差异只剩拉丁别名」两种。
+     *
+     * 旧实现用相似度兜底，导致「李荣浩的粉丝」这类搬运/翻唱号（包含原唱名）
+     * 也能拿到高分，于是选到翻唱版。现在这类带中文后缀的名字直接判为不匹配。
+     */
+    private fun artistMatch(targetKeys: List<String>, candidates: List<String>): Float {
+        if (targetKeys.isEmpty()) return 1f
         if (candidates.isEmpty()) return 0f
-        val joined = normalize(candidates.joinToString(" "))
-        if (joined.isEmpty()) return 0f
-        if (joined == targetKey) return 1f
-        var best = similarity(targetKey, joined)
-        for (name in candidates) {
-            val key = normalize(name)
-            if (key.isEmpty()) continue
-            if (key == targetKey) return 1f
-            if (targetKey.contains(key) || key.contains(targetKey)) {
-                val shorter = minOf(key.length, targetKey.length)
-                val longer = maxOf(key.length, targetKey.length)
-                val boosted = 0.85f + 0.15f * shorter / longer
-                if (boosted > best) best = boosted
-            }
+        val keys = candidates.map { normalize(it) }.filter { it.isNotEmpty() }
+        if (keys.isEmpty()) return 0f
+        val scores = targetKeys.map { targetKey -> keys.maxOf { artistNameScore(it, targetKey) } }
+        // 主唱都认不出来，就没有可信度。
+        if (scores.first() < 0.88f) return 0f
+        if (scores.all { it > 0f }) return scores.average().toFloat()
+        // 平台只登记了主唱（合作曲常见）：主唱完全对上时给降权分，仍可过闸。
+        return 0.70f
+    }
+
+    private fun artistNameScore(key: String, targetKey: String): Float {
+        if (key == targetKey) return 1f
+        if (key.contains(targetKey) && isAliasResidue(key, targetKey)) return 0.92f
+        if (targetKey.contains(key) && isAliasResidue(targetKey, key)) return 0.90f
+        return 0f
+    }
+
+    /** 长名字去掉短名字后剩下的部分只能是拉丁字母/数字（"G.E.M. 邓紫棋" 这种别名写法）。 */
+    private fun isAliasResidue(longer: String, shorter: String): Boolean {
+        val index = longer.indexOf(shorter)
+        if (index < 0) return false
+        val residue = longer.removeRange(index, index + shorter.length)
+        if (residue.isEmpty()) return true
+        return residue.all { it.code < 128 }
+    }
+
+    /**
+     * 非原版条目判定：候选的歌名/专辑里出现「翻唱、伴奏、cover」等标记，
+     * 而匹配基准（原版元数据）里没有，就认为不是同一版录音。
+     */
+    private fun isDerivative(targetText: String, candidateText: String): Boolean {
+        if (candidateText.isEmpty()) return false
+        val target = targetText.lowercase()
+        val candidate = candidateText.lowercase()
+        for (marker in DERIVATIVE_MARKERS) {
+            if (candidate.contains(marker) && !target.contains(marker)) return true
         }
-        return best
+        return false
     }
 
     private fun albumMatch(targetKey: String, album: String): Float {
@@ -932,6 +973,17 @@ private object NeteaseApi {
             }.getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
         }
 
+    /** 只需要歌单标题时不拉取整份 tracks，避免导入链接被 1000 首解析拖慢。 */
+    suspend fun playlistName(id: String): String = withContext(Dispatchers.IO) {
+        val pid = id.trim()
+        if (pid.isBlank()) return@withContext ""
+        val url = "$BASE/api/v6/playlist/detail?id=" + URLEncoder.encode(pid, "UTF-8") + "&n=1"
+        val raw = getJson(url, 10_000) ?: return@withContext ""
+        runCatching {
+            JSONObject(raw).optJSONObject("playlist")?.optString("name").orEmpty()
+        }.getOrDefault("")
+    }
+
     /** 歌单搜索结果缺封面时补一张（已缓存，只在封面为空时调用）。 */
     suspend fun playlistFirstCover(playlistId: String): String {
         val pid = playlistId.trim()
@@ -1019,29 +1071,8 @@ private object NeteaseApi {
     }
 
     // ------------------------------------------------------------------
-    // 歌词兜底 / 分享链接匹配
+    // 分享链接匹配
     // ------------------------------------------------------------------
-
-    suspend fun lyric(songId: String): LyricResult? = withContext(Dispatchers.IO) {
-        if (songId.isBlank()) return@withContext null
-        val root = weapiPost(
-            "/weapi/song/lyric",
-            JSONObject().apply {
-                put("id", songId)
-                put("lv", -1)
-                put("tv", -1)
-                put("rv", -1)
-                put("csrf_token", "")
-            },
-        ) ?: return@withContext null
-        val lyric = root.optJSONObject("lrc")?.optString("lyric").orEmpty()
-        if (lyric.isBlank()) return@withContext null
-        LyricResult(
-            lyric,
-            root.optJSONObject("tlyric")?.optString("lyric").orEmpty(),
-            root.optJSONObject("romalrc")?.optString("lyric").orEmpty(),
-        )
-    }
 
     private fun neteaseSearch(keyword: String, count: Int): List<Song> {
         val raw = officialSearchRaw(1, keyword, 0, count) ?: return emptyList()
@@ -1205,53 +1236,6 @@ private object NeteaseApi {
 }
 
 // ----------------------------------------------------------------------------
-// 3.5 汽水专辑补全
-// ----------------------------------------------------------------------------
-
-/**
- * 汽水的搜索接口不下发专辑名（`collection_name` 恒为 null），
- * 只有曲目详情接口带 `seo_track.track.album.name`，因此按需补一次并缓存。
- */
-private object QishuiAlbum {
-
-    private const val DETAIL = "https://beta-luna.douyin.com/luna/h5/seo_track"
-
-    private val cache = ConcurrentHashMap<String, String>()
-
-    private const val UA =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-
-    fun applies(song: Song): Boolean =
-        song.source.startsWith("mf@") &&
-            MusicFreePlatforms.normalize(song.platformKey) == MusicFreePlatforms.QISHUI
-
-    suspend fun fill(song: Song): Song? = withContext(Dispatchers.IO) {
-        if (song.album.isNotBlank() || song.id.isBlank() || !applies(song)) return@withContext null
-        cache[song.id]?.let { name -> return@withContext name.takeIf { it.isNotBlank() }?.let { song.copy(album = it) } }
-        val raw = runCatching {
-            HttpClient.text(
-                "$DETAIL?track_id=${Uri.encode(song.id)}&device_platform=web",
-                12_000,
-                12_000,
-                mapOf("User-Agent" to UA, "Referer" to "https://music.douyin.com/"),
-            )
-        }.getOrNull()
-        val name = raw?.let { body ->
-            runCatching {
-                JSONObject(body).optJSONObject("seo_track")
-                    ?.optJSONObject("track")
-                    ?.optJSONObject("album")
-                    ?.optString("name")
-                    .orEmpty()
-            }.getOrNull().orEmpty()
-        }.orEmpty()
-        cache[song.id] = name
-        if (name.isBlank()) null else song.copy(album = name)
-    }
-}
-
-// ----------------------------------------------------------------------------
 // 4. MusicFree 音源
 // ----------------------------------------------------------------------------
 
@@ -1303,11 +1287,6 @@ private object SourceApi {
     /** 只有「已启用」的音源才可用；被移除或停用的音源视为不可用（交给重新匹配流程）。 */
     fun enabledPlugin(pluginId: String): MusicFreePlugin? =
         MusicFreePluginStore.enabledPlugins().firstOrNull { it.id == pluginId }
-
-    fun pluginOf(source: String?): MusicFreePlugin? {
-        val parsed = MusicFreeRuntime.parseSource(source.orEmpty()) ?: return null
-        return enabledPlugin(parsed.second)
-    }
 
     fun platformOf(source: String?): String =
         MusicFreeRuntime.parseSource(source.orEmpty())?.first.orEmpty()
@@ -1513,31 +1492,42 @@ private object SourceApi {
         plugin: MusicFreePlugin,
         item: JSONObject,
         page: Int,
-        pageSize: Int,
     ): CommentPage? = withContext(Dispatchers.IO) {
         val obj = asObject(MusicFreeRuntime.call(plugin.id, "getMusicComments", item, page))
             ?: return@withContext null
         val arr = obj.optJSONArray("data")
-        val comments = ArrayList<SongComment>()
-        if (arr != null) {
-            for (i in 0 until arr.length()) {
-                val c = arr.optJSONObject(i) ?: continue
-                val content = textOf(c, "comment", "content")
-                if (content.isBlank()) continue
-                val time = c.optLong("createAt", 0L).takeIf { it > 0L } ?: c.optLong("time", 0L)
-                comments += SongComment(
-                    userName = textOf(c, "nickName", "userName", "nickname").ifBlank { "匿名用户" },
-                    content = content,
-                    timeMs = time,
-                    dateText = formatDate(time),
-                    likedCount = c.optInt("like", c.optInt("likedCount", 0)),
-                    commentId = textOf(c, "id", "commentId").toLongOrNull() ?: 0L,
-                    isHot = false,
-                    location = textOf(c, "location", "ipLocation"),
-                )
-            }
+            ?: obj.optJSONArray("comments")
+            ?: obj.optJSONArray("list")
+            ?: return@withContext CommentPage(endReached = true)
+        val comments = ArrayList<SongComment>(arr.length())
+        for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            val content = textOf(c, "comment", "content", "text", "message")
+            if (content.isBlank()) continue
+            val user = c.optJSONObject("user")
+            val nick = textOf(c, "nickName", "nickname", "userName", "user_name")
+                .ifBlank {
+                    user?.let { textOf(it, "nickname", "nickName", "name", "userName") }.orEmpty()
+                }
+            val rawTime = c.optLong("createAt", 0L).takeIf { it > 0L }
+                ?: c.optLong("time", 0L).takeIf { it > 0L }
+                ?: c.optLong("timestamp", 0L)
+            // 有的插件给秒级时间戳，统一成毫秒再格式化
+            val time = if (rawTime in 1..9_999_999_999L) rawTime * 1000L else rawTime
+            comments += SongComment(
+                userName = nick.ifBlank { "匿名用户" },
+                content = content,
+                timeMs = time,
+                dateText = formatDate(time),
+                likedCount = c.optInt("like", c.optInt("likedCount", c.optInt("liked", 0))),
+                commentId = textOf(c, "id", "commentId", "comment_id").toLongOrNull() ?: 0L,
+                isHot = false,
+                location = textOf(c, "location", "ipLocation", "ip_location"),
+            )
         }
-        val endReached = obj.optBoolean("isEnd", arr == null || arr.length() < pageSize)
+        // 只有插件明确 isEnd、或整页没有任何条目才算到底。
+        // 各插件每页条数不统一（10/20/30），按固定 pageSize 推断会让第一页就直接判「到底」。
+        val endReached = obj.optBoolean("isEnd", false) || comments.isEmpty()
         CommentPage(comments = comments, cursor = page.toLong(), endReached = endReached)
     }
 
@@ -1599,6 +1589,12 @@ object StreamApi {
         val name: String,
         val cover: String,
         val songs: List<Song>,
+    )
+
+    data class ImportedPlaylist(
+        val name: String,
+        val songs: List<Song>,
+        val cover: String = "",
     )
 
     data class TrendItem(
@@ -1676,13 +1672,174 @@ object StreamApi {
         return result
     }
 
-    /** 用指定音源搜索歌曲。`useSourceCover = false` 时不用音源条目封面（电台匹配用）。 */
-    suspend fun searchInPlugin(
+    /** 链接导入的歌单平台只按域名判定，不猜内容。 */
+    private fun playlistUrl(raw: String): String =
+        Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(raw)?.value ?: raw.trim()
+
+    fun detectPlaylistPlatform(raw: String): String? {
+        val u = playlistUrl(raw).lowercase()
+        return when {
+            u.contains("music.163.com") || u.contains("163cn.tv") ||
+                u.contains("y.music.163.com") -> MusicFreePlatforms.NETEASE
+            u.contains("y.qq.com") || u.contains("qq.com") -> MusicFreePlatforms.QQ
+            u.contains("kugou.com") -> MusicFreePlatforms.KUGOU
+            u.contains("kuwo.cn") || u.contains("kuwo.com") -> MusicFreePlatforms.KUWO
+            u.contains("migu.cn") -> MusicFreePlatforms.MIGU
+            u.contains("qishui.com") || u.contains("douyin.com") ||
+                u.contains("qishui") -> MusicFreePlatforms.QISHUI
+            else -> null
+        }
+    }
+
+    /**
+     * 酷狗分享链接里的 gcid 是短码，插件只认数字 specialid；
+     * 分享页用移动端 UA 访问会在 HTML 里内嵌 `specialid":3372652`。
+     */
+    private suspend fun resolveKugouSpecialId(url: String): String? {
+        val gcid = Regex("""gcid_([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1)
+            ?: return null
+        val page = runCatching {
+            HttpClient.text(
+                "https://www.kugou.com/songlist/gcid_$gcid/",
+                15_000,
+                15_000,
+                mapOf(
+                    "User-Agent" to
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 " +
+                        "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+                ),
+            )
+        }.getOrNull() ?: return null
+        return Regex("""specialid["']?\s*:\s*["']?(\d+)""", RegexOption.IGNORE_CASE)
+            .find(page)?.groupValues?.getOrNull(1)
+    }
+
+    private suspend fun normalizePlaylistInput(platform: String, url: String): String =
+        when (platform) {
+            MusicFreePlatforms.KUGOU -> resolveKugouSpecialId(url) ?: url
+            MusicFreePlatforms.MIGU ->
+                Regex("""[?&]playlistId=(\d+)""").find(url)?.groupValues?.getOrNull(1)
+                    ?: Regex("""/playlist/(\d+)""").find(url)?.groupValues?.getOrNull(1)
+                    ?: url
+            else -> url
+        }
+
+    /** 各类分享链接里可用于 getMusicSheetInfo 的歌单 ID。 */
+    private fun playlistIdFromUrl(url: String): String =
+        Regex("""[?&](?:id|playlistId|specialid)=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+            .find(url)?.groupValues?.getOrNull(1)
+            ?: Regex("""/(?:playlist|songlist|playlistDetail)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+                .find(url)?.groupValues?.getOrNull(1)
+            ?: ""
+
+    private fun cleanImportedPlaylistTitle(raw: String): String {
+        var title = raw.trim()
+        val suffix = Regex(
+            """\s*[-–—|]\s*(网易云音乐|QQ音乐|酷狗音乐|酷我音乐|咪咕音乐|汽水音乐|抖音音乐|抖音)$""",
+        )
+        repeat(2) { title = title.replace(suffix, "").trim() }
+        return title
+    }
+
+    private fun titleFromSheetJson(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return ""
+        fun titleOf(o: JSONObject): String = listOf("title", "name")
+            .map { o.optString(it) }
+            .firstOrNull { it.isNotBlank() && it != "null" }
+            .orEmpty()
+        for (key in listOf("sheetItem", "playlist", "info")) {
+            val nested = obj.optJSONObject(key) ?: continue
+            val title = titleOf(nested)
+            if (title.isNotBlank()) return cleanImportedPlaylistTitle(title)
+        }
+        return cleanImportedPlaylistTitle(titleOf(obj))
+    }
+
+    /** 音源拿不到标题时的最后一档：读分享页的 og:title / <title>。 */
+    private suspend fun playlistPageTitle(url: String): String = withContext(Dispatchers.IO) {
+        val html = HttpClient.text(
+            url,
+            10_000,
+            10_000,
+            mapOf(
+                "User-Agent" to
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+            ),
+        ) ?: return@withContext ""
+        val head = html.substring(0, minOf(html.length, 200_000)).substringBefore("</head>", "")
+        val og = Regex(
+            """<meta[^>]+(?:property|name)=["']og:title["'][^>]+content=["']([^"']+)""",
+            RegexOption.IGNORE_CASE,
+        ).find(head)?.groupValues?.getOrNull(1)
+        val plain = Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE)
+            .find(head)?.groupValues?.getOrNull(1)
+        val raw = (og ?: plain).orEmpty()
+        cleanImportedPlaylistTitle(
+            raw.replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">"),
+        )
+    }
+
+    /**
+     * 歌单标题：网易云走官方详情接口，其它平台走音源 getMusicSheetInfo，
+     * 都没有才退回分享页 title。最多两次音源查询，避免导入被兜底拖住。
+     */
+    private suspend fun importedPlaylistTitle(
         plugin: MusicFreePlugin,
-        keyword: String,
-        limit: Int = 20,
-        useSourceCover: Boolean = true,
-    ): List<Song> = SourceApi.songs(plugin, keyword, 1, useSourceCover).take(limit)
+        platform: String,
+        url: String,
+        input: String,
+    ): String {
+        val id = playlistIdFromUrl(url)
+        if (platform == MusicFreePlatforms.NETEASE && id.isNotBlank()) {
+            val name = runCatching { NeteaseApi.playlistName(id) }.getOrDefault("")
+            if (name.isNotBlank()) return cleanImportedPlaylistTitle(name)
+        }
+        for (candidate in linkedSetOf(input, id).filter { it.isNotBlank() }.take(2)) {
+            val sheet = JSONObject().put("id", candidate)
+            val raw = withTimeoutOrNull(6_000) {
+                runCatching { MusicFreeRuntime.call(plugin.id, "getMusicSheetInfo", sheet, 1) }.getOrNull()
+            }
+            val title = titleFromSheetJson(raw)
+            if (title.isNotBlank()) return title
+        }
+        return playlistPageTitle(url)
+    }
+
+    /**
+     * 链接导入：只走 MusicFree 插件的 `importMusicSheet`，按域名选中对应厂商的已启用音源。
+     * 条目直接由插件原始 JSON 转成固定音源歌曲（mf@平台@插件ID），不经过网易云匹配。
+     */
+    suspend fun importPlaylistFromLink(raw: String): ImportedPlaylist = withContext(Dispatchers.IO) {
+        val url = playlistUrl(raw)
+        val platform = detectPlaylistPlatform(url)
+            ?: throw IllegalStateException("暂无可用音源，请导入该平台对应的音源")
+        SourceApi.ensureLoaded()
+        val plugin = MusicFreePluginStore.enabledPlugins().firstOrNull {
+            MusicFreePlatforms.normalize(it.name) == platform
+        } ?: throw IllegalStateException("暂无可用音源，请导入该平台对应的音源")
+
+        val input = normalizePlaylistInput(platform, url)
+        val json = runCatching { MusicFreeRuntime.call(plugin.id, "importMusicSheet", input) }.getOrNull()
+            ?: throw IllegalStateException("歌单获取失败，请稍后重试")
+        val arr = runCatching { JSONArray(json) }.getOrNull()
+            ?: throw IllegalStateException("歌单解析失败")
+        val songs = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { SourceApi.songFromItem(it, plugin, platform = platform) }
+        }.distinctBy { it.id }
+        if (songs.isEmpty()) throw IllegalStateException("歌单为空或获取失败")
+        ImportedPlaylist(
+            name = importedPlaylistTitle(plugin, platform, url, input).ifBlank { "添加歌单" },
+            songs = songs,
+            cover = songs.firstOrNull()?.cover.orEmpty(),
+        )
+    }
 
     /** 按音源顺序搜索，命中即止（猜你想听 / 电台兜底）。 */
     suspend fun searchEnabledSources(
@@ -1775,12 +1932,17 @@ object StreamApi {
     suspend fun rankingBoards(): List<TrendItem> = NeteaseApi.rankingBoards()
 
     // ------------------------------------------------------------------
-    // 歌词：音源优先，网易云兜底（唯一的兜底）
+    // 歌词：只走歌曲当前音源，没有兜底
     // ------------------------------------------------------------------
 
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
 
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id]
+
+    /** 本地/云端歌词读出来后放入统一内存缓存，切歌回来可首帧命中（与在线歌词同款）。 */
+    fun cacheLyric(song: Song, result: LyricResult) {
+        putLyricMemory(song, result)
+    }
 
     suspend fun fullLyric(song: Song): LyricResult? = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud) return@withContext null
@@ -1789,41 +1951,17 @@ object StreamApi {
             putLyricMemory(song, it)
             return@withContext it
         }
-        val fetched = sourceLyric(song) ?: neteaseLyricFallback(song) ?: return@withContext null
+        val fetched = sourceLyric(song) ?: return@withContext null
         putLyricMemory(song, fetched)
         writeLyricDisk(song, fetched)
         fetched
     }
 
     private suspend fun sourceLyric(song: Song): LyricResult? {
-        // 直接来源歌曲用自己的音源；智能选源歌曲用实际命中取链的那个音源
-        val plugin = MusicFreeRuntime.parseSource(song.source)
-            ?.let { SourceApi.enabledPlugin(it.second) }
-            ?: streamPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }
-            ?: return null
-        val item = SourceApi.itemFor(
-            id = streamItemIds[song.id] ?: song.id,
-            plugin = plugin,
-            platform = MusicFreePlatforms.normalize(plugin.name),
-            title = song.name,
-            artist = song.artistText,
-            album = song.album,
-        )
+        // 只走歌曲当前音源（与评论共用同一套音源判定）
+        val plugin = currentSourcePlugin(song) ?: return null
+        val item = sourceItem(plugin, song) ?: return null
         return SourceApi.lyric(plugin, item)
-    }
-
-    /**
-     * 音源没有歌词时才走网易云：
-     * 网易云元数据歌曲（歌手页/专辑页/歌单页）直接用歌曲 ID；
-     * 音源歌曲用一次元数据匹配换网易云 ID（与分享链接共用同一份缓存）。
-     */
-    private suspend fun neteaseLyricFallback(song: Song): LyricResult? {
-        val id = if (song.isAutoSource || song.source == NETEASE) {
-            song.lyricId.ifBlank { song.id }
-        } else {
-            neteaseMatchId(song) ?: return null
-        }
-        return NeteaseApi.lyric(id)
     }
 
     private fun putLyricMemory(song: Song, result: LyricResult) {
@@ -1880,57 +2018,22 @@ object StreamApi {
     }
 
     // ------------------------------------------------------------------
-    // 评论：只走歌曲自己所属的音源（不再全音源扫描）
+    // 评论：只用歌曲当前所属的那一个音源（不跨源、不兜底）
     // ------------------------------------------------------------------
 
     /** 歌曲 → 已确认有评论的插件，保证翻页落在同一个音源上。 */
     private val commentPlugins = ConcurrentHashMap<String, String>()
 
-    suspend fun comments(song: Song, page: Int, pageSize: Int): CommentPage =
+    suspend fun comments(song: Song, page: Int): CommentPage =
         withContext(Dispatchers.IO) {
             if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) {
                 return@withContext CommentPage(endReached = true)
             }
             SourceApi.ensureLoaded()
             val safePage = page.coerceAtLeast(1)
-            val directId = MusicFreeRuntime.parseSource(song.source)?.second
-
-            val pluginId = commentPlugins[song.id]
-                ?: directId
-                ?: streamPlugins[song.id]
-                ?: MusicFreePluginStore.enabledPlugins().firstOrNull()?.id
-                ?: return@withContext CommentPage(endReached = true)
-            val plugin = MusicFreePluginStore.pluginById(pluginId)
-                ?: return@withContext CommentPage(endReached = true)
-
-            // 直接来源歌曲可以按 id 拼条目；智能选源歌曲复用取链时命中的条目；
-            // 都没有时才补一次匹配（最多一次搜索）。
-            val itemId = streamItemIds[song.id] ?: song.id
-            val item = SourceApi.cachedItem(plugin.id, itemId)
-                ?: if (directId == plugin.id) {
-                    SourceApi.itemFor(
-                        id = itemId,
-                        plugin = plugin,
-                        platform = SourceApi.platformOf(song.source),
-                        title = song.name,
-                        artist = song.artistText,
-                        album = song.album,
-                    )
-                } else {
-                    SourceApi.match(plugin, SongMatch.targetOf(song))?.let { matched ->
-                        SourceApi.cachedItem(plugin.id, matched.id)
-                            ?: SourceApi.itemFor(
-                                id = matched.id,
-                                plugin = plugin,
-                                platform = SourceApi.platformOf(matched.source),
-                                title = matched.name,
-                                artist = matched.artistText,
-                                album = matched.album,
-                            )
-                    }
-                } ?: return@withContext CommentPage(endReached = true)
-
-            val result = SourceApi.comments(plugin, item, safePage, pageSize)
+            val plugin = currentSourcePlugin(song) ?: return@withContext CommentPage(endReached = true)
+            val item = sourceItem(plugin, song) ?: return@withContext CommentPage(endReached = true)
+            val result = SourceApi.comments(plugin, item, safePage)
                 ?: return@withContext CommentPage(endReached = true)
             if (safePage <= 1 && result.comments.isEmpty()) {
                 return@withContext CommentPage(endReached = true)
@@ -1938,6 +2041,48 @@ object StreamApi {
             commentPlugins[song.id] = plugin.id
             result
         }
+
+    /**
+     * 歌曲当前的音源，只取一个：
+     * 直接来源 → 用户显式选择 → 取链实际命中 → 曾经取过评论的 → 智能选源顺序首位。
+     */
+    private fun currentSourcePlugin(song: Song): MusicFreePlugin? {
+        MusicFreeRuntime.parseSource(song.source)?.second
+            ?.let { SourceApi.enabledPlugin(it) }
+            ?.let { return it }
+        preferredPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
+        streamPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
+        commentPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
+        return autoOrder(song.id).firstOrNull()?.let { MusicFreePluginStore.pluginById(it) }
+    }
+
+    /**
+     * 交给插件取歌词/评论的条目：优先取链/搜索时缓存下来的完整条目；
+     * 没有缓存时在这个音源里做一次匹配（只此一次，命中后同样进缓存）。
+     */
+    private suspend fun sourceItem(plugin: MusicFreePlugin, song: Song): JSONObject? {
+        val id = streamItemIds[song.id] ?: song.id
+        SourceApi.cachedItem(plugin.id, id)?.let { return it }
+        SourceApi.match(plugin, SongMatch.targetOf(song))?.let { matched ->
+            SourceApi.cachedItem(plugin.id, matched.id)?.let { return it }
+            return SourceApi.itemFor(
+                id = matched.id,
+                plugin = plugin,
+                platform = SourceApi.platformOf(matched.source),
+                title = matched.name,
+                artist = matched.artistText,
+                album = matched.album,
+            )
+        }
+        return SourceApi.itemFor(
+            id = id,
+            plugin = plugin,
+            platform = SourceApi.platformOf(song.source),
+            title = song.name,
+            artist = song.artistText,
+            album = song.album,
+        )
+    }
 
     // ------------------------------------------------------------------
     // 封面
@@ -1956,8 +2101,6 @@ object StreamApi {
     }
 
     fun sizedCover(url: String, size: Int = 300): String = CoverUrls.sized(url, size)
-
-    fun secureCover(url: String): String = CoverUrls.secure(url)
 
     /** 兼容旧调用：只接受真实地址，不再按元数据反查网易云封面。 */
     suspend fun nativePic(picId: String, size: Int = 500, source: String = NETEASE): String? =
@@ -2068,10 +2211,22 @@ object StreamApi {
     /** 歌曲 → 命中插件里的条目 ID（与歌曲 ID 不同平台，评论/歌词要按这个取条目）。 */
     private val streamItemIds = ConcurrentHashMap<String, String>()
 
+    /**
+     * 用户在「切换音源」面板里为**直接来源歌曲**选定的新音源。
+     * 这类歌曲的 `source` 固定为自己的音源，只有这里能让取链改走别的音源。
+     */
+    private class SourceOverride(val pluginId: String, val itemId: String, val platform: String)
+
+    private val sourceOverrides = ConcurrentHashMap<String, SourceOverride>()
+
     fun actualPlatform(songId: String): String = actualPlatforms[songId].orEmpty()
+
+    /** 换源后实际使用的平台（没有换过源时为空）。 */
+    fun overridePlatform(songId: String): String = sourceOverrides[songId]?.platform.orEmpty()
 
     /** 当前播放歌曲实际取链命中的音源插件；直接由某音源搜到的歌曲直接读 source。 */
     fun streamPluginId(song: Song): String? {
+        sourceOverrides[song.id]?.let { return it.pluginId }
         MusicFreeRuntime.parseSource(song.source)?.second?.takeIf { it.isNotBlank() }
             ?.let { return it }
         if (!song.isAutoSource) return null
@@ -2080,13 +2235,6 @@ object StreamApi {
 
     fun asAuto(song: Song): Song =
         if (song.isLocal || song.isCloud || song.id.isBlank()) song else song.copy(source = AUTO_SOURCE)
-
-    /** 汽水曲目缺少专辑名：需要展示时补一次，成功后写回音乐库。 */
-    suspend fun fillAlbum(song: Song): Song? {
-        val filled = QishuiAlbum.fill(song) ?: return null
-        MusicLibrary.patchSongMetadata(filled)
-        return filled
-    }
 
     /** 该歌曲的来源音源是否已不可用（插件被移除或停用）。 */
     fun needsSourceRematch(song: Song): Boolean {
@@ -2111,12 +2259,32 @@ object StreamApi {
         return null
     }
 
-    /** 用户在「切换音源」面板显式选定音源：只改取链顺序，不动队列与元数据。 */
-    fun setPreferredSource(songId: String, pluginId: String) {
+    /**
+     * 用户在「切换音源」面板显式选定音源：只改取链，不动队列与元数据。
+     *
+     * 智能选源歌曲靠 `preferredPlugins` 排到顺序最前；
+     * 直接来源歌曲（`source = mf@平台@插件`）的 `source` 不会变，
+     * 因此额外记一条覆盖项，取链时改用新音源里已匹配到的条目。
+     */
+    fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) {
+        val songId = song.id
         if (songId.isBlank() || pluginId.isBlank()) return
         preferredPlugins[songId] = pluginId
+        if (song.isMusicFree && matched != null) {
+            val platform = MusicFreeRuntime.parseSource(matched.source)?.first.orEmpty()
+            sourceOverrides[songId] = SourceOverride(pluginId, matched.id, platform)
+            streamPlugins[songId] = pluginId
+            streamItemIds[songId] = matched.id
+        } else {
+            // 智能选源歌曲换了音源：旧音源命中的条目作废，等新音源取链时重新记录。
+            streamPlugins.remove(songId)
+            streamItemIds.remove(songId)
+            actualPlatforms.remove(songId)
+        }
         autoStates.keys.removeIf { it.startsWith("$songId@") }
-        streamItemIds.remove(songId)
+        matchMisses.keys.removeIf { it.endsWith("@$songId") }
+        // 换了音源，上一家音源「有评论」的判定作废
+        commentPlugins.remove(songId)
         invalidateSongStream(songId)
     }
 
@@ -2132,6 +2300,7 @@ object StreamApi {
             .map { it.id }
         if (seed.isNotEmpty()) pinnedOrders[songId] = seed
         preferredPlugins.remove(songId)
+        sourceOverrides.remove(songId)
         autoStates.remove(autoKey(songId, br))
         streamPlugins.remove(songId)
         streamItemIds.remove(songId)
@@ -2244,11 +2413,6 @@ object StreamApi {
         return true
     }
 
-    fun resetAutoSource(songId: String, br: Int) {
-        autoStates.remove(autoKey(songId, br))
-        invalidateStreamUrl(songId, br, AUTO_SOURCE)
-    }
-
     // ------------------------------------------------------------------
     // 取流缓存 / 虚拟 URI
     // ------------------------------------------------------------------
@@ -2290,6 +2454,10 @@ object StreamApi {
             builder.appendQueryParameter("title", title)
             builder.appendQueryParameter("artist", artist)
             builder.appendQueryParameter("album", album)
+            // 换过源就让虚拟 URL 变一次，避免磁盘缓存把旧音源的数据当成新音源。
+            preferredPlugins[id]?.let { builder.appendQueryParameter("sp", it) }
+        } else {
+            sourceOverrides[id]?.let { builder.appendQueryParameter("sp", it.pluginId) }
         }
         return builder.build().toString()
     }
@@ -2324,6 +2492,7 @@ object StreamApi {
         actualPlatforms.clear()
         streamPlugins.clear()
         streamItemIds.clear()
+        sourceOverrides.clear()
     }
 
     /** 音源排序变更后丢弃旧的轮询状态，下一次取链从新顺序的首个音源开始。 */
@@ -2333,7 +2502,7 @@ object StreamApi {
         matchMisses.clear()
     }
 
-    /** 直接来源歌曲的取链：只认它自己的音源，不做换源。 */
+    /** 直接来源歌曲的取链：默认只认它自己的音源；用户显式换过源时改走覆盖项。 */
     suspend fun resolveStreamUrl(
         id: String,
         br: Int,
@@ -2342,6 +2511,20 @@ object StreamApi {
     ): String? = withContext(Dispatchers.IO) {
         if (id.isBlank()) return@withContext null
         if (!force) cachedStreamUrl(id, br, source)?.let { return@withContext it }
+        val override = sourceOverrides[id]
+        if (override != null) {
+            val target = SourceApi.enabledPlugin(override.pluginId)
+            if (target != null) {
+                val item = SourceApi.itemFor(override.itemId, target, override.platform)
+                val media = SourceApi.media(target, item, br)
+                if (media != null) {
+                    urlCache[urlKey(id, br, source)] = UrlEntry(media.first, System.currentTimeMillis())
+                    if (media.second > 0L) resolvedSizeCache[urlKey(id, br, source)] = media.second
+                    return@withContext media.first
+                }
+            }
+            // 新音源取不到链时仍按原音源播放，别让用户点了换源就直接没声音。
+        }
         val parsed = MusicFreeRuntime.parseSource(source) ?: return@withContext null
         val plugin = SourceApi.enabledPlugin(parsed.second) ?: return@withContext null
         val item = SourceApi.itemFor(id, plugin, parsed.first)
@@ -2389,8 +2572,6 @@ object StreamApi {
 
     fun bestMatch(candidates: List<Song>, title: String, artist: String, album: String = ""): Song? =
         SongMatch.pick(SongMatch.targetOf(title, artist, album), candidates)
-
-    fun normalizeName(raw: String): String = SongMatch.normalize(raw)
 
     fun similarity(a: String, b: String): Float = SongMatch.similarity(a, b)
 

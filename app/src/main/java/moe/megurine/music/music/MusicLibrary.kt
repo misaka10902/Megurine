@@ -2,7 +2,6 @@ package moe.megurine.music.music
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.widget.Toast
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,12 +45,12 @@ object MusicLibrary {
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
-    private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_VOLUME_BALANCE = "volume_balance"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_AUTO_RESUME = "auto_resume"
+    private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_SHOW_LYRIC_ROMAN = "show_lyric_roman"
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
@@ -199,12 +198,12 @@ object MusicLibrary {
             ?.takeIf { it in MusicSettings.DYNAMIC_COLOR_SOURCES }
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
         predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
-        audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         volumeBalance = prefs.getBoolean(KEY_VOLUME_BALANCE, false),
         audioFocus = prefs.getBoolean(KEY_AUDIO_FOCUS, false),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
+        audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
@@ -340,11 +339,6 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_COVER_ROTATE, enabled).apply()
     }
 
-    fun setAudioFade(enabled: Boolean) {
-        _settings.value = _settings.value.copy(audioFade = enabled)
-        prefs.edit().putBoolean(KEY_AUDIO_FADE, enabled).apply()
-    }
-
     fun setVolumeBalance(enabled: Boolean) {
         _settings.value = _settings.value.copy(volumeBalance = enabled)
         prefs.edit().putBoolean(KEY_VOLUME_BALANCE, enabled).apply()
@@ -458,6 +452,11 @@ object MusicLibrary {
     fun setAutoResume(enabled: Boolean) {
         _settings.value = _settings.value.copy(autoResume = enabled)
         prefs.edit().putBoolean(KEY_AUTO_RESUME, enabled).apply()
+    }
+
+    fun setAudioFade(enabled: Boolean) {
+        _settings.value = _settings.value.copy(audioFade = enabled)
+        prefs.edit().putBoolean(KEY_AUDIO_FADE, enabled).apply()
     }
 
     fun setShowLyricRoman(enabled: Boolean) {
@@ -800,15 +799,6 @@ object MusicLibrary {
         list.add(to, list.removeAt(from))
         setFavorites(list)
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
-    }
-
-    fun toggleFavoriteWithToast(context: Context, song: Song) {
-        val added = toggleFavorite(song)
-        Toast.makeText(
-            context,
-            if (added) "已添加到收藏" else "已取消收藏",
-            Toast.LENGTH_SHORT,
-        ).show()
     }
 
     fun createPlaylist(name: String): Playlist {

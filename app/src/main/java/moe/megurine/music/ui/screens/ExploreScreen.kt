@@ -167,6 +167,7 @@ fun ExploreScreen(
     onOpenLocalLibrary: () -> Unit = {},
     onOpenCloudServers: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenSourceSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     active: Boolean = true,
@@ -352,6 +353,7 @@ fun ExploreScreen(
                                 subtitle = "多听几首歌，我们会为你生成专属推荐",
 
                                 actions = listOf(
+                                    CardInfoAction("添加 MusicFree 音源", onClick = onOpenSourceSettings),
                                     CardInfoAction("搜索歌曲", onClick = onOpenSearch),
                                     CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
                                     CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),

@@ -52,7 +52,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val COMMENT_PAGE_SIZE = 20
 private const val MAX_COMMENTS = 2000
 
 @Composable
@@ -89,7 +88,7 @@ fun CommentsContent(song: Song) {
         if (loading || loadingMore || endReached || comments.isEmpty()) return
         loadingMore = true
         try {
-            val result = StreamApi.comments(song, page, COMMENT_PAGE_SIZE)
+            val result = StreamApi.comments(song, page)
             comments = (comments + result.comments).distinctBy { commentKey(it) }
             page += 1
             endReached = result.endReached || comments.size >= MAX_COMMENTS
@@ -103,7 +102,7 @@ fun CommentsContent(song: Song) {
         comments = emptyList()
         endReached = false
         page = 1
-        val result = StreamApi.comments(song, 1, COMMENT_PAGE_SIZE)
+        val result = StreamApi.comments(song, 1)
         comments = result.comments
         page = 2
         endReached = result.endReached
@@ -112,7 +111,7 @@ fun CommentsContent(song: Song) {
     }
 
     val nearBottom by remember { derivedStateOf { listState.isNearBottom() } }
-    LaunchedEffect(nearBottom) {
+    LaunchedEffect(nearBottom, comments.size) {
         if (!nearBottom) return@LaunchedEffect
         loadMore()
     }
@@ -193,7 +192,7 @@ fun CommentsContent(song: Song) {
                             CommentRow(comment)
                             Spacer(Modifier.height(18.dp))
                         }
-                        if (!endReached || comments.size >= COMMENT_PAGE_SIZE) {
+                        if (!endReached) {
                             item {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp),
