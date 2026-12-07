@@ -212,23 +212,8 @@ object PlaylistImporter {
         val keyword = if (artist.isBlank()) name else "$name $artist"
         val results = runCatching { StreamApi.searchSongs(keyword, 12) }.getOrDefault(emptyList())
         if (results.isEmpty()) return null
-
-        fun artistMatch(s: Song): Boolean {
-            if (artist.isBlank()) return false
-            return s.artists.any { a ->
-                a.equals(artist, ignoreCase = true) ||
-                    a.contains(artist, ignoreCase = true) ||
-                    artist.contains(a, ignoreCase = true)
-            }
-        }
-
-        results.firstOrNull { it.name.equals(name, ignoreCase = true) && artistMatch(it) }?.let { return it }
-
-        results.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it }
-
-        results.firstOrNull { it.name.contains(name, ignoreCase = true) && artistMatch(it) }?.let { return it }
-
-        return results.firstOrNull { it.name.contains(name, ignoreCase = true) }
+        // 与换源 / 分享链接共用同一套「歌名 + 歌手 + 专辑」评分，不再各写一套
+        return StreamApi.bestMatch(results, name, artist)
     }
 
     private suspend fun fetchQq(id: String): Pair<String, List<TrackRef>> = withContext(Dispatchers.IO) {

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.MusicFreePlatforms
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.music.StreamApi
@@ -58,8 +59,7 @@ internal val TrackCoverSize = 48.dp
 private val TrackTrailingSlot = 40.dp
 
 internal val SourceColorNetease = Color(0xFFE53935)
-internal val SourceColorJoox = Color(0xFF8CC63F)
-internal val SourceColorBili = Color(0xFFFB7299)
+internal val SourceColorOnline = Color(0xFFED722E)
 internal val SourceColorCloud = Color(0xFF2196F3)
 internal val SourceColorLocal = Color(0xFF21BA6A)
 
@@ -115,7 +115,7 @@ fun TrackRow(
 
     val selectionBleedStart = LocalSongCellSelectionBleedStart.current
 
-    val showDuration = showTrackDuration && !hideSongDuration && !song.isJoox && !song.isCloud
+    val showDuration = showTrackDuration && !hideSongDuration && !song.isCloud
 
     Row(
         modifier = modifier
@@ -175,10 +175,14 @@ fun TrackRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (song.isBili && showSourceTags && showSourceTag) {
-                        SourceBadge(text = "B站", container = SourceColorBili)
-                    } else if (song.isJoox && showSourceTags && showSourceTag) {
-                        SourceBadge(text = "JOOX", container = SourceColorJoox)
+                    if (song.isMusicFree && showSourceTags && showSourceTag) {
+                        SourceBadge(
+                            text = song.platformLabel,
+                            container = Color(MusicFreePlatforms.brandColorArgb(song.platformKey)),
+                        )
+                    } else if (song.isAutoSource && showSourceTags && showSourceTag) {
+                        // 网易云元数据（歌手页/专辑页/歌单页）的曲目只是「在线」，不算某个音源的歌
+                        SourceBadge(text = "在线", container = SourceColorOnline)
                     } else if (song.isCloud && showCloudBadge) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (showLocalBadge && song.isLocal) {
@@ -187,7 +191,7 @@ fun TrackRow(
                         SourceBadge(text = "网易", container = SourceColorNetease)
                     }
                     Text(
-                        text = if (showAlbum && !song.isBili) song.subtitle else song.artistText,
+                        text = if (showAlbum) song.subtitle else song.artistText,
                         modifier = Modifier.weight(1f),
                         color = scheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.footnote1,

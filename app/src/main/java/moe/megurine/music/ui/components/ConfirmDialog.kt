@@ -34,6 +34,15 @@ fun ConfirmDialog(
     destructive: Boolean = false,
 
     backdrop: Backdrop? = rememberPopupBackdrop(),
+
+    /** 左侧按钮文案，默认「取消」。 */
+    cancelText: String = "取消",
+
+    /** 左侧按钮是否用危险样式（例如「取消并移除」这种本身带破坏性的操作）。 */
+    cancelDestructive: Boolean = false,
+
+    /** 左侧按钮的独立回调；不传则等同 [onDismiss]（点空白关闭不会触发）。 */
+    onCancel: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -55,12 +64,17 @@ fun ConfirmDialog(
             GlassDialogButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onDismiss()
+                    val action = onCancel
+                    if (action != null) action() else onDismiss()
                 },
                 modifier = Modifier.weight(1f),
-                role = GlassDialogButtonRole.Normal,
+                role = if (cancelDestructive) {
+                    GlassDialogButtonRole.Destructive
+                } else {
+                    GlassDialogButtonRole.Normal
+                },
             ) {
-                Text("取消", style = MiuixTheme.textStyles.button)
+                Text(cancelText, style = MiuixTheme.textStyles.button)
             }
             if (destructive) {
                 GlassDialogButton(
