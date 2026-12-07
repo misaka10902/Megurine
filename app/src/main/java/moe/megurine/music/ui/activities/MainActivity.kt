@@ -162,6 +162,7 @@ import moe.megurine.music.music.LocalRailObstructionStart
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.PlaybackQueueSheet
 import moe.megurine.music.ui.components.PlaylistPickerSheet
+import moe.megurine.music.ui.components.SourceSwitchSheet
 import moe.megurine.music.ui.components.PlaylistAddMenuPopup
 import moe.megurine.music.ui.components.PlaylistJsonImportDialog
 import moe.megurine.music.ui.components.PlaylistLinkImportDialog
@@ -536,6 +537,7 @@ fun HyperApp() {
     var moreDeleteIcon by remember { mutableStateOf<ImageVector>(MiuixIcons.Symbol.Delete.toImageVector()) }
     var moreFromFavorites by remember { mutableStateOf(false) }
     var commentsSong by remember { mutableStateOf<Song?>(null) }
+    var sourceSwitchSong by remember { mutableStateOf<Song?>(null) }
     var artistPickerSong by remember { mutableStateOf<Song?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var createForSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -651,13 +653,6 @@ fun HyperApp() {
         moreDeleteIcon = deleteIcon
         moreFromFavorites = fromFavorites
         moreSong = song
-        if (song.album.isBlank()) {
-            // 汽水音源的搜索接口不下发专辑名，打开「更多选项」时按曲目 ID 补一次
-            scope.launch {
-                val filled = StreamApi.fillAlbum(song) ?: return@launch
-                if (moreSong?.id == filled.id) moreSong = filled
-            }
-        }
     }
 
     fun finishDownloadDelete(mediaSongs: List<Song>, mediaOk: Boolean) {
@@ -859,14 +854,10 @@ fun HyperApp() {
 
     fun openMatchedArtist(name: String, fallbackId: String = "") {
         if (name.isBlank()) return
-        scope.launch {
-            val id = withContext(Dispatchers.IO) {
-                StreamApi.resolveArtistId(name).ifBlank { fallbackId }
-            }
-            playerState.collapse()
-            searchExpanded = false
-            pushRoute(MusicRoute.Artist(name, id))
-        }
+        // 与专辑页一致：先进入页面，歌手 ID 解析与内容加载交给 ArtistScreen 自己完成
+        playerState.collapse()
+        searchExpanded = false
+        pushRoute(MusicRoute.Artist(name, fallbackId))
     }
 
     fun openMatchedAlbum(name: String, artist: String, fallbackId: String = "", songId: String = "") {
@@ -1487,6 +1478,7 @@ fun HyperApp() {
                                     onOpenLocalLibrary = { pushRoute(MusicRoute.ScanMusic()) },
                                     onOpenCloudServers = { pushRoute(MusicRoute.CloudServerSettings()) },
                                     onOpenSettings = { pushRoute(MusicRoute.SettingsHome()) },
+                                    onOpenSourceSettings = { pushRoute(MusicRoute.SourceSettings()) },
                                     topInset = pagePadding.calculateTopPadding(),
                                     active = !overlayVisible && !playerState.isExpanded,
                                     scrollBehavior = exploreScrollBehavior,
@@ -2289,7 +2281,8 @@ fun HyperApp() {
                     }
                 },
                 onAddToFavorite = { song ->
-                    MusicLibrary.toggleFavoriteWithToast(context, song)
+                    // 面板内直接切换：不弹 toast、不收面板，靠图标动画给反馈
+                    MusicLibrary.toggleFavorite(song)
                 },
                 onOpenAlbum = { song ->
                     openMatchedAlbum(
@@ -2313,6 +2306,12 @@ fun HyperApp() {
                     }
                 },
                 onOpenComments = { song -> commentsSong = song },
+                onOpenSourceSwitch = { song ->
+                    scope.launch {
+                        kotlinx.coroutines.delay(120)
+                        sourceSwitchSong = song
+                    }
+                },
                 onChangeQuality = { showQualitySheet = true },
                 onOpenWith = { song ->
                     appPickerKind = AppPickerKind.OpenWith
@@ -2494,11 +2493,9 @@ fun HyperApp() {
                     linkImportJob?.cancel()
                     linkImportJob = scope.launch {
                         linkImportBusy = true
-                        linkImportStatus = "获取歌单…"
+                        linkImportStatus = "正在导入"
                         try {
-                            val res = PlaylistImporter.importFromLink(link) { done, total ->
-                                linkImportStatus = "匹配歌曲 $done/$total"
-                            }
+                            val res = PlaylistImporter.importFromLink(link)
                             val playlist = MusicLibrary.createPlaylist(res.name)
                             var added = 0
                             res.songs.forEach { if (MusicLibrary.addSongToPlaylist(playlist.id, it)) added++ }
@@ -2541,6 +2538,12 @@ fun HyperApp() {
                 song = commentsSong,
                 backdrop = sheetBackdrop,
                 onDismiss = { commentsSong = null },
+            )
+
+            SourceSwitchSheet(
+                visible = sourceSwitchSong != null,
+                song = sourceSwitchSong,
+                onDismiss = { sourceSwitchSong = null },
             )
 
             ArtistPickerSheet(
