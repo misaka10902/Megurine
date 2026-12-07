@@ -153,6 +153,11 @@ internal fun LyricsFontRows() {
         steps = LyricWeights.size - 2,
         showKeyPoints = true,
     )
+    SwitchPreference(
+        title = "删除歌词中的空白行",
+        checked = settings.dropEmptyLyricLines,
+        onCheckedChange = { MusicLibrary.setDropEmptyLyricLines(it) },
+    )
 }
 
 @Composable
