@@ -476,17 +476,25 @@ private fun SourceImportDialog(
     val focusManager = LocalFocusManager.current
 
     var link by remember { mutableStateOf("") }
+    var imeEnabled by remember { mutableStateOf(true) }
     val fieldHandle = rememberNativeTextFieldHandle()
     LaunchedEffect(show) {
-        if (show) link = ""
+        if (show) {
+            link = ""
+            imeEnabled = true
+        }
     }
 
-    AutoFocusImeEffect(fieldHandle, show && !busy)
+    AutoFocusImeEffect(fieldHandle, show && !busy && imeEnabled)
 
-    val dismiss: () -> Unit = {
+    val hideIme: () -> Unit = {
+        imeEnabled = false
         fieldHandle.hideIme()
         keyboard?.hide()
         focusManager.clearFocus()
+    }
+    val dismiss: () -> Unit = {
+        hideIme()
         onDismiss()
     }
 
@@ -501,7 +509,7 @@ private fun SourceImportDialog(
             DialogTextField(
                 value = link,
                 onValueChange = { link = it },
-                hint = "https://example.com/index.json",
+                hint = "在这里输入 MusicFree 音源链接...",
                 textStyle = TextStyle(
                     fontSize = 16.sp,
                     color = scheme.onSurface,
@@ -529,7 +537,7 @@ private fun SourceImportDialog(
                     text = "加载",
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        keyboard?.hide()
+                        hideIme()
                         onLoad(link.trim())
                     },
                     modifier = Modifier.weight(1f),

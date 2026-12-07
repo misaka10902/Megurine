@@ -1,6 +1,5 @@
 package moe.megurine.music.ui.player
 
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -21,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.drawBehind
 import moe.megurine.music.R
@@ -115,27 +113,25 @@ half4 main(float2 coord) {
 
 @Composable
 fun GlowProgress(
-    progress: Float,
+    progress: () -> Float,
+    trackHeightPx: () -> Float,
     modifier: Modifier = Modifier,
-    trackHeightDp: Float = 4.5f,
     content: Color = MiuixTheme.colorScheme.onSurface,
     track: Color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.19f),
     fallback: Color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f),
     glow: Boolean = true,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val glowPainter = remember(context) { lazy { runCatching { PlayerProgressGlow(context) }.getOrNull() } }
-    val trackHeightPx = with(density) { trackHeightDp.dp.toPx() }
-    val fraction = progress.coerceIn(0f, 1f)
 
     Box(
         modifier = modifier
             .graphicsLayer { clip = false }
             .drawBehind {
                 if (size.width <= 0f || size.height <= 0f) return@drawBehind
-                val height = trackHeightPx.coerceAtMost(size.height)
+                val fraction = progress().coerceIn(0f, 1f)
+                val height = trackHeightPx().coerceAtMost(size.height)
                 val top = (size.height - height) / 2f
                 val corner = CornerRadius(height / 2f)
                 val cap = height.coerceAtMost(size.width)

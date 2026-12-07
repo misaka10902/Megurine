@@ -29,6 +29,7 @@ object MusicFreePluginStore {
 
     private const val DIR = "mf_plugins"
     private const val INDEX = "index.json"
+    private val SAFE_PLUGIN_ID = Regex("[A-Za-z0-9_-]+")
 
     private val _plugins = MutableStateFlow<List<MusicFreePlugin>>(emptyList())
     val plugins: StateFlow<List<MusicFreePlugin>> = _plugins
@@ -113,6 +114,57 @@ object MusicFreePluginStore {
     fun reload() {
         loaded = false
         load()
+    }
+
+    /** 备份：插件本体（js 原文）与元数据、启用状态、排序一并导出。 */
+    fun exportJson(): JSONArray {
+        load()
+        val arr = JSONArray()
+        _plugins.value.sortedBy { it.order }.forEach { plugin ->
+            arr.put(pluginJson(plugin).put("code", plugin.code))
+        }
+        return arr
+    }
+
+    /** 恢复：重建 mf_plugins 目录；缺字段的旧备份保持当前插件不变。 */
+    fun importJson(arr: JSONArray?) {
+        if (arr == null) return
+        load()
+        val restored = ArrayList<MusicFreePlugin>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (!SAFE_PLUGIN_ID.matches(id)) continue
+            val code = o.optString("code")
+            if (code.isBlank()) continue
+            restored += MusicFreePlugin(
+                id = id,
+                name = o.optString("name").ifBlank { id },
+                version = o.optString("version").ifBlank { "0.0.0" },
+                author = o.optString("author"),
+                srcUrl = o.optString("srcUrl"),
+                code = code,
+                enabled = o.optBoolean("enabled", true),
+                addedAt = o.optLong("addedAt", 0L),
+                updatedAt = o.optLong("updatedAt", 0L),
+                searchTypes = o.optJSONArray("searchTypes")?.let { types ->
+                    (0 until types.length()).mapNotNull { types.optString(it).ifBlank { null } }
+                }.orEmpty(),
+                order = if (o.has("order")) o.optInt("order") else i,
+            )
+        }
+        val codeFiles = restored.map { "${it.id}.js" }.toSet()
+        val written = restored.all { plugin ->
+            runCatching { File(dir, "${plugin.id}.js").writeText(plugin.code) }.isSuccess
+        }
+        if (!written) return
+        val _ = runCatching {
+            dir.listFiles()?.forEach { file ->
+                if (file.name.endsWith(".js") && file.name !in codeFiles) file.delete()
+            }
+        }
+        if (!persist(null, null, restored)) return
+        reload()
     }
 
     /**
@@ -201,26 +253,24 @@ object MusicFreePluginStore {
             }
             val root = JSONObject()
             val arr = JSONArray()
-            for (p in plugins) {
-                arr.put(
-                    JSONObject()
-                        .put("id", p.id)
-                        .put("name", p.name)
-                        .put("version", p.version)
-                        .put("author", p.author)
-                        .put("srcUrl", p.srcUrl)
-                        .put("enabled", p.enabled)
-                        .put("addedAt", p.addedAt)
-                        .put("updatedAt", p.updatedAt)
-                        .put("searchTypes", JSONArray(p.searchTypes))
-                        .put("order", p.order)
-                )
-            }
+            for (p in plugins) arr.put(pluginJson(p))
             root.put("plugins", arr)
             indexFile.writeText(root.toString())
             true
         }.getOrDefault(false)
     }
+
+    private fun pluginJson(p: MusicFreePlugin): JSONObject = JSONObject()
+        .put("id", p.id)
+        .put("name", p.name)
+        .put("version", p.version)
+        .put("author", p.author)
+        .put("srcUrl", p.srcUrl)
+        .put("enabled", p.enabled)
+        .put("addedAt", p.addedAt)
+        .put("updatedAt", p.updatedAt)
+        .put("searchTypes", JSONArray(p.searchTypes))
+        .put("order", p.order)
 
     data class Meta(
         val name: String = "",
