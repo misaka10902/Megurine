@@ -9,16 +9,17 @@
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
-## 正在适配 MusicFree 音源中，敬请期待！
+**[点此查看](https://github.com/misaka10902/Megurine/tree/main/assets/note.md)开发者手记**
 
 ## 项目简介
 
-寻音是一款基于 Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持 MusicFree 在线音源、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
+寻音是一款基于 Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持 MusicFree 在线音源、LISTEN.moe 在线电台、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
 
 **不知道这是不是您想象中的“小米音乐”呢？**
 
 ## 声明
 
+- 本项目使用了 Miuix、AndroidX Media3 等基于 Apache-2.0 协议开源的组件，其余非基于 Apache-2.0 协议的源代码，依据上游项目 [MusicFree](https://github.com/maotoumao/MusicFree) 和 [Melox](https://github.com/Inefy-03/Melox) 的开源协议，以 AGPL-3.0 协议开源。
 - 本软件为免费软件，如您在闲鱼等平台发现有商家兜售本项目，请立即向平台举报。
 - 本项目唯一发布渠道为 GitHub，目前无任何社交账号、群组等联系方式，请谨防上当受骗！
 - 本项目不内置任何接口，导入第三方接口时，请遵循 MusicFree 的相关协议。
@@ -93,45 +94,65 @@
 
 ## 特性
 
-### 基础功能
-- 基于 Compose Miuix，严格遵循 Miuix 规范打造整体界面与控件，实现和小米澎湃OS几乎一致的视觉和操控体验
-- 极致轻巧，在占用极小的基础上实现较为齐全的功能
-- 接入网易云官方API，实现精确搜索和高质量专辑图片的获取，并支持在下载时写入元数据
-- 首页推荐算法，可根据历史播放推荐歌曲
-- 显示网易云评论区
-- 自动去除歌词中的空行
-- 云端歌曲播放功能，支持连接 WebDAV 服务器播放云端储存的歌曲
-- 处处可见、称心如意、简单而不失优雅的细节动效
-- 多样化的自定义功能，支持更换4款主题色，支持对播放界面进行个性化定制
-- 深度适配多款屏幕布局的播放界面
-- 支持历史记录查询、本地歌曲播放、在线歌单导入、歌曲收藏等功能
+### MusicFree 在线音源
+- **MusicFree + 网易云API混合引擎**：MusicFree 承担音源搜索、元数据抓取与下载功能，网易云API用于访问歌手/专辑/歌单信息，以及生成分享外链
+- **MusicFree 自定义音源**：基于轻量化 WebView 方案接入在线音源，支持通过链接导入 MusicFree 音源，在设置拖拽音源卡片可为音源优先级进行排序，搜索时支持切换不同音源
+- **网易云歌单搜索与推荐**：首页显示网易云推荐歌单，可快捷搜索网易云歌单并添加到本地
+- **歌手与专辑信息匹配算法**：通过元数据匹配、（日语）汉字繁简转换等算法提升匹配网易云歌手与专辑信息的精确度
+- **基于 MusicFree API 的歌单导入**：支持通过 MusicFree 音源插件的相关API导入主流音乐软件的歌单，自动匹配对应音源的信息
+- （待做）**歌词匹配优化**：通过网易云API和匹配算法为歌曲匹配支持翻译、罗马音/粤语拼音的网易云歌词
+- **智能换源**：支持切换音源，为歌曲在不同音源下尽量匹配和元数据相符的音源，切换音源时播放的音频基本保持一致
+- **猜你想听**：首页推荐算法，可根据历史播放推荐相关歌曲
+- 支持历史记录、歌曲收藏等功能
 
-### 电台模式
-- 接入 [LISTEN.moe](https://listen.moe/)，实时在线收听ACG/JPOP/KPOP等日韩流行歌曲
-- 可获取网易云同名歌曲，切换到在线音源播放
+*本应用不支持导入 LX Music 音源，请仔细甄别音源类型。
+
+**如果您的音源在其他应用生效而在本应用内解析失败，请在 issue 反馈。
+
+### LISTEN.moe 在线电台
+- 接入在线音乐电台 [LISTEN.moe](https://listen.moe/)，实时在线收听ACG/JPOP/KPOP等日韩流行歌曲
+- 可获取 MusicFree 音源同名歌曲，切换到在线音源播放
+
+### 本地与云端曲库
+- 扫描 MediaStore 曲库并
+- 可连接 WebDAV 服务器播放云端储存的歌曲
+
+### 美学设计与基础体验
+- 基于 Compose Miuix，严格遵循 Miuix 规范打造整体界面与控件，实现和小米澎湃OS几乎一致的视觉和操控体验
+- 极致轻巧，在各方面占用极小的基础上实现较为齐全的功能
+- 优化壁纸模糊、播放界面展开等重载场景下的性能，操控体验流畅丝滑
+- 接入公平运行内存机制，防止后台碎片化，占用资源更合理
+- 处处可见、称心如意、简单而不失优雅的细节动效
+- 多样化的自定义功能：深浅色切换、更换壁纸、内置5款主题色，也可选择动态取色
+- 支持对播放界面进行个性化定制：沉浸封面模式、多种背景风格、标题与歌词位置自定义、隐藏控件、歌词字体与字重自定义
+- 基于 Miuix-Glass 的控件，深度适配多款屏幕布局、多种播放界面布局
 
 ### 特色功能
-- 接入小米超级岛拖拽分享API，拖拽即可分享在线歌曲
-- 流光进度条，和小米澎湃OS几乎一致的进度条视觉效果*
-- 沉浸模式，长按播放键隐藏控件，视觉更沉浸
-- 深度适配横屏布局及平板等大屏设备
-
-*流光进度条在浅色流光背景下不可用。
-
-**部分设置项在特定场景下不生效，是基于 UI/UX 的考量，在此致歉。
+- **小米超级岛拖拽分享**：接入澎湃OS开放能力，依托网易云同名歌曲匹配算法，生成分享外链，拖拽即可分享在线歌曲
+- 流光进度条效果
+- 设备连接切换
+- 自动去除歌词中的空行
+- 封面旋转
+- 播放栏双栏歌词，一行歌词，一行翻译
+- 系统媒体控制器图标自定义
+- 逐字歌词适配
 
 ### 外部应用接入
 - 支持跳转到 [Melox](https://github.com/Inefy-03/Melox)、[Halycon](https://github.com/Kifranei/Halcyon/)、[椒盐音乐](https://saltplayer.com/)播放本地歌曲
 - 支持跳转到 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger)修改本地歌曲的元数据
 - 支持跳转到 [Flowmix](https://docs.flowmix.ykload.com/) 调节均衡器
 
-**如果您想让开发者在应用内接入您的音乐类应用，欢迎提 issue 或 PR**
+**如果您想让开发者在应用内接入您的应用，欢迎提 issue 或 PR**
 
 ## TODO
 
 - **音乐锁屏功能**<br>待小米官方推送该功能后适配。
+- 适配 HyperLyrics 等模块实现超级岛歌词
 
 ## NOT TODO
+
+- **账号登录功能**：开发者无此需求，并且开发者并不保证AI生成代码在保护隐私上的可靠性。
+- **接入 LX Music 音源**：接入 LX Music 音源会引来大量冗余，并且，[洛雪音乐](https://github.com/lyswhut/lx-music-mobile)开发者有言道：“为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标”。如果本项目适配 LX Music 音源功能，就是在和开发者的意志背道而驰，因此不考虑接入 LX Music 自定义音源。
 
 ## 运行要求
 
@@ -177,11 +198,15 @@ app/build/outputs/apk/release/app-release.apk
 
 ## 致谢
 
-- [GD Studio](https://music.gdstudio.org/) - 音源服务提供（欢迎前往B站关注 [GD Studio](https://space.bilibili.com/13715770)）
+### 本项目
+- [MusicFree](https://github.com/maotoumao/MusicFree) - 音源服务提供
+- [Melox](https://github.com/Inefy-03/Melox) - 部分UI/UX细节方案提供
 - [LISTEN.moe](https://listen.moe/) - 电台模式服务提供
-- [Melox](https://github.com/Inefy-03/Melox) - UX细节方案提供
+
+### 历史版本
+- [GD Studio](https://music.gdstudio.org/) - 音源服务提供（欢迎前往B站关注 [GD Studio](https://space.bilibili.com/13715770)）
 - [Halycon](https://github.com/Kifranei/Halcyon/) - 流光进度条适配方案提供
-- [Otter Music](https://github.com/DJChanahCJD/otter-music) - 提供API接入思路
+- [Otter Music](https://github.com/DJChanahCJD/otter-music) - API接入思路提供
 - [Nexio Scheduler](https://github.com/HaoZai000/NexioSchedule) - 项目构建早期参考
 
 本项目由 WorkBuddy 协助开发，代码多有错漏之处，敬请见谅。
