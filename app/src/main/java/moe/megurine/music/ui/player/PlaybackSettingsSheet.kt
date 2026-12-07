@@ -11,11 +11,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
@@ -44,9 +47,9 @@ internal fun PlaybackSettingsSheet(
 ) {
     val settings by MusicLibrary.settings.collectAsState()
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
     var showEqualizer by remember { mutableStateOf(false) }
-    var equalizerPending by remember { mutableStateOf(false) }
 
     // 本地/云端歌曲没有「播放音质」这一层，但仍保留「倍速播放」
     val showQuality = song != null && !song.isLocal && !song.isCloud
@@ -57,13 +60,6 @@ internal fun PlaybackSettingsSheet(
         title = "播放设置",
         progressiveBlur = true,
         bodyScroll = true,
-        // 等「播放设置」完全收起后再弹「选择均衡器」，避免两层玻璃面板叠在一起
-        onDismissFinished = {
-            if (equalizerPending) {
-                equalizerPending = false
-                showEqualizer = true
-            }
-        },
     ) {
         Spacer(Modifier.height(4.dp))
         Column(
@@ -128,9 +124,11 @@ internal fun PlaybackSettingsSheet(
                 ArrowPreference(
                     title = "均衡器",
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        equalizerPending = true
                         onDismiss()
+                        scope.launch {
+                            delay(120)
+                            showEqualizer = true
+                        }
                     },
                 )
                 SwitchPreference(
@@ -148,16 +146,6 @@ internal fun PlaybackSettingsSheet(
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         MusicLibrary.setVolumeBalance(it)
                         PlaybackController.onVolumeBalanceChanged(it)
-                    },
-                )
-                SwitchPreference(
-                    title = "音频焦点",
-                    summary = "当其他应用播放音频时暂停播放，系统的多声音设置会影响此功能",
-                    checked = settings.audioFocus,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setAudioFocus(it)
-                        PlaybackController.applyAudioFocus()
                     },
                 )
             }
