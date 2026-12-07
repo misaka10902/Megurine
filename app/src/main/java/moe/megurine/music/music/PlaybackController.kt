@@ -559,6 +559,11 @@ object PlaybackController {
 
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
         if (songs.isEmpty()) return
+        val requested = songs[startIndex.coerceIn(0, songs.lastIndex)]
+        if (!requested.isLocal && !requested.isCloud && MusicFreePluginStore.enabledPlugins().isEmpty()) {
+            Toast.makeText(HyperApp.instance, "没有可用音源，请在设置中导入", Toast.LENGTH_SHORT).show()
+            return
+        }
         leaveRadio()
         val index = startIndex.coerceIn(0, songs.lastIndex)
         _state.update {

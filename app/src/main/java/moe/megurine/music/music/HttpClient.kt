@@ -60,6 +60,18 @@ internal object HttpClient {
             .build()
     }
 
+    private val sourceClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 32
+                    maxRequestsPerHost = 8
+                },
+            )
+            .connectionPool(ConnectionPool(32, 5L, TimeUnit.MINUTES))
+            .build()
+    }
+
     private fun mediaTypeOf(headers: Map<String, String>): MediaType? =
         headers.entries
             .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
@@ -73,6 +85,7 @@ internal object HttpClient {
         readMs: Int,
         headers: Map<String, String>,
         body: String? = null,
+        client: OkHttpClient? = null,
         onError: T,
         block: (Response) -> T,
     ): T {
@@ -83,7 +96,8 @@ internal object HttpClient {
                 body?.let { RequestBody.create(mediaTypeOf(headers), it) },
             )
             headers.forEach { (k, v) -> builder.header(k, v) }
-            clientFor(connectMs, readMs).newCall(builder.build()).execute().use { response ->
+            val http = client ?: clientFor(connectMs, readMs)
+            http.newCall(builder.build()).execute().use { response ->
                 if (response.isSuccessful) block(response) else onError
             }
         } catch (_: Throwable) {
@@ -99,6 +113,11 @@ internal object HttpClient {
     ): String? = execute(url, "GET", connectMs, readMs, headers, onError = null) { response ->
         response.body()?.string()
     }
+
+    fun sourceText(url: String, headers: Map<String, String> = emptyMap()): String? =
+        execute(url, "GET", DEFAULT_CONNECT_MS, DEFAULT_READ_MS, headers, client = sourceClient, onError = null) { response ->
+            response.body()?.string()
+        }
 
     fun post(
         url: String,

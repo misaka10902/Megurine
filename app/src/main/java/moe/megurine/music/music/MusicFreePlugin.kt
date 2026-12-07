@@ -182,6 +182,8 @@ object MusicFreePluginStore {
     ): MusicFreePlugin? {
         load()
         if (code.isBlank()) return null
+        val head = code.trimStart().removePrefix("\uFEFF").trimStart()
+        if (head.isEmpty() || head.startsWith("<")) return null
         val parsed = meta ?: MusicFreeRuntime.parseMeta(code)
         // ID 用 URL 稳定哈希，避免中文名被正则抹成下划线后互相覆盖
         val stableSeed = srcUrl.ifBlank { id }
@@ -296,7 +298,7 @@ object MusicFreePlatforms {
 
     private val ALIASES = mapOf(
         "netease" to NETEASE, "wy" to NETEASE, "网易云音乐" to NETEASE, "网易云" to NETEASE,
-        "网易" to NETEASE, "qq" to QQ, "tx" to QQ, "腾讯" to QQ, "qq音乐" to QQ,
+        "网易" to NETEASE, "qq" to QQ, "tx" to QQ, "腾讯" to QQ, "qq音乐" to QQ, "q音" to QQ,
         "kugou" to KUGOU, "kg" to KUGOU, "酷狗" to KUGOU, "酷狗音乐" to KUGOU,
         "kuwo" to KUWO, "kw" to KUWO, "酷我" to KUWO, "酷我音乐" to KUWO,
         "migu" to MIGU, "mg" to MIGU, "咪咕" to MIGU, "咪咕音乐" to MIGU,
