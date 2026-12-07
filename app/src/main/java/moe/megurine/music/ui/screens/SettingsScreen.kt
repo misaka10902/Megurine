@@ -65,6 +65,8 @@ import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
@@ -137,6 +139,7 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = "在线音源",
+                    summary = "支持导入 MusicFree 音源",
                     startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.SoundWave) },
                     onClick = onOpenSourceSettings,
                 )
@@ -347,75 +350,5 @@ internal fun qualityDropdownEntry(
                 )
             }
         )
-    }
-}
-
-@Composable
-internal fun BiliKeywordDialog(
-    show: Boolean,
-    current: String,
-    backdrop: Backdrop?,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var text by remember(show) { mutableStateOf(current) }
-    val haptic = LocalHapticFeedback.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val fieldHandle = rememberNativeTextFieldHandle()
-    val scheme = MiuixTheme.colorScheme
-
-    AutoFocusImeEffect(fieldHandle, show)
-    GlassDialog(
-        show = show,
-        onDismissRequest = {
-            fieldHandle.hideIme()
-            keyboard?.hide()
-            onDismiss()
-        },
-        title = "设置关键词",
-        backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
-        material = glassSurfaceMaterial(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            DialogTextField(
-                value = text,
-                onValueChange = { text = it },
-                hint = "用空格将关键词分隔开",
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    fontSize = 16.sp,
-                    color = scheme.onSurface,
-                ),
-                handle = fieldHandle,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        fieldHandle.hideIme()
-                        keyboard?.hide()
-                        onDismiss()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = "确定",
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        fieldHandle.hideIme()
-                        keyboard?.hide()
-                        onConfirm(text.trim())
-                        onDismiss()
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
-        }
     }
 }
