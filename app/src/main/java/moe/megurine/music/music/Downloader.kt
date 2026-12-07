@@ -19,15 +19,22 @@ object Downloader {
 
     suspend fun download(context: Context, song: Song): Result = withContext(Dispatchers.IO) {
         val settings = MusicLibrary.settings.value
-        val info = StreamApi.resolveStream(song, settings.downloadQuality.br)
+        val br = settings.downloadQuality.br
+        val info = StreamApi.resolveStream(song, br)
             ?: return@withContext Result.Failure("获取下载地址失败")
 
         val tempFile = File(context.cacheDir, "dl_${System.nanoTime()}.tmp")
         val taggedFile = File(context.cacheDir, "tg_${System.nanoTime()}.tmp")
-        val code = HttpClient.downloadTo(
-            info.url, tempFile, 15_000, 30_000,
-            mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
-        )
+        val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
+        var code = HttpClient.downloadTo(info.url, tempFile, 15_000, 30_000, headers)
+        if (code !in 200..299) {
+            // 插件返回的是带时效的签名地址，缓存里那条可能已过期，强制重取一次
+            tempFile.delete()
+            val fresh = StreamApi.resolveStream(song, br, force = true)
+            if (fresh != null) {
+                code = HttpClient.downloadTo(fresh.url, tempFile, 15_000, 30_000, headers)
+            }
+        }
         if (code !in 200..299) {
             tempFile.delete()
             val msg = if (code < 0) "下载失败" else "下载失败（HTTP $code）"

@@ -76,6 +76,7 @@ import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.music.MetadataEditBridge
 import moe.megurine.music.music.MiPlayAudioManager
+import moe.megurine.music.music.MusicFreePlatforms
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
@@ -108,7 +109,6 @@ import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.SearchDevice
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
-import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -301,7 +301,6 @@ fun TrackMoreSheet(
     onEditMetadata: (Song) -> Unit,
     onDownload: (Song) -> Unit,
     onShare: (Song) -> Unit,
-    onOpenOriginalVideo: (Song) -> Unit,
     onHide: ((Song) -> Unit)? = null,
     onDelete: ((Song) -> Unit)? = null,
     deleteLabel: String = "删除歌曲",
@@ -366,7 +365,7 @@ fun TrackMoreSheet(
                 .padding(bottom = sheetBottomInset),
         ) {
 
-            if (!target.isLocal && !target.isBili && !target.isJoox && !target.isCloud) {
+            if (!target.isLocal && !target.isCloud) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -383,6 +382,8 @@ fun TrackMoreSheet(
                         label = "专辑",
                         value = target.albumText,
                         modifier = Modifier.weight(1f),
+                        // 未知专辑没有可进入的详情页，置灰且不响应点击
+                        enabled = target.album.isNotBlank(),
                         onLongClick = { copyToClipboard("专辑名称", target.albumText) },
                     ) { onDismiss(); onOpenAlbum(target) }
                 }
@@ -437,17 +438,10 @@ fun TrackMoreSheet(
 
                 if (target.isCloud) {
 
-                } else if (target.isBili) {
-                    MenuEntry(MiuixIcons.Symbol.Video.toImageVector(), "查看原视频") { onDismiss(); onOpenOriginalVideo(target) }
-                    MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
                 } else if (!target.isLocal) {
-
-                    if (!target.isJoox) {
-                        MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
-
-                            onDismiss()
-                            onOpenComments(target)
-                        }
+                    MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
+                        onDismiss()
+                        onOpenComments(target)
                     }
                     MenuEntry(MiuixIcons.Symbol.Download.toImageVector(), "下载到本地") { onDismiss(); onDownload(target) }
                     MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
@@ -521,10 +515,14 @@ private fun TrackSummaryHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (target.isBili && showSourceTags) {
-                        SourceBadge(text = "B站", container = SourceColorBili)
-                    } else if (target.isJoox && showSourceTags) {
-                        SourceBadge(text = "JOOX", container = SourceColorJoox)
+                    if (target.isMusicFree && showSourceTags) {
+                        SourceBadge(
+                            text = target.platformLabel,
+                            container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
+                        )
+                    } else if (target.isAutoSource && showSourceTags) {
+                        // 网易云元数据（歌手页/专辑页/歌单页）的曲目只是「在线」，不算某个音源的歌
+                        SourceBadge(text = "在线", container = SourceColorOnline)
                     } else if (target.isCloud) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (target.isLocal) {
@@ -533,7 +531,7 @@ private fun TrackSummaryHeader(
                         SourceBadge(text = "网易", container = SourceColorNetease)
                     }
                     Text(
-                        text = if (target.isBili) target.artistText else target.subtitle,
+                        text = target.subtitle,
                         modifier = Modifier.weight(1f),
                         color = scheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.footnote1,
@@ -627,9 +625,11 @@ internal fun AppEntry(
     text: String,
     iconSize: Dp = AppIconSize,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    AppEntry(rememberVectorPainter(icon), text, iconSize, enabled, onClick)
+    AppEntry(rememberVectorPainter(icon), text, iconSize, enabled, selected, trailing, onClick)
 }
 
 @Composable
@@ -638,14 +638,16 @@ internal fun AppEntry(
     text: String,
     iconSize: Dp = AppIconSize,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    val tint = if (enabled) {
-        MiuixTheme.colorScheme.onSurface
-    } else {
-        MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+    val tint = when {
+        !enabled -> MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+        selected -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.onSurface
     }
-    AppEntryContent(text, onClick, enabled) {
+    AppEntryContent(text, onClick, enabled, selected, trailing) {
         androidx.compose.foundation.Image(
             painter = icon,
             contentDescription = null,
@@ -662,6 +664,8 @@ internal fun AppEntryContent(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     icon: @Composable () -> Unit,
 ) {
     Row(
@@ -680,16 +684,21 @@ internal fun AppEntryContent(
         Spacer(Modifier.width(16.dp))
         Text(
             text = text,
-            color = if (enabled) {
-                MiuixTheme.colorScheme.onSurface
-            } else {
-                MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+            modifier = Modifier.weight(1f),
+            color = when {
+                !enabled -> MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+                selected -> MiuixTheme.colorScheme.primary
+                else -> MiuixTheme.colorScheme.onSurface
             },
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
     }
 }
 
@@ -699,10 +708,12 @@ private fun TrackInfoTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val contentAlpha = if (enabled) 1f else 0.4f
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
@@ -710,6 +721,7 @@ private fun TrackInfoTile(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = enabled,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
@@ -720,12 +732,12 @@ private fun TrackInfoTile(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary),
+                colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary.copy(alpha = contentAlpha)),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = label,
-                color = scheme.onSurfaceSecondary,
+                color = scheme.onSurfaceSecondary.copy(alpha = contentAlpha),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -734,7 +746,7 @@ private fun TrackInfoTile(
         Spacer(Modifier.height(6.dp))
         Text(
             text = value.ifBlank { "未知" },
-            color = scheme.onSurface,
+            color = scheme.onSurface.copy(alpha = contentAlpha),
             fontSize = 15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

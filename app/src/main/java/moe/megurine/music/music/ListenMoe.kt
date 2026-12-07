@@ -98,13 +98,13 @@ object ListenMoeController {
     var onSessionInvalidate: (() -> Unit)? = null
 
     private val gateways = mutableMapOf<ListenMoeStation, ListenMoeGateway>()
-    private var neteaseCache: Pair<String, Song>? = null
+    private var sourceCache: Pair<String, Song>? = null
 
     private val historyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val historyJobs = mutableMapOf<ListenMoeStation, Job>()
 
     internal fun clearMatchCache() {
-        neteaseCache = null
+        sourceCache = null
     }
 
     fun enter(station: ListenMoeStation = _state.value.station, autoPlay: Boolean = true) {
@@ -269,31 +269,24 @@ object ListenMoeController {
         return if (song.durationMs > 0L) elapsed.coerceAtMost(song.durationMs) else elapsed
     }
 
-    suspend fun findNeteaseMatch(): Song? = _state.value.song?.let { findNeteaseMatch(it) }
+    suspend fun findSourceMatch(): Song? = _state.value.song?.let { findSourceMatch(it) }
 
-    suspend fun findNeteaseMatch(target: ListenMoeSong): Song? {
-        neteaseCache?.let { (id, song) -> if (id == target.id) return song }
-        val query = listOf(target.title, target.artist)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-        if (query.isBlank()) return null
-        val results = withContext(Dispatchers.IO) {
-            runCatching { StreamApi.searchNetease(query, 20, 1) }.getOrDefault(emptyList())
-        }
-        if (results.isEmpty()) return null
-        val titleKey = StreamApi.normalizeName(target.title)
-        val artistKey = StreamApi.normalizeName(target.artist)
-        val pick = results.maxByOrNull { song ->
-            val titleScore = StreamApi.similarity(titleKey, StreamApi.normalizeName(song.name))
-            val artistScore = if (artistKey.isBlank()) 0f else {
-                StreamApi.similarity(artistKey, StreamApi.normalizeName(song.artistText))
-            }
-            titleScore * 2f + artistScore
+    /** 从已启用音源（按排序优先级）里搜索电台当前曲目的同名歌曲。 */
+    suspend fun findSourceMatch(target: ListenMoeSong): Song? {
+        sourceCache?.let { (id, song) -> if (id == target.id) return song }
+        if (target.title.isBlank()) return null
+        val match = withContext(Dispatchers.IO) {
+            runCatching {
+                StreamApi.matchInEnabledSources(
+                    target.title,
+                    target.artist,
+                    target.album,
+                    target.durationMs,
+                )
+            }.getOrNull()
         } ?: return null
-        val score = StreamApi.similarity(titleKey, StreamApi.normalizeName(pick.name))
-        return pick.takeIf { score >= 0.55f }?.also {
-            if (_state.value.song?.id == target.id) neteaseCache = target.id to it
-        }
+        if (_state.value.song?.id == target.id) sourceCache = target.id to match
+        return match
     }
 }
 

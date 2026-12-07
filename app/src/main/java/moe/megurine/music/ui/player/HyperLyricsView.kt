@@ -1,4 +1,25 @@
 package moe.megurine.music.ui.player
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -39,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -67,6 +89,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.LyricLine
+import moe.megurine.music.music.LyricWord
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.PlaybackController
 import kotlinx.coroutines.delay
@@ -92,6 +115,9 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
 
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 
+/** 逐字时钟与播放器采样偏差超过该值时直接重锚（seek / 切歌 / 长时间卡顿）。 */
+private const val WORD_CLOCK_RESYNC_MS = 260f
+
 private const val LYRIC_RETURN_SCROLL_MS = 640
 private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
@@ -109,7 +135,53 @@ fun HyperLyricsView(
 ) {
     val settings by MusicLibrary.settings.collectAsState()
     val playback by PlaybackController.state.collectAsState()
+    // 播放位置每 400ms 变一次，直接读 playback 会让整个歌词列表跟着重组；
+    // 只订阅变化很少的派生值（Melox 也是把位置单独放进 clock，不参与行组合）。
+    val isPlaying by remember { derivedStateOf { playback.isPlaying } }
+    val songId by remember { derivedStateOf { playback.song?.id } }
+    val pausedPositionMs by remember { derivedStateOf { playback.positionMs } }
     val baseFontSize = settings.lyricFontSize
+
+    // 逐字歌词（TTML / enhanced LRC）只对当前行做进度着色，其余行保持静态。
+    val hasWordLyrics = remember(lines) { lines.any { it.words.isNotEmpty() } }
+    val wordClock = remember(lines) { mutableFloatStateOf(0f) }
+    LaunchedEffect(hasWordLyrics, isPlaying) {
+        if (!hasWordLyrics || isPlaying) return@LaunchedEffect
+        wordClock.floatValue = pausedPositionMs.toFloat()
+    }
+    LaunchedEffect(hasWordLyrics, isPlaying, songId) {
+        if (!hasWordLyrics || !isPlaying) return@LaunchedEffect
+        // 逐字进度按真实帧间隔连续推进（与 Melox 的 LyricPlaybackClock 同思路），
+        // 播放器每 400ms 的采样只用来平滑纠正漂移，避免着色边界跟着采样一跳一跳。
+        var clock = PlaybackController.state.value.positionMs.toFloat()
+        var lastFrame = 0L
+        while (true) {
+            withFrameMillis { frame ->
+                val snapshot = PlaybackController.state.value
+                val first = lastFrame == 0L
+                val dt = if (first) 0L else (frame - lastFrame).coerceIn(0L, 80L)
+                lastFrame = frame
+                clock = if (!snapshot.isPlaying) {
+                    snapshot.positionMs.toFloat()
+                } else {
+                    val sampled = snapshot.positionMs + (SystemClock.elapsedRealtime() -
+                        snapshot.positionUpdateElapsedRealtimeMs).coerceIn(0L, 800L)
+                    if (first) {
+                        sampled.toFloat()
+                    } else {
+                        val advanced = clock + dt
+                        val gap = sampled - advanced
+                        if (abs(gap) > WORD_CLOCK_RESYNC_MS) {
+                            sampled.toFloat()
+                        } else {
+                            advanced + gap * 0.2f
+                        }
+                    }
+                }
+                wordClock.floatValue = clock
+            }
+        }
+    }
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = currentIndex.coerceIn(0, lines.lastIndex.coerceAtLeast(0)),
     )
@@ -163,8 +235,8 @@ fun HyperLyricsView(
         }
     }
 
-    LaunchedEffect(isManualScrolling, isUserBrowsing, playback.isPlaying) {
-        if (!playback.isPlaying || isManualScrolling || !isUserBrowsing) return@LaunchedEffect
+    LaunchedEffect(isManualScrolling, isUserBrowsing, isPlaying) {
+        if (!isPlaying || isManualScrolling || !isUserBrowsing) return@LaunchedEffect
         delay(FOLLOW_RESUME_DELAY_MS)
         if (!isManualScrolling && isUserBrowsing) {
             isUserBrowsing = false
@@ -360,7 +432,7 @@ fun HyperLyricsView(
         }
     }
 
-    val blurEnabled = playback.isPlaying && settings.advancedMaterial && !isUserBrowsing
+    val blurEnabled = isPlaying && settings.advancedMaterial && !isUserBrowsing
 
     BoxWithConstraints(
         modifier = modifier
@@ -440,6 +512,8 @@ fun HyperLyricsView(
                         baseFontSize = baseFontSize,
                         blurEnabled = blurEnabled,
                         shift = { motion.offset(i) },
+                        wordByWord = hasWordLyrics,
+                        wordPosition = { wordClock.floatValue },
                         onSeek = { time ->
                             isUserBrowsing = false
                             onSeek(time)
@@ -463,6 +537,8 @@ private fun LyricRow(
     baseFontSize: Float,
     blurEnabled: Boolean,
     shift: () -> Float,
+    wordByWord: Boolean,
+    wordPosition: () -> Float,
     onSeek: (Long) -> Unit,
     onDismiss: (() -> Unit)?,
 ) {
@@ -525,18 +601,45 @@ private fun LyricRow(
             .then(if (blurEnabled) Modifier.blur(blurDp) else Modifier),
     ) {
         if (line.text.isNotBlank()) {
-            Text(
-                text = line.text,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animatedTextAlignment(mainLayout, alignFraction),
-                color = PlayerPagePalette.primary.copy(alpha = alpha),
-                fontSize = fontSize,
-                fontWeight = fontWeight,
-                textAlign = TextAlign.Start,
-                lineHeight = mainLineHeight,
-                onTextLayout = { mainLayout = it },
-            )
+            if (wordByWord && isCurrent && line.words.isNotEmpty() && mainLayout != null) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = line.text,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animatedTextAlignment(mainLayout, alignFraction),
+                        color = PlayerPagePalette.primary.copy(alpha = alpha * 0.55f),
+                        fontSize = fontSize,
+                        fontWeight = fontWeight,
+                        textAlign = TextAlign.Start,
+                        lineHeight = mainLineHeight,
+                        onTextLayout = { mainLayout = it },
+                    )
+                    WordRevealCanvas(
+                        layout = mainLayout,
+                        words = line.words,
+                        position = wordPosition,
+                        color = PlayerPagePalette.primary,
+                        rowAlpha = alpha,
+                        alignFraction = alignFraction,
+                        fontSizePx = with(LocalDensity.current) { fontSize.toPx() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                Text(
+                    text = line.text,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animatedTextAlignment(mainLayout, alignFraction),
+                    color = PlayerPagePalette.primary.copy(alpha = alpha),
+                    fontSize = fontSize,
+                    fontWeight = fontWeight,
+                    textAlign = TextAlign.Start,
+                    lineHeight = mainLineHeight,
+                    onTextLayout = { mainLayout = it },
+                )
+            }
         } else {
             Spacer(Modifier.height(10.dp))
         }
@@ -572,6 +675,338 @@ private fun LyricRow(
     }
 }
 
+// ----------------------------------------------------------------------------
+// 逐字歌词：与 Melox 一致 —— 整行预先栅格化一次，再按字切片绘制，
+// 每个字有独立的「上抬 + 缩放脉冲」，最后用水平渐变蒙版扫过，避免硬裁剪的一卡一卡。
+// ----------------------------------------------------------------------------
+
+private class WordRaster(val image: ImageBitmap, val padding: Int)
+
+private fun prepareWordRaster(
+    layout: TextLayoutResult,
+    color: Color,
+    density: Density,
+    layoutDirection: LayoutDirection,
+): WordRaster? {
+    val lineHeight = (0 until layout.lineCount).maxOfOrNull {
+        layout.getLineBottom(it) - layout.getLineTop(it)
+    } ?: layout.size.height.toFloat()
+    val padding = ceil(lineHeight * 0.12f + 2f).toInt()
+    val width = layout.size.width + padding * 2
+    val height = layout.size.height + padding * 2
+    if (width <= 0 || height <= 0 || width > 4096 || height > 4096) return null
+    val image = ImageBitmap(width, height)
+    CanvasDrawScope().draw(density, layoutDirection, GraphicsCanvas(image), Size(width.toFloat(), height.toFloat())) {
+        drawText(layout, color = color, topLeft = Offset(padding.toFloat(), padding.toFloat()), shadow = Shadow.None)
+    }
+    return WordRaster(image, padding)
+}
+
+@Composable
+private fun WordRevealCanvas(
+    layout: TextLayoutResult?,
+    words: List<LyricWord>,
+    position: () -> Float,
+    color: Color,
+    rowAlpha: Float,
+    alignFraction: androidx.compose.runtime.State<Float>,
+    fontSizePx: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (layout == null || layout.lineCount == 0) return
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val raster = remember(layout, color, density, layoutDirection) {
+        prepareWordRaster(layout, color, density, layoutDirection)
+    }
+    val heightDp = with(density) { layout.size.height.toDp() }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp),
+    ) {
+        drawWordReveal(
+            layout = layout,
+            raster = raster,
+            words = words,
+            positionMs = position(),
+            color = color,
+            rowAlpha = rowAlpha,
+            alignFraction = alignFraction.value,
+            fontSizePx = fontSizePx,
+        )
+    }
+}
+
+private fun DrawScope.drawWordReveal(
+    layout: TextLayoutResult,
+    raster: WordRaster?,
+    words: List<LyricWord>,
+    positionMs: Float,
+    color: Color,
+    rowAlpha: Float,
+    alignFraction: Float,
+    fontSizePx: Float,
+) {
+    val textLength = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true).coerceAtLeast(0)
+    if (textLength <= 0 || words.isEmpty() || size.width <= 0f) return
+
+    val effectScale = (fontSizePx / 72f).coerceAtLeast(0f)
+    val fadeWidthPx = fontSizePx.coerceIn(1f, 36f)
+
+    // 已唱进度换算成「浮点字数」，与播放时钟同步推进。
+    var revealed = 0f
+    for (word in words) {
+        val chars = (word.text.length + if (word.hasTrailingSpace) 1 else 0).toFloat()
+        if (chars <= 0f) continue
+        when {
+            positionMs >= word.endTimeMs -> revealed += chars
+            positionMs > word.startTimeMs -> {
+                val duration = (word.endTimeMs - word.startTimeMs).toFloat()
+                revealed += if (duration <= 0f) chars else chars * ((positionMs - word.startTimeMs) / duration)
+                break
+            }
+            else -> break
+        }
+    }
+    if (revealed <= 0f) return
+
+    val wordOfChar = IntArray(textLength) { -1 }
+    val indexInWord = IntArray(textLength)
+    var cursor = 0
+    words.forEachIndexed { index, word ->
+        val count = word.text.length + if (word.hasTrailingSpace) 1 else 0
+        for (offset in 0 until count) {
+            val at = cursor + offset
+            if (at in 0 until textLength) {
+                wordOfChar[at] = index
+                indexInWord[at] = offset
+            }
+        }
+        cursor += count
+    }
+
+    val lastChar = minOf(textLength - 1, ceil(revealed).toInt())
+    var line = -1
+    val lineTop = FloatArray(layout.lineCount)
+    val lineBottom = FloatArray(layout.lineCount)
+    val lineLeft = FloatArray(layout.lineCount) { Float.MAX_VALUE }
+    val lineRight = FloatArray(layout.lineCount) { -Float.MAX_VALUE }
+    val lineRevealed = FloatArray(layout.lineCount)
+    val lineChars = IntArray(layout.lineCount)
+    for (index in 0..lastChar) {
+        val charLine = layout.getLineForOffset(index)
+        if (charLine != line) {
+            line = charLine
+            lineTop[charLine] = layout.getLineTop(charLine)
+            lineBottom[charLine] = layout.getLineBottom(charLine)
+        }
+        val visibleEnd = layout.getLineEnd(charLine, visibleEnd = true)
+        val left = layout.getHorizontalPosition(index, true)
+        val right = if (index + 1 <= visibleEnd && index + 1 <= lastChar) {
+            layout.getHorizontalPosition(index + 1, true)
+        } else {
+            layout.getLineRight(charLine)
+        }
+        if (left < lineLeft[charLine]) lineLeft[charLine] = left
+        if (right > lineRight[charLine]) lineRight[charLine] = right
+        lineRevealed[charLine] += (revealed - index).coerceIn(0f, 1f)
+        lineChars[charLine]++
+    }
+
+    val textWidth = layout.size.width.toFloat().coerceAtLeast(1f)
+    val pad = 16f
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(
+            Rect(0f, -pad, textWidth, layout.size.height.toFloat() + pad),
+            Paint(),
+        )
+        if (raster == null) {
+            // 极端尺寸（栅格化失败）时退回按行裁剪，至少保持连续。
+            clipRect(0f, 0f, lineRight[line].coerceAtLeast(0f), layout.size.height.toFloat()) {
+                drawText(
+                    textLayoutResult = layout,
+                    color = color.copy(alpha = color.alpha * rowAlpha),
+                    topLeft = Offset.Zero,
+                    shadow = Shadow.None,
+                )
+            }
+        } else {
+            for (index in 0..lastChar) {
+                val charLine = layout.getLineForOffset(index)
+                val wordIndex = wordOfChar[index]
+                val startTime: Long
+                val endTime: Long
+                val charInWord: Int
+                val wordChars: Int
+                if (wordIndex >= 0) {
+                    val word = words[wordIndex]
+                    startTime = word.startTimeMs
+                    endTime = word.endTimeMs
+                    charInWord = indexInWord[index]
+                    wordChars = word.text.length + if (word.hasTrailingSpace) 1 else 0
+                } else {
+                    startTime = 0L
+                    endTime = 0L
+                    charInWord = 0
+                    wordChars = 1
+                }
+                val sung = revealed >= index + 1
+                val lift = if (sung || startTime <= 0L) {
+                    -LyricFloatMaxOffsetPx * effectScale
+                } else {
+                    lyricCharacterFloatOffset(positionMs, startTime, endTime, charInWord, wordChars) * effectScale
+                }
+                val pulseProgress = if (wordIndex >= 0) {
+                    characterProgress(positionMs.toLong(), startTime, endTime, charInWord, wordChars)
+                } else {
+                    0f
+                }
+                val scaleValue = 1f + (wordMotion(pulseProgress, endTime - startTime).scale - 1f)
+
+                val lineWidth = (lineRight[charLine] - lineLeft[charLine]).coerceAtLeast(0f)
+                val alignOffset = ((textWidth - lineWidth) / 2f - lineLeft[charLine]) * alignFraction
+                val visibleEnd = layout.getLineEnd(charLine, visibleEnd = true)
+                val left = layout.getHorizontalPosition(index, true)
+                val right = if (index + 1 <= visibleEnd && index + 1 <= lastChar) {
+                    layout.getHorizontalPosition(index + 1, true)
+                } else {
+                    layout.getLineRight(charLine)
+                }
+                val top = lineTop[charLine]
+                val bottom = lineBottom[charLine]
+
+                val srcLeft = floor(left).toInt() + raster.padding
+                val srcRight = ceil(right).toInt() + raster.padding
+                val srcTop = floor(top).toInt() + raster.padding
+                val srcBottom = ceil(bottom).toInt() + raster.padding
+                if (srcRight <= srcLeft || srcBottom <= srcTop) continue
+                val safeLeft = srcLeft.coerceIn(0, raster.image.width)
+                val safeRight = srcRight.coerceIn(safeLeft, raster.image.width)
+                val safeTop = srcTop.coerceIn(0, raster.image.height)
+                val safeBottom = srcBottom.coerceIn(safeTop, raster.image.height)
+                if (safeRight <= safeLeft || safeBottom <= safeTop) continue
+
+                val dstX = (safeLeft - raster.padding) + alignOffset
+                val dstY = (safeTop - raster.padding) + lift
+                val pivot = Offset(dstX + (safeRight - safeLeft) / 2f, dstY + (safeBottom - safeTop) / 2f)
+                withTransform({
+                    if (scaleValue != 1f) scale(scaleValue, scaleValue, pivot)
+                }) {
+                    drawImage(
+                        image = raster.image,
+                        srcOffset = IntOffset(safeLeft, safeTop),
+                        srcSize = IntSize(safeRight - safeLeft, safeBottom - safeTop),
+                        dstOffset = IntOffset(dstX.roundToInt(), dstY.roundToInt()),
+                        dstSize = IntSize(safeRight - safeLeft, safeBottom - safeTop),
+                        alpha = rowAlpha,
+                        filterQuality = FilterQuality.Low,
+                    )
+                }
+            }
+        }
+
+        // 横向渐变蒙版：把当前行的着色边界做成渐隐带，而不是硬切一刀。
+        for (index in 0 until layout.lineCount) {
+            if (lineChars[index] <= 0) continue
+            val progress = lineRevealed[index] / lineChars[index]
+            if (progress >= 1f) continue
+            val width = (lineRight[index] - lineLeft[index]).coerceAtLeast(0f)
+            if (width <= 0f) continue
+            val lineWidth = width
+            val alignOffset = ((textWidth - lineWidth) / 2f - lineLeft[index]) * alignFraction
+            val distance = lineLeft[index] + width * progress.coerceIn(0f, 1f)
+            val fadeWidth = fadeWidthPx.coerceIn(0f, width)
+            val end = (width + fadeWidth) * ((distance - lineLeft[index]) / width).coerceIn(0f, 1f)
+            val fadeStart = lineLeft[index] + (end - fadeWidth).coerceIn(0f, width) + alignOffset
+            val fadeEnd = lineLeft[index] + end.coerceIn(0f, width) + alignOffset
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.White,
+                    1f to Color.White.copy(alpha = 0f),
+                    startX = fadeStart,
+                    endX = if (fadeEnd > fadeStart) fadeEnd else fadeStart + 1f,
+                ),
+                topLeft = Offset(0f, lineTop[index]),
+                size = Size(textWidth, (lineBottom[index] - lineTop[index]).coerceAtLeast(1f)),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        canvas.restore()
+    }
+}
+
+private const val LyricFloatMaxOffsetPx = 4f
+
+private fun characterProgress(
+    positionMs: Long,
+    wordStartTimeMs: Long,
+    wordEndTimeMs: Long,
+    characterIndex: Int,
+    characterCount: Int,
+): Float {
+    val duration = characterPulseDuration(wordEndTimeMs - wordStartTimeMs, characterCount)
+    if (duration <= 0f) return if (positionMs >= wordStartTimeMs) 1f else 0f
+    val start = characterPulseStart(wordStartTimeMs, wordEndTimeMs, characterIndex, characterCount, duration)
+    return ((positionMs - start) / duration).coerceIn(0f, 1f)
+}
+
+private fun characterPulseDuration(wordDurationMs: Long, characterCount: Int): Float {
+    val windowFraction = if (characterCount <= 10) 0.68f else 4f / (characterCount + 3)
+    return wordDurationMs.coerceAtLeast(0L) * windowFraction
+}
+
+private fun characterPulseStart(
+    wordStartTimeMs: Long,
+    wordEndTimeMs: Long,
+    characterIndex: Int,
+    characterCount: Int,
+    duration: Float,
+): Float {
+    val boundedCharacterCount = characterCount.coerceAtLeast(1)
+    val characterRatio = if (boundedCharacterCount > 1) {
+        characterIndex.coerceIn(0, boundedCharacterCount - 1).toFloat() /
+            (boundedCharacterCount - 1)
+    } else {
+        0.5f
+    }
+    val latestStartTimeMs = wordEndTimeMs - duration
+    return wordStartTimeMs + (latestStartTimeMs - wordStartTimeMs) * characterRatio
+}
+
+/** 逐字上抬：唱到该字时从下往上浮 4px 并停住（与 Melox 的 lyricCharacterFloatOffset 一致）。 */
+private fun lyricCharacterFloatOffset(
+    positionMs: Float,
+    startTimeMs: Long,
+    endTimeMs: Long,
+    characterIndex: Int,
+    characterCount: Int,
+): Float {
+    val count = characterCount.coerceAtLeast(1)
+    val duration = (endTimeMs - startTimeMs).coerceAtLeast(1L).toFloat()
+    val window = duration * (2f / (count + 1)).coerceAtMost(1f)
+    val ratio = if (count == 1) 0f else characterIndex.coerceIn(0, count - 1).toFloat() / (count - 1)
+    val start = startTimeMs + (duration - window) * ratio
+    val progress = ((positionMs - start) / window).coerceIn(0f, 1f)
+    val eased = (1f - cos(progress * Math.PI).toFloat()) / 2f
+    return -LyricFloatMaxOffsetPx * eased
+}
+
+private data class WordMotion(val scale: Float)
+
+/** 与 Melox 的 wordMotion 一致：一次「缩放脉冲」，时长越短幅度越小。 */
+private fun wordMotion(progress: Float, durationMs: Long): WordMotion {
+    val bounded = progress.coerceIn(0f, 1f)
+    val intensity = lyricPulseIntensity(durationMs)
+    val pulse = sin(bounded * Math.PI).toFloat().let { it * it }
+    return WordMotion(scale = 1f + (0.06f + 0.06f * intensity) * pulse)
+}
+
+private fun lyricPulseIntensity(durationMs: Long): Float {
+    val durationRatio = ((durationMs - 1_000L) / 2_000f).coerceIn(0f, 1f)
+    return durationRatio * durationRatio * (3f - 2f * durationRatio)
+}
+
 private fun Modifier.animatedTextAlignment(
     layout: TextLayoutResult?,
     progress: androidx.compose.runtime.State<Float>,
@@ -597,3 +1032,4 @@ private fun Modifier.animatedTextAlignment(
         }
     }
 }
+

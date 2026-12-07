@@ -9,16 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
@@ -30,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
@@ -152,7 +148,6 @@ internal fun PlaylistLinkImportDialog(
     show: Boolean,
     busy: Boolean,
     status: String?,
-    error: String?,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
     onImport: (String) -> Unit,
@@ -185,9 +180,6 @@ internal fun PlaylistLinkImportDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-
-            ImportStatusLine(status = null, error = error, busy = busy)
-
             DialogTextField(
                 value = link,
                 onValueChange = { link = it },
@@ -239,7 +231,6 @@ internal fun PlaylistJsonImportDialog(
     show: Boolean,
     busy: Boolean,
     status: String?,
-    error: String?,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
 ) {
@@ -252,7 +243,6 @@ internal fun PlaylistJsonImportDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            ImportStatusLine(status = status, error = error, busy = busy)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -269,38 +259,7 @@ internal fun PlaylistJsonImportDialog(
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun ImportStatusLine(
-    status: String?,
-    error: String?,
-    busy: Boolean,
-) {
-    val scheme = MiuixTheme.colorScheme
-    val hint = error ?: status
-    if (hint.isNullOrBlank()) return
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (error == null && busy) {
-            InfiniteProgressIndicator(
-                color = scheme.onSurfaceSecondary,
-                size = 16.dp,
-                strokeWidth = 2.dp,
-                orbitingDotSize = 2.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            text = hint,
-            color = if (error != null) scheme.error else scheme.onSurfaceSecondary,
-            fontSize = 13.sp,
-        )
+        LoadingDialog(show = busy && !status.isNullOrBlank(), text = status.orEmpty())
     }
 }

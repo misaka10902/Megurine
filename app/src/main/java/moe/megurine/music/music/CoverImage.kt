@@ -148,8 +148,8 @@ object CoverLoader {
         if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
             return decodeLocal(url, maxSize)
         }
-        val bytes = HttpClient.bytes(
-            url, 10_000, 15_000,
+        val bytes = HttpClient.imageBytes(
+            url,
             mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
         ) ?: return null
 
