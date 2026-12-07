@@ -71,11 +71,11 @@ object IslandShare {
     }
 
     private fun shareLink(song: Song): String? {
-        if (song.isLocal || song.id.isBlank()) return null
-        return when (song.source) {
-            "netease" -> song.id.toLongOrNull()?.let { NETEASE_URL + it }
-            StreamApi.BILI_SOURCE -> StreamApi.biliPageUrl(song.id)
-            else -> null
-        }
+        if (song.isLocal || song.isCloud || song.id.isBlank()) return null
+        // 播放链路已预热同元数据网易云链接，通知构造时同步读取，不阻塞通知线程。
+        StreamApi.cachedShareUrl(song.id)?.let { return it }
+        // 网易云元数据歌曲（歌手页/专辑页/歌单页）的 id 本身就是网易云歌曲 ID，可直接拼链接
+        if (song.isAutoSource || song.source == StreamApi.NETEASE) return NETEASE_URL + song.id
+        return null
     }
 }

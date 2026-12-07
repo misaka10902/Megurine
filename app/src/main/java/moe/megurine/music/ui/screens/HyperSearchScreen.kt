@@ -49,6 +49,7 @@ import moe.megurine.music.music.StreamApi.SearchArtist
 import moe.megurine.music.music.StreamApi.SearchPlaylist
 import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.LocalIsWideScreen
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.WallpaperManager
@@ -119,6 +120,7 @@ fun ColumnScope.HyperSearchScreen(
     val pagerState = rememberPagerState(pageCount = { 4 })
     val searched = searchedKeyword.isNotBlank()
     val searchHistory by SearchHistoryStore.items.collectAsState()
+    val searchPluginId = MusicLibrary.settings.collectAsState().value.searchPluginId
     val wallpaperState by WallpaperManager.state.collectAsState()
 
     val density = LocalDensity.current
@@ -276,6 +278,13 @@ fun ColumnScope.HyperSearchScreen(
         if (kw == searchedKeyword || kw == pendingKeyword) return@LaunchedEffect
         searchJob?.cancel()
         searchJob = scope.launch { runThreeWaySearch(kw) }
+    }
+
+    LaunchedEffect(searchPluginId) {
+        if (searchedKeyword.isNotBlank()) {
+            searchJob?.cancel()
+            searchJob = scope.launch { runThreeWaySearch(searchedKeyword) }
+        }
     }
 
     LaunchedEffect(pagerState) {

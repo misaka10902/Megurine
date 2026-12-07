@@ -1,51 +1,180 @@
 package moe.megurine.music.ui.screens
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.megurine.music.music.MusicFreePlugin
+import moe.megurine.music.music.MusicFreePluginStore
+import moe.megurine.music.music.MusicFreeRuntime
 import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.ui.basic.OverlayDropdownMenu
+import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.basic.AutoFocusImeEffect
+import moe.megurine.music.ui.basic.DialogTextField
+import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
+import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.LoadingDialog
+import moe.megurine.music.ui.components.ReorderGeom
+import moe.megurine.music.ui.components.TopBarIcon
+import moe.megurine.music.ui.components.dragReorderItem
+import moe.megurine.music.ui.components.dragReorderSurface
+import moe.megurine.music.ui.components.rememberDragReorderState
+import moe.megurine.music.ui.components.TopBarSlotGlassButton
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
+import moe.megurine.music.ui.effects.miuix.cardGlass
+import moe.megurine.music.ui.effects.miuix.cardGlassColors
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.util.Locale
 
+/**
+ * 在线音源管理页。
+ *
+ * 结构沿用设置页：小标题 + 音源卡片 + 「更多选项」设置组。
+ * 音源入口收敛到右上角的加号（弹窗输入链接后导入），不再内嵌仓库列表。
+ */
 @Composable
 fun SourceSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by MusicLibrary.settings.collectAsState()
-    var showKeywordDialog by remember { mutableStateOf(false) }
-    val dropdownBackdrop = backdrop.takeIf { LocalAdvancedMaterialEnabled.current }
-    val searchSourceEntry = remember(settings.searchSource) {
-        DropdownEntry(
-            items = MusicSettings.SEARCH_SOURCES.mapIndexed { index, source ->
-                DropdownItem(
-                    text = MusicSettings.SEARCH_SOURCE_LABELS[index],
-                    selected = settings.searchSource == source,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setSearchSource(source)
-                    },
-                )
-            },
+    val plugins by MusicFreePluginStore.plugins.collectAsState()
+    val popupBackdrop: Backdrop? = backdrop.takeIf { LocalAdvancedMaterialEnabled.current }
+    val toast: (String) -> Unit = { text -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+
+    var pendingDelete by remember { mutableStateOf<MusicFreePlugin?>(null) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var deleteAnchor by remember { mutableIntStateOf(-1) }
+
+    val listState = rememberLazyListState()
+    // 排序即取链优先级：提交后让 StreamApi 的轮询状态从新顺序重新开始
+    val dragState = rememberDragReorderState { from, to ->
+        MusicFreePluginStore.reorder(from, to)
+        StreamApi.invalidateAutoOrder()
+    }
+    fun pluginGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+        // item 0 是 DetailPage 的 header 槽，item 1 是「已导入的音源」小标题
+        val dataIndex = info.index - 2
+        if (dataIndex !in plugins.indices) null else ReorderGeom(
+            dataIndex,
+            0f,
+            info.offset.toFloat(),
+            0f,
+            info.size.toFloat(),
         )
+    }
+    val density = LocalDensity.current
+    LaunchedEffect(dragState.isDragging) {
+        if (!dragState.isDragging) return@LaunchedEffect
+        val edge = with(density) { 96.dp.toPx() }
+        val maxStep = with(density) { 16.dp.toPx() }
+        while (isActive) {
+            withFrameNanos { }
+            val info = listState.layoutInfo
+            val top = info.viewportStartOffset.toFloat()
+            val bottom = info.viewportEndOffset.toFloat()
+            val p = dragState.pointer.y
+            val step = when {
+                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
+                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
+                else -> 0f
+            }
+            if (step != 0f) {
+                listState.scrollBy(step)
+                dragState.onViewportScrolled()
+            }
+        }
+    }
+
+    // 先让 GlassDialog 播放退场动画，再清理承载文案的删除目标
+    val dismissDelete: () -> Unit = {
+        showDeleteDialog = false
+        scope.launch {
+            delay(300)
+            pendingDelete = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        MusicFreePluginStore.load()
+        // 旧版本导入的音源可能缺少作者/版本，进入页面时用运行时元信息补正一次
+        MusicFreePluginStore.plugins.value
+            .filter { it.author.isBlank() || it.version.isBlank() || it.version == "0.0.0" }
+            .forEach { plugin ->
+                val meta = MusicFreeRuntime.probeMeta(plugin.code) ?: return@forEach
+                MusicFreePluginStore.refreshMeta(plugin.id, meta)
+            }
     }
 
     DetailPage(
@@ -53,64 +182,432 @@ fun SourceSettingsScreen(
         onBack = onBack,
         backdrop = backdrop,
         header = {},
+        listState = listState,
+        listModifier = Modifier.dragReorderSurface(dragState, true) { pluginGeoms() },
+        endAction = {
+            TopBarSlotGlassButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    importing = false
+                    showImport = true
+                },
+            ) {
+                TopBarIcon(
+                    symbol = MiuixIcons.Symbol.Add,
+                    contentDescription = "获取音源",
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        },
     ) {
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SettingsSection(title = "聚合音源") {
-                    OverlayDropdownMenu(
-                        title = "搜索音源",
-                        summary = "JOOX音源只支持歌曲搜索和播放，且会拖慢搜索速度，建议按需开启",
-                        entry = searchSourceEntry,
-                        backdrop = dropdownBackdrop,
+            SmallTitle(
+                text = "已导入的音源",
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        if (plugins.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .cardGlass(RoundedCornerShape(20.dp)),
+                            insideMargin = PaddingValues(16.dp),
+                            colors = cardGlassColors(),
+                        ) {
+                            Text(
+                                text = "尚未导入音源，点击右上角添加",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+            }
+        } else {
+            itemsIndexed(plugins, key = { _, p -> p.id }) { index, plugin ->
+                PluginCard(
+                    plugin = plugin,
+                    dragModifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .animateItem(
+                            fadeInSpec = tween(200),
+                            placementSpec = if (dragState.isDragging || dragState.settling || dragState.suppressPlacement) {
+                                null
+                            } else if (deleteAnchor >= 0) {
+                                tween<IntOffset>(
+                                    durationMillis = 260,
+                                    delayMillis = (kotlin.math.abs(index - deleteAnchor) * 20).coerceAtMost(100),
+                                    easing = FastOutSlowInEasing,
+                                )
+                            } else {
+                                spring<IntOffset>(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                )
+                            },
+                            fadeOutSpec = tween(260),
+                        )
+                        .dragReorderItem(
+                            id = plugin.id,
+                            index = index,
+                            state = dragState,
+                            enabled = true,
+                            snapshot = { pluginGeoms() },
+                        ),
+                                onToggle = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    MusicFreePluginStore.setEnabled(plugin.id, !plugin.enabled)
+                                    scope.launch { MusicFreeRuntime.reloadAll() }
+                                },
+                                onShare = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    val url = plugin.srcUrl
+                                    if (url.isBlank()) {
+                                        toast("该音源没有更新地址")
+                                    } else {
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, url)
+                                        }
+                                        val _ = runCatching {
+                                            context.startActivity(Intent.createChooser(send, plugin.name))
+                                        }
+                                    }
+                                },
+                                onRefresh = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    val url = plugin.srcUrl
+                                    if (url.isBlank()) {
+                                        toast("该音源没有更新地址")
+                                    } else {
+                                        scope.launch {
+                                            val code = MusicFreeRuntime.fetchScript(url)
+                                            if (code == null) {
+                                                toast("更新失败")
+                                            } else {
+                                                val meta = MusicFreeRuntime.probeMeta(code)
+                                                MusicFreePluginStore.install(
+                                                    plugin.id,
+                                                    code,
+                                                    url,
+                                                    displayName = plugin.name,
+                                                    meta = meta,
+                                                )
+                                                MusicFreeRuntime.reloadAll()
+                                                toast("更新成功")
+                                            }
+                                        }
+                                    }
+                                },
+                    onDelete = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        pendingDelete = plugin
+                        showDeleteDialog = true
+                    },
                     )
+                }
+        }
+        item {
+            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                SettingsSection(title = "更多选项") {
                     SwitchPreference(
-                        title = "音源标签",
+                        title = "显示音源标签",
                         checked = settings.showSourceTags,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setShowSourceTags(it)
-                        }
-                    )
-                }
-                SettingsSection(title = "B站音源") {
-                    SwitchPreference(
-                        title = "启用",
-                        checked = settings.biliEnabled,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setBiliEnabled(it)
-                        }
-                    )
-                    SwitchPreference(
-                        title = "显示歌词",
-                        summary = "可能会出现进度不一致的情况",
-                        checked = settings.biliLyrics,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setBiliLyrics(it)
-                        }
-                    )
-                    ArrowPreference(
-                        title = "搜索关键词",
-                        summary = settings.biliKeywords,
-                        enabled = settings.biliEnabled,
-                        onClick = { showKeywordDialog = true },
+                        },
                     )
                 }
             }
         }
     }
 
-    BiliKeywordDialog(
-        show = showKeywordDialog,
-        current = settings.biliKeywords,
-        backdrop = backdrop,
-        onConfirm = { MusicLibrary.setBiliKeywords(it) },
-        onDismiss = { showKeywordDialog = false },
+    pendingDelete?.let { plugin ->
+        ConfirmDialog(
+            show = showDeleteDialog,
+            title = "删除音源",
+            summary = "确定删除「${plugin.name}」吗？",
+            onConfirm = {
+                dismissDelete()
+                deleteAnchor = plugins.indexOfFirst { it.id == plugin.id }.coerceAtLeast(0)
+                MusicFreePluginStore.remove(plugin.id)
+                toast("已删除")
+                scope.launch {
+                    delay(600)
+                    deleteAnchor = -1
+                }
+            },
+            onDismiss = dismissDelete,
+            backdrop = popupBackdrop,
+            destructive = true,
+        )
+    }
+
+    SourceImportDialog(
+        show = showImport,
+        busy = importing,
+        backdrop = popupBackdrop,
+        onDismiss = { showImport = false },
+        onLoad = { url ->
+            if (url.isBlank()) {
+                toast("请输入仓库地址")
+            } else {
+                scope.launch {
+                    importing = true
+                    try {
+                        val body = MusicFreeRuntime.fetchScript(url)
+                        val imported = body
+                            ?.let { withContext(Dispatchers.IO) { parseAndInstallRepository(it) } }
+                            ?: 0
+                        if (imported > 0) {
+                            MusicFreeRuntime.reloadAll()
+                            toast("已导入 $imported 个音源")
+                            showImport = false
+                        } else {
+                            toast("未找到可用音源")
+                        }
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        toast("未找到可用音源")
+                    } finally {
+                        importing = false
+                    }
+                }
+            }
+        },
     )
+}
+
+@Composable
+private fun PluginCard(
+    plugin: MusicFreePlugin,
+    dragModifier: Modifier = Modifier,
+    onToggle: () -> Unit,
+    onShare: () -> Unit,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Card(
+        modifier = dragModifier
+            .fillMaxWidth()
+            .cardGlass(RoundedCornerShape(20.dp)),
+        insideMargin = PaddingValues(16.dp),
+        colors = cardGlassColors(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = plugin.name,
+                modifier = Modifier.weight(1f),
+                fontSize = 17.sp,
+                fontWeight = FontWeight(550),
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.width(8.dp))
+            Switch(checked = plugin.enabled, onCheckedChange = { onToggle() })
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = pluginMetaText(plugin),
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = "更新于 ${formatPluginTime(plugin.updatedAt)}",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            PluginIconButton(
+                imageVector = MiuixIcons.Symbol.Share.toImageVector(),
+                description = "分享",
+                onClick = onShare,
+            )
+            Spacer(Modifier.width(8.dp))
+            PluginIconButton(
+                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                description = "更新",
+                onClick = onRefresh,
+            )
+            Spacer(Modifier.width(8.dp))
+            PluginIconButton(
+                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                description = "删除",
+                onClick = onDelete,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginIconButton(
+    imageVector: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        minHeight = 35.dp,
+        minWidth = 35.dp,
+        backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+    ) {
+        Icon(
+            modifier = Modifier.size(20.dp),
+            imageVector = imageVector,
+            contentDescription = description,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
+}
+
+@Composable
+private fun SourceImportDialog(
+    show: Boolean,
+    busy: Boolean,
+    backdrop: Backdrop?,
+    onDismiss: () -> Unit,
+    onLoad: (String) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    var link by remember { mutableStateOf("") }
+    var imeEnabled by remember { mutableStateOf(true) }
+    val fieldHandle = rememberNativeTextFieldHandle()
+    LaunchedEffect(show) {
+        if (show) {
+            link = ""
+            imeEnabled = true
+        }
+    }
+
+    AutoFocusImeEffect(fieldHandle, show && !busy && imeEnabled)
+
+    val hideIme: () -> Unit = {
+        imeEnabled = false
+        fieldHandle.hideIme()
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
+    val dismiss: () -> Unit = {
+        hideIme()
+        onDismiss()
+    }
+
+    GlassDialog(
+        title = "获取音源",
+        show = show,
+        onDismissRequest = { if (!busy) dismiss() },
+        backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        material = glassSurfaceMaterial(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            DialogTextField(
+                value = link,
+                onValueChange = { link = it },
+                hint = "在这里输入 MusicFree 音源链接...",
+                textStyle = TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = fieldHandle,
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        dismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Normal,
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+                TextButton(
+                    text = "加载",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        hideIme()
+                        onLoad(link.trim())
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = link.isNotBlank() && !busy,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
+        }
+
+        LoadingDialog(show = busy, text = "正在导入音源......")
+    }
+}
+
+private fun pluginMetaText(plugin: MusicFreePlugin): String {
+    val author = plugin.author.trim()
+    val version = plugin.version.trim().ifBlank { "0.0.0" }
+    return if (author.isBlank()) version else "$author · $version"
+}
+
+private fun formatPluginTime(time: Long): String {
+    if (time <= 0L) return "未知"
+    val date = java.util.Date(time)
+    return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(date)
+}
+
+private suspend fun parseAndInstallRepository(body: String): Int {
+    val text = body.trim()
+    if (text.startsWith("{")) {
+        val root = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return 0
+        var count = 0
+        val keys = listOf("plugins", "sites", "sources", "data")
+        for (key in keys) {
+            val arr = root.optJSONArray(key) ?: continue
+            count += installFromArray(arr)
+        }
+        root.optJSONObject("musicfree")?.optJSONArray("plugins")?.let { count += installFromArray(it) }
+        return count
+    }
+    if (text.startsWith("[")) {
+        return installFromArray(runCatching { org.json.JSONArray(text) }.getOrNull() ?: return 0)
+    }
+    val meta = MusicFreeRuntime.probeMeta(text)
+    return if (MusicFreePluginStore.install("repo_plugin", text, displayName = "自定义音源", meta = meta) != null) 1 else 0
+}
+
+private suspend fun installFromArray(arr: org.json.JSONArray): Int {
+    var count = 0
+    for (i in 0 until arr.length()) {
+        val item = arr.optJSONObject(i) ?: continue
+        val url = item.optString("url").ifBlank { item.optString("srcUrl") }
+        if (url.isBlank()) continue
+        val code = MusicFreeRuntime.fetchScript(url) ?: continue
+        val id = item.optString("name").ifBlank { item.optString("platform") }
+        val displayName = item.optString("name").ifBlank { item.optString("platform") }
+        // 索引里的作者/版本最可靠；缺失时才回落到运行时探测
+        val indexVersion = item.optString("version").trim()
+        val indexAuthor = item.optString("author").trim()
+        val probed = if (indexVersion.isBlank() || indexAuthor.isBlank()) {
+            MusicFreeRuntime.probeMeta(code)
+        } else {
+            null
+        }
+        val meta = MusicFreePluginStore.Meta(
+            name = displayName.ifBlank { probed?.name.orEmpty() },
+            version = indexVersion.ifBlank { probed?.version.orEmpty() },
+            author = indexAuthor.ifBlank { probed?.author.orEmpty() },
+            srcUrl = url,
+            searchTypes = probed?.searchTypes.orEmpty(),
+        )
+        if (MusicFreePluginStore.install(id, code, url, displayName, meta) != null) count++
+    }
+    return count
 }

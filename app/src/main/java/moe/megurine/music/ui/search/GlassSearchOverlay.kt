@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,12 +33,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
@@ -63,6 +68,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.FabPosition
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import moe.megurine.music.ui.basic.NativeTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
@@ -144,6 +151,26 @@ private fun Modifier.searchTopSpacing(searchTopPadding: () -> Dp): Modifier {
     }
 }
 
+/**
+ * FAB 在「贴播放条（End）」与「贴键盘（EndOverlay 等效）」之间平滑过渡。
+ *
+ * 与 .imePadding() 在同一 layout 阶段读取同一份 IME inset，用连续位移抵消底栏占位；
+ * 键盘高度未超过底栏时保持原位，超过后逐帧跟随，避免二值状态刷新滞后导致的下沉/回跳。
+ */
+@Composable
+private fun Modifier.searchSourceFabImeShift(bottomBar: Dp): Modifier {
+    val imeInsets = WindowInsets.ime
+    return layout { measurable, constraints ->
+        val imeBottomPx = imeInsets.getBottom(this)
+        val bottomBarPx = with(this) { bottomBar.toPx() }.toInt()
+        val shift = minOf(imeBottomPx, bottomBarPx)
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, shift)
+        }
+    }
+}
+
 @Composable
 internal fun GlassSearchOverlay(
     onDismissRequest: () -> Unit,
@@ -159,6 +186,8 @@ internal fun GlassSearchOverlay(
     scrollStrength: () -> Float = { 0f },
     searchTopPadding: () -> Dp = { 0.dp },
     contentStartInset: Dp = 0.dp,
+    searchSourceFab: Boolean = false,
+    searchSourceFabBottomBar: Dp = 0.dp,
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) {
     val transition = updateTransition(expanded, label = "glassSearch")
@@ -218,8 +247,10 @@ internal fun GlassSearchOverlay(
     val pillShape = remember { GlassShape(22.dp) }
     val pillMaterial = glassSurfaceMaterial()
     val pillStroke = GlassSearchOverlayDefaults.stroke()
+    var sourceMenuOpen by remember { mutableStateOf(false) }
+    var sourceAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .onPreviewKeyEvent {
                 if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
@@ -230,6 +261,8 @@ internal fun GlassSearchOverlay(
                 }
             },
     ) {
+        val body: @Composable () -> Unit = {
+        Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -374,6 +407,43 @@ internal fun GlassSearchOverlay(
                     }
                 }
             }
+        }
+        }
+        }
+        if (searchSourceFab) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                floatingActionButton = {
+                    Box(
+                        modifier = Modifier
+                            .imePadding()
+                            .searchSourceFabImeShift(searchSourceFabBottomBar)
+                            .graphicsLayer { alpha = progress.value },
+                    ) {
+                        SearchSourceButton(
+                            backdrop = if (glassActive) backdrop else null,
+                            onClick = { sourceMenuOpen = true },
+                            onBounds = { sourceAnchorBounds = it },
+                        )
+                    }
+                },
+                floatingActionButtonPosition = FabPosition.End,
+                bottomBar = { Spacer(modifier = Modifier.height(searchSourceFabBottomBar)) },
+            ) { _ ->
+                body()
+            }
+        } else {
+            body()
+        }
+        if (searchSourceFab) {
+            SearchSourceMenu(
+                show = sourceMenuOpen,
+                anchorBounds = sourceAnchorBounds,
+                backdrop = if (glassActive) backdrop else null,
+                onDismiss = { sourceMenuOpen = false },
+            )
         }
     }
 }

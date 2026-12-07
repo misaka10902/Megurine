@@ -23,13 +23,12 @@ object MediaCache {
 
     private const val DIR_NAME = AppCache.MEDIA_DIR
 
-    private const val MAX_BYTES = AppCache.MAX_BYTES
-
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
     @Volatile private var cache: SimpleCache? = null
     @Volatile private var appContext: Context? = null
+    @Volatile private var builtLimitBytes: Long = 0L
 
     private fun ensureContext(context: Context) {
         if (appContext == null) appContext = context.applicationContext
@@ -39,13 +38,28 @@ object MediaCache {
     private fun cache(context: Context): SimpleCache {
         cache?.let { return it }
         val dir = File(context.applicationContext.cacheDir, DIR_NAME)
+        val limit = AppCache.maxBytes(context)
         val created = SimpleCache(
             dir,
-            LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+            LeastRecentlyUsedCacheEvictor(limit),
             StandaloneDatabaseProvider(context.applicationContext),
         )
+        builtLimitBytes = limit
         cache = created
         return created
+    }
+
+    fun reloadForNewLimit(context: Context) {
+        ensureContext(context)
+        if (PlaybackController.state.value.song != null) return
+        val limit = AppCache.maxBytes(context)
+        synchronized(this) {
+            val current = cache ?: return
+            if (builtLimitBytes == limit) return
+            val _ = runCatching { current.release() }
+            cache = null
+            builtLimitBytes = 0L
+        }
     }
 
     fun dataSourceFactory(context: Context): DataSource.Factory {
@@ -53,18 +67,6 @@ object MediaCache {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(UA)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(15_000)
-
-        val biliHttp = DefaultHttpDataSource.Factory()
-            .setUserAgent(StreamApi.BILI_UA)
-            .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(
-                mapOf(
-                    "Referer" to StreamApi.BILI_REFERER,
-                    "Cookie" to StreamApi.BILI_COOKIE,
-                ),
-            )
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
 
@@ -76,7 +78,7 @@ object MediaCache {
 
         val upstream = DefaultDataSource.Factory(
             context.applicationContext,
-            GdStreamDataSource.Factory(http, biliHttp, webdavHttp),
+            GdStreamDataSource.Factory(http, webdavHttp),
         )
 
         val cached = CacheDataSource.Factory()
@@ -205,7 +207,6 @@ object MediaCache {
 
     private class GdStreamDataSource(
         private val upstreamFactory: DataSource.Factory,
-        private val biliFactory: DataSource.Factory,
         private val webdavFactory: DataSource.Factory,
     ) : DataSource {
 
@@ -248,9 +249,6 @@ object MediaCache {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
 
-            fun factoryFor(src: String): DataSource.Factory =
-                if (src == StreamApi.BILI_SOURCE) biliFactory else upstreamFactory
-
             fun totalAudioSize(ds: DataSource): Long {
                 val headers = ds.responseHeaders
                 for ((k, v) in headers) {
@@ -266,8 +264,8 @@ object MediaCache {
                     ?.value?.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
             }
 
-            fun openResolved(real: String, src: String): Long {
-                val ds = attach(factoryFor(src).createDataSource())
+            fun openResolved(real: String): Long {
+                val ds = attach(upstreamFactory.createDataSource())
                 val opened = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
 
                 val length = if (opened >= 0L && dataSpec.length >= 0L) {
@@ -325,17 +323,20 @@ object MediaCache {
                 return length
             }
 
-            val real = resolveBlocking(id, br, source)
+            val title = uri.getQueryParameter("title").orEmpty()
+            val artist = uri.getQueryParameter("artist").orEmpty()
+            val album = uri.getQueryParameter("album").orEmpty()
+            val real = resolveBlocking(id, br, source, title, artist, album)
             if (real.isNullOrBlank()) {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
             return try {
-                openResolved(real, source)
+                openResolved(real)
             } catch (e: Exception) {
                 StreamApi.invalidateStreamUrl(id, br, source)
-                val fresh = resolveBlocking(id, br, source)
+                val fresh = resolveBlocking(id, br, source, title, artist, album)
                 if (fresh.isNullOrBlank()) throw e
-                openResolved(fresh, source)
+                openResolved(fresh)
             }
         }
 
@@ -367,11 +368,10 @@ object MediaCache {
 
         class Factory(
             private val upstreamFactory: DataSource.Factory,
-            private val biliFactory: DataSource.Factory,
             private val webdavFactory: DataSource.Factory,
         ) : DataSource.Factory {
             override fun createDataSource(): DataSource =
-                GdStreamDataSource(upstreamFactory, biliFactory, webdavFactory)
+                GdStreamDataSource(upstreamFactory, webdavFactory)
         }
     }
 
@@ -407,7 +407,11 @@ object MediaCache {
             val ds = factory.createDataSource()
             transferListener?.let { ds.addTransferListener(it) }
             delegate = ds
-            return ds.open(dataSpec)
+            val opened = ds.open(dataSpec)
+            // 打开成功说明上游已恢复正常：清掉可疑标记，否则这条 URI 会永久绕过磁盘缓存，
+            // 每次播放都完整走一遍网络（这是流量偏大的隐性来源之一）。
+            if (suspect) MediaCache.clearSuspect(context, dataSpec.uri.toString())
+            return opened
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
@@ -434,10 +438,23 @@ object MediaCache {
         }
     }
 
-    private fun resolveBlocking(id: String, br: Int, source: String = StreamApi.NETEASE): String? {
+    private fun resolveBlocking(
+        id: String,
+        br: Int,
+        source: String = StreamApi.NETEASE,
+        title: String = "",
+        artist: String = "",
+        album: String = "",
+    ): String? {
         StreamApi.cachedStreamUrl(id, br, source)?.let { return it }
         return runBlocking {
-            runCatching { StreamApi.resolveStreamUrl(id, br, source, force = true) }.getOrNull()
+            runCatching {
+                if (source == StreamApi.AUTO_SOURCE) {
+                    StreamApi.resolveAutoStreamUrl(id, br, title, artist, album)
+                } else {
+                    StreamApi.resolveStreamUrl(id, br, source, force = true)
+                }
+            }.getOrNull()
         }
     }
 }

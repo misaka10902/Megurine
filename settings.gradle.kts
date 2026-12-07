@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Hyper音乐"
 include(":app")
-include(":icondemo")

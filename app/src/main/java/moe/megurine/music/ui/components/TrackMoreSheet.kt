@@ -39,19 +39,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,8 +83,12 @@ import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.music.MetadataEditBridge
 import moe.megurine.music.music.MiPlayAudioManager
+import moe.megurine.music.music.MusicFreePlatforms
+import moe.megurine.music.music.LocalIsWideScreen
+import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
+import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
@@ -90,7 +101,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
@@ -102,26 +112,34 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.NewWindow
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
-import top.yukonga.miuix.kmp.icon.symbol.SearchDevice
+import top.yukonga.miuix.kmp.icon.symbol.StereoSpeaker
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
-import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import moe.megurine.music.R
 import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val ArtistPickerRowHeight = 52.dp
 
@@ -149,6 +167,9 @@ fun HyperSheet(
     backdrop: Backdrop? = null,
 
     progressiveBlur: Boolean = false,
+
+    /** 收起动画结束回调，用于「关掉本面板后紧接着弹出另一个面板」的时序衔接。 */
+    onDismissFinished: (() -> Unit)? = null,
 
     scrollOffset: (() -> Float)? = null,
     startAction: (@Composable () -> Unit)? = null,
@@ -193,6 +214,7 @@ fun HyperSheet(
         modifier = modifier,
         progressiveBlur = progressiveBlur,
         scrollOffset = scrollOffset,
+        onDismissFinished = onDismissFinished,
         title = title,
         startAction = startAction,
         endAction = endAction,
@@ -275,13 +297,16 @@ fun SheetHeader(
 @Composable
 fun SheetCard(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    clipContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (clipContent) Modifier.clip(RoundedCornerShape(20.dp)) else Modifier)
             .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(contentPadding),
         content = content,
     )
 }
@@ -301,7 +326,6 @@ fun TrackMoreSheet(
     onEditMetadata: (Song) -> Unit,
     onDownload: (Song) -> Unit,
     onShare: (Song) -> Unit,
-    onOpenOriginalVideo: (Song) -> Unit,
     onHide: ((Song) -> Unit)? = null,
     onDelete: ((Song) -> Unit)? = null,
     deleteLabel: String = "删除歌曲",
@@ -309,6 +333,7 @@ fun TrackMoreSheet(
     showFavoriteOption: Boolean = true,
     onUploadToCloud: (Song) -> Unit = {},
     onOpenComments: (Song) -> Unit = {},
+    onOpenSourceSwitch: (Song) -> Unit = {},
     backdrop: Backdrop? = null,
 ) {
     var lastSong by remember { mutableStateOf<Song?>(null) }
@@ -366,7 +391,7 @@ fun TrackMoreSheet(
                 .padding(bottom = sheetBottomInset),
         ) {
 
-            if (!target.isLocal && !target.isBili && !target.isJoox && !target.isCloud) {
+            if (!target.isLocal && !target.isCloud) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -383,11 +408,74 @@ fun TrackMoreSheet(
                         label = "专辑",
                         value = target.albumText,
                         modifier = Modifier.weight(1f),
+                        // 未知专辑没有可进入的详情页，置灰且不响应点击
+                        enabled = target.album.isNotBlank(),
                         onLongClick = { copyToClipboard("专辑名称", target.albumText) },
                     ) { onDismiss(); onOpenAlbum(target) }
                 }
                 Spacer(Modifier.height(12.dp))
             }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // 四格时每格宽度 = (行宽 - 3 个间距) / 4；收藏页少一格、格子被拉宽，高度仍按四格算，
+            // 这样三格只横向拉长，上下高度与四格面板完全一致。
+            val tileHeight = if (LocalIsWideScreen.current) {
+                TrackActionTileHeight
+            } else {
+                ((maxWidth - TrackActionTileGap * 3) / 4) * (10f / 16f)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TrackActionTileGap),
+            ) {
+                TrackActionTile(
+                    icon = MiuixIcons.Symbol.StereoSpeaker.toImageVector(),
+                    height = tileHeight,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    onDismiss()
+
+                    val _ = MiPlayAudioManager.create(context).openRoutePicker()
+                }
+                if (showFavoriteOption) {
+                    TrackActionTileShell(
+                        modifier = Modifier.weight(1f),
+                        height = tileHeight,
+                        onClick = { onAddToFavorite(target) },
+                    ) {
+                        AnimatedContent(
+                            targetState = isFavorite,
+                            transitionSpec = { favoriteIconTransition() },
+                            label = "sheetFavoriteHeart",
+                        ) { liked ->
+                            androidx.compose.foundation.Image(
+                                imageVector = if (liked) {
+                                    MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold)
+                                } else {
+                                    MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold)
+                                },
+                                contentDescription = if (liked) "取消收藏" else "加入收藏",
+                                modifier = Modifier.size(24.dp),
+                                colorFilter = ColorFilter.tint(
+                                    if (liked) FavoriteHeartRed else scheme.onSurface.copy(alpha = 0.92f),
+                                ),
+                            )
+                        }
+                    }
+                }
+                TrackActionTile(
+                    icon = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
+                    height = tileHeight,
+                    modifier = Modifier.weight(1f),
+                ) { onDismiss(); onAddToQueue(target) }
+                TrackActionTile(
+                    icon = MiuixIcons.Symbol.NewWindow.toImageVector(),
+                    height = tileHeight,
+                    modifier = Modifier.weight(1f),
+                ) { onDismiss(); onAddToPlaylist(target) }
+            }
+            }
+            Spacer(Modifier.height(12.dp))
 
             Column(
                 modifier = Modifier
@@ -395,20 +483,7 @@ fun TrackMoreSheet(
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                MenuEntry(MiuixIcons.Symbol.SearchDevice.toImageVector(), "连接设备") {
-                    onDismiss()
-
-                    val _ = MiPlayAudioManager.create(context).openRoutePicker()
-                }
                 MenuEntry(MiuixIcons.Symbol.Add.toImageVector(), "下一首播放") { onDismiss(); onPlayNext(target) }
-                MenuEntry(MiuixIcons.Symbol.Playlist.toImageVector(), "加入队列") { onDismiss(); onAddToQueue(target) }
-                MenuEntry(MiuixIcons.Symbol.AddCircle.toImageVector(), "加入歌单") { onDismiss(); onAddToPlaylist(target) }
-                if (showFavoriteOption) {
-                    MenuEntry(
-                        icon = if (isFavorite) MiuixIcons.Symbol.FavoritesFill.toImageVector() else MiuixIcons.Symbol.Favorites.toImageVector(),
-                        text = if (isFavorite) "取消收藏" else "加入收藏",
-                    ) { onDismiss(); onAddToFavorite(target) }
-                }
 
                 if (target.isLocal) {
                     val cloudReady = settings.webdavUrl.isNotBlank()
@@ -437,17 +512,14 @@ fun TrackMoreSheet(
 
                 if (target.isCloud) {
 
-                } else if (target.isBili) {
-                    MenuEntry(MiuixIcons.Symbol.Video.toImageVector(), "查看原视频") { onDismiss(); onOpenOriginalVideo(target) }
-                    MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
                 } else if (!target.isLocal) {
-
-                    if (!target.isJoox) {
-                        MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
-
-                            onDismiss()
-                            onOpenComments(target)
-                        }
+                    MenuEntry(MiuixIcons.Symbol.Music1.toImageVector(), "切换音源") {
+                        onDismiss()
+                        onOpenSourceSwitch(target)
+                    }
+                    MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
+                        onDismiss()
+                        onOpenComments(target)
                     }
                     MenuEntry(MiuixIcons.Symbol.Download.toImageVector(), "下载到本地") { onDismiss(); onDownload(target) }
                     MenuEntry(MiuixIcons.Symbol.Share.toImageVector(), "分享") { onDismiss(); onShare(target) }
@@ -521,10 +593,14 @@ private fun TrackSummaryHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (target.isBili && showSourceTags) {
-                        SourceBadge(text = "B站", container = SourceColorBili)
-                    } else if (target.isJoox && showSourceTags) {
-                        SourceBadge(text = "JOOX", container = SourceColorJoox)
+                    if (target.isMusicFree && showSourceTags) {
+                        SourceBadge(
+                            text = target.platformLabel,
+                            container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
+                        )
+                    } else if (target.isAutoSource && showSourceTags) {
+                        // 网易云元数据（歌手页/专辑页/歌单页）的曲目只是「在线」，不算某个音源的歌
+                        SourceBadge(text = "在线", container = SourceColorOnline)
                     } else if (target.isCloud) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (target.isLocal) {
@@ -533,7 +609,7 @@ private fun TrackSummaryHeader(
                         SourceBadge(text = "网易", container = SourceColorNetease)
                     }
                     Text(
-                        text = if (target.isBili) target.artistText else target.subtitle,
+                        text = target.subtitle,
                         modifier = Modifier.weight(1f),
                         color = scheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.footnote1,
@@ -627,9 +703,11 @@ internal fun AppEntry(
     text: String,
     iconSize: Dp = AppIconSize,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    AppEntry(rememberVectorPainter(icon), text, iconSize, enabled, onClick)
+    AppEntry(rememberVectorPainter(icon), text, iconSize, enabled, selected, trailing, onClick)
 }
 
 @Composable
@@ -638,14 +716,16 @@ internal fun AppEntry(
     text: String,
     iconSize: Dp = AppIconSize,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    val tint = if (enabled) {
-        MiuixTheme.colorScheme.onSurface
-    } else {
-        MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+    val tint = when {
+        !enabled -> MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+        selected -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.onSurface
     }
-    AppEntryContent(text, onClick, enabled) {
+    AppEntryContent(text, onClick, enabled, selected, trailing) {
         androidx.compose.foundation.Image(
             painter = icon,
             contentDescription = null,
@@ -662,6 +742,8 @@ internal fun AppEntryContent(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     icon: @Composable () -> Unit,
 ) {
     Row(
@@ -680,16 +762,21 @@ internal fun AppEntryContent(
         Spacer(Modifier.width(16.dp))
         Text(
             text = text,
-            color = if (enabled) {
-                MiuixTheme.colorScheme.onSurface
-            } else {
-                MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+            modifier = Modifier.weight(1f),
+            color = when {
+                !enabled -> MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+                selected -> MiuixTheme.colorScheme.primary
+                else -> MiuixTheme.colorScheme.onSurface
             },
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
     }
 }
 
@@ -699,10 +786,12 @@ private fun TrackInfoTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val contentAlpha = if (enabled) 1f else 0.4f
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
@@ -710,6 +799,7 @@ private fun TrackInfoTile(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = enabled,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
@@ -720,12 +810,12 @@ private fun TrackInfoTile(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary),
+                colorFilter = ColorFilter.tint(scheme.onSurfaceSecondary.copy(alpha = contentAlpha)),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = label,
-                color = scheme.onSurfaceSecondary,
+                color = scheme.onSurfaceSecondary.copy(alpha = contentAlpha),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -734,7 +824,7 @@ private fun TrackInfoTile(
         Spacer(Modifier.height(6.dp))
         Text(
             text = value.ifBlank { "未知" },
-            color = scheme.onSurface,
+            color = scheme.onSurface.copy(alpha = contentAlpha),
             fontSize = 15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -780,6 +870,133 @@ private fun MenuEntry(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private val TrackActionTileHeight = 48.dp
+private val TrackActionTileGap = 12.dp
+
+/** 收藏红心：MIUI 系红（与设置页红徽标同色）。 */
+private val FavoriteHeartRed = Color(0xFFE74B3C)
+
+@Composable
+private fun TrackActionTile(
+    icon: ImageVector,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    TrackActionTileShell(modifier = modifier, height = height, onClick = onClick) {
+        androidx.compose.foundation.Image(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
+        )
+    }
+}
+
+@Composable
+private fun TrackActionTileShell(
+    modifier: Modifier = Modifier,
+    height: Dp,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Box(
+        modifier = modifier
+            // 高度由调用方按「四格布局」统一算出，格子少一格时只横向拉长，不再按 16:10 跟着变高
+            .height(height)
+            .clip(RoundedCornerShape(20.dp))
+            .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/** 与播放页「随机/顺序/单曲循环」完全一致的图标切换动效。 */
+private fun <S> AnimatedContentTransitionScope<S>.favoriteIconTransition() =
+    (
+        fadeIn(tween(180, delayMillis = 130, easing = LinearOutSlowInEasing)) +
+            scaleIn(
+                tween(180, delayMillis = 130, easing = LinearOutSlowInEasing),
+                initialScale = 0.6f,
+            )
+        ).togetherWith(
+        fadeOut(tween(120, delayMillis = 20, easing = LinearEasing)) +
+            scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
+    )
+
+/** 「选择音源」面板：只列内置五家音源，当前取链音源用主题色 + 对号标注。 */
+@Composable
+fun SourceSwitchSheet(
+    visible: Boolean,
+    song: Song?,
+    onDismiss: () -> Unit,
+) {
+    var lastSong by remember { mutableStateOf<Song?>(null) }
+    if (song != null) lastSong = song
+    val target = lastSong
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val plugins = MusicFreePluginStore.primaryPlugins()
+    val currentPluginId = target?.let { StreamApi.streamPluginId(it) }
+
+    HyperSheet(
+        visible = visible && target != null,
+        onDismiss = onDismiss,
+        bodyScroll = true,
+    ) {
+        SheetHeader("选择音源", standardTitle = true)
+        SheetCard {
+            plugins.forEach { plugin ->
+                val selected = plugin.id == currentPluginId
+                AppEntry(
+                    icon = MiuixIcons.Symbol.SoundWave.toImageVector(),
+                    text = plugin.name,
+                    iconSize = AppIconSize,
+                    selected = selected,
+                    trailing = if (selected) {
+                        {
+                            androidx.compose.foundation.Image(
+                                painter = rememberVectorPainter(
+                                    MiuixIcons.Symbol.Ok.toImageVector(SymbolWeights.Max),
+                                ),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = GlassPopupDefaults.ItemIconGap)
+                                    .size(GlassPopupDefaults.ItemTickSize),
+                                colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.primary),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    onDismiss()
+                    val current = lastSong ?: return@AppEntry
+                    scope.launch {
+                        val matched = withContext(Dispatchers.IO) {
+                            runCatching { StreamApi.matchInPlugin(plugin.id, current) }.getOrNull()
+                        }
+                        if (matched != null) {
+                            // 只改取链并就地重载：保留原队列与原元数据，避免换源后一路偏移
+                            StreamApi.setPreferredSource(current, plugin.id, matched)
+                            PlaybackController.reloadCurrent()
+                        } else {
+                            Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

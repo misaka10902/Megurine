@@ -52,7 +52,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val COMMENT_PAGE_SIZE = 20
 private const val MAX_COMMENTS = 2000
 
 @Composable
@@ -79,8 +78,7 @@ fun CommentsSheet(
 fun CommentsContent(song: Song) {
     val scheme = MiuixTheme.colorScheme
     var comments by remember { mutableStateOf<List<SongComment>>(emptyList()) }
-    var cursor by remember { mutableStateOf(0L) }
-    var pageNo by remember { mutableIntStateOf(1) }
+    var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
@@ -90,11 +88,10 @@ fun CommentsContent(song: Song) {
         if (loading || loadingMore || endReached || comments.isEmpty()) return
         loadingMore = true
         try {
-            val page = StreamApi.comments(song, cursor, pageNo, COMMENT_PAGE_SIZE)
-            comments = (comments + page.comments).distinctBy { commentKey(it) }
-            if (page.cursor != 0L && page.cursor != cursor) cursor = page.cursor
-            pageNo++
-            endReached = page.comments.size < COMMENT_PAGE_SIZE || comments.size >= MAX_COMMENTS
+            val result = StreamApi.comments(song, page)
+            comments = (comments + result.comments).distinctBy { commentKey(it) }
+            page += 1
+            endReached = result.endReached || comments.size >= MAX_COMMENTS
         } finally {
             loadingMore = false
         }
@@ -104,21 +101,17 @@ fun CommentsContent(song: Song) {
         loading = true
         comments = emptyList()
         endReached = false
-        cursor = 0L
-        pageNo = 1
-        val start = System.currentTimeMillis()
-        val page = StreamApi.comments(song, start, 1, COMMENT_PAGE_SIZE)
-        comments = page.comments
-        val advanced = page.cursor != 0L && page.cursor != start
-        cursor = if (advanced) page.cursor else start
-        pageNo = 2
-        endReached = page.comments.size < COMMENT_PAGE_SIZE
+        page = 1
+        val result = StreamApi.comments(song, 1)
+        comments = result.comments
+        page = 2
+        endReached = result.endReached
         loading = false
         listState.scrollToItem(0)
     }
 
     val nearBottom by remember { derivedStateOf { listState.isNearBottom() } }
-    LaunchedEffect(nearBottom) {
+    LaunchedEffect(nearBottom, comments.size) {
         if (!nearBottom) return@LaunchedEffect
         loadMore()
     }
@@ -199,7 +192,7 @@ fun CommentsContent(song: Song) {
                             CommentRow(comment)
                             Spacer(Modifier.height(18.dp))
                         }
-                        if (!endReached || comments.size >= COMMENT_PAGE_SIZE) {
+                        if (!endReached) {
                             item {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp),

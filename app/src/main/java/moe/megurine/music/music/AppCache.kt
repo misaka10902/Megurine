@@ -2,10 +2,43 @@ package moe.megurine.music.music
 
 import android.content.Context
 import java.io.File
+import org.json.JSONObject
 
 object AppCache {
 
-    const val MAX_BYTES = 1024L * 1024 * 1024
+    private const val PREFS = "cache_prefs"
+    private const val KEY_MAX_CACHE_MB = "max_cache_mb"
+
+    const val DEFAULT_MAX_CACHE_MB = 512
+
+    val MAX_CACHE_OPTIONS_MB = listOf(256, 512, 1024, 2048)
+
+    fun maxCacheMb(context: Context): Int {
+        val stored = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_MAX_CACHE_MB, DEFAULT_MAX_CACHE_MB)
+        return if (stored in MAX_CACHE_OPTIONS_MB) stored else DEFAULT_MAX_CACHE_MB
+    }
+
+    fun setMaxCacheMb(context: Context, mb: Int) {
+        val value = if (mb in MAX_CACHE_OPTIONS_MB) mb else DEFAULT_MAX_CACHE_MB
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_MAX_CACHE_MB, value)
+            .apply()
+    }
+
+    fun maxBytes(context: Context): Long = maxCacheMb(context) * 1024L * 1024L
+
+    fun exportSettingsJson(context: Context): JSONObject =
+        JSONObject().put(KEY_MAX_CACHE_MB, maxCacheMb(context))
+
+    fun importSettingsJson(context: Context, json: JSONObject?) {
+        if (json == null || !json.has(KEY_MAX_CACHE_MB)) return
+        setMaxCacheMb(context, json.optInt(KEY_MAX_CACHE_MB, DEFAULT_MAX_CACHE_MB))
+        MediaCache.reloadForNewLimit(context)
+    }
 
     internal const val MEDIA_DIR = "hyper_media_cache"
     internal const val COVER_DIR = "cover_cache"

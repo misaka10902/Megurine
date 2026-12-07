@@ -77,6 +77,7 @@ import moe.megurine.music.ui.components.TrackRow
 import moe.megurine.music.ui.components.trackRowPressFeedback
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.search.SearchSourceFabReserve
 import moe.megurine.music.ui.basic.rememberChipBounce
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -135,7 +136,7 @@ import top.yukonga.miuix.kmp.basic.Card
 
 internal val SectionGap = 12.dp
 
-private val PlayBarTopReserve = 133.dp
+internal val PlayBarTopReserve = 133.dp
 
 private val GenreKeywords = listOf(
     "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
@@ -166,6 +167,7 @@ fun ExploreScreen(
     onOpenLocalLibrary: () -> Unit = {},
     onOpenCloudServers: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenSourceSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     active: Boolean = true,
@@ -196,28 +198,19 @@ fun ExploreScreen(
         }
         val seeds = localPool.take(12)
         val extra = LinkedHashMap<String, Song>()
-        seeds.mapNotNull { it.artistIds.firstOrNull() }
+        // 推荐全部来自已启用音源：按种子歌曲的歌手、流派关键词各搜一轮，
+        // 不再经由网易云官方接口补歌。
+        seeds.mapNotNull { it.artists.firstOrNull()?.trim()?.takeIf { n -> n.isNotBlank() } }
             .distinct()
             .take(3)
-            .forEach { artistId ->
-                runCatching { StreamApi.artistSongs(artistId, 0, 20).first }
+            .forEach { artist ->
+                runCatching { StreamApi.searchEnabledSources(artist, 8) }
                     .getOrDefault(emptyList())
-                    .take(8)
-                    .forEach { extra[it.id] = it }
-            }
-        seeds.mapNotNull { it.albumId.takeIf { id -> id.isNotBlank() } }
-            .distinct()
-            .take(2)
-            .forEach { albumId ->
-                runCatching { StreamApi.albumInfo(albumId)?.songs.orEmpty() }
-                    .getOrDefault(emptyList())
-                    .take(8)
                     .forEach { extra[it.id] = it }
             }
         inferGenreKeyword(seeds)?.let { keyword ->
-            runCatching { StreamApi.searchNetease(keyword, 20) }
+            runCatching { StreamApi.searchEnabledSources(keyword, 10) }
                 .getOrDefault(emptyList())
-                .take(10)
                 .forEach { extra[it.id] = it }
         }
         expandedPool = extra.values
@@ -360,6 +353,7 @@ fun ExploreScreen(
                                 subtitle = "多听几首歌，我们会为你生成专属推荐",
 
                                 actions = listOf(
+                                    CardInfoAction("添加 MusicFree 音源", onClick = onOpenSourceSettings),
                                     CardInfoAction("搜索歌曲", onClick = onOpenSearch),
                                     CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
                                     CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),
@@ -531,7 +525,7 @@ internal fun SearchResults(
 
         top = topPadding,
         bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-            .asPaddingValues().calculateBottomPadding() + PlayBarTopReserve + SectionGap,
+            .asPaddingValues().calculateBottomPadding() + PlayBarTopReserve + SectionGap + SearchSourceFabReserve,
     )
     val songState = listStates.getOrNull(0) ?: rememberLazyListState()
     val artistState = listStates.getOrNull(1) ?: rememberLazyListState()
@@ -694,7 +688,7 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
-            url = artist.avatar.ifBlank { null },
+            url = StreamApi.sizedCover(artist.avatar, CoverSize.SMALL.request).ifBlank { null },
             modifier = Modifier.size(48.dp),
             corner = 100.dp,
             maxSize = CoverSize.SMALL.decode,
@@ -737,9 +731,9 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
-            url = album.cover.ifBlank { null },
+            // 与歌手页 AlbumGridCell 同一条链路（sizedCover + 网易云 https 缩略），尺寸按 48dp 行收敛
+            url = StreamApi.sizedCover(album.cover, CoverSize.SMALL.request).ifBlank { null },
             modifier = Modifier.size(48.dp),
-
             corner = 12.dp,
             maxSize = CoverSize.SMALL.decode,
         )

@@ -25,10 +25,31 @@ data class Song(
     val addedAtMs: Long = 0L,
 ) {
     val isLocal: Boolean get() = localUri.isNotBlank()
-    val isBili: Boolean get() = source == StreamApi.BILI_SOURCE
-    val isJoox: Boolean get() = source == StreamApi.JOOX
     val isCloud: Boolean get() = source == WebDavApi.SOURCE
     val isRadio: Boolean get() = source == ListenMoeSong.SOURCE
+    val isMusicFree: Boolean get() = source.startsWith("mf@")
+    val isAutoSource: Boolean get() = source == StreamApi.AUTO_SOURCE
+
+    /** 需要联网取流的歌曲（本地/云端/电台都有自己的流）。 */
+    val isOnline: Boolean
+        get() = !isLocal && !isCloud && !isRadio && id.isNotBlank()
+
+    val platformKey: String get() = when {
+        isMusicFree -> MusicFreePlatforms.normalize(
+            StreamApi.overridePlatform(id).ifBlank {
+                source.removePrefix("mf@").split("@").firstOrNull().orEmpty()
+            },
+        )
+        isAutoSource -> MusicFreePlatforms.normalize(StreamApi.actualPlatform(id))
+        else -> ""
+    }
+    val platformLabel: String get() = if (isMusicFree || isAutoSource) {
+        MusicFreePlatforms.label(platformKey)
+    } else ""
+
+    /** 非内置五家（QQ/网易/酷狗/酷我/咪咕）的在线音源：专辑元数据不可靠，只保留歌手。 */
+    val isNonPrimarySource: Boolean
+        get() = (isMusicFree || isAutoSource) && !MusicFreePlatforms.isPrimary(platformKey)
     val artistText: String get() = artists.joinToString(" / ").ifBlank { "未知艺术家" }
     val albumText: String get() = album.ifBlank { "未知专辑" }
     val subtitle: String get() = "$artistText · $albumText"
@@ -48,6 +69,7 @@ data class SongComment(
 data class CommentPage(
     val comments: List<SongComment> = emptyList(),
     val cursor: Long = 0L,
+    val endReached: Boolean = false,
 )
 
 data class StreamInfo(
@@ -63,20 +85,25 @@ data class Playlist(
     val cover: String = "",
 )
 
+/**
+ * 四档与 MusicFree 插件的 `supportedQualities`（low / standard / high / super）一一对应：
+ * STANDARD→low、HIGH→standard、HIGHER→high、LOSSLESS→super。
+ * br 只作为缓存与内部标识，改动会破坏已持久化的设置，勿随意调整。
+ */
 enum class AudioQuality(val br: Int, val label: String, val bitrateText: String) {
     STANDARD(128, "标准", "128Kbps"),
     HIGH(192, "高品", "192Kbps"),
     HIGHER(320, "极高", "320Kbps"),
-    LOSSLESS(999, "无损", "999Kbps"),
+    LOSSLESS(999, "无损", "FLAC"),
 }
 
 data class MusicSettings(
-    val apiBase: String = DEFAULT_API_BASE,
     val quality: AudioQuality = AudioQuality.HIGH,
     val volume: Float = 1f,
     val playbackSpeed: Float = 1f,
     val bufferWaitSeconds: Int = DEFAULT_BUFFER_WAIT_SECONDS,
     val autoResume: Boolean = false,
+    val audioFade: Boolean = true,
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
@@ -91,6 +118,8 @@ data class MusicSettings(
     val lyricFontSize: Float = 24f,
 
     val lyricFontWeight: Int = 500,
+    /** 解析歌词时丢弃只有时间轴、没有文字的行；云端与本地歌曲统一适用。 */
+    val dropEmptyLyricLines: Boolean = true,
     val titleCentered: Boolean = true,
     val showLyricsTranslation: Boolean = true,
     val showLyricRoman: Boolean = false,
@@ -104,21 +133,14 @@ data class MusicSettings(
     val dynamicColorSource: String = DYNAMIC_COLOR_SOURCE_ARTWORK,
 
     val predictiveBack: Boolean = false,
-    val audioFade: Boolean = true,
 
     val volumeBalance: Boolean = false,
 
-    val crossfade: Boolean = false,
-
-    val crossfadeSeconds: Int = 4,
     val audioFocus: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
-    val searchSource: String = SEARCH_SOURCE_NETEASE,
+    val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
-    val biliEnabled: Boolean = false,
-    val biliKeywords: String = "高品质 原曲",
-    val biliLyrics: Boolean = false,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
     val downloadMetadata: Boolean = true,
     val downloadNamePattern: String = DOWNLOAD_NAME_SONG_ARTIST,
@@ -139,14 +161,7 @@ data class MusicSettings(
     val scanFolders: List<String> = emptyList(),
 ) {
     companion object {
-        const val DEFAULT_API_BASE = "https://music-api.gdstudio.xyz/api.php"
-        const val SEARCH_SOURCE_ALL = "all"
-        const val SEARCH_SOURCE_NETEASE = "netease"
-        const val SEARCH_SOURCE_JOOX = "joox"
-        val SEARCH_SOURCES = listOf(SEARCH_SOURCE_ALL, SEARCH_SOURCE_NETEASE, SEARCH_SOURCE_JOOX)
-        val SEARCH_SOURCE_LABELS = listOf("聚合", "网易", "JOOX")
         const val DEFAULT_DOWNLOAD_PATH = "/storage/emulated/0/Music/"
-        const val DEFAULT_BILI_KEYWORDS = "高品质 原曲"
         const val DOWNLOAD_NAME_SONG_ARTIST = "song_artist"
         const val DOWNLOAD_NAME_ARTIST_SONG = "artist_song"
         const val DOWNLOAD_NAME_SONG = "song"
@@ -159,9 +174,9 @@ data class MusicSettings(
             DYNAMIC_COLOR_SOURCE_DESKTOP,
         )
         val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
-        const val DEFAULT_BUFFER_WAIT_SECONDS = 30
+        const val DEFAULT_BUFFER_WAIT_SECONDS = 15
 
-        val BUFFER_WAIT_OPTIONS = listOf(10, 15, 30, 45, 60)
+        val BUFFER_WAIT_OPTIONS = listOf(5, 10, 15, 20, 25, 30)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)
         val PLAYBACK_SPEED_LABELS = listOf("0.5×", "0.75×", "1×", "1.5×", "2×")
         val DOWNLOAD_NAME_PATTERNS = listOf(
