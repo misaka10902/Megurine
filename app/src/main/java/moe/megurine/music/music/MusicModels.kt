@@ -36,7 +36,9 @@ data class Song(
 
     val platformKey: String get() = when {
         isMusicFree -> MusicFreePlatforms.normalize(
-            source.removePrefix("mf@").split("@").firstOrNull().orEmpty(),
+            StreamApi.overridePlatform(id).ifBlank {
+                source.removePrefix("mf@").split("@").firstOrNull().orEmpty()
+            },
         )
         isAutoSource -> MusicFreePlatforms.normalize(StreamApi.actualPlatform(id))
         else -> ""
@@ -101,6 +103,7 @@ data class MusicSettings(
     val playbackSpeed: Float = 1f,
     val bufferWaitSeconds: Int = DEFAULT_BUFFER_WAIT_SECONDS,
     val autoResume: Boolean = false,
+    val audioFade: Boolean = true,
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
@@ -130,7 +133,6 @@ data class MusicSettings(
     val dynamicColorSource: String = DYNAMIC_COLOR_SOURCE_ARTWORK,
 
     val predictiveBack: Boolean = false,
-    val audioFade: Boolean = true,
 
     val volumeBalance: Boolean = false,
 
@@ -172,7 +174,7 @@ data class MusicSettings(
             DYNAMIC_COLOR_SOURCE_DESKTOP,
         )
         val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
-        const val DEFAULT_BUFFER_WAIT_SECONDS = 10
+        const val DEFAULT_BUFFER_WAIT_SECONDS = 15
 
         val BUFFER_WAIT_OPTIONS = listOf(5, 10, 15, 20, 25, 30)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)

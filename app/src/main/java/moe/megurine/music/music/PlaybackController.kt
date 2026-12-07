@@ -56,6 +56,9 @@ object PlaybackController {
     private const val POSITION_JUMP_FRESH_MS = 2_500L
     private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
 
+    /** 拖到进度条最右端时保留的尾巴，避免 seek 到 duration 被判定为播放结束。 */
+    private const val SeekEndGuardMs = 500L
+
     private var player: Player? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ticker: Job? = null
@@ -63,6 +66,7 @@ object PlaybackController {
     private var queue: List<Song> = emptyList()
 
     @Volatile private var radioActive = false
+    @Volatile private var uiPausePending = false
     private var radioOffsetMs = 0L
     private var radioWasPlaying = false
 
@@ -84,8 +88,6 @@ object PlaybackController {
     private var jumpStrikes = 0
 
     private var errorRetryCount = 0
-
-    @Volatile private var uiPausePending = false
 
     private val _playBarLyric = MutableStateFlow("")
     val playBarLyric: StateFlow<String> = _playBarLyric
@@ -213,6 +215,8 @@ object PlaybackController {
 
     fun detach(keepRadio: Boolean = false) {
         saveSession()
+        fadeJob?.cancel()
+        uiPausePending = false
         if (!keepRadio) {
 
             ListenMoeController.exit(keepSession = true)
@@ -227,8 +231,6 @@ object PlaybackController {
         liveLyricLines = emptyList()
         liveLyricSongId = ""
     }
-
-    fun isAttached(): Boolean = player != null
 
     fun audioSessionId(): Int = (player as? ExoPlayer)?.audioSessionId ?: 0
 
@@ -290,10 +292,14 @@ object PlaybackController {
                 } else if (p != null && p.isPlaying) {
                     bufferWatchSongHasPlayed = true
                     watchPositionJump(p)
+                    // 时长只认播放器解析值，缺失时用当前曲目的元数据，绝不沿用上一首的时长。
+                    val duration = p.duration.takeIf { d -> d != C.TIME_UNSET && d > 0L }
+                        ?: queue.getOrNull(p.currentMediaItemIndex)?.durationMs
+                        ?: 0L
                     _state.update {
                         it.copy(
                             positionMs = p.currentPosition.coerceAtLeast(0L),
-                            durationMs = p.duration.safeDuration(it.durationMs),
+                            durationMs = duration,
                             positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                         )
                     }
@@ -452,9 +458,6 @@ object PlaybackController {
         sync()
     }
 
-    private fun Long.safeDuration(fallback: Long): Long =
-        if (this == C.TIME_UNSET || this <= 0L) fallback else this
-
     private fun sync() {
         val p = player ?: return
         val index = p.currentMediaItemIndex
@@ -495,7 +498,9 @@ object PlaybackController {
                     ListenMoeController.state.value.song?.durationMs
                         ?.takeIf { d -> d > 0L } ?: it.durationMs
                 } else {
-                    p.duration.safeDuration(current?.durationMs ?: it.durationMs)
+                    p.duration.takeIf { d -> d != C.TIME_UNSET && d > 0L }
+                        ?: current?.durationMs
+                        ?: 0L
                 },
                 queue = queue,
                 index = index,
@@ -561,6 +566,9 @@ object PlaybackController {
                 queue = songs,
                 index = index,
                 song = songs[index],
+                positionMs = startPositionMs.coerceAtLeast(0L),
+                durationMs = songs[index].durationMs,
+                positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 error = null,
                 isLoading = true,
             )
@@ -597,8 +605,7 @@ object PlaybackController {
             )
             return
         }
-        fadeJob?.cancel()
-        uiPausePending = false
+
         p.volume = MusicLibrary.settings.value.volume
         bufferWatchSongHasPlayed = false
         errorRetryCount = 0
@@ -802,8 +809,21 @@ object PlaybackController {
 
     fun seekTo(positionMs: Long) {
         if (radioActive) return
-        markExternalSeek(positionMs)
-        player?.seekTo(positionMs.coerceAtLeast(0L))
+        val p = player ?: return
+        val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+            ?: _state.value.durationMs.takeIf { it > 0L }
+        // 直接 seek 到 duration 会被 ExoPlayer 判为已结束并立刻切歌，末尾留一点余量。
+        val upper = duration?.let { (it - SeekEndGuardMs).coerceAtLeast(0L) } ?: Long.MAX_VALUE
+        val target = positionMs.coerceIn(0L, upper)
+        markExternalSeek(target)
+        p.seekTo(target)
+        // seek 后立即把真实目标位置回传给 UI，进度条不再等下一次 400ms 采样。
+        _state.update {
+            it.copy(
+                positionMs = target,
+                positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            )
+        }
     }
 
     fun cyclePlayMode() {
@@ -824,8 +844,6 @@ object PlaybackController {
 
     fun setVolume(volume: Float) {
         val v = volume.coerceIn(0f, 1f)
-        fadeJob?.cancel()
-        uiPausePending = false
         player?.volume = v
         _state.update { it.copy(volume = v) }
     }
@@ -957,13 +975,13 @@ object PlaybackController {
             }
 
             lyricLoadJob = scope.launch {
-                val result = withContext(Dispatchers.IO) {
+                val result = StreamApi.cachedLyric(song) ?: withContext(Dispatchers.IO) {
                     if (song.isLocal) {
                         LocalLyrics.read(HyperApp.instance, song)
                     } else {
                         CloudTags.lyric(HyperApp.instance, song.remotePath)
                     }
-                }
+                }?.also { StreamApi.cacheLyric(song, it) }
                 liveLyricLines = result?.let {
                     buildLyrics(it.lyric, it.translation, dropEmptyLines = settings.dropEmptyLyricLines)
                 } ?: emptyList()
