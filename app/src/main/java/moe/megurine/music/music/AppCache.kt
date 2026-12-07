@@ -2,6 +2,7 @@ package moe.megurine.music.music
 
 import android.content.Context
 import java.io.File
+import org.json.JSONObject
 
 object AppCache {
 
@@ -29,6 +30,15 @@ object AppCache {
     }
 
     fun maxBytes(context: Context): Long = maxCacheMb(context) * 1024L * 1024L
+
+    fun exportSettingsJson(context: Context): JSONObject =
+        JSONObject().put(KEY_MAX_CACHE_MB, maxCacheMb(context))
+
+    fun importSettingsJson(context: Context, json: JSONObject?) {
+        if (json == null || !json.has(KEY_MAX_CACHE_MB)) return
+        setMaxCacheMb(context, json.optInt(KEY_MAX_CACHE_MB, DEFAULT_MAX_CACHE_MB))
+        MediaCache.reloadForNewLimit(context)
+    }
 
     internal const val MEDIA_DIR = "hyper_media_cache"
     internal const val COVER_DIR = "cover_cache"
