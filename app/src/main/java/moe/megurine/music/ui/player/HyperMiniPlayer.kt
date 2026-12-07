@@ -16,7 +16,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -66,11 +65,9 @@ import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.GlassCapsule
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -83,6 +80,7 @@ val MiniPlayerToNavBarSpacing = 8.dp
 val BottomBarAreaHeight = MiniPlayerHeight + BottomDockInset
 
 private const val SwipeCommitFraction = 0.20f
+private const val MiniPlayerPlaceholderIconFraction = 0.56f
 
 private val MiniPlayerStartInset = 14.dp
 private val SwipeRebound = spring<Float>(
@@ -308,10 +306,6 @@ internal fun MiniPlayerBarContent(
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
                 .clip(RoundedCornerShape(coverShapeCorner))
-
-                .then(
-                    if (coverFlipEnabled && track.hasSong) Modifier else Modifier.coverPlaceholder(),
-                )
                 .onGloballyPositioned { coords ->
 
                     if (interactive && !sheet.isDragging &&
@@ -322,29 +316,21 @@ internal fun MiniPlayerBarContent(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (track.hasSong) {
-                FlippingCover(
-                    url = track.coverUrlSmall ?: track.coverUrl,
-                    enabled = coverFlipEnabled,
+            FlippingCover(
+                url = track.coverUrlSmall ?: track.coverUrl,
+                enabled = coverFlipEnabled,
 
-                    spin = coverRotate && coverCircular && !immersiveCover,
-                    direction = state.playback.trackChangeDirection,
-                    circular = coverCircular,
-                    corner = coverShapeCorner,
-                    contentDescription = track.title,
-                    maxSize = CoverSize.SMALL.decode,
+                spin = coverRotate && coverCircular && !immersiveCover,
+                direction = state.playback.trackChangeDirection,
+                circular = coverCircular,
+                corner = coverShapeCorner,
+                contentDescription = track.title,
+                maxSize = CoverSize.SMALL.decode,
 
-                    shape = RoundedCornerShape(coverShapeCorner),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(SymbolWeights.Demibold),
-                    contentDescription = null,
-                    modifier = Modifier.size(miniSize * 0.56f),
-                    tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
-                )
-            }
+                shape = RoundedCornerShape(coverShapeCorner),
+                placeholderIconFraction = MiniPlayerPlaceholderIconFraction,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         Spacer(Modifier.width(10.dp))
@@ -476,7 +462,3 @@ private fun MiniPlayerControl(
         }
     }
 }
-
-@Composable
-private fun Modifier.coverPlaceholder(): Modifier = this
-    .background(MiuixTheme.colorScheme.secondaryContainer)
