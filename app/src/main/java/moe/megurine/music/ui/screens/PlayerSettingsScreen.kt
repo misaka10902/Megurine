@@ -410,7 +410,6 @@ fun PlayInterfaceSettingsScreen(
                     }
                     SwitchPreference(
                         title = "歌曲列表隐藏时长数据",
-                        summary = "此设置对JOOX和云端歌曲无效",
                         checked = settings.hideSongDuration,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)

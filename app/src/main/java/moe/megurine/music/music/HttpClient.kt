@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,6 +43,22 @@ internal object HttpClient {
                 .writeTimeout(writeMs.toLong(), TimeUnit.MILLISECONDS)
                 .build()
         }
+
+    /**
+     * 封面专用客户端：OkHttp 默认每主机并发 5（列表一屏几十张只能排 6 轮），
+     * 单独放到 16，避免列表缩略图排队把播放页大图也堵在后面。
+     */
+    private val imageClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 64
+                    maxRequestsPerHost = 16
+                },
+            )
+            .connectionPool(ConnectionPool(32, 5L, TimeUnit.MINUTES))
+            .build()
+    }
 
     private fun mediaTypeOf(headers: Map<String, String>): MediaType? =
         headers.entries
@@ -100,6 +117,23 @@ internal object HttpClient {
         headers: Map<String, String> = emptyMap(),
     ): ByteArray? = execute(url, "GET", connectMs, readMs, headers, onError = null) { response ->
         response.body()?.bytes()
+    }
+
+    /** 图片下载：走封面专用客户端，单主机并发更高。 */
+    fun imageBytes(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): ByteArray? {
+        if (url.isBlank()) return null
+        return try {
+            val builder = Request.Builder().url(url).get()
+            headers.forEach { (k, v) -> builder.header(k, v) }
+            imageClient.newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) response.body()?.bytes() else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun downloadTo(

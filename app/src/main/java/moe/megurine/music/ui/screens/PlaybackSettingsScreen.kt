@@ -140,7 +140,7 @@ fun PlaybackSettingsScreen(
                     val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
                     SliderPreference(
                         title = "缓冲等待时间",
-                        summary = "缓冲超过设定时长时，自动播放下一首",
+                        summary = "超过设定时长时，选取其他音源或播放下一首",
                         value = waitOptions.indexOf(musicSettings.bufferWaitSeconds)
                             .coerceAtLeast(0)
                             .toFloat(),
