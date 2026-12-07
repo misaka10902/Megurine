@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,13 +119,18 @@ import moe.megurine.music.music.LocalLyrics
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
+import moe.megurine.music.music.MusicFreePlugin
+import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.buildLyrics
 import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
-import moe.megurine.music.ui.components.SheetCardAlpha
+import moe.megurine.music.ui.components.AppEntry
+import moe.megurine.music.ui.components.AppIconSize
 import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.SheetCard
+import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.components.SheetHeader
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.screens.LyricsSettingsRows
@@ -144,12 +150,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Audio
 import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Translate
@@ -252,17 +262,18 @@ fun HyperPlayerPageContent(
 
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
+    var showSourceSwitch by remember { mutableStateOf(false) }
 
     val radioActive = radio.active || state.playback.radio
     val lyricSong = state.playback.song
 
-    val biliLyricsAllowed = MusicLibrary.settings.value.biliLyrics
-    val cachedLyrics = remember(lyricSong?.id, radioActive, biliLyricsAllowed) {
+    val dropEmptyLyricLines = settings.dropEmptyLyricLines
+    val cachedLyrics = remember(lyricSong?.id, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
-        if (!radioActive && song != null && !song.isLocal && !song.isCloud &&
-            (!song.isBili || biliLyricsAllowed)
-        ) {
-            StreamApi.cachedLyric(song)?.let { buildLyrics(it.lyric, it.translation, it.roman) }
+        if (!radioActive && song != null && !song.isLocal && !song.isCloud) {
+            StreamApi.cachedLyric(song)?.let {
+                buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
+            }
         } else null
     }
 
@@ -271,7 +282,7 @@ fun HyperPlayerPageContent(
 
     val lyricFetching = remember { mutableStateOf(false) }
     val currentSongId = lyricSong?.id.orEmpty()
-    LaunchedEffect(currentSongId, radioActive, biliLyricsAllowed) {
+    LaunchedEffect(currentSongId, radioActive, dropEmptyLyricLines) {
         if (radioActive) {
             loadedLyrics.value = emptyList()
             loadedSongId.value = ""
@@ -285,16 +296,11 @@ fun HyperPlayerPageContent(
             lyricFetching.value = false
             return@LaunchedEffect
         }
-        if (song.isBili && !biliLyricsAllowed) {
-            loadedLyrics.value = emptyList()
-            loadedSongId.value = song.id
-            lyricFetching.value = false
-            return@LaunchedEffect
-        }
-
         if (!song.isCloud) {
             StreamApi.cachedLyric(song)?.let {
-                loadedLyrics.value = buildLyrics(it.lyric, it.translation, it.roman)
+                loadedLyrics.value = buildLyrics(
+                    it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines,
+                )
                 loadedSongId.value = song.id
                 lyricFetching.value = false
                 return@LaunchedEffect
@@ -313,8 +319,9 @@ fun HyperPlayerPageContent(
         }
 
         if (state.playback.song?.id == song.id) {
-            loadedLyrics.value = data?.let { buildLyrics(it.lyric, it.translation, it.roman) }
-                ?: emptyList()
+            loadedLyrics.value = data?.let {
+                buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
+            } ?: emptyList()
             loadedSongId.value = song.id
             lyricFetching.value = false
         }
@@ -365,7 +372,7 @@ fun HyperPlayerPageContent(
         if (!fetchingOnline) {
             fetchingOnline = true
             scope.launch {
-                val match = runCatching { ListenMoeController.findNeteaseMatch() }.getOrNull()
+                val match = runCatching { ListenMoeController.findSourceMatch() }.getOrNull()
                 fetchingOnline = false
                 if (match != null) {
                     val startAt = ListenMoeController.positionMs()
@@ -464,6 +471,7 @@ fun HyperPlayerPageContent(
                 lyricIndex = shownIndex,
                 lyricsLoading = lyricsLoading,
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenSourceSwitch = { showSourceSwitch = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -491,6 +499,7 @@ fun HyperPlayerPageContent(
                 lyricIndex = shownIndex,
                 lyricsLoading = lyricsLoading,
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenSourceSwitch = { showSourceSwitch = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -521,6 +530,7 @@ fun HyperPlayerPageContent(
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenSourceSwitch = { showSourceSwitch = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -550,6 +560,7 @@ fun HyperPlayerPageContent(
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
                 onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenSourceSwitch = { showSourceSwitch = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -590,6 +601,77 @@ fun HyperPlayerPageContent(
                 )
             }
         }
+
+        SourceSwitchSheet(
+            visible = showSourceSwitch,
+            currentPluginId = state.playback.song?.let { StreamApi.streamPluginId(it) },
+            onDismiss = { showSourceSwitch = false },
+            onPick = { plugin ->
+                showSourceSwitch = false
+                val target = state.playback.song
+                if (target != null) {
+                    scope.launch {
+                        val matched = withContext(Dispatchers.IO) {
+                            runCatching { StreamApi.matchInPlugin(plugin.id, target) }.getOrNull()
+                        }
+                        if (matched != null) {
+                            // 只改取链顺序并就地重载：保留原队列与原元数据，避免换源后一路偏移
+                            StreamApi.setPreferredSource(target.id, plugin.id)
+                            PlaybackController.reloadCurrent()
+                        } else {
+                            Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** 「切换音源」面板：只列内置五家音源，当前取链音源用主题色 + 对号标注。 */
+@Composable
+private fun SourceSwitchSheet(
+    visible: Boolean,
+    currentPluginId: String?,
+    onDismiss: () -> Unit,
+    onPick: (MusicFreePlugin) -> Unit,
+) {
+    val plugins = MusicFreePluginStore.primaryPlugins()
+    HyperSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        bodyScroll = true,
+    ) {
+        SheetHeader("切换音源", standardTitle = true)
+        SheetCard {
+            plugins.forEach { plugin ->
+                val selected = plugin.id == currentPluginId
+                AppEntry(
+                    icon = MiuixIcons.Symbol.SoundWave.toImageVector(),
+                    text = plugin.name,
+                    iconSize = AppIconSize,
+                    selected = selected,
+                    trailing = if (selected) {
+                        {
+                            Image(
+                                painter = rememberVectorPainter(
+                                    MiuixIcons.Symbol.Ok.toImageVector(SymbolWeights.Max),
+                                ),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = GlassPopupDefaults.ItemIconGap)
+                                    .size(GlassPopupDefaults.ItemTickSize),
+                                colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.primary),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    onPick(plugin)
+                }
+            }
+        }
     }
 }
 
@@ -607,6 +689,7 @@ private fun TabletPlayerUi(
     lyricIndex: Int,
     lyricsLoading: Boolean,
     onToggleFavorite: () -> Unit,
+    onOpenSourceSwitch: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -697,6 +780,7 @@ private fun TabletPlayerUi(
                     track = track,
                     isFavorite = isFavorite,
                     onToggleFavorite = onToggleFavorite,
+                    onOpenSourceSwitch = onOpenSourceSwitch,
                     onOpenQueue = onOpenQueue,
                     onMore = onMore,
                     onOpenSleepTimer = onOpenSleepTimer,
@@ -751,6 +835,7 @@ private fun ImmersivePortraitPlayerUi(
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
+    onOpenSourceSwitch: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1076,6 +1161,7 @@ private fun ImmersivePortraitPlayerUi(
                     track = track,
                     isFavorite = isFavorite,
                     onToggleFavorite = onToggleFavorite,
+                    onOpenSourceSwitch = onOpenSourceSwitch,
                     onOpenQueue = onOpenQueue,
                     onMore = onMore,
                     onOpenSleepTimer = onOpenSleepTimer,
@@ -1369,6 +1455,7 @@ private fun PortraitPlayerUi(
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
+    onOpenSourceSwitch: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1519,6 +1606,7 @@ private fun PortraitPlayerUi(
                 track = track,
                 isFavorite = isFavorite,
                 onToggleFavorite = onToggleFavorite,
+                onOpenSourceSwitch = onOpenSourceSwitch,
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -1555,6 +1643,7 @@ private fun LandscapePlayerUi(
     lyricIndex: Int,
     lyricsLoading: Boolean,
     onToggleFavorite: () -> Unit,
+    onOpenSourceSwitch: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1656,6 +1745,7 @@ private fun LandscapePlayerUi(
                                 track = track,
                                 isFavorite = isFavorite,
                                 onToggleFavorite = onToggleFavorite,
+                                onOpenSourceSwitch = onOpenSourceSwitch,
                                 onOpenQueue = onOpenQueue,
                                 onMore = onMore,
                                 onOpenSleepTimer = onOpenSleepTimer,
@@ -1709,6 +1799,7 @@ private fun PlayerTransport(
     track: PlayerTrack,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
+    onOpenSourceSwitch: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1955,15 +2046,37 @@ private fun PlayerTransport(
                                     onOpenSleepTimer()
                                 },
                             )
-                            FavoriteButton(
-                                isFavorite = isFavorite,
-                                boxSize = fnBox,
-                                enabled = chromeVisible,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onToggleFavorite()
-                                },
-                            )
+                            val onlineSong = state.playback.song
+                            if (onlineSong != null && !onlineSong.isLocal && !onlineSong.isCloud) {
+                                // 只有内置五家的歌曲才能切音源，其他音源一律置灰
+                                val sourceSwitchable = !onlineSong.isNonPrimarySource
+                                PageIconButton(
+                                    imageVector = MiuixIcons.Symbol.Audio.toImageVector(SymbolWeights.Demibold),
+                                    description = "切换音源",
+                                    iconSize = 24.dp,
+                                    tint = if (sourceSwitchable) {
+                                        ControlTintDim
+                                    } else {
+                                        ControlTintDim.copy(alpha = 0.35f)
+                                    },
+                                    boxSize = fnBox,
+                                    enabled = chromeVisible && sourceSwitchable,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        onOpenSourceSwitch()
+                                    },
+                                )
+                            } else {
+                                FavoriteButton(
+                                    isFavorite = isFavorite,
+                                    boxSize = fnBox,
+                                    enabled = chromeVisible,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        onToggleFavorite()
+                                    },
+                                )
+                            }
                             PageIconButton(
                                 imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
                                 description = "播放列表",
@@ -2024,7 +2137,7 @@ private fun RadioActionsRow(
         Spacer(Modifier.width(14.dp))
         PageIconButton(
             imageVector = MiuixIcons.Symbol.Forward.toImageVector(SymbolWeights.Demibold),
-            description = "切换至内置音源",
+            description = "从音源中搜索对应歌曲",
             iconSize = 22.dp,
             tint = if (fetching) ControlTintDim.copy(alpha = 0.35f) else ControlTintDim,
             boxSize = box,

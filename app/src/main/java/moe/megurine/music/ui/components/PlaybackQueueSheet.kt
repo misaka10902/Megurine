@@ -374,7 +374,7 @@ fun PlaybackQueueSheet(
                                             switchingId = item.id
                                             scope.launch {
                                                 val match = runCatching {
-                                                    ListenMoeController.findNeteaseMatch(item)
+                                                    ListenMoeController.findSourceMatch(item)
                                                 }.getOrNull()
                                                 switchingId = null
                                                 if (match != null) {
@@ -613,7 +613,7 @@ private fun QueueRow(
                 if (onSwitchOnline != null) {
                     QueueRowIcon(
                         icon = MiuixIcons.Symbol.Forward.toImageVector(),
-                        description = "切换至内置音源",
+                        description = "从音源中搜索对应歌曲",
                         onClick = onSwitchOnline,
                     )
                 }

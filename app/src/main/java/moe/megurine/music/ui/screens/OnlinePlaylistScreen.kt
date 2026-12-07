@@ -1,11 +1,13 @@
 package moe.megurine.music.ui.screens
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import moe.megurine.music.ui.effects.ContentFadeMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -124,7 +126,7 @@ fun OnlinePlaylistScreen(
             .getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
-        songs = info.songs
+        songs = info.songs.map { StreamApi.asAuto(it) }
 
         if (fromTrendRanking && info.songs.isNotEmpty()) {
             TrendStore.markRankingSongs(info.songs.map { it.id })
@@ -217,13 +219,20 @@ fun OnlinePlaylistScreen(
             }
         },
         overlay = {
-            AnimatedVisibility(
-                visible = loading,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(240)),
-                modifier = Modifier.align(Alignment.Center),
-            ) {
-                RefreshIndicator(text = "正在加载")
+            // 只做原地淡出：容器尺寸不变，loading 消失时不会向右下角漂移。
+            val loadingAlpha by animateFloatAsState(
+                targetValue = if (loading) 1f else 0f,
+                animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
+                label = "playlistLoadingAlpha",
+            )
+            if (loadingAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer { alpha = loadingAlpha },
+                ) {
+                    RefreshIndicator(text = "正在加载")
+                }
             }
         },
     ) {
@@ -243,6 +252,7 @@ fun OnlinePlaylistScreen(
                         song = song,
                         onClick = { onPlay(songs, index) },
                         onMore = { onMore(song) },
+                        showSourceTag = false,
                         contentPadding = if (columns == 2) {
                             PaddingValues(vertical = 8.dp)
                         } else {

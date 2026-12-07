@@ -324,7 +324,7 @@ internal fun MiniPlayerBarContent(
         ) {
             if (track.hasSong) {
                 FlippingCover(
-                    url = track.coverUrl,
+                    url = track.coverUrlSmall ?: track.coverUrl,
                     enabled = coverFlipEnabled,
 
                     spin = coverRotate && coverCircular && !immersiveCover,
@@ -332,7 +332,7 @@ internal fun MiniPlayerBarContent(
                     circular = coverCircular,
                     corner = coverShapeCorner,
                     contentDescription = track.title,
-                    maxSize = CoverSize.LARGE.decode,
+                    maxSize = CoverSize.SMALL.decode,
 
                     shape = RoundedCornerShape(coverShapeCorner),
                     modifier = Modifier.fillMaxSize(),

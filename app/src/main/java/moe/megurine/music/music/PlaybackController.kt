@@ -149,6 +149,16 @@ object PlaybackController {
                 }
                 return
             }
+            if (_state.value.song?.isAutoSource == true) {
+                scope.launch {
+                    delay(600)
+                    val p = player ?: return@launch
+                    if (radioActive || !p.playWhenReady) return@launch
+                    val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
+                    switchAutoSourceOrNext(p, resumeAt)
+                }
+                return
+            }
 
             scope.launch {
                 delay(1_000)
@@ -389,6 +399,14 @@ object PlaybackController {
         val limitMs = MusicLibrary.settings.value.bufferWaitSeconds * 1_000L
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
+            if (song.isAutoSource) {
+                if (switchAutoSourceOrNext(p, p.currentPosition)) {
+                    bufferWatchSongId = song.id
+                    bufferWatchStartMs = SystemClock.elapsedRealtime()
+                    bufferWatchFired = false
+                }
+                return
+            }
             if (bufferWatchSongHasPlayed) {
 
                 invalidateCurrentCache(p)
@@ -398,6 +416,24 @@ object PlaybackController {
                 skipAfterBufferTimeout()
             }
         }
+    }
+
+    /** 返回 true 表示已切换到下一个音源并重新开始等待；false 表示已跳到下一首。 */
+    private fun switchAutoSourceOrNext(p: Player, resumeAt: Long): Boolean {
+        val song = _state.value.song ?: return false
+        if (!song.isAutoSource) return false
+        val advanced = StreamApi.advanceAutoSource(song.id, currentBr)
+        invalidateCurrentCache(p)
+        markExternalSeek(resumeAt)
+        if (!advanced) {
+            skipAfterBufferTimeout()
+            return false
+        }
+        p.seekTo(resumeAt.coerceAtLeast(0L))
+        p.prepare()
+        p.play()
+        sync()
+        return true
     }
 
     private fun skipAfterBufferTimeout() {
@@ -511,7 +547,9 @@ object PlaybackController {
         if (next !in queue.indices) return
         val song = queue[next]
         if (song.isLocal || song.isCloud) return
-        scope.launch { StreamApi.prefetch(song, currentBr) }
+        scope.launch {
+            StreamApi.prefetch(song, currentBr)
+        }
     }
 
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
@@ -528,6 +566,7 @@ object PlaybackController {
             )
         }
         MusicLibrary.addHistory(songs[index])
+        scope.launch { val _ = StreamApi.warmShareUrl(songs[index]) }
 
         lastSyncedIndex = -1
         trackDirection = 1
@@ -925,7 +964,9 @@ object PlaybackController {
                         CloudTags.lyric(HyperApp.instance, song.remotePath)
                     }
                 }
-                liveLyricLines = result?.let { buildLyrics(it.lyric, it.translation) } ?: emptyList()
+                liveLyricLines = result?.let {
+                    buildLyrics(it.lyric, it.translation, dropEmptyLines = settings.dropEmptyLyricLines)
+                } ?: emptyList()
                 publishCurrentLyric()
             }
             return
@@ -937,7 +978,9 @@ object PlaybackController {
         }
         lyricLoadJob = scope.launch {
             val result = runCatching { StreamApi.fullLyric(song) }.getOrNull()
-            liveLyricLines = result?.let { buildLyrics(it.lyric, it.translation) } ?: emptyList()
+            liveLyricLines = result?.let {
+                buildLyrics(it.lyric, it.translation, dropEmptyLines = settings.dropEmptyLyricLines)
+            } ?: emptyList()
             publishCurrentLyric()
         }
     }
@@ -982,7 +1025,14 @@ object PlaybackController {
         val uri: String = when {
             song.isCloud -> WebDavApi.streamUrl(song)
             song.isLocal -> song.localUri
-            else -> StreamApi.streamEndpoint(song.id, if (song.isBili) 999 else br, song.source)
+            else -> StreamApi.streamEndpoint(
+                song.id,
+                br,
+                song.source,
+                title = song.name,
+                artist = song.artistText,
+                album = song.album,
+            )
         }
         val artwork: Uri? = when {
             song.cover.isBlank() -> if (song.isLocal) {
