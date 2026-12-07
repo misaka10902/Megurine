@@ -5,7 +5,7 @@
   <img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150">
 </picture>
 
-![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc04-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
+![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc05-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
