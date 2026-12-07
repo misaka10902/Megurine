@@ -1,5 +1,6 @@
 package moe.megurine.music.ui.player
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -22,11 +23,6 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -63,6 +59,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -116,7 +113,6 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
 
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 
-/** 逐字时钟与播放器采样偏差超过该值时直接重锚（seek / 切歌 / 长时间卡顿）。 */
 private const val WORD_CLOCK_RESYNC_MS = 260f
 
 private const val LYRIC_RETURN_SCROLL_MS = 640
@@ -136,14 +132,11 @@ fun HyperLyricsView(
 ) {
     val settings by MusicLibrary.settings.collectAsState()
     val playback by PlaybackController.state.collectAsState()
-    // 播放位置每 400ms 变一次，直接读 playback 会让整个歌词列表跟着重组；
-    // 只订阅变化很少的派生值（Melox 也是把位置单独放进 clock，不参与行组合）。
     val isPlaying by remember { derivedStateOf { playback.isPlaying } }
     val songId by remember { derivedStateOf { playback.song?.id } }
     val pausedPositionMs by remember { derivedStateOf { playback.positionMs } }
     val baseFontSize = settings.lyricFontSize
 
-    // 逐字歌词（TTML / enhanced LRC）只对当前行做进度着色，其余行保持静态。
     val hasWordLyrics = remember(lines) { lines.any { it.words.isNotEmpty() } }
     val wordClock = remember(lines) { mutableFloatStateOf(0f) }
     LaunchedEffect(hasWordLyrics, isPlaying) {
@@ -152,9 +145,6 @@ fun HyperLyricsView(
     }
     LaunchedEffect(hasWordLyrics, isPlaying, songId) {
         if (!hasWordLyrics || !isPlaying) return@LaunchedEffect
-        // 逐字时钟按帧间隔单调推进（与 Melox 的 LyricPlaybackClock 同思路）：
-        // 播放器每 400ms 的采样只用于发现「seek/切歌」这种大跳变，
-        // 其余时间不做比例拉扯，否则采样噪声会让整个行一直前后微抖。
         var clock = PlaybackController.state.value.positionMs.toFloat()
         var lastFrame = 0L
         while (true) {
@@ -179,7 +169,6 @@ fun HyperLyricsView(
                     if (abs(gap) > WORD_CLOCK_RESYNC_MS) {
                         sampled
                     } else {
-                        // 极小比例纠偏：既跟得上长时漂移，又不会每帧来回晃。
                         advanced + gap * 0.01f
                     }
                 }
@@ -193,6 +182,12 @@ fun HyperLyricsView(
     )
 
     val motion = remember(lines) { LyricRowMotion() }
+    val translationMotion = remember(lines) { LyricTranslationMotion(showTranslation) }
+    LaunchedEffect(lines, showTranslation) {
+        if (lines.any { it.translation.isNotBlank() || it.roman.isNotBlank() }) {
+            translationMotion.transitionTo(showTranslation)
+        }
+    }
 
     var isUserBrowsing by remember(lines) { mutableStateOf(false) }
     var positioned by remember(lines) { mutableStateOf(false) }
@@ -215,9 +210,6 @@ fun HyperLyricsView(
         derivedStateOf { listState.isScrollInProgress && !scrollInCode.value }
     }
 
-    // 后台播放很久再回前台：位置已经跳出去很远，而 LazyColumn 还停在离开时的
-    // 滚动位置与留白上（视口里只剩 padding），看起来就是一片空白。
-    // 回到前台强制无动画重新落位一次，不等动画、也不做逐行过渡。
     val lifecycleOwner = LocalContext.current as? androidx.lifecycle.LifecycleOwner
     var resumeTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -290,7 +282,6 @@ fun HyperLyricsView(
         var placementCommitted = false
 
         if (instantReanchor) {
-            // 回前台：丢掉旧留白与旧位移，直接落到当前行，后面统一走 scrollToItem 的落位路径。
             retainedTravelPx = 0f
             isUserBrowsing = false
             if (positioned && revealAlpha.value < 1f) revealAlpha.snapTo(1f)
@@ -534,7 +525,7 @@ fun HyperLyricsView(
                         line = lines[i],
                         distance = abs(i - currentIndex),
                         isCurrent = i == currentIndex,
-                        showTranslation = showTranslation,
+                        translationMotion = translationMotion,
                         centered = centered,
                         baseFontSize = baseFontSize,
                         blurEnabled = blurEnabled,
@@ -559,7 +550,7 @@ private fun LyricRow(
     line: LyricLine,
     distance: Int,
     isCurrent: Boolean,
-    showTranslation: Boolean,
+    translationMotion: LyricTranslationMotion,
     centered: Boolean,
     baseFontSize: Float,
     blurEnabled: Boolean,
@@ -575,10 +566,13 @@ private fun LyricRow(
     } else {
         line.translation
     }
-    val hasTranslation = showTranslation && secondary.isNotBlank()
+    val hasSecondary = secondary.isNotBlank() && line.text.isNotBlank()
+    val secondaryExpansion = if (hasSecondary) translationMotion.expansion.value else 0f
+    val secondaryOpacity = if (hasSecondary) translationMotion.opacity.value else 0f
+    val lyricFontScale = baseFontSize / LYRIC_PRIMARY_FONT_SIZE_SP
 
     val targetAlpha = if (isCurrent) 1f else when (distance) {
-        1 -> 0.58f
+        1 -> LyricRowRestingAlpha
         2 -> 0.44f
         else -> 0.30f
     }
@@ -612,6 +606,16 @@ private fun LyricRow(
     )
     var mainLayout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
     var secondaryLayout by remember(secondary) { mutableStateOf<TextLayoutResult?>(null) }
+    val density = LocalDensity.current
+    val secondaryGapPx = with(density) { LYRIC_TRANSLATION_GAP_DP.dp.roundToPx() }
+
+    val liftStrength = if (isCurrent) {
+        1f
+    } else {
+        ((alpha - LyricRowRestingAlpha) / (1f - LyricRowRestingAlpha)).coerceIn(0f, 1f)
+    }
+    val drawsWords = wordByWord && line.words.isNotEmpty() && mainLayout != null &&
+        (isCurrent || alpha > LyricRowRestingAlpha + 0.002f)
 
     Column(
         modifier = Modifier
@@ -624,14 +628,18 @@ private fun LyricRow(
             ) {
                 if (isCurrent) onDismiss?.invoke() else onSeek(line.timeMs)
             }
-            .padding(vertical = 12.dp)
-            .then(if (blurEnabled) Modifier.blur(blurDp) else Modifier),
+            .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp)
+            .then(
+                if (blurEnabled) {
+                    Modifier.blur(blurDp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         if (line.text.isNotBlank()) {
-            if (wordByWord && isCurrent && line.words.isNotEmpty() && mainLayout != null) {
+            if (drawsWords) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    // 这层只负责测量与占位：真正绘制全部由下面的 Canvas 一次完成，
-                    // 叠两层同文本会在上抬时出现重影。
                     Text(
                         text = line.text,
                         modifier = Modifier
@@ -650,6 +658,8 @@ private fun LyricRow(
                         position = wordPosition,
                         color = PlayerPagePalette.primary,
                         rowAlpha = alpha,
+                        focused = isCurrent,
+                        liftStrength = liftStrength,
                         alignFraction = alignFraction,
                         fontSizePx = with(LocalDensity.current) { fontSize.toPx() },
                         modifier = Modifier.fillMaxWidth(),
@@ -672,49 +682,44 @@ private fun LyricRow(
         } else {
             Spacer(Modifier.height(10.dp))
         }
-        AnimatedVisibility(
-            visible = hasTranslation && line.text.isNotBlank(),
-            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                expandVertically(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Top,
-                ),
-            exit = fadeOut(tween(160, easing = LinearOutSlowInEasing)) +
-                shrinkVertically(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Top,
-                ),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = secondary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animatedTextAlignment(secondaryLayout, alignFraction),
-                    color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
-                    fontSize = translationSize,
-                    fontWeight = translationWeight,
-                    textAlign = TextAlign.Start,
-                    lineHeight = translationLineHeight,
-                    onTextLayout = { secondaryLayout = it },
-                )
-            }
+        if (hasSecondary) {
+            Text(
+                text = secondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                        val height = ((placeable.height + secondaryGapPx) * secondaryExpansion)
+                            .roundToInt()
+                        layout(placeable.width, height.coerceIn(0, constraints.maxHeight)) {
+                            placeable.place(0, secondaryGapPx)
+                        }
+                    }
+                    .animatedTextAlignment(secondaryLayout, alignFraction)
+                    .graphicsLayer { this.alpha = secondaryOpacity }
+                    .then(
+                        if (secondaryOpacity == 0f) {
+                            Modifier.clearAndSetSemantics { }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                fontSize = translationSize,
+                fontWeight = translationWeight,
+                textAlign = TextAlign.Start,
+                lineHeight = translationLineHeight,
+                onTextLayout = { secondaryLayout = it },
+            )
         }
     }
 }
 
-// ----------------------------------------------------------------------------
-// 逐字歌词：照 Melox —— 整行只栅格化一次，再按字切片绘制。
-// 全程只有这一层绘制源（不再叠一层未唱的 Text），所以字上抬时不会出现重影。
-// 进度用「时间 → 行内像素距离」连续映射，字的揭示 / 上抬 / 缩放脉冲都由它驱动，
-// 不再按字数累加，也就不会一次跳好几个字。
-// ----------------------------------------------------------------------------
-
 private const val LyricFloatMaxOffsetPx = 4f
 
-/** 未唱部分的相对透明度（相对当前行 alpha），沿用原来的观感。 */
 private const val LyricInactiveAlpha = 0.55f
+
+private const val LyricRowRestingAlpha = 0.58f
 
 private data class WordSpan(
     val startTimeMs: Long,
@@ -782,11 +787,8 @@ private class WordRaster(val image: ImageBitmap, val padding: Int) {
         return LyricRasterSlice(IntOffset(start, sliceTop), IntSize(end - start, sliceBottom - sliceTop))
     }
 
-    /** 浮点平移绘制：整像素取整会让上抬变成一格一格的阶梯（看起来就是抖）。 */
     fun draw(scope: DrawScope, x: Float, y: Float, slice: LyricRasterSlice, alpha: Float) {
         with(scope) {
-            // drawImage 会把 slice 直接贴到当前平移原点，原点就是目标位置；
-            // 再叠加 slice.offset 会把自己的坐标多平移一遍（逐字时字距翻倍、整行时整行右移）。
             translate(x, y) {
                 drawImage(
                     image = image,
@@ -823,7 +825,6 @@ private fun prepareWordRaster(
     return WordRaster(image, padding)
 }
 
-/** 把一行逐字歌词整理成「时间 → 行内像素距离」的连续映射。 */
 private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): List<WordLine> {
     if (words.isEmpty() || layout.lineCount == 0) return emptyList()
     val lineCount = layout.lineCount
@@ -864,8 +865,6 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
         val line = layout.getLineForOffset(index)
         val visibleEnd = layout.getLineEnd(line, visibleEnd = true)
         val left = layout.getHorizontalPosition(index, true)
-        // 软换行处 index + 1 已经属于下一行，取到的坐标会退回到下一行行首，
-        // 若直接当右边界会把该行最后一个字算成零宽、整字在逐字路径里被丢弃（吞字）。
         val lineRight = layout.getLineRight(line)
         val nextOnSameLine = index + 1 <= visibleEnd && layout.getLineForOffset(index + 1) == line
         val right = if (nextOnSameLine) {
@@ -931,7 +930,6 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
     }
 }
 
-/** 与 Melox 的 lyricWordEffects 一致：只有中文或每字超过 200ms 才启用缩放脉冲。 */
 private fun lyricWordIsAnimated(text: String, durationMs: Long, charCount: Int): Boolean {
     if (durationMs < 1_000L) return false
     val visible = text.filterNot { it.isWhitespace() || it.code.isPunctuationCode() }
@@ -958,6 +956,8 @@ private fun WordRevealCanvas(
     position: () -> Float,
     color: Color,
     rowAlpha: Float,
+    focused: Boolean,
+    liftStrength: Float,
     alignFraction: androidx.compose.runtime.State<Float>,
     fontSizePx: Float,
     modifier: Modifier = Modifier,
@@ -982,6 +982,8 @@ private fun WordRevealCanvas(
             positionMs = position(),
             color = color,
             rowAlpha = rowAlpha,
+            focused = focused,
+            liftStrength = liftStrength,
             alignFraction = alignFraction.value,
             fontSizePx = fontSizePx,
         )
@@ -995,6 +997,8 @@ private fun DrawScope.drawWordReveal(
     positionMs: Float,
     color: Color,
     rowAlpha: Float,
+    focused: Boolean,
+    liftStrength: Float,
     alignFraction: Float,
     fontSizePx: Float,
 ) {
@@ -1002,7 +1006,8 @@ private fun DrawScope.drawWordReveal(
     val effectScale = (fontSizePx / 72f).coerceAtLeast(0f)
     val fadeWidthPx = fontSizePx.coerceIn(1f, 36f)
     val activeAlpha = rowAlpha
-    val inactiveAlpha = rowAlpha * LyricInactiveAlpha
+    val inactiveAlpha = if (focused) LyricInactiveAlpha else rowAlpha
+    val motionStrength = liftStrength.coerceIn(0f, 1f)
     val canvasWidth = size.width
 
     for (line in lines) {
@@ -1012,9 +1017,8 @@ private fun DrawScope.drawWordReveal(
         val fade = lyricFadeBounds(line.left, line.right, distance, fadeWidthPx)
 
         withTransform({ translate(left = alignOffset) }) {
-            val raisedY = -LyricFloatMaxOffsetPx * effectScale
+            val raisedY = -LyricFloatMaxOffsetPx * effectScale * motionStrength
             if (raster == null) {
-                // 栅格化失败（超大尺寸）时退回按行裁剪，至少保持行内连续。
                 val right = fade.endX.coerceIn(line.left, line.right)
                 if (right > line.left) {
                     clipRect(0f, 0f, right, layout.size.height.toFloat()) {
@@ -1029,14 +1033,12 @@ private fun DrawScope.drawWordReveal(
                 return@withTransform
             }
             if (fade.endX <= line.left) {
-                // 整行还没开始：原位、未唱透明度，不需要渐变蒙版。
                 raster.slice(line.left, line.top, line.right, line.bottom)?.let { slice ->
                     raster.draw(this, line.left, line.top, slice, inactiveAlpha)
                 }
                 return@withTransform
             }
             if (fade.startX >= line.right) {
-                // 整行已经唱完：一次画完整行，统一上抬。
                 raster.slice(line.left, line.top, line.right, line.bottom)?.let { slice ->
                     raster.draw(this, line.left, line.top + raisedY, slice, activeAlpha)
                 }
@@ -1048,7 +1050,7 @@ private fun DrawScope.drawWordReveal(
                 canvas.saveLayer(Rect(0f, layerTop, canvasWidth, layerBottom), Paint())
                 for (glyph in line.glyphs) {
                     val reveal = lyricGlyphRevealProgress(glyph.left, glyph.right, fade)
-                    val lift = lyricRevealFloatOffset(reveal) * effectScale
+                    val lift = lyricRevealFloatOffset(reveal) * effectScale * motionStrength
                     val glyphScale = if (glyph.scaleEnabled && glyph.pulseAmplitude > 0f &&
                         reveal > 0f && reveal < 1f
                     ) {
@@ -1074,7 +1076,6 @@ private fun DrawScope.drawWordReveal(
                         raster.draw(this, glyph.left, glyph.top + lift, slice, 1f)
                     }
                 }
-                // 水平渐变蒙版：左（已唱）到右（未唱）连续过渡，边界不再是硬切。
                 drawRect(
                     brush = inlineFadeBrush(fade, activeAlpha, inactiveAlpha, canvasWidth),
                     topLeft = Offset(0f, layerTop),
@@ -1108,7 +1109,6 @@ private fun inlineFadeBrush(
     )
 }
 
-/** 一个字的缩放脉冲值（0→1→0），与 Melox 的 PreparedLyricGlyphPulse 一致。 */
 private fun glyphPulse(positionMs: Float, glyph: WordGlyph): Float {
     val duration = characterPulseDuration(glyph.wordEndMs - glyph.wordStartMs, glyph.charCount)
     if (duration <= 0f) return if (positionMs >= glyph.wordStartMs) 1f else 0f
@@ -1125,7 +1125,6 @@ private fun glyphPulse(positionMs: Float, glyph: WordGlyph): Float {
 
 private data class LyricFadeBounds(val startX: Float, val endX: Float)
 
-/** 与 Melox 的 lyricFadeBounds 一致：不透明边界落在当前位置，尾部按 fadeWidth 展开。 */
 private fun lyricFadeBounds(minX: Float, maxX: Float, pixelPosition: Float, fadeWidthPx: Float): LyricFadeBounds {
     val width = maxX - minX
     if (width <= 0f) return LyricFadeBounds(minX, minX)
@@ -1138,7 +1137,6 @@ private fun lyricFadeBounds(minX: Float, maxX: Float, pixelPosition: Float, fade
     )
 }
 
-/** 一个字的揭示进度：不透明边界越过字的右端才算完全揭示。 */
 private fun lyricGlyphRevealProgress(left: Float, right: Float, fade: LyricFadeBounds): Float {
     val width = (right - left).coerceAtLeast(0f)
     val fadeWidth = (fade.endX - fade.startX).coerceAtLeast(0f)
@@ -1202,4 +1200,3 @@ private fun Modifier.animatedTextAlignment(
         }
     }
 }
-
