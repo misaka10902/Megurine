@@ -44,10 +44,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.megurine.music.music.MusicFreePlugin
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicFreeRuntime
@@ -349,21 +355,42 @@ fun SourceSettingsScreen(
         busy = importing,
         backdrop = popupBackdrop,
         onDismiss = { showImport = false },
-        onLoad = { url ->
-            if (url.isBlank()) {
+        onLoad = { raw ->
+            val urls = raw.split(SourceUrlSeparator).filter { it.isNotBlank() }
+            if (urls.isEmpty()) {
                 toast("请输入仓库地址")
             } else {
                 scope.launch {
                     importing = true
+                    val tally = ImportTally()
                     try {
-                        val body = MusicFreeRuntime.fetchScript(url)
-                        val imported = body
-                            ?.let { withContext(Dispatchers.IO) { parseAndInstallRepository(it) } }
-                            ?: 0
-                        if (imported > 0) {
-                            MusicFreeRuntime.reloadAll()
-                            toast("已导入 $imported 个音源")
+                        val deadline = System.currentTimeMillis() + SourceImportBudgetMs
+                        for (url in urls) {
+                            if (System.currentTimeMillis() >= deadline) {
+                                tally.fail()
+                                continue
+                            }
+                            try {
+                                val handled = withTimeoutOrNull(SourceImportItemTimeoutMs) {
+                                    importSource(url, tally)
+                                }
+                                if (handled != true) tally.fail()
+                            } catch (e: Throwable) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                tally.fail()
+                            }
+                        }
+                        if (tally.installed > 0) {
                             showImport = false
+                            toast(
+                                if (tally.failed > 0) {
+                                    "已导入 ${tally.installed} 个音源，${tally.failed} 个导入失败"
+                                } else {
+                                    "已导入 ${tally.installed} 个音源"
+                                }
+                            )
+                            importing = false
+                            MusicFreeRuntime.reloadAll()
                         } else {
                             toast("未找到可用音源")
                         }
@@ -563,39 +590,107 @@ private fun formatPluginTime(time: Long): String {
     return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(date)
 }
 
-private suspend fun parseAndInstallRepository(body: String): Int {
-    val text = body.trim()
-    if (text.startsWith("{")) {
-        val root = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return 0
-        var count = 0
-        val keys = listOf("plugins", "sites", "sources", "data")
-        for (key in keys) {
-            val arr = root.optJSONArray(key) ?: continue
-            count += installFromArray(arr)
-        }
-        root.optJSONObject("musicfree")?.optJSONArray("plugins")?.let { count += installFromArray(it) }
-        return count
+private class ImportTally {
+    var installed = 0
+        private set
+    var failed = 0
+        private set
+
+    fun pass() {
+        installed++
     }
-    if (text.startsWith("[")) {
-        return installFromArray(runCatching { org.json.JSONArray(text) }.getOrNull() ?: return 0)
+
+    fun fail() {
+        failed++
     }
-    val meta = MusicFreeRuntime.probeMeta(text)
-    return if (MusicFreePluginStore.install("repo_plugin", text, displayName = "自定义音源", meta = meta) != null) 1 else 0
 }
 
-private suspend fun installFromArray(arr: org.json.JSONArray): Int {
-    var count = 0
+private const val SourceImportItemTimeoutMs = 90_000L
+private const val SourceImportBudgetMs = 150_000L
+private const val SourceImportConcurrency = 8
+
+private suspend fun importSource(url: String, tally: ImportTally): Boolean {
+    val body = MusicFreeRuntime.fetchScript(url) ?: return false
+    return withContext(Dispatchers.IO) { parseAndInstallRepository(body, url, tally) }
+}
+
+private suspend fun parseAndInstallRepository(body: String, srcUrl: String, tally: ImportTally): Boolean {
+    val text = body.trim()
+    if (text.isEmpty()) return false
+    if (text.startsWith("<")) return false
+    if (text.startsWith("[")) {
+        val arr = runCatching { org.json.JSONArray(text) }.getOrNull() ?: return false
+        installFromArray(arr, tally)
+        return true
+    }
+    if (text.startsWith("{")) {
+        val root = runCatching { org.json.JSONObject(text) }.getOrNull()
+        if (root != null) {
+            val before = tally.installed + tally.failed
+            val keys = listOf("plugins", "sites", "sources", "data")
+            for (key in keys) {
+                val arr = root.optJSONArray(key) ?: continue
+                installFromArray(arr, tally)
+            }
+            root.optJSONObject("musicfree")?.optJSONArray("plugins")?.let { installFromArray(it, tally) }
+            if (tally.installed + tally.failed > before || root.has("plugins")) return true
+        }
+    }
+    val static = MusicFreeRuntime.parseMeta(text)
+    val meta = if (static.name.isBlank()) MusicFreeRuntime.probeMeta(text) else static
+    val name = meta?.name?.trim().orEmpty()
+        .ifBlank { pluginNameFromUrl(srcUrl) }
+        .ifBlank { "自定义音源" }
+    if (MusicFreePluginStore.install("repo_plugin", text, srcUrl, displayName = name, meta = meta) != null) {
+        tally.pass()
+    } else {
+        tally.fail()
+    }
+    return true
+}
+
+private val SourceUrlSeparator = Regex("\\s+")
+
+private fun pluginNameFromUrl(url: String): String {
+    val path = url.substringBefore('#').substringBefore('?').trimEnd('/')
+    val last = path.substringAfterLast('/')
+    if (last.isBlank()) return ""
+    val decoded = runCatching { java.net.URLDecoder.decode(last, "UTF-8") }.getOrDefault(last)
+    return decoded.removeSuffix(".js").substringBefore('_').trim()
+}
+
+private suspend fun installFromArray(arr: org.json.JSONArray, tally: ImportTally) {
+    val items = ArrayList<org.json.JSONObject>()
     for (i in 0 until arr.length()) {
-        val item = arr.optJSONObject(i) ?: continue
-        val url = item.optString("url").ifBlank { item.optString("srcUrl") }
-        if (url.isBlank()) continue
-        val code = MusicFreeRuntime.fetchScript(url) ?: continue
+        val item = arr.optJSONObject(i)
+        if (item == null) {
+            tally.fail()
+            continue
+        }
+        if (itemUrl(item).isBlank()) {
+            tally.fail()
+            continue
+        }
+        items += item
+    }
+    if (items.isEmpty()) return
+    val gate = Semaphore(SourceImportConcurrency)
+    val codes = coroutineScope {
+        items.map { item ->
+            async(Dispatchers.IO) { gate.withPermit { fetchScriptWithRetry(itemUrl(item)) } }
+        }.awaitAll()
+    }
+    for ((index, item) in items.withIndex()) {
+        val code = codes[index]
+        if (code == null) {
+            tally.fail()
+            continue
+        }
+        val url = itemUrl(item)
         val id = item.optString("name").ifBlank { item.optString("platform") }
-        val displayName = item.optString("name").ifBlank { item.optString("platform") }
-        // 索引里的作者/版本最可靠；缺失时才回落到运行时探测
+        val displayName = id
         val indexVersion = item.optString("version").trim()
-        val indexAuthor = item.optString("author").trim()
-        val probed = if (indexVersion.isBlank() || indexAuthor.isBlank()) {
+        val probed = if (displayName.isBlank() || indexVersion.isBlank()) {
             MusicFreeRuntime.probeMeta(code)
         } else {
             null
@@ -603,11 +698,20 @@ private suspend fun installFromArray(arr: org.json.JSONArray): Int {
         val meta = MusicFreePluginStore.Meta(
             name = displayName.ifBlank { probed?.name.orEmpty() },
             version = indexVersion.ifBlank { probed?.version.orEmpty() },
-            author = indexAuthor.ifBlank { probed?.author.orEmpty() },
+            author = probed?.author.orEmpty(),
             srcUrl = url,
             searchTypes = probed?.searchTypes.orEmpty(),
         )
-        if (MusicFreePluginStore.install(id, code, url, displayName, meta) != null) count++
+        if (MusicFreePluginStore.install(id, code, url, displayName, meta) != null) {
+            tally.pass()
+        } else {
+            tally.fail()
+        }
     }
-    return count
 }
+
+private fun itemUrl(item: org.json.JSONObject): String =
+    item.optString("url").ifBlank { item.optString("srcUrl") }.trim()
+
+private suspend fun fetchScriptWithRetry(url: String): String? =
+    MusicFreeRuntime.fetchScript(url) ?: MusicFreeRuntime.fetchScript(url)
