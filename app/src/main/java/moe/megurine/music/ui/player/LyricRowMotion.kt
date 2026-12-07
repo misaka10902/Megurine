@@ -1,14 +1,19 @@
 package moe.megurine.music.ui.player
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -116,6 +121,45 @@ internal fun lyricActualPlacementTranslation(
     previousTranslationPx + previousTargetOffsetPx - placedTargetOffsetPx
 } else {
     offscreenTranslationPx
+}
+
+internal const val LYRIC_TRANSLATION_GAP_DP = 6f
+
+internal const val LYRIC_PRIMARY_FONT_SIZE_SP = 24f
+
+internal fun lyricTranslationPaddingDp(expansion: Float, lyricFontScale: Float = 1f): Float {
+    val spacingScale = 1f + (lyricFontScale - 1f) * 0.25f
+    val hidden = 12f * spacingScale
+    val shown = 10f * spacingScale
+    return hidden + (shown - hidden) * expansion.coerceIn(0f, 1f)
+}
+
+internal class LyricTranslationMotion(initiallyVisible: Boolean) {
+    val expansion = Animatable(if (initiallyVisible) 1f else 0f)
+    val opacity = Animatable(if (initiallyVisible) 1f else 0f)
+    private var expansionVelocity = 0f
+
+    suspend fun transitionTo(visible: Boolean) = coroutineScope {
+        val target = if (visible) 1f else 0f
+        launch { fadeTo(target) }
+        launch {
+            if (expansion.value != target) {
+                expansion.animateTo(
+                    target,
+                    spring(dampingRatio = 1f, stiffness = 300f),
+                    initialVelocity = expansionVelocity,
+                ) {
+                    expansionVelocity = velocity
+                }
+                expansionVelocity = 0f
+            }
+        }
+    }
+
+    private suspend fun fadeTo(target: Float) {
+        if (opacity.value == target) return
+        opacity.animateTo(target, tween(180, easing = LinearOutSlowInEasing))
+    }
 }
 
 internal class LyricRowMotion {

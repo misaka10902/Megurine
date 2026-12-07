@@ -948,50 +948,87 @@ fun SourceSwitchSheet(
     val scope = rememberCoroutineScope()
     val plugins = MusicFreePluginStore.primaryPlugins()
     val currentPluginId = target?.let { StreamApi.streamPluginId(it) }
+    val scheme = MiuixTheme.colorScheme
 
     HyperSheet(
         visible = visible && target != null,
         onDismiss = onDismiss,
-        bodyScroll = true,
     ) {
-        SheetHeader("选择音源", standardTitle = true)
-        SheetCard {
-            plugins.forEach { plugin ->
-                val selected = plugin.id == currentPluginId
-                AppEntry(
-                    icon = MiuixIcons.Symbol.SoundWave.toImageVector(),
-                    text = plugin.name,
-                    iconSize = AppIconSize,
-                    selected = selected,
-                    trailing = if (selected) {
-                        {
-                            androidx.compose.foundation.Image(
-                                painter = rememberVectorPainter(
-                                    MiuixIcons.Symbol.Ok.toImageVector(SymbolWeights.Max),
-                                ),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .padding(end = GlassPopupDefaults.ItemIconGap)
-                                    .size(GlassPopupDefaults.ItemTickSize),
-                                colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.primary),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                ) {
-                    onDismiss()
-                    val current = lastSong ?: return@AppEntry
-                    scope.launch {
-                        val matched = withContext(Dispatchers.IO) {
-                            runCatching { StreamApi.matchInPlugin(plugin.id, current) }.getOrNull()
-                        }
-                        if (matched != null) {
-                            // 只改取链并就地重载：保留原队列与原元数据，避免换源后一路偏移
-                            StreamApi.setPreferredSource(current, plugin.id, matched)
-                            PlaybackController.reloadCurrent()
-                        } else {
-                            Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()
+        val listState = rememberLazyListState()
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val listMax = if (maxHeight.value.isFinite()) {
+                (maxHeight - 58.dp).coerceAtLeast(150.dp)
+            } else {
+                420.dp
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SheetHeader("选择音源", standardTitle = true)
+                if (plugins.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LibraryEmptyState(
+                            icon = MiuixIcons.Symbol.SoundWave.toImageVector(),
+                            text = "没有可用音源",
+                        )
+                    }
+                } else {
+                    val cardHeight = (ArtistPickerRowHeight * plugins.size + 12.dp)
+                        .coerceAtMost(listMax)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(cardHeight)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            itemsIndexed(plugins) { _, plugin ->
+                                val selected = plugin.id == currentPluginId
+                                AppEntry(
+                                    icon = MiuixIcons.Symbol.SoundWave.toImageVector(),
+                                    text = plugin.name,
+                                    iconSize = AppIconSize,
+                                    selected = selected,
+                                    trailing = if (selected) {
+                                        {
+                                            androidx.compose.foundation.Image(
+                                                painter = rememberVectorPainter(
+                                                    MiuixIcons.Symbol.Ok.toImageVector(SymbolWeights.Max),
+                                                ),
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .padding(end = GlassPopupDefaults.ItemIconGap)
+                                                    .size(GlassPopupDefaults.ItemTickSize),
+                                                colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.primary),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                ) {
+                                    onDismiss()
+                                    val current = lastSong ?: return@AppEntry
+                                    scope.launch {
+                                        val matched = withContext(Dispatchers.IO) {
+                                            runCatching { StreamApi.matchInPlugin(plugin.id, current) }.getOrNull()
+                                        }
+                                        if (matched != null) {
+                                            StreamApi.setPreferredSource(current, plugin.id, matched)
+                                            PlaybackController.reloadCurrent()
+                                        } else {
+                                            Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1143,6 +1180,9 @@ fun ArtistPickerSheet(
         val target = lastSong ?: return@HyperSheet
         val visible = song != null
         val listState = rememberLazyListState()
+        // 音源条目的歌手 ID 属于原平台，不能当作网易云歌手 ID 使用，按名称解析。
+        fun artistIdAt(index: Int): String =
+            target.artistIds.getOrNull(index).orEmpty().takeIf { !target.isMusicFree }.orEmpty()
         var avatars by remember(target.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
         LaunchedEffect(target.id, visible) {
             if (!visible) return@LaunchedEffect
@@ -1150,7 +1190,7 @@ fun ArtistPickerSheet(
             target.artists.forEachIndexed { index, artist ->
                 launch {
                     val url = runCatching {
-                        StreamApi.artistAvatar(artist, target.artistIds.getOrNull(index).orEmpty())
+                        StreamApi.artistAvatar(artist, artistIdAt(index))
                     }.getOrDefault("")
                     if (url.isNotBlank()) avatars = avatars + (index to url)
                 }
@@ -1189,7 +1229,7 @@ fun ArtistPickerSheet(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
                                     ) {
-                                        onPick(artist, target.artistIds.getOrNull(index).orEmpty())
+                                        onPick(artist, artistIdAt(index))
                                         onDismiss()
                                     }
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
