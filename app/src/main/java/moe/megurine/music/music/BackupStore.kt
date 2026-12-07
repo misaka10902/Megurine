@@ -11,6 +11,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.megurine.music.HyperApp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,6 +25,8 @@ object BackupStore {
         val favorites: List<Song>,
         val history: List<Song>,
         val settings: JSONObject? = null,
+        val musicFreePlugins: JSONArray? = null,
+        val cacheSettings: JSONObject? = null,
     )
 
     fun snapshot(): String {
@@ -48,6 +51,8 @@ object BackupStore {
         root.put("favorites", songsArray(MusicLibrary.favorites.value))
         root.put("history", songsArray(MusicLibrary.history.value))
         root.put("settings", MusicLibrary.exportSettingsJson())
+        root.put("musicFreePlugins", MusicFreePluginStore.exportJson())
+        root.put("cacheSettings", AppCache.exportSettingsJson(HyperApp.instance))
         return root.toString(2)
     }
 
@@ -94,7 +99,11 @@ object BackupStore {
         val favoritesArr = root.optJSONArray("favorites")
         val historyArr = root.optJSONArray("history")
         val settingsObj = root.optJSONObject("settings")
-        if (playlistsArr == null && favoritesArr == null && historyArr == null && settingsObj == null) {
+        val pluginsArr = root.optJSONArray("musicFreePlugins")
+        val cacheObj = root.optJSONObject("cacheSettings")
+        if (playlistsArr == null && favoritesArr == null && historyArr == null &&
+            settingsObj == null && pluginsArr == null && cacheObj == null
+        ) {
             return@runCatching null
         }
         val playlists = playlistsArr ?: JSONArray()
@@ -123,6 +132,8 @@ object BackupStore {
                 history.optJSONObject(i)?.let { songFromJson(it) }
             },
             settings = settingsObj,
+            musicFreePlugins = pluginsArr,
+            cacheSettings = cacheObj,
         )
     }.getOrNull()
 

@@ -20,12 +20,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 const val ContentFadeMillis = 280
 
 @Stable
-class ContentFadeState<T> internal constructor(initial: List<T>) {
+class ContentFadeState<T> internal constructor(initial: List<T>, initialAlpha: Float = 1f) {
 
     var shown: List<T> by mutableStateOf(initial)
         private set
 
-    private val anim = Animatable(1f)
+    private val anim = Animatable(initialAlpha)
 
     private var clearing = false
     private var pending: List<T>? = null

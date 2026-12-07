@@ -13,6 +13,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -34,7 +35,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -99,10 +101,15 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -122,9 +129,9 @@ import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.buildLyrics
 import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
-import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.components.HyperSheet
-import moe.megurine.music.ui.components.SheetHeader
+import moe.megurine.music.ui.components.SheetCard
+import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.screens.LyricsSettingsRows
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
@@ -136,6 +143,7 @@ import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -144,9 +152,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Audio
 import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
-import top.yukonga.miuix.kmp.icon.symbol.Favorites
-import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
@@ -223,8 +230,6 @@ fun HyperPlayerPageContent(
     val radio by ListenMoeController.state.collectAsState()
     val track = state.track
     val settings by MusicLibrary.settings.collectAsState()
-    val favorites by MusicLibrary.favorites.collectAsState()
-    val isFavorite = state.playback.song?.let { song -> favorites.any { it.id == song.id } } ?: false
 
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         .coerceAtLeast(26.dp)
@@ -251,26 +256,29 @@ fun HyperPlayerPageContent(
 
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
+    var showPlaybackSheet by remember { mutableStateOf(false) }
 
     val radioActive = radio.active || state.playback.radio
     val lyricSong = state.playback.song
 
-    val biliLyricsAllowed = MusicLibrary.settings.value.biliLyrics
-    val cachedLyrics = remember(lyricSong?.id, radioActive, biliLyricsAllowed) {
+    val dropEmptyLyricLines = settings.dropEmptyLyricLines
+    val cachedLyrics = remember(lyricSong?.id, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
-        if (!radioActive && song != null && !song.isLocal && !song.isCloud &&
-            (!song.isBili || biliLyricsAllowed)
-        ) {
-            StreamApi.cachedLyric(song)?.let { buildLyrics(it.lyric, it.translation, it.roman) }
+        if (!radioActive && song != null) {
+            StreamApi.cachedLyric(song)?.let {
+                buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
+            }
         } else null
     }
 
     val loadedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     val loadedSongId = remember { mutableStateOf("") }
+    // 切歌等待本地/云端歌词时保留上一首，交给 AnimatedContent 做衔接（与 Melox retained document 同款）。
+    val retainedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
 
     val lyricFetching = remember { mutableStateOf(false) }
     val currentSongId = lyricSong?.id.orEmpty()
-    LaunchedEffect(currentSongId, radioActive, biliLyricsAllowed) {
+    LaunchedEffect(currentSongId, radioActive, dropEmptyLyricLines) {
         if (radioActive) {
             loadedLyrics.value = emptyList()
             loadedSongId.value = ""
@@ -284,20 +292,13 @@ fun HyperPlayerPageContent(
             lyricFetching.value = false
             return@LaunchedEffect
         }
-        if (song.isBili && !biliLyricsAllowed) {
-            loadedLyrics.value = emptyList()
+        StreamApi.cachedLyric(song)?.let {
+            loadedLyrics.value = buildLyrics(
+                it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines,
+            )
             loadedSongId.value = song.id
             lyricFetching.value = false
             return@LaunchedEffect
-        }
-
-        if (!song.isCloud) {
-            StreamApi.cachedLyric(song)?.let {
-                loadedLyrics.value = buildLyrics(it.lyric, it.translation, it.roman)
-                loadedSongId.value = song.id
-                lyricFetching.value = false
-                return@LaunchedEffect
-            }
         }
         lyricFetching.value = true
         val data = when {
@@ -307,13 +308,14 @@ fun HyperPlayerPageContent(
             song.isCloud -> runCatching {
                 withContext(Dispatchers.IO) { CloudTags.lyric(context, song.remotePath) }
             }.getOrNull()
-            track.lyricId.isNotBlank() -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
-            else -> null
+            else -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
         }
 
         if (state.playback.song?.id == song.id) {
-            loadedLyrics.value = data?.let { buildLyrics(it.lyric, it.translation, it.roman) }
-                ?: emptyList()
+            if ((song.isLocal || song.isCloud) && data != null) StreamApi.cacheLyric(song, data)
+            loadedLyrics.value = data?.let {
+                buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
+            } ?: emptyList()
             loadedSongId.value = song.id
             lyricFetching.value = false
         }
@@ -324,9 +326,11 @@ fun HyperPlayerPageContent(
     val shownLyrics = when {
         cachedLyrics != null -> cachedLyrics
         lyricReady -> loadedLyrics.value
+        lyricFetching.value && retainedLyrics.value.isNotEmpty() -> retainedLyrics.value
         else -> emptyList()
     }
-    val lyricsLoading = !lyricReady || lyricFetching.value
+    SideEffect { retainedLyrics.value = shownLyrics }
+    val lyricsLoading = shownLyrics.isEmpty() && (!lyricReady || lyricFetching.value)
 
     LaunchedEffect(radioActive) {
         if (radioActive) showLyrics = false
@@ -364,7 +368,7 @@ fun HyperPlayerPageContent(
         if (!fetchingOnline) {
             fetchingOnline = true
             scope.launch {
-                val match = runCatching { ListenMoeController.findNeteaseMatch() }.getOrNull()
+                val match = runCatching { ListenMoeController.findSourceMatch() }.getOrNull()
                 fetchingOnline = false
                 if (match != null) {
                     val startAt = ListenMoeController.positionMs()
@@ -455,14 +459,13 @@ fun HyperPlayerPageContent(
                 track = track,
                 reveal = reveal,
                 settings = settings,
-                isFavorite = isFavorite,
                 circular = circular,
                 pageCorner = pageCorner,
                 coverScale = coverScale,
                 lyrics = shownLyrics,
                 lyricIndex = shownIndex,
                 lyricsLoading = lyricsLoading,
-                onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenPlaybackSettings = { showPlaybackSheet = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -482,14 +485,13 @@ fun HyperPlayerPageContent(
                 track = track,
                 reveal = reveal,
                 settings = settings,
-                isFavorite = isFavorite,
                 circular = circular,
                 pageCorner = pageCorner,
                 coverScale = coverScale,
                 lyrics = shownLyrics,
                 lyricIndex = shownIndex,
                 lyricsLoading = lyricsLoading,
-                onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenPlaybackSettings = { showPlaybackSheet = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -509,7 +511,6 @@ fun HyperPlayerPageContent(
                 track = track,
                 reveal = reveal,
                 settings = settings,
-                isFavorite = isFavorite,
                 circular = circular,
                 pageCorner = pageCorner,
                 palette = artwork.second,
@@ -519,7 +520,7 @@ fun HyperPlayerPageContent(
                 lyricsLoading = lyricsLoading,
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
-                onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenPlaybackSettings = { showPlaybackSheet = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -539,7 +540,6 @@ fun HyperPlayerPageContent(
                 track = track,
                 reveal = reveal,
                 settings = settings,
-                isFavorite = isFavorite,
                 circular = circular,
                 pageCorner = pageCorner,
                 coverScale = coverScale,
@@ -548,7 +548,7 @@ fun HyperPlayerPageContent(
                 lyricsLoading = lyricsLoading,
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
-                onToggleFavorite = { state.playback.song?.let { MusicLibrary.toggleFavorite(it) } },
+                onOpenPlaybackSettings = { showPlaybackSheet = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -589,6 +589,12 @@ fun HyperPlayerPageContent(
                 )
             }
         }
+
+        PlaybackSettingsSheet(
+            visible = showPlaybackSheet,
+            song = state.playback.song,
+            onDismiss = { showPlaybackSheet = false },
+        )
     }
 }
 
@@ -598,14 +604,13 @@ private fun TabletPlayerUi(
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
-    isFavorite: Boolean,
     circular: Boolean,
     pageCorner: Dp,
     coverScale: Float,
     lyrics: List<LyricLine>,
     lyricIndex: Int,
     lyricsLoading: Boolean,
-    onToggleFavorite: () -> Unit,
+    onOpenPlaybackSettings: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -694,8 +699,7 @@ private fun TabletPlayerUi(
                 PlayerTransport(
                     state = state,
                     track = track,
-                    isFavorite = isFavorite,
-                    onToggleFavorite = onToggleFavorite,
+                    onOpenPlaybackSettings = onOpenPlaybackSettings,
                     onOpenQueue = onOpenQueue,
                     onMore = onMore,
                     onOpenSleepTimer = onOpenSleepTimer,
@@ -739,7 +743,6 @@ private fun ImmersivePortraitPlayerUi(
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
-    isFavorite: Boolean,
     circular: Boolean,
     pageCorner: Dp,
     palette: AlbumPalette?,
@@ -749,7 +752,7 @@ private fun ImmersivePortraitPlayerUi(
     lyricsLoading: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
-    onToggleFavorite: () -> Unit,
+    onOpenPlaybackSettings: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1073,8 +1076,7 @@ private fun ImmersivePortraitPlayerUi(
                 PlayerTransport(
                     state = state,
                     track = track,
-                    isFavorite = isFavorite,
-                    onToggleFavorite = onToggleFavorite,
+                    onOpenPlaybackSettings = onOpenPlaybackSettings,
                     onOpenQueue = onOpenQueue,
                     onMore = onMore,
                     onOpenSleepTimer = onOpenSleepTimer,
@@ -1358,7 +1360,6 @@ private fun PortraitPlayerUi(
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
-    isFavorite: Boolean,
     circular: Boolean,
     pageCorner: Dp,
     coverScale: Float,
@@ -1367,7 +1368,7 @@ private fun PortraitPlayerUi(
     lyricsLoading: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
-    onToggleFavorite: () -> Unit,
+    onOpenPlaybackSettings: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1516,8 +1517,7 @@ private fun PortraitPlayerUi(
             PlayerTransport(
                 state = state,
                 track = track,
-                isFavorite = isFavorite,
-                onToggleFavorite = onToggleFavorite,
+                onOpenPlaybackSettings = onOpenPlaybackSettings,
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -1546,14 +1546,13 @@ private fun LandscapePlayerUi(
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
-    isFavorite: Boolean,
     circular: Boolean,
     pageCorner: Dp,
     coverScale: Float,
     lyrics: List<LyricLine>,
     lyricIndex: Int,
     lyricsLoading: Boolean,
-    onToggleFavorite: () -> Unit,
+    onOpenPlaybackSettings: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1653,8 +1652,7 @@ private fun LandscapePlayerUi(
                             PlayerTransport(
                                 state = state,
                                 track = track,
-                                isFavorite = isFavorite,
-                                onToggleFavorite = onToggleFavorite,
+                                onOpenPlaybackSettings = onOpenPlaybackSettings,
                                 onOpenQueue = onOpenQueue,
                                 onMore = onMore,
                                 onOpenSleepTimer = onOpenSleepTimer,
@@ -1706,8 +1704,7 @@ private object SilentHapticFeedback : HapticFeedback {
 private fun PlayerTransport(
     state: HyperPlayerState,
     track: PlayerTrack,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    onOpenPlaybackSettings: () -> Unit,
     onOpenQueue: () -> Unit,
     onMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1742,13 +1739,6 @@ private fun PlayerTransport(
             delay(500)
         }
     }
-    val targetProgress = if (radioMode) {
-        val duration = radioSong?.durationMs ?: 0L
-        if (duration > 0L) (radioPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    } else {
-        safeProgress(state.positionMs, track.durationMs)
-    }
-
     val lyricsActionsAlpha by animateFloatAsState(
         targetValue = if (chromeVisible) 1f else 0f,
         animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
@@ -1803,17 +1793,31 @@ private fun PlayerTransport(
             enter = chromeEnterTop,
             exit = chromeExitTop,
         ) {
+            // 时长取播放器解析出的真实值，元数据里的时长只作兜底。
+            val progressDurationMs = if (radioMode) {
+                radioSong?.durationMs ?: 0L
+            } else {
+                state.playback.durationMs.takeIf { it > 0L } ?: track.durationMs
+            }
             Column {
                 if (!lyricsActionsPersistent) {
                     if (lyricsActionsInFlow && showLyricsActions) lyricsActions()
                     if (showLyricsActions) Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
                 }
-                HandoffProgressBar(
-                    target = targetProgress,
-                    trackKey = track.title + "\u0000" + track.artist + "\u0000" + track.durationMs,
-                    onSeek = { if (!radioMode) state.seekTo((it * track.durationMs).toLong()) },
-                    onSeekFinished = { if (!radioMode) state.seekTo((it * track.durationMs).toLong()) },
+                // 位置与 seek 都包成稳定的 lambda：进度条只在绘制期读位置，
+                // 播放器每 400ms 的采样就不会把内部拖动状态重组掉。
+                val progressPosition = remember(radioMode) {
+                    { if (radioMode) radioPosition else state.positionMs }
+                }
+                val progressSeek = remember(radioMode) {
+                    { target: Long -> if (!radioMode) state.seekTo(target) }
+                }
+                HyperProgressBar(
+                    positionMs = progressPosition,
+                    durationMs = progressDurationMs,
+                    playbackIteration = state.playback.song?.id ?: "",
                     enabled = chromeVisible && !radioMode,
+                    onSeek = progressSeek,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = PlayerSpacing.ProgressSideInset),
@@ -1833,9 +1837,7 @@ private fun PlayerTransport(
                         style = MiuixTheme.textStyles.footnote1,
                     )
                     Text(
-                        text = formatDuration(
-                            if (radioMode) radioSong?.durationMs ?: 0L else track.durationMs,
-                        ),
+                        text = formatDuration(progressDurationMs),
                         color = PageTextSecondary,
                         style = MiuixTheme.textStyles.footnote1,
                     )
@@ -1958,15 +1960,24 @@ private fun PlayerTransport(
                                     onOpenSleepTimer()
                                 },
                             )
-                            FavoriteButton(
-                                isFavorite = isFavorite,
-                                boxSize = fnBox,
-                                enabled = chromeVisible,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onToggleFavorite()
-                                },
-                            )
+                            val playingSong = state.playback.song
+                            if (playingSong != null) {
+                                // 任何来源（含本地/云端）点进去都是同一个「播放设置」面板，不再弹「选择音源」
+                                PageIconButton(
+                                    imageVector = MiuixIcons.Symbol.Audio.toImageVector(SymbolWeights.Demibold),
+                                    description = "播放设置",
+                                    iconSize = 24.dp,
+                                    tint = ControlTintDim,
+                                    boxSize = fnBox,
+                                    enabled = chromeVisible,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        onOpenPlaybackSettings()
+                                    },
+                                )
+                            } else {
+                                Spacer(Modifier.size(fnBox))
+                            }
                             PageIconButton(
                                 imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
                                 description = "播放列表",
@@ -2027,7 +2038,7 @@ private fun RadioActionsRow(
         Spacer(Modifier.width(14.dp))
         PageIconButton(
             imageVector = MiuixIcons.Symbol.Forward.toImageVector(SymbolWeights.Demibold),
-            description = "切换至内置音源",
+            description = "从音源中搜索对应歌曲",
             iconSize = 22.dp,
             tint = if (fetching) ControlTintDim.copy(alpha = 0.35f) else ControlTintDim,
             boxSize = box,
@@ -2265,40 +2276,6 @@ private fun PlayModeButton(
     }
 }
 
-@Composable
-private fun FavoriteButton(
-    isFavorite: Boolean,
-    onClick: () -> Unit,
-    boxSize: Dp = 44.dp,
-    iconSize: Dp = 24.dp,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier = Modifier
-            .size(boxSize)
-            .clickable(
-                enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedContent(
-            targetState = isFavorite,
-            transitionSpec = { playerControlIconTransition() },
-            label = "favoriteIcon",
-        ) { liked ->
-            Image(
-                imageVector = if (liked) MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold) else MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold),
-                contentDescription = if (liked) "取消收藏" else "加入收藏",
-                modifier = Modifier.size(iconSize),
-                colorFilter = ColorFilter.tint(if (liked) ControlTint else ControlTintDim),
-            )
-        }
-    }
-}
-
 private val LyricsInlineIconGap = 10.dp
 
 @Composable
@@ -2401,73 +2378,49 @@ private fun PageIconButton(
     }
 }
 
-@Composable
-private fun HandoffProgressBar(
-    target: Float,
-    trackKey: String,
-    onSeek: (Float) -> Unit,
-    onSeekFinished: (Float) -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val progress by animateFloatAsState(
-        targetValue = target,
-        animationSpec = tween(durationMillis = 420, easing = LinearEasing),
-        label = "progressHandoff",
-    )
-    HyperProgressBar(
-        progress = progress,
-        trackKey = trackKey,
-        onSeek = onSeek,
-        onSeekFinished = onSeekFinished,
-        enabled = enabled,
-        modifier = modifier,
-    )
+// 进度条：交互与位置推导照抄 Melox 的 PlayerProgress（关闭交叉淡化后的正常路径）。
+// 位置以 lambda 传入、只在绘制期读取，播放器采样不触发重组；
+// 按下时记住锚点位置，拖动按「锚点 + 手指水平位移」换算，松手才提交一次 seek，
+// 所以采样回跳、切歌后的旧时长都不会把指针拉走或拉不到头。
+private val PlayerProgressIdleHeight = 4.5.dp
+private val PlayerProgressPressedHeight = 9.5.dp
+private val PlayerProgressTouchHeight = 28.dp
+
+private fun progressGestureIsDrag(
+    horizontalDistancePx: Float,
+    touchSlopPx: Float,
+): Boolean = abs(horizontalDistancePx) >= touchSlopPx
+
+private fun playerProgressSeekPosition(
+    anchorPositionMs: Long,
+    horizontalDistancePx: Float,
+    widthPx: Int,
+    durationMs: Long,
+    rtl: Boolean,
+): Long {
+    if (widthPx <= 0) return anchorPositionMs
+    val fraction = horizontalDistancePx.toDouble() / widthPx
+    val offset = fraction * durationMs * if (rtl) -1 else 1
+    return (anchorPositionMs + offset).roundToLong().coerceIn(0L, durationMs)
 }
 
 @Composable
 private fun HyperProgressBar(
-    progress: Float,
-    trackKey: String,
-    onSeek: (Float) -> Unit,
-    onSeekFinished: (Float) -> Unit,
+    positionMs: () -> Long,
+    durationMs: Long,
+    playbackIteration: Any?,
+    enabled: Boolean,
+    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
-    var scrubbing by remember { mutableStateOf(false) }
-    var scrubValue by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    var pending by remember { mutableStateOf<Float?>(null) }
-
-    LaunchedEffect(trackKey) {
-        pending = null
-        scrubbing = false
-    }
-    LaunchedEffect(progress, pending) {
-        val target = pending ?: return@LaunchedEffect
-        if (kotlin.math.abs(target - progress) < 0.012f) pending = null
-    }
-
-    LaunchedEffect(pending) {
-        if (pending == null) return@LaunchedEffect
-        delay(500L)
-        pending = null
-    }
-
-    val expand by animateFloatAsState(
-        targetValue = if (scrubbing) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.55f,
-            stiffness = 620f,
-            visibilityThreshold = 0.001f,
-        ),
-        label = "seekExpand",
-    )
-
-    val shown = when {
-        scrubbing -> scrubValue
-        pending != null -> pending!!
-        else -> if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
-    }
+    val safeDuration = durationMs.coerceAtLeast(1L)
+    val interactionEnabled = enabled && durationMs > 0L
+    var seekPositionMs by remember { mutableLongStateOf(0L) }
+    var isSeeking by remember { mutableStateOf(false) }
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentPositionMs by rememberUpdatedState(positionMs)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
 
     val progressSettings by MusicLibrary.settings.collectAsState()
     val lightFlow = progressSettings.playerBackground == "flow" && when (progressSettings.flowStyle) {
@@ -2475,58 +2428,117 @@ private fun HyperProgressBar(
         "light" -> true
         else -> !isAppDarkTheme()
     }
-
     val trackColor = PageTextPrimary.copy(alpha = 0.19f)
     val fallbackColor = PageTextPrimary.copy(alpha = 0.82f)
 
+    // 显示位置只在绘制期读取：拖动中是手势目标值，其余时间就是播放器采样的真实位置。
+    val displayedPosition = remember(currentPositionMs, safeDuration) {
+        { if (isSeeking) seekPositionMs else currentPositionMs().coerceIn(0L, safeDuration) }
+    }
+    val progress = remember(displayedPosition, safeDuration) {
+        { (displayedPosition() / safeDuration.toFloat()).coerceIn(0f, 1f) }
+    }
+    val indicatorHeight = animateDpAsState(
+        targetValue = if (isSeeking) PlayerProgressPressedHeight else PlayerProgressIdleHeight,
+        animationSpec = spring(
+            dampingRatio = 0.55f,
+            stiffness = 620f,
+        ),
+        label = "playerProgressPressedHeight",
+    )
+
     Box(
         modifier = modifier
-
-            .height(28.dp)
-            .then(if (enabled) Modifier.pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val value = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    onSeek(value)
-                    onSeekFinished(value)
+            .height(PlayerProgressTouchHeight)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f)
+                if (interactionEnabled) {
+                    setProgress { targetProgress ->
+                        seekPositionMs = (
+                            targetProgress.coerceIn(0f, 1f).toDouble() * safeDuration
+                            ).roundToLong()
+                        currentOnSeek(seekPositionMs)
+                        true
+                    }
                 }
-            } else Modifier)
-            .then(if (enabled) Modifier.pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        scrubbing = true
-                        scrubValue = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    },
-                    onDragEnd = {
-                        pending = scrubValue
-                        onSeek(scrubValue)
-                        onSeekFinished(scrubValue)
-                        scrubbing = false
-                    },
-                    onDragCancel = { scrubbing = false },
-                ) { change, _ ->
-                    change.consume()
-                    scrubValue = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+            }
+            .pointerInput(interactionEnabled, safeDuration, rtl, playbackIteration) {
+                if (!interactionEnabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val anchorPositionMs = currentPositionMs().coerceIn(0L, safeDuration)
+                    seekPositionMs = anchorPositionMs
+                    isSeeking = true
+                    down.consume()
+                    var isDragging = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) {
+                                break
+                            }
+                            val horizontalDistance = change.position.x - down.position.x
+                            if (!isDragging) {
+                                val verticalDistance = abs(change.position.y - down.position.y)
+                                if (verticalDistance > abs(horizontalDistance) &&
+                                    verticalDistance >= viewConfiguration.touchSlop
+                                ) {
+                                    break
+                                }
+                                isDragging = progressGestureIsDrag(
+                                    horizontalDistance,
+                                    viewConfiguration.touchSlop,
+                                )
+                            }
+                            val dragTarget = if (isDragging) {
+                                playerProgressSeekPosition(
+                                    anchorPositionMs,
+                                    horizontalDistance,
+                                    size.width,
+                                    safeDuration,
+                                    rtl,
+                                )
+                            } else {
+                                null
+                            }
+                            if (!change.pressed) {
+                                val elapsed = change.uptimeMillis - down.uptimeMillis
+                                val target = dragTarget ?: if (elapsed < viewConfiguration.longPressTimeoutMillis) {
+                                    playerProgressSeekPosition(
+                                        if (rtl) safeDuration else 0L,
+                                        down.position.x,
+                                        size.width,
+                                        safeDuration,
+                                        rtl,
+                                    )
+                                } else {
+                                    null
+                                }
+                                change.consume()
+                                if (target != null) currentOnSeek(target)
+                                break
+                            }
+                            if (dragTarget != null) seekPositionMs = dragTarget
+                            change.consume()
+                        }
+                    } finally {
+                        isSeeking = false
+                    }
                 }
-            } else Modifier),
+            },
+        contentAlignment = Alignment.Center,
     ) {
-
         GlowProgress(
-            progress = shown,
+            progress = progress,
+            trackHeightPx = { with(density) { indicatorHeight.value.toPx() } },
             modifier = Modifier.fillMaxSize(),
-            trackHeightDp = 4.5f + 5f * expand,
             content = PageTextPrimary,
             track = trackColor,
             fallback = fallbackColor,
             glow = !lightFlow,
         )
     }
-}
-
-private fun safeProgress(positionMs: Long, durationMs: Long): Float {
-    if (durationMs <= 0L) return 0f
-    val raw = positionMs / durationMs.toFloat()
-    if (raw.isNaN() || raw.isInfinite()) return 0f
-    return raw.coerceIn(0f, 1f)
 }
 
 private fun <S> androidx.compose.animation.AnimatedContentTransitionScope<S>.playerControlIconTransition() =

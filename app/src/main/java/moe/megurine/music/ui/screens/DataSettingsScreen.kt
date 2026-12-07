@@ -46,8 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import moe.megurine.music.music.AppCache
+import moe.megurine.music.music.MediaCache
 import moe.megurine.music.music.BackupStore
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.WebDavApi
@@ -76,12 +78,15 @@ import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -98,6 +103,7 @@ fun DataSettingsScreen(
     val webdavReady = settings.webdavUrl.isNotBlank()
 
     var cacheBytes by remember { mutableLongStateOf(0L) }
+    var maxCacheMb by remember { mutableStateOf(AppCache.maxCacheMb(context)) }
     var cloudCacheBytes by remember { mutableLongStateOf(0L) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showClearCloudCacheDialog by remember { mutableStateOf(false) }
@@ -280,6 +286,30 @@ fun DataSettingsScreen(
                     )
                 }
                 } else {
+                SettingsSection {
+                    val cacheOptions = AppCache.MAX_CACHE_OPTIONS_MB
+                    SliderPreference(
+                        title = "最大缓存大小",
+                        value = cacheOptions.indexOf(maxCacheMb).coerceAtLeast(0).toFloat(),
+                        onValueChange = { index ->
+                            val target = cacheOptions[index.toInt().coerceIn(cacheOptions.indices)]
+                            if (target != maxCacheMb) {
+                                maxCacheMb = target
+                                AppCache.setMaxCacheMb(context, target)
+                                MediaCache.reloadForNewLimit(context)
+                            }
+                        },
+                        valueText = if (maxCacheMb >= 1024) {
+                            "${maxCacheMb / 1024} GB"
+                        } else {
+                            "$maxCacheMb MB"
+                        },
+                        valueRange = 0f..(cacheOptions.lastIndex).toFloat(),
+                        steps = (cacheOptions.size - 2).coerceAtLeast(0),
+                        keyPoints = cacheOptions.indices.map { it.toFloat() },
+                        showKeyPoints = true,
+                    )
+                }
                 SettingsSection(title = "备份和恢复") {
                     ArrowPreference(
                         title = "导出数据",
@@ -413,6 +443,9 @@ fun DataSettingsScreen(
             val payload = pendingRestore
             pendingRestore = null
             if (payload != null) {
+                MusicFreePluginStore.importJson(payload.musicFreePlugins)
+                AppCache.importSettingsJson(context, payload.cacheSettings)
+                maxCacheMb = AppCache.maxCacheMb(context)
                 MusicLibrary.replaceAll(payload.playlists, payload.favorites, payload.history)
                 payload.settings?.let { json ->
                     MusicLibrary.importSettingsJson(json)
@@ -482,7 +515,7 @@ private fun BackupEntry(
     ) {
         Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Image(
-                imageVector = MiuixIcons.Symbol.Backup.toImageVector(),
+                imageVector = MiuixIcons.Symbol.BackupData.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
                 colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onSurface),
@@ -617,15 +650,17 @@ private fun WebDavConfigDialog(
                     .padding(top = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
-                    text = "取消",
-                    enabled = !connecting,
+                GlassDialogButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         close()
                     },
                     modifier = Modifier.weight(1f),
-                )
+                    enabled = !connecting,
+                    role = GlassDialogButtonRole.Normal,
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
 
                 if (current.webdavUrl.isNotBlank()) {
                     TextButton(
