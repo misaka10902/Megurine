@@ -180,6 +180,11 @@ fun PlayerSettingsScreen(
                                     selected = themeColor == "kagamine",
                                     onClick = { pickThemeColor("kagamine") },
                                 ),
+                                DropdownItem(
+                                    text = "重音红",
+                                    selected = themeColor == "red",
+                                    onClick = { pickThemeColor("red") },
+                                ),
                                 ),
                             )
                         },

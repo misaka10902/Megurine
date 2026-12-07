@@ -2301,7 +2301,10 @@ fun HyperApp() {
                         song.artists.isEmpty() -> openMatchedArtist(song.artistText)
                         else -> openMatchedArtist(
                             name = song.artists.first(),
-                            fallbackId = song.artistIds.firstOrNull().orEmpty(),
+                            // 音源条目的 artistId 属于原平台（QQ/酷我…），不能当作网易云歌手 ID；
+                            // 带过去会让歌手页查到空数据（无歌曲/无专辑/无百科），交给页面按名称解析。
+                            fallbackId = song.artistIds.firstOrNull()
+                                ?.takeIf { !song.isMusicFree }.orEmpty(),
                         )
                     }
                 },

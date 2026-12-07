@@ -50,6 +50,8 @@ private const val THEME_COLOR_LUKA = "luka"
 
 private const val THEME_COLOR_KAGAMINE = "kagamine"
 
+private const val THEME_COLOR_ACCENT_RED = "red"
+
 private fun hyperOsLightColors(): Colors = lightColorScheme(
     primary = Color(0xFF3482FF),
     primaryVariant = Color(0xFF3482FF),
@@ -113,6 +115,8 @@ private fun mikuDarkColors(): Colors = darkColorScheme(
 private const val THEME_COLOR_LUKA_BASE = 0xFFFAAFBE
 
 private const val THEME_COLOR_KAGAMINE_BASE = 0xFFFFA500
+
+private const val THEME_COLOR_ACCENT_RED_BASE = 0xFFD93A49
 
 private fun accentLightColors(accent: Color): Colors = lightColorScheme(
     primary = accent,
@@ -184,6 +188,10 @@ fun HyperTheme(
             }
             THEME_COLOR_KAGAMINE -> {
                 val accent = Color(THEME_COLOR_KAGAMINE_BASE)
+                if (dark) accentDarkColors(accent) else accentLightColors(accent)
+            }
+            THEME_COLOR_ACCENT_RED -> {
+                val accent = Color(THEME_COLOR_ACCENT_RED_BASE)
                 if (dark) accentDarkColors(accent) else accentLightColors(accent)
             }
             else -> if (dark) hyperOsDarkColors() else hyperOsLightColors()
