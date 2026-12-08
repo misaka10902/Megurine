@@ -553,20 +553,20 @@ fun HyperApp() {
     val selectionActive = selectionBar != null
 
     var homeDockCollapsed by remember { mutableStateOf(false) }
-    val dockInteractive = route == null && !searchExpanded && !selectionActive &&
-        !wideScreen && !playerState.isExpanded
+    // 只在首页可见且播放页未展开时跟踪滚动；展开/收起播放页不改变收缩状态。
+    val homeDockActive = route == null && !searchExpanded && !selectionActive && !wideScreen
+    val dockTracking = homeDockActive && !playerState.isExpanded
+    // 累计同方向滚动达到阈值才切换，避免轻碰即触发。
+    val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
     LaunchedEffect(
         selectedTab.intValue,
-        dockInteractive,
+        dockTracking,
         exploreScrollBehavior,
         trendScrollBehavior,
         libraryScrollBehavior,
         profileScrollBehavior,
     ) {
-        if (!dockInteractive) {
-            homeDockCollapsed = false
-            return@LaunchedEffect
-        }
+        if (!dockTracking) return@LaunchedEffect
         val behavior = when (selectedTab.intValue) {
             0 -> exploreScrollBehavior
             1 -> trendScrollBehavior
@@ -574,15 +574,27 @@ fun HyperApp() {
             else -> profileScrollBehavior
         }
         var lastOffset = behavior.state.contentOffset
+        var accumulated = 0f
         snapshotFlow { behavior.state.contentOffset }.collect { offset ->
             val delta = offset - lastOffset
-            if (delta < -1.5f) homeDockCollapsed = true
-            else if (delta > 1.5f) homeDockCollapsed = false
             lastOffset = offset
+            if (delta == 0f) return@collect
+            // 方向反转时重新累计，避免来回抖动被误判为一次滑动。
+            if ((accumulated > 0f && delta < 0f) || (accumulated < 0f && delta > 0f)) {
+                accumulated = 0f
+            }
+            accumulated += delta
+            if (accumulated <= -dockScrollThreshold) {
+                homeDockCollapsed = true
+                accumulated = 0f
+            } else if (accumulated >= dockScrollThreshold) {
+                homeDockCollapsed = false
+                accumulated = 0f
+            }
         }
     }
     val dockProgress by animateFloatAsState(
-        targetValue = if (dockInteractive && homeDockCollapsed) 1f else 0f,
+        targetValue = if (homeDockCollapsed) 1f else 0f,
         animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "homeDockCollapse",
     )
@@ -2150,17 +2162,19 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            val dockSearchVisible = route == null && !wideScreen &&
-                (selectedTab.intValue == 0 || selectedTab.intValue == 1)
-            val dockMiniFinalWidth = dockWidth - dockNavCollapsedWidth -
-                (if (dockSearchVisible) dockSearchSize + dockGap * 2 else dockGap)
+            // 搜索按钮占用比例由分页位置连续推导：第 1 页 → 第 2 页平移时从 1 连续过渡到 0。
+            val dockPagerPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+            val dockSearchFraction = if (route == null && !wideScreen) {
+                (1f - (dockPagerPos - 1f)).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val dockSearchSlot = (dockSearchSize + dockGap) * dockSearchFraction
+            val dockMiniFinalWidth = dockWidth - dockNavCollapsedWidth - dockGap - dockSearchSlot
             val dockMiniWidth = dockWidth - (dockWidth - dockMiniFinalWidth).coerceAtLeast(0.dp) * dockShrink
             val dockInset = (maxWidth - dockWidth) / 2
-            val dockMiniOffsetX = if (dockSearchVisible) {
-                (dockNavCollapsedWidth - dockSearchSize) / 2 * dockShrink
-            } else {
-                (dockNavCollapsedWidth + dockGap) / 2 * dockShrink
-            }
+            val dockMiniOffsetX =
+                (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockShrink
 
             AnimatedVisibility(
                 visible = !selectionActive && route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate,
@@ -2229,7 +2243,7 @@ fun HyperApp() {
                         width = if (!wideScreen) dockWidth else null,
                         dockInset = dockInset,
                         shrink = dockShrink,
-                        searchVisible = dockSearchVisible,
+                        searchFraction = dockSearchFraction,
                         searchSize = dockSearchSize,
                         gap = dockGap,
                         navCollapsedWidth = dockNavCollapsedWidth,
@@ -2821,7 +2835,7 @@ private fun DockSlot(
     width: Dp?,
     dockInset: Dp,
     shrink: Float,
-    searchVisible: Boolean,
+    searchFraction: Float,
     searchSize: Dp,
     gap: Dp,
     navCollapsedWidth: Dp,
@@ -2830,9 +2844,8 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    val navExpandedWidth = width?.let {
-        it - (if (searchVisible) searchSize + gap else 0.dp)
-    }
+    val searchSlot = (searchSize + gap) * searchFraction
+    val navExpandedWidth = width?.let { it - searchSlot }
     val navWidth = if (navExpandedWidth != null) {
         navExpandedWidth - (navExpandedWidth - navCollapsedWidth).coerceAtLeast(0.dp) * shrink
     } else {
@@ -2856,12 +2869,19 @@ private fun DockSlot(
             offsetY = offsetY,
             collapsed = shrink > 0.96f,
         )
-        if (searchVisible) {
+        if (searchFraction > 0.001f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = dockInset, bottom = BottomDockInset)
-                    .graphicsLayer { translationY = offsetY() },
+                    .graphicsLayer {
+                        translationY = offsetY()
+                        alpha = searchFraction
+                        val s = 0.82f + 0.18f * searchFraction
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin.Center
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 val haptic = LocalHapticFeedback.current
