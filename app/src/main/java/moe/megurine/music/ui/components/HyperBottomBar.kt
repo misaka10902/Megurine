@@ -128,10 +128,18 @@ internal fun HyperBottomBar(
     }
     val currentIndex = selectedTab.coerceIn(allItems.indices)
     val p = collapse.coerceIn(0f, 1f)
-    // 收缩态切成单 item，交给 miuix 原生在圆形容器里居中绘制。
-    // 固定展开宽度 + navShift 平移裁剪在收缩完成时会把当前 tab 移出可见窗口，
-    // 表现为整条导航条消失；单 item 由原生居中，位置精确且 indicator 动画仍是官方的。
-    val single = p > 0.96f
+    // 单个 tab 的槽位（按展开宽度算，和 miuix 内部 slotWidth 同一套公式）。
+    val slotWidth = if (expandedWidth != null) {
+        ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
+    } else {
+        0.dp
+    }
+    // 切成单 item 的临界容器宽度：4 item 的滑块占 [3dp, w-3dp]，单 item 的滑块也占 [3dp, w-3dp]，
+    // 容器收到这个宽度时两套布局的滑块几何完全重合，切换那一帧滑块不会有任何形状突变。
+    // 以前写死 p > 0.96，那时容器已经比 4 item 的滑块还窄，滑块被胶囊裁到贴边（看起来"突然变长"），
+    // 下一帧再跳回单 item 的留白状态，中间没有任何过渡。
+    val singleWidth = slotWidth + NavContentPadding * 2
+    val single = width != null && expandedWidth != null && width <= singleWidth
     val shownItems = if (single) listOf(allItems[currentIndex]) else allItems
     val shownIndex = if (single) 0 else currentIndex
 
@@ -194,9 +202,15 @@ internal fun HyperBottomBar(
                 // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
                 // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐圆形容器中心，其余 tab 被 clip 裁掉。
                 val navShift: Dp = if (!single && width != null && expandedWidth != null) {
-                    val slotWidth = ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
                     val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
-                    (width / 2f - slotCenter) * p
+                    // 平移在"切单 item 的临界宽度"之前就走满：否则切换那一帧当前 tab 还留着偏移，
+                    // 滑块和图标会跳一下。到点后保持满偏移，剩下的收缩交给单 item 原生居中。
+                    val ramp = if (singleWidth > 0.dp && expandedWidth > singleWidth) {
+                        ((expandedWidth - width) / (expandedWidth - singleWidth)).coerceIn(0f, 1f)
+                    } else {
+                        p
+                    }
+                    (width / 2f - slotCenter) * ramp
                 } else {
                     0.dp
                 }
@@ -212,7 +226,7 @@ internal fun HyperBottomBar(
                         .then(
                             if (single) {
                                 // 单 item 用容器宽度，让 miuix 把图标精确居中在圆形底栏里。
-                                if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
+                                Modifier.width(width)
                             } else if (expandedWidth != null) {
                                 Modifier.width(expandedWidth)
                             } else {
