@@ -1,6 +1,7 @@
 package moe.megurine.music.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +31,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,50 +43,33 @@ import moe.megurine.music.ui.theme.rememberDynamicColorEnabled
 import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
 import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreen
 import top.yukonga.miuix.kmp.icon.symbol.Recording
-import androidx.compose.ui.graphics.LayerOutsets
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val BottomNavIconScale = 27f / 25f
-
-/** 底栏内容与胶囊边缘的水平留白，与 miuix 导航栏默认值一致。 */
 private val NavContentPadding = 8.dp
-
-/** 收起后图标放大到原“图标 + 文字”所占的高度。 */
 private val NavExpandedIconSize = 27.dp
-
 private val NavIndicatorOverhang = 5.dp
-
 private val NavIndicatorInset = 3.dp
-
-/** 图标静止时中心相对胶囊中线的偏移（图标在上、文字在下）。 */
 private val NavIconCenterOffset = 6.5.dp
-
-/** 文字静止时中心相对胶囊中线的偏移。 */
 private val NavLabelCenterOffset = 13.5.dp
 
-/** 收起过程中文字额外向下移动的距离。 */
-private val NavLabelDrop = 8.dp
-
-/**
- * 收缩过程中底栏会变窄，标签会被挤成两行，把图标一起顶上去。
- * 用 word joiner 把标签钉成不可断行，宽度不足时改为横向省略，图标只做水平移动。
- */
-private fun String.unbreakableLabel(): String =
-    if (length <= 1) this else chunked(1).joinToString("\u2060")
+private data class NavEntry(
+    val icon: ImageVector,
+    val label: String,
+    val contentDescription: String,
+)
 
 private fun ImageVector.scaledBottomBarIcon(): ImageVector {
     val builder = ImageVector.Builder(
@@ -137,12 +122,6 @@ private fun ImageVector.scaledBottomBarIcon(): ImageVector {
     return builder.build()
 }
 
-private data class NavEntry(
-    val icon: ImageVector,
-    val label: String,
-    val contentDescription: String,
-)
-
 @Composable
 internal fun HyperBottomBar(
     selectedTab: Int,
@@ -153,38 +132,28 @@ internal fun HyperBottomBar(
 
     width: Dp? = null,
     expandedWidth: Dp? = null,
+    collapse: Float = 0f,
+    trailingAction: (@Composable () -> Unit)? = null,
     offsetX: Dp = 0.dp,
     offsetY: () -> Float = { 0f },
-    collapse: Float = 0f,
+    collapsed: Boolean = false,
     presence: Float = 1f,
 ) {
     if (hyperBackdrop == null) return
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val barBackdrop = if (advancedMaterial) hyperBackdrop else null
-    val density = LocalDensity.current
-    // miuix 的弹窗阴影外扩量在库内为 internal，这里按浮动阴影同样的量手动外扩。
-    val shadowOutsets = remember { LayerOutsets(24.dp, 24.dp, 24.dp, 24.dp) }
 
     val entries = remember {
         listOf(
-            NavEntry(MiuixIcons.Symbol.Recording.toImageVector(), "探索", "探索"),
-            NavEntry(MiuixIcons.Symbol.InsuranceFinance.toImageVector(), "发现", "发现"),
-            NavEntry(MiuixIcons.Symbol.MultiSplitScreen.toImageVector(), "曲库", "曲库"),
-            NavEntry(MiuixIcons.Symbol.ContactsCircle.toImageVector(), "我的", "我的"),
+            NavEntry(MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(), "探索", "探索"),
+            NavEntry(MiuixIcons.Symbol.InsuranceFinance.toImageVector().scaledBottomBarIcon(), "发现", "发现"),
+            NavEntry(MiuixIcons.Symbol.MultiSplitScreen.toImageVector().scaledBottomBarIcon(), "曲库", "曲库"),
+            NavEntry(MiuixIcons.Symbol.ContactsCircle.toImageVector().scaledBottomBarIcon(), "我的", "我的"),
         )
     }
-    val mentionedItems = remember {
-        entries.map {
-            GlassNavigationItem(
-                icon = it.icon.scaledBottomBarIcon(),
-                label = it.label.unbreakableLabel(),
-                contentDescription = it.contentDescription,
-            )
-        }
-    }
     val currentIndex = selectedTab.coerceIn(entries.indices)
-    val collapsing = width != null && expandedWidth != null && collapse > 0f
+    val p = collapse.coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier
@@ -197,133 +166,154 @@ internal fun HyperBottomBar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = (if (width != null) Modifier.width(width) else Modifier.fillMaxWidth(widthFraction))
-                .height(BottomFloatingHeight)
-                .graphicsLayer {
-                    // 与搜索按钮同一套离场动画：原地缩放 + 淡出，保持在同一行里缩没。
-                    val p = presence.coerceIn(0f, 1f)
-                    alpha = p
-                    val s = 0.82f + 0.18f * p
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = TransformOrigin.Center
-                    // 半透明时会离屏合成，外扩一层避免把胶囊阴影裁成直角。
-                    outsets = shadowOutsets
-                },
-        ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .floatingBarGlass(barBackdrop, GlassCapsule(), advancedMaterial, GlassShadows.Float),
-            )
-            if (collapsing) {
-                CollapsedNavContent(
-                    entries = entries,
-                    selected = currentIndex,
-                    expandedWidth = expandedWidth,
-                    barWidth = width,
-                    collapse = collapse,
-                    onSelect = { index ->
-                        if (collapse > 0.5f) onExpandCollapsed() else onTabSelected(index)
-                    },
+        if (width == null || expandedWidth == null) {
+            // 宽屏没有收缩过程，保持原生导航条原样。
+            val visibleItems = if (collapsed) {
+                listOf(
+                    GlassNavigationItem(
+                        icon = entries[currentIndex].icon,
+                        label = entries[currentIndex].label,
+                        contentDescription = entries[currentIndex].contentDescription,
+                    ),
                 )
             } else {
-                // 展开态沿用 miuix 导航栏，保证静止时外观与原来完全一致。
-                GlassNavigationBar(
-                    items = mentionedItems,
-                    selectedIndex = currentIndex,
-                    onSelect = onTabSelected,
-                    backdrop = barBackdrop,
-                    modifier = Modifier.fillMaxSize(),
-                    defaultWindowInsetsPadding = false,
-                    height = BottomFloatingHeight,
-                )
+                entries.map {
+                    GlassNavigationItem(
+                        icon = it.icon,
+                        label = it.label,
+                        contentDescription = it.contentDescription,
+                    )
+                }
             }
-        }
-    }
-}
+            GlassNavigationBar(
+                items = visibleItems,
+                selectedIndex = if (collapsed) 0 else currentIndex,
+                onSelect = { index -> if (collapsed) onExpandCollapsed() else onTabSelected(index) },
+                backdrop = barBackdrop,
+                modifier = Modifier.fillMaxWidth(widthFraction),
+                defaultWindowInsetsPadding = false,
+                height = BottomFloatingHeight,
+                trailingAction = trailingAction,
+            )
+        } else {
+            val selectedColor = if (rememberDynamicColorEnabled()) {
+                MiuixTheme.colorScheme.primary
+            } else {
+                MiuixTheme.colorScheme.onBackground
+            }
+            val unselectedColor = MiuixTheme.colorScheme.onBackground
+            val indicatorColor = GlassNavigationBarDefaults.indicatorColor()
+            val density = LocalDensity.current
 
-/**
- * 收缩中的导航栏内容：文字向下淡出、当前图标放大占满“图标 + 文字”的位置，
- * 其余图标向当前图标平移并淡出；展开过程完全反向。
- *
- * 胶囊底板仍由 [floatingBarGlass] 绘制（与 miuix 导航栏同一套材质），这里只负责内容。
- */
-@Composable
-private fun CollapsedNavContent(
-    entries: List<NavEntry>,
-    selected: Int,
-    expandedWidth: Dp,
-    barWidth: Dp,
-    collapse: Float,
-    onSelect: (Int) -> Unit,
-) {
-    val p = collapse.coerceIn(0f, 1f)
-    val density = LocalDensity.current
-    val selectedColor = if (rememberDynamicColorEnabled()) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.onBackground
-    }
-    val unselectedColor = MiuixTheme.colorScheme.onBackground
-    val indicatorColor = GlassNavigationBarDefaults.indicatorColor()
+            val slotWidth = ((expandedWidth - NavContentPadding * 2) / entries.size).coerceAtLeast(0.dp)
+            val slotWidthPx = with(density) { slotWidth.toPx() }
+            val padPx = with(density) { NavContentPadding.toPx() }
+            val barWidthPx = with(density) { width.toPx() }
+            val barCenterPx = barWidthPx / 2f
+            val restCenterPx = padPx + slotWidthPx * (currentIndex + 0.5f)
 
-    val slotWidth = ((expandedWidth - NavContentPadding * 2) / entries.size).coerceAtLeast(0.dp)
-    val slotWidthPx = with(density) { slotWidth.toPx() }
-    val padPx = with(density) { NavContentPadding.toPx() }
-    val barCenterPx = with(density) { barWidth.toPx() } / 2f
-    val slotCenterPx = padPx + slotWidthPx * (selected + 0.5f)
+            val settledCenter by animateFloatAsState(
+                targetValue = restCenterPx,
+                animationSpec = spring(),
+                label = "navIndicatorCenter",
+            )
+            val indicatorCenterPx = settledCenter + (barCenterPx - settledCenter) * p
+            val expandedIndicatorWidth = slotWidth + NavIndicatorOverhang * 2
+            val collapsedIndicatorWidth = (width - NavIndicatorInset * 2).coerceAtLeast(0.dp)
+            val indicatorWidth = expandedIndicatorWidth +
+                (collapsedIndicatorWidth - expandedIndicatorWidth) * p
+            val indicatorHeight = BottomFloatingHeight - NavIndicatorInset * 2
 
-    // 切 tab 时指示器用 miuix 原生的弹簧；收缩则由 p 直接驱动，跟手不拖尾。
-    val indicatorSpec = remember { GlassMotion.navIndicator<Float>() }
-    val settledCenter by animateFloatAsState(
-        targetValue = slotCenterPx,
-        animationSpec = indicatorSpec,
-        label = "navIndicatorCenter",
-    )
-    val indicatorCenterPx = settledCenter + (barCenterPx - settledCenter) * p
-
-    val indicatorWidth = slotWidth + NavIndicatorOverhang * 2
-    val indicatorHeight = BottomFloatingHeight - NavIndicatorInset * 2
-    val iconScaleTarget = (BottomFloatingHeight - 12.dp) / NavExpandedIconSize
-
-    Layout(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(GlassCapsule()),
-        content = {
             Box(
                 modifier = Modifier
-                    .width(indicatorWidth)
-                    .height(indicatorHeight)
-                    .background(indicatorColor, RoundedCornerShape(percent = 50)),
-            )
-            entries.forEachIndexed { index, entry ->
-                NavEntryContent(
-                    entry = entry,
-                    selected = index == selected,
-                    collapse = p,
-                    iconScaleTarget = iconScaleTarget,
-                    tint = if (index == selected) selectedColor else unselectedColor,
-                    onClick = { onSelect(index) },
+                    .width(width)
+                    .height(BottomFloatingHeight)
+                    .graphicsLayer {
+                        val presenceValue = presence.coerceIn(0f, 1f)
+                        alpha = presenceValue
+                        val s = 0.82f + 0.18f * presenceValue
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin.Center
+                    },
+            ) {
+                // 唯一的玻璃底板：宽度连续收缩，模糊层始终只有一层。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .floatingBarShadow()
+                        .floatingBarGlass(
+                            backdrop = hyperBackdrop,
+                            shape = GlassCapsule(),
+                            enabled = advancedMaterial,
+                        ),
                 )
-            }
-        },
-    ) { measurables, constraints ->
-        val height = constraints.maxHeight
-        val indW = indicatorWidth.roundToPx()
-        val indH = indicatorHeight.roundToPx()
-        val indicator = measurables.first().measure(Constraints.fixed(indW, indH))
-        val slots = measurables.drop(1).map {
-            it.measure(Constraints.fixed(slotWidthPx.roundToInt(), height))
-        }
-        layout(constraints.maxWidth, height) {
-            indicator.place((indicatorCenterPx - indW / 2f).roundToInt(), (height - indH) / 2)
-            slots.forEachIndexed { index, placeable ->
-                val rest = padPx + slotWidthPx * (index + 0.5f)
-                val center = rest + (constraints.maxWidth / 2f - rest) * p
-                placeable.place((center - slotWidthPx / 2f).roundToInt(), 0)
+
+                // 内容层零背景：展开层与收起层只做 alpha 交叉，无位移无缩放。
+                Layout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(GlassCapsule()),
+                    content = {
+                        Box(
+                            modifier = Modifier
+                                .width(indicatorWidth)
+                                .height(indicatorHeight)
+                                .background(indicatorColor, RoundedCornerShape(percent = 50)),
+                        )
+                        entries.forEachIndexed { index, entry ->
+                            NavEntryContent(
+                                entry = entry,
+                                alpha = 1f - p,
+                                tint = if (index == currentIndex) selectedColor else unselectedColor,
+                                onClick = { onTabSelected(index) },
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onExpandCollapsed,
+                                )
+                                .semantics {
+                                    contentDescription = entries[currentIndex].contentDescription
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = entries[currentIndex].icon,
+                                contentDescription = null,
+                                tint = selectedColor,
+                                modifier = Modifier
+                                    .size(NavExpandedIconSize)
+                                    .graphicsLayer { alpha = p },
+                            )
+                        }
+                    },
+                ) { measurables, constraints ->
+                    val height = constraints.maxHeight
+                    val indW = indicatorWidth.roundToPx()
+                    val indH = indicatorHeight.roundToPx()
+                    val indicator = measurables[0].measure(Constraints.fixed(indW, indH))
+                    val slots = measurables.drop(1).take(entries.size).map {
+                        it.measure(Constraints.fixed(slotWidthPx.roundToInt(), height))
+                    }
+                    val collapsedSlot = measurables[measurables.lastIndex].measure(
+                        Constraints.fixed(constraints.maxWidth, height),
+                    )
+                    layout(constraints.maxWidth, height) {
+                        indicator.place(
+                            (indicatorCenterPx - indW / 2f).roundToInt(),
+                            (height - indH) / 2,
+                        )
+                        slots.forEachIndexed { index, placeable ->
+                            placeable.place((padPx + slotWidthPx * index).roundToInt(), 0)
+                        }
+                        collapsedSlot.place(0, 0)
+                    }
+                }
             }
         }
     }
@@ -332,9 +322,7 @@ private fun CollapsedNavContent(
 @Composable
 private fun NavEntryContent(
     entry: NavEntry,
-    selected: Boolean,
-    collapse: Float,
-    iconScaleTarget: Float,
+    alpha: Float,
     tint: Color,
     onClick: () -> Unit,
 ) {
@@ -344,9 +332,7 @@ private fun NavEntryContent(
         targetValue = if (pressed) 0.6f else 1f,
         label = "navEntryPress",
     )
-    val p = collapse
-    val itemAlpha = (if (selected) 1f else 1f - p).coerceIn(0f, 1f) * pressAlpha
-    val iconScale = if (selected) 1f + (iconScaleTarget - 1f) * p else 1f
+    val itemAlpha = alpha * pressAlpha
 
     Box(
         modifier = Modifier
@@ -362,11 +348,8 @@ private fun NavEntryContent(
             modifier = Modifier
                 .size(NavExpandedIconSize)
                 .graphicsLayer {
-                    alpha = itemAlpha
-                    // 图标静止在文字上方；收起时文字淡出，图标回到胶囊中线并放大。
-                    translationY = -NavIconCenterOffset.toPx() * (1f - p)
-                    scaleX = iconScale
-                    scaleY = iconScale
+                    this.alpha = itemAlpha
+                    translationY = -NavIconCenterOffset.toPx()
                 },
         )
         Text(
@@ -374,9 +357,10 @@ private fun NavEntryContent(
             fontSize = 11.sp,
             color = tint,
             maxLines = 1,
+            overflow = TextOverflow.Clip,
             modifier = Modifier.graphicsLayer {
-                alpha = (1f - p) * pressAlpha
-                translationY = (NavLabelCenterOffset + NavLabelDrop * p).toPx()
+                this.alpha = itemAlpha
+                translationY = NavLabelCenterOffset.toPx()
             },
         )
     }
