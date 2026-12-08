@@ -893,7 +893,7 @@ private object NeteaseApi {
         val id = matched.id.toLongOrNull() ?: return@withContext null
         val root = weapiPost(
             "/weapi/song/lyric",
-            JSONObject().put("id", id).put("lv", 1).put("kv", 1).put("tv", 1),
+            JSONObject().put("id", id).put("lv", 1).put("kv", 1).put("tv", 1).put("rv", 1),
         ) ?: return@withContext null
         val lyric = root.optJSONObject("lrc")?.optString("lyric").orEmpty()
         if (lyric.isBlank()) return@withContext null
@@ -1926,6 +1926,8 @@ object StreamApi {
     // 歌词：歌词优化开启时全链路（播放/实时/下载写词）优先 weapi，失败回落音源
     // ------------------------------------------------------------------
 
+    // schema 2 起缓存 weapi 的 romalrc（rv=1）；旧缓存自动失效，避免罗马音开关开启后仍命中空字段。
+    private const val LYRIC_CACHE_SCHEMA = 2
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
 
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id]
@@ -1994,6 +1996,7 @@ object StreamApi {
         val file = lyricDiskFile(song)
         if (!file.isFile || file.length() <= 0L) return null
         val obj = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
+        if (obj.optInt("schema", 0) < LYRIC_CACHE_SCHEMA) return null
         val lyric = obj.optString("lyric")
         if (lyric.isBlank()) return null
         val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
@@ -2003,6 +2006,7 @@ object StreamApi {
     private fun writeLyricDisk(song: Song, result: LyricResult) {
         val _ = runCatching {
             val obj = JSONObject()
+                .put("schema", LYRIC_CACHE_SCHEMA)
                 .put("lyric", result.lyric)
                 .put("translation", result.translation)
                 .put("roman", result.roman)
