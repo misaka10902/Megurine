@@ -324,6 +324,15 @@ fun SourceSettingsScreen(
                             MusicLibrary.setShowSourceTags(it)
                         },
                     )
+                    SwitchPreference(
+                        title = "歌词优化",
+                        summary = "为歌曲匹配来自网易云音乐的歌词",
+                        checked = settings.lyricOptimize,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setLyricOptimize(it)
+                        },
+                    )
                 }
             }
         }
