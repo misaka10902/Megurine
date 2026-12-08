@@ -35,8 +35,8 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private val BottomNavIconScale = 27f / 25f
 
-/** 导航栏左右留白，与 miuix 默认值一致，用于计算收缩平移量。 */
-private val NavContentPadding = 8.dp
+/** 导航栏左右留白，与 miuix 默认值一致，用于计算收缩平移量与收缩态宽度。 */
+internal val NavContentPadding = 8.dp
 
 /**
  * 收缩过程中底栏会变窄，标签会被挤成两行，把图标一起顶上去。
