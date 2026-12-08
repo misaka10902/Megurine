@@ -532,7 +532,7 @@ fun HyperApp() {
         targetValue = if (wideScreen || homeDockCollapsed) {
             0.dp
         } else if (route == null && !searchExpanded) 0.dp else MiniPlayerHeight + MiniPlayerToNavBarSpacing,
-        animationSpec = tween(durationMillis = 300),
+        animationSpec = tween(durationMillis = 380),
         label = "miniPlayerShift",
     )
 
@@ -599,7 +599,7 @@ fun HyperApp() {
     // 让导航栏离场时保持收缩形态，不会一边下滑一边回弹。
     val dockProgress by animateFloatAsState(
         targetValue = if (homeDockCollapsed) 1f else 0f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        animationSpec = tween(440, easing = FastOutSlowInEasing),
         label = "homeDockCollapse",
     )
     // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时宽度回到整条 dock，
@@ -608,7 +608,7 @@ fun HyperApp() {
     val dockBarProgress by animateFloatAsState(
         targetValue = dockBarTarget,
         animationSpec = tween(
-            durationMillis = if (homeDockActive) 320 else 240,
+            durationMillis = if (homeDockActive) 440 else 340,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockBarCollapse",
@@ -627,7 +627,7 @@ fun HyperApp() {
     // 底栏在屏上的比例：搜索按钮的避让与淡出都用它收尾，避免切页时硬切。
     val dockPresence by animateFloatAsState(
         targetValue = if (homeDockActive) 1f else 0f,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
         label = "homeDockPresence",
     )
     val dockSearchSize = BottomFloatingHeight
