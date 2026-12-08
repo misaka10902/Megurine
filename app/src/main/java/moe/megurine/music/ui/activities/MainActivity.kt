@@ -2920,8 +2920,8 @@ private fun DockSlot(
     } else {
         0.dp
     }
-    val searchAction: (@Composable () -> Unit)? =
-        if (tab == 0 || tab == 1) {
+    val nativeSearchAction: (@Composable () -> Unit)? =
+        if (fullyExpanded && (tab == 0 || tab == 1)) {
             {
                 val haptic = LocalHapticFeedback.current
                 GlassIconButton(
@@ -2943,12 +2943,6 @@ private fun DockSlot(
         } else {
             null
         }
-    // miuix 会对 trailingAction 的 null→非 null 触发 navShowHide() 弹簧显隐动画，
-    // 导航条到位后搜索按钮仍自己过冲。探索/发现页全程传非 null：收缩态空实现、
-    // 展开态真实按钮，切换时不改变 null 状态，彻底禁用这套多余弹簧。
-    val inertSearchAction: (@Composable () -> Unit)? =
-        if (tab == 0 || tab == 1) { {} } else null
-    val trailingAction = if (fullyExpanded) searchAction else inertSearchAction
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         HyperBottomBar(
@@ -2964,7 +2958,7 @@ private fun DockSlot(
             offsetY = offsetY,
             collapsed = shrink > 0.96f,
             presence = presence,
-            trailingAction = trailingAction,
+            trailingAction = nativeSearchAction,
         )
         if (!fullyExpanded && searchFraction > 0.001f) {
             Box(
