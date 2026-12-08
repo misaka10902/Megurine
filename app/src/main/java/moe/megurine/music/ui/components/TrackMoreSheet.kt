@@ -934,7 +934,7 @@ private fun <S> AnimatedContentTransitionScope<S>.favoriteIconTransition() =
             scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
     )
 
-/** 「选择音源」面板：只列内置五家音源，当前取链音源用主题色 + 对号标注。 */
+/** 「选择音源」面板：列出所有已启用音源，网易优先，当前取链音源用主题色 + 对号标注。 */
 @Composable
 fun SourceSwitchSheet(
     visible: Boolean,
@@ -946,7 +946,9 @@ fun SourceSwitchSheet(
     val target = lastSong
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val plugins = MusicFreePluginStore.primaryPlugins()
+    val plugins = MusicFreePluginStore.enabledPlugins().sortedBy {
+        if (MusicFreePlatforms.normalize(it.name) == MusicFreePlatforms.NETEASE) 0 else 1
+    }
     val currentPluginId = target?.let { StreamApi.streamPluginId(it) }
     val scheme = MiuixTheme.colorScheme
 
