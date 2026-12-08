@@ -2939,14 +2939,17 @@ private fun DockSlot(
             trailingAction = null,
         )
         if (searchFraction > 0.001f) {
+            val searchPresence = searchFraction.coerceIn(0f, 1f)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = dockInset, bottom = BottomDockInset)
                     .graphicsLayer {
                         translationY = offsetY()
-                        alpha = searchFraction
-                        val s = 0.82f + 0.18f * searchFraction
+                        // 只做位移与缩放：透明度交给控件自己的 surfaceAlpha。
+                        // 整层 alpha 会把玻璃按钮的阴影层一起按矩形边界压暗，
+                        // 出现和按钮形状（圆形）不一致的直角阴影。
+                        val s = 0.82f + 0.18f * searchPresence
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin.Center
@@ -2961,12 +2964,13 @@ private fun DockSlot(
                     },
                     size = searchSize,
                     backdrop = searchBackdrop,
+                    surfaceAlpha = searchPresence,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
                         contentDescription = "搜索",
                         modifier = Modifier.size(26.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f * searchPresence),
                     )
                 }
             }
