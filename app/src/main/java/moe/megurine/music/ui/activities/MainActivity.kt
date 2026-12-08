@@ -2195,12 +2195,9 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            // 收缩态胶囊宽度写死为「有搜索按钮时（探索/发现页）展开态导航条宽度的 1/4」：
-            // 展开宽度 = dockWidth - (搜索按钮 dockSearchSize + 间距 dockGap)，四等分就是一个
-            // tab 的占位长度。以前固定 BottomFloatingHeight + 8dp = 60dp，比 1/4 短一截，
-            // 收缩到位时左侧胶囊明显偏短。
-            val dockNavCollapsedWidth =
-                ((dockWidth - (dockSearchSize + dockGap)) / 4).coerceAtLeast(0.dp)
+            // 收缩态 dock slot 是 52×52 的正圆：宽度取底栏高度 BottomFloatingHeight，
+            // 与 GlassCapsule() 的四角 50% 圆角一起得到标准圆形，正好放一枚 30dp 图标。
+            val dockNavCollapsedWidth = dockSearchSize
             // 搜索槽位只跟“当前 tab 是否有搜索”这个离散状态走，并用 miuix 自己的显隐弹簧过渡，
             // 与 miuix 内部 trailingAction 出现/消失是同一套动效；再乘上底栏在屏比例，
             // 切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
