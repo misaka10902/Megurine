@@ -100,6 +100,7 @@ fun HyperMiniPlayer(
 
     width: Dp? = null,
     barHeight: Dp = MiniPlayerHeight,
+    queueExpand: () -> Float = { 1f },
 ) {
     val sheet = state.sheet
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
@@ -154,6 +155,7 @@ fun HyperMiniPlayer(
                 barHeight = barHeight,
                 interactive = true,
                 onOpenQueue = onOpenQueue,
+                queueExpand = queueExpand,
             )
         }
     }
@@ -167,6 +169,7 @@ internal fun MiniPlayerBarContent(
     coverAlpha: () -> Float = { 1f },
     interactive: Boolean = true,
     onOpenQueue: () -> Unit = {},
+    queueExpand: () -> Float = { 1f },
 ) {
     val sheet = state.sheet
     val track = state.track
@@ -408,13 +411,21 @@ internal fun MiniPlayerBarContent(
             iconSize = 22.dp,
             onClick = { state.togglePlayPause() },
         )
-        MiniPlayerControl(
-            imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
-            description = "播放列表",
+        val queueAlpha = queueExpand().coerceIn(0f, 1f)
+        Box(
+            modifier = Modifier
+                .width(36.dp * queueAlpha)
+                .graphicsLayer { alpha = queueAlpha },
+            contentAlignment = Alignment.Center,
+        ) {
+            MiniPlayerControl(
+                imageVector = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
+                description = "播放列表",
 
-            iconSize = 26.dp,
-            onClick = { onOpenQueue() },
-        )
+                iconSize = 26.dp,
+                onClick = { onOpenQueue() },
+            )
+        }
     }
 }
 

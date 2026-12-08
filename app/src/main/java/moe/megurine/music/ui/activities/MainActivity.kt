@@ -85,6 +85,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -225,6 +226,7 @@ import moe.megurine.music.ui.glass.GlassContextBridge
 import moe.megurine.music.ui.screens.SettingsScreen
 import moe.megurine.music.ui.screens.WallpaperScreen
 import moe.megurine.music.ui.theme.HyperTheme
+import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.LibrarySortKey
@@ -549,6 +551,49 @@ fun HyperApp() {
     var showSleepTimer by remember { mutableStateOf(false) }
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
+
+    var homeDockCollapsed by remember { mutableStateOf(false) }
+    val dockInteractive = route == null && !searchExpanded && !selectionActive &&
+        !wideScreen && !playerState.isExpanded
+    LaunchedEffect(
+        selectedTab.intValue,
+        dockInteractive,
+        exploreScrollBehavior,
+        trendScrollBehavior,
+        libraryScrollBehavior,
+        profileScrollBehavior,
+    ) {
+        if (!dockInteractive) {
+            homeDockCollapsed = false
+            return@LaunchedEffect
+        }
+        val behavior = when (selectedTab.intValue) {
+            0 -> exploreScrollBehavior
+            1 -> trendScrollBehavior
+            2 -> libraryScrollBehavior
+            else -> profileScrollBehavior
+        }
+        var lastOffset = behavior.state.contentOffset
+        snapshotFlow { behavior.state.contentOffset }.collect { offset ->
+            val delta = offset - lastOffset
+            if (delta > 1.5f) homeDockCollapsed = true
+            else if (delta < -1.5f) homeDockCollapsed = false
+            lastOffset = offset
+        }
+    }
+    val dockProgress by animateFloatAsState(
+        targetValue = if (dockInteractive && homeDockCollapsed) 1f else 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "homeDockCollapse",
+    )
+    // 收缩与下移并行：宽度用快出曲线，下移用慢入曲线，保证进入底栏行时已经让出位置。
+    val dockTail = 1f - dockProgress
+    val dockShrink = 1f - dockTail * dockTail * dockTail * dockTail * dockTail
+    val dockDrop = dockProgress * dockProgress
+    val dockSearchSize = BottomFloatingHeight
+    val dockGap = 8.dp
+    val dockNavCollapsedWidth = BottomFloatingHeight + 8.dp
+
     fun exitSelection() {
         selectionBar?.onExit?.invoke()
         selectionBar = null
@@ -2105,6 +2150,17 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
+            val dockSearchVisible = route == null && !wideScreen &&
+                (selectedTab.intValue == 0 || selectedTab.intValue == 1)
+            val dockMiniFinalWidth = dockWidth - dockNavCollapsedWidth -
+                (if (dockSearchVisible) dockSearchSize + dockGap * 2 else dockGap)
+            val dockMiniWidth = dockWidth - (dockWidth - dockMiniFinalWidth).coerceAtLeast(0.dp) * dockShrink
+            val dockInset = (maxWidth - dockWidth) / 2
+            val dockMiniOffsetX = if (dockSearchVisible) {
+                (dockNavCollapsedWidth - dockSearchSize) / 2 * dockShrink
+            } else {
+                (dockNavCollapsedWidth + dockGap) / 2 * dockShrink
+            }
 
             AnimatedVisibility(
                 visible = !selectionActive && route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate,
@@ -2134,15 +2190,20 @@ fun HyperApp() {
                         },
                         onOpenQueue = { showQueueSheet = true },
                         widthFraction = MiniPlayerWidthFraction,
-                        width = if (!wideScreen) dockWidth else null,
+                        width = if (!wideScreen) dockMiniWidth else null,
+                        queueExpand = { 1f - dockShrink },
                         modifier = Modifier
-                            .offset(y = miniPlayerShift)
+                            .offset(
+                                x = if (!wideScreen) dockMiniOffsetX else 0.dp,
+                                y = miniPlayerShift,
+                            )
                             .padding(
 
                                 bottom = if (wideScreen) {
                                     MiniPlayerToNavBarSpacing + 12.dp
                                 } else {
-                                    BottomBarAreaHeight + MiniPlayerToNavBarSpacing
+                                    BottomBarAreaHeight + MiniPlayerToNavBarSpacing -
+                                        (BottomFloatingHeight + MiniPlayerToNavBarSpacing) * dockDrop
                                 },
                             ),
                     )
@@ -2166,6 +2227,12 @@ fun HyperApp() {
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
                         width = if (!wideScreen) dockWidth else null,
+                        dockInset = dockInset,
+                        shrink = dockShrink,
+                        searchVisible = dockSearchVisible,
+                        searchSize = dockSearchSize,
+                        gap = dockGap,
+                        navCollapsedWidth = dockNavCollapsedWidth,
                         offsetY = {
                             val sheet = playerState.sheet
                             val bounds = sheet.barBounds
@@ -2752,28 +2819,57 @@ private fun DockSlot(
     hyperBackdrop: Backdrop,
     widthFraction: Float,
     width: Dp?,
+    dockInset: Dp,
+    shrink: Float,
+    searchVisible: Boolean,
+    searchSize: Dp,
+    gap: Dp,
+    navCollapsedWidth: Dp,
     offsetY: () -> Float,
     onSearch: () -> Unit,
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    val showSearchButton = tab == 0 || tab == 1
-    HyperBottomBar(
-        selectedTab = tab,
-        onTabSelected = onTabSelected,
-        hyperBackdrop = hyperBackdrop,
-        widthFraction = widthFraction,
-        width = width,
-        offsetY = offsetY,
-        trailingAction = if (showSearchButton) {
-            {
+    val navExpandedWidth = width?.let {
+        it - (if (searchVisible) searchSize + gap else 0.dp)
+    }
+    val navWidth = if (navExpandedWidth != null) {
+        navExpandedWidth - (navExpandedWidth - navCollapsedWidth).coerceAtLeast(0.dp) * shrink
+    } else {
+        null
+    }
+    val navOffsetX = if (width != null && navWidth != null) {
+        (navWidth - width) / 2 * shrink
+    } else {
+        0.dp
+    }
+
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+        HyperBottomBar(
+            selectedTab = tab,
+            onTabSelected = onTabSelected,
+            hyperBackdrop = hyperBackdrop,
+            widthFraction = widthFraction,
+            width = navWidth,
+            offsetX = navOffsetX,
+            offsetY = offsetY,
+            collapsed = shrink > 0.96f,
+        )
+        if (searchVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = dockInset, bottom = BottomDockInset)
+                    .graphicsLayer { translationY = offsetY() },
+                contentAlignment = Alignment.Center,
+            ) {
                 val haptic = LocalHapticFeedback.current
                 GlassIconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         onSearch()
                     },
-                    size = BottomFloatingHeight,
+                    size = searchSize,
                     backdrop = searchBackdrop,
                 ) {
                     Icon(
@@ -2784,10 +2880,8 @@ private fun DockSlot(
                     )
                 }
             }
-        } else {
-            null
-        },
-    )
+        }
+    }
 }
 
 @Composable
