@@ -202,6 +202,7 @@ internal fun HyperBottomBar(
                 MiuixTheme.colorScheme.onBackground
             }
             val unselectedColor = MiuixTheme.colorScheme.onBackground
+            val collapsedInteraction = remember { MutableInteractionSource() }
             val indicatorColor = GlassNavigationBarDefaults.indicatorColor()
             val density = LocalDensity.current
 
@@ -272,11 +273,16 @@ internal fun HyperBottomBar(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clickable(
-                                    enabled = p > 0.96f,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onExpandCollapsed,
+                                .then(
+                                    if (p > 0.96f) {
+                                        Modifier.clickable(
+                                            interactionSource = collapsedInteraction,
+                                            indication = null,
+                                            onClick = onExpandCollapsed,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                                 .semantics {
                                     contentDescription = entries[currentIndex].contentDescription
