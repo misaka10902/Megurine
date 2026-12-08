@@ -1,10 +1,13 @@
 package moe.megurine.music.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -23,6 +26,7 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
@@ -32,11 +36,21 @@ import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
 import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreen
 import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val BottomNavIconScale = 27f / 25f
 
 /** 导航栏左右留白，与 miuix 默认值一致，用于计算收缩平移量。 */
 private val NavContentPadding = 8.dp
+
+/** 收缩进度里导航条内容（图标、文字、滑块）淡完的位置。 */
+private const val NavContentFadeEnd = 0.5f
+
+/** 收缩进度里纯图标开始淡入的位置，与淡出末端留一点交叠，中间不会出现空帧。 */
+private const val CollapsedIconFadeStart = 0.46f
+
+/** 收缩态纯图标的尺寸，比导航条内的 27dp 大一号。 */
+private val CollapsedIconSize = 30.dp
 
 /**
  * 收缩过程中底栏会变窄，标签会被挤成两行，把图标一起顶上去。
@@ -118,12 +132,21 @@ internal fun HyperBottomBar(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val barBackdrop = if (advancedMaterial) hyperBackdrop else null
 
-    val allItems = remember {
+    // 图标单独留一份：收缩态要拿当前 tab 的图标画一枚纯图标。
+    val tabIcons = remember {
         listOf(
-            GlassNavigationItem(icon = MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(), label = "探索".unbreakableLabel(), contentDescription = "探索"),
-            GlassNavigationItem(icon = MiuixIcons.Symbol.InsuranceFinance.toImageVector().scaledBottomBarIcon(), label = "发现".unbreakableLabel(), contentDescription = "发现"),
-            GlassNavigationItem(icon = MiuixIcons.Symbol.MultiSplitScreen.toImageVector().scaledBottomBarIcon(), label = "曲库".unbreakableLabel(), contentDescription = "曲库"),
-            GlassNavigationItem(icon = MiuixIcons.Symbol.ContactsCircle.toImageVector().scaledBottomBarIcon(), label = "我的".unbreakableLabel(), contentDescription = "我的"),
+            MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(),
+            MiuixIcons.Symbol.InsuranceFinance.toImageVector().scaledBottomBarIcon(),
+            MiuixIcons.Symbol.MultiSplitScreen.toImageVector().scaledBottomBarIcon(),
+            MiuixIcons.Symbol.ContactsCircle.toImageVector().scaledBottomBarIcon(),
+        )
+    }
+    val allItems = remember(tabIcons) {
+        listOf(
+            GlassNavigationItem(icon = tabIcons[0], label = "探索".unbreakableLabel(), contentDescription = "探索"),
+            GlassNavigationItem(icon = tabIcons[1], label = "发现".unbreakableLabel(), contentDescription = "发现"),
+            GlassNavigationItem(icon = tabIcons[2], label = "曲库".unbreakableLabel(), contentDescription = "曲库"),
+            GlassNavigationItem(icon = tabIcons[3], label = "我的".unbreakableLabel(), contentDescription = "我的"),
         )
     }
     val currentIndex = selectedTab.coerceIn(allItems.indices)
@@ -134,14 +157,6 @@ internal fun HyperBottomBar(
     } else {
         0.dp
     }
-    // 切成单 item 的临界容器宽度：4 item 的滑块占 [3dp, w-3dp]，单 item 的滑块也占 [3dp, w-3dp]，
-    // 容器收到这个宽度时两套布局的滑块几何完全重合，切换那一帧滑块不会有任何形状突变。
-    // 以前写死 p > 0.96，那时容器已经比 4 item 的滑块还窄，滑块被胶囊裁到贴边（看起来"突然变长"），
-    // 下一帧再跳回单 item 的留白状态，中间没有任何过渡。
-    val singleWidth = slotWidth + NavContentPadding * 2
-    val single = width != null && expandedWidth != null && width <= singleWidth
-    val shownItems = if (single) listOf(allItems[currentIndex]) else allItems
-    val shownIndex = if (single) 0 else currentIndex
 
     // 展开态走原生渲染：不 clip、不缩放、不平移，滑块与切 tab 全部交给 miuix，
     // 与上午基线（f7c310f）完全一致；收缩/离场态才启用胶囊裁剪与平移。
@@ -200,44 +215,72 @@ internal fun HyperBottomBar(
                     },
             ) {
                 // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
-                // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐圆形容器中心，其余 tab 被 clip 裁掉。
-                val navShift: Dp = if (!single && width != null && expandedWidth != null) {
+                // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐窗口中心：内容是从两侧滑出去，
+                // 而不是在半路被窗口边缘切一刀。
+                val navShift: Dp = if (width != null && expandedWidth != null && expandedWidth > 0.dp) {
                     val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
-                    // 平移在"切单 item 的临界宽度"之前就走满：否则切换那一帧当前 tab 还留着偏移，
-                    // 滑块和图标会跳一下。到点后保持满偏移，剩下的收缩交给单 item 原生居中。
-                    val ramp = if (singleWidth > 0.dp && expandedWidth > singleWidth) {
-                        ((expandedWidth - width) / (expandedWidth - singleWidth)).coerceIn(0f, 1f)
-                    } else {
-                        p
-                    }
-                    (width / 2f - slotCenter) * ramp
+                    (width / 2f - slotCenter) * p
                 } else {
                     0.dp
                 }
-                GlassNavigationBar(
-                    items = shownItems,
-                    selectedIndex = shownIndex,
-                    onSelect = { index ->
-                        // 收缩态只剩当前 tab，点它就是展开底栏。
-                        if (single) onExpandCollapsed() else onTabSelected(index)
-                    },
-                    backdrop = barBackdrop,
-                    modifier = Modifier
-                        .then(
-                            if (single) {
-                                // 单 item 用容器宽度，让 miuix 把图标精确居中在圆形底栏里。
-                                Modifier.width(width)
-                            } else if (expandedWidth != null) {
-                                Modifier.width(expandedWidth)
-                            } else {
-                                Modifier.fillMaxWidth()
+                // 内容（图标、文字、滑块）整层淡出：滑块不再需要对容器宽度做重算，
+                // 也就不会出现"贴边突然变长"那一下。淡完就直接移除节点，避免透明层继续吃点击。
+                val contentAlpha = (1f - p / NavContentFadeEnd).coerceIn(0f, 1f)
+                if (contentAlpha > 0.002f) {
+                    GlassNavigationBar(
+                        items = allItems,
+                        selectedIndex = currentIndex,
+                        onSelect = onTabSelected,
+                        backdrop = barBackdrop,
+                        modifier = Modifier
+                            .then(
+                                if (expandedWidth != null) {
+                                    Modifier.width(expandedWidth)
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                },
+                            )
+                            .offset(x = navShift)
+                            .graphicsLayer { alpha = contentAlpha },
+                        defaultWindowInsetsPadding = false,
+                        height = BottomFloatingHeight,
+                        trailingAction = null,
+                    )
+                }
+
+                // 内容淡完后，容器里只剩当前 tab 这一枚纯图标：无滑块、无文字，居中并略放大。
+                val iconAlpha = ((p - CollapsedIconFadeStart) / (1f - CollapsedIconFadeStart))
+                    .coerceIn(0f, 1f)
+                if (iconAlpha > 0.002f) {
+                    Icon(
+                        imageVector = tabIcons[currentIndex],
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(CollapsedIconSize)
+                            .graphicsLayer {
+                                alpha = iconAlpha
+                                val s = 0.86f + 0.14f * iconAlpha
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = TransformOrigin.Center
                             },
-                        )
-                        .offset(x = navShift),
-                    defaultWindowInsetsPadding = false,
-                    height = BottomFloatingHeight,
-                    trailingAction = null,
-                )
+                    )
+                }
+
+                // 内容退场后整块胶囊都可以点：点它就展开底栏（原先由收缩态导航条的 onSelect 承担）。
+                if (contentAlpha <= 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onExpandCollapsed,
+                            ),
+                    )
+                }
             }
         }
     }
