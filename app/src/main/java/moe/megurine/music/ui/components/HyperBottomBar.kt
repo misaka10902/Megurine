@@ -128,6 +128,12 @@ internal fun HyperBottomBar(
     }
     val currentIndex = selectedTab.coerceIn(allItems.indices)
     val p = collapse.coerceIn(0f, 1f)
+    // 收缩态切成单 item，交给 miuix 原生在圆形容器里居中绘制。
+    // 固定展开宽度 + navShift 平移裁剪在收缩完成时会把当前 tab 移出可见窗口，
+    // 表现为整条导航条消失；单 item 由原生居中，位置精确且 indicator 动画仍是官方的。
+    val single = p > 0.96f
+    val shownItems = if (single) listOf(allItems[currentIndex]) else allItems
+    val shownIndex = if (single) 0 else currentIndex
 
     Box(
         modifier = Modifier
@@ -163,7 +169,7 @@ internal fun HyperBottomBar(
         ) {
             // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
             // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐圆形容器中心，其余 tab 被 clip 裁掉。
-            val navShift: Dp = if (width != null && expandedWidth != null) {
+            val navShift: Dp = if (!single && width != null && expandedWidth != null) {
                 val slotWidth = ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
                 val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
                 (width / 2f - slotCenter) * p
@@ -171,16 +177,19 @@ internal fun HyperBottomBar(
                 0.dp
             }
             GlassNavigationBar(
-                items = allItems,
-                selectedIndex = currentIndex,
+                items = shownItems,
+                selectedIndex = shownIndex,
                 onSelect = { index ->
-                    // 收缩态可见区域只有当前 tab，点它就是展开底栏。
-                    if (p > 0.96f) onExpandCollapsed() else onTabSelected(index)
+                    // 收缩态只剩当前 tab，点它就是展开底栏。
+                    if (single) onExpandCollapsed() else onTabSelected(index)
                 },
                 backdrop = barBackdrop,
                 modifier = Modifier
                     .then(
-                        if (expandedWidth != null) {
+                        if (single) {
+                            // 单 item 用容器宽度，让 miuix 把图标精确居中在圆形底栏里。
+                            if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
+                        } else if (expandedWidth != null) {
                             Modifier.width(expandedWidth)
                         } else {
                             Modifier.fillMaxWidth()
