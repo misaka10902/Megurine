@@ -133,6 +133,7 @@ object PlaybackController {
                 _state.value.song?.let { MusicLibrary.addHistory(it) }
             }
             refreshReplayGain(_state.value.song)
+            _state.value.song?.let { warmShare(it) }
 
             _state.value.song?.takeIf { it.isCloud }?.let { song ->
                 scope.launch { WebDavApi.ensureOffline(HyperApp.instance, song) }
@@ -557,6 +558,22 @@ object PlaybackController {
         }
     }
 
+    /**
+     * 预热分享链接。通知栏 / 超级岛在通知线程同步读缓存，而网易云匹配是一次网络请求，
+     * 往往晚于首次通知构造；解析完成后必须主动重建一次通知，把 shareData 补进超级岛。
+     */
+    private fun warmShare(song: Song) {
+        if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return
+        scope.launch {
+            val link = StreamApi.warmShareUrl(song) ?: return@launch
+            if (link.isBlank()) return@launch
+            if (_state.value.song?.id == song.id) PlaybackService.refreshNotification()
+        }
+    }
+
+    /** 通知构造时链接还没就绪的兜底入口（由 IslandShare 调用），成功后同样刷新通知。 */
+    fun ensureIslandShare(song: Song) = warmShare(song)
+
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
         if (songs.isEmpty()) return
         val requested = songs[startIndex.coerceIn(0, songs.lastIndex)]
@@ -579,7 +596,7 @@ object PlaybackController {
             )
         }
         MusicLibrary.addHistory(songs[index])
-        scope.launch { val _ = StreamApi.warmShareUrl(songs[index]) }
+        warmShare(songs[index])
 
         lastSyncedIndex = -1
         trackDirection = 1

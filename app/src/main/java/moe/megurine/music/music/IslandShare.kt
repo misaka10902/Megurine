@@ -59,6 +59,9 @@ object IslandShare {
         val link = shareLink(song)
         if (link == null) {
             extras.remove(EXTRA_ISLAND_MEDIA)
+            // 链接是异步解析的，首次通知往往早于匹配结果；这里补一次解析，
+            // 成功后由 PlaybackController 主动重建通知把 shareData 补上。
+            PlaybackController.ensureIslandShare(song)
             return
         }
         val shareData = JSONObject()
@@ -71,11 +74,10 @@ object IslandShare {
     }
 
     private fun shareLink(song: Song): String? {
-        if (song.isLocal || song.isCloud || song.id.isBlank()) return null
+        if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
         // 播放链路已预热同元数据网易云链接，通知构造时同步读取，不阻塞通知线程。
         StreamApi.cachedShareUrl(song.id)?.let { return it }
-        // 网易云元数据歌曲（歌手页/专辑页/歌单页）的 id 本身就是网易云歌曲 ID，可直接拼链接
-        if (song.isAutoSource || song.source == StreamApi.NETEASE) return NETEASE_URL + song.id
-        return null
+        // ID 本身就是网易云 ID 的歌曲（网易云元数据 / 网易云音源）可以直接拼链接
+        return StreamApi.neteaseSongId(song)?.let { NETEASE_URL + it }
     }
 }
