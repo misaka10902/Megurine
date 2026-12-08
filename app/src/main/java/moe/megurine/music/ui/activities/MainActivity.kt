@@ -524,9 +524,12 @@ fun HyperApp() {
     }
     fun popRoute() { if (navBackStack.size > 1) navBackStack.removeLastOrNull() }
 
+    var homeDockCollapsed by remember { mutableStateOf(false) }
+
+    // 收缩态下播放条已经下移到底栏那一行，进出二级页/搜索页只做左右扩宽，垂直方向保持不动。
     val miniPlayerShift by animateDpAsState(
 
-        targetValue = if (wideScreen) {
+        targetValue = if (wideScreen || homeDockCollapsed) {
             0.dp
         } else if (route == null && !searchExpanded) 0.dp else MiniPlayerHeight + MiniPlayerToNavBarSpacing,
         animationSpec = tween(durationMillis = 300),
@@ -552,7 +555,6 @@ fun HyperApp() {
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
 
-    var homeDockCollapsed by remember { mutableStateOf(false) }
     // 只在首页可见且播放页未展开时跟踪滚动；展开/收起播放页不改变收缩状态。
     val homeDockActive = route == null && !searchExpanded && !selectionActive && !wideScreen
     val dockTracking = homeDockActive && !playerState.isExpanded
@@ -600,8 +602,8 @@ fun HyperApp() {
         animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "homeDockCollapse",
     )
-    // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时回到正常形态，
-    // 宽度向左右两端铺满整条 dock；垂直方向只会向上抬回原位，没有下沉。
+    // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时宽度回到整条 dock，
+    // 但垂直位置只跟收缩状态走，进出其它页面不再上下移动，只有左右扩宽。
     val dockBarTarget = if (homeDockCollapsed && homeDockActive) 1f else 0f
     val dockBarProgress by animateFloatAsState(
         targetValue = dockBarTarget,
@@ -620,7 +622,8 @@ fun HyperApp() {
         progress = dockBarProgress,
         opening = dockBarProgress > dockBarTarget + 0.001f,
     )
-    val dockDrop = dockBarProgress * dockBarProgress
+    // 下移量与页面无关：只跟随收缩动画本身，这样进入二级页只扩宽、不回弹上抬。
+    val dockDrop = dockProgress * dockProgress
     // 底栏在屏上的比例：搜索按钮的避让与淡出都用它收尾，避免切页时硬切。
     val dockPresence by animateFloatAsState(
         targetValue = if (homeDockActive) 1f else 0f,
@@ -2255,8 +2258,9 @@ fun HyperApp() {
                 AnimatedVisibility(
                     visible = route == null && !selectionActive && !searchExpanded && !wideScreen,
 
-                    enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(220)),
-                    exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(160)),
+                    // 离场/入场交给控件自身的缩放淡出（与搜索按钮同一套），这里只负责挂载与收尾。
+                    enter = fadeIn(tween(220)),
+                    exit = fadeOut(tween(160)),
                 ) {
 
                     DockSlot(
@@ -2272,6 +2276,7 @@ fun HyperApp() {
                         searchSize = dockSearchSize,
                         gap = dockGap,
                         navCollapsedWidth = dockNavCollapsedWidth,
+                        presence = dockPresence,
                         offsetY = {
                             val sheet = playerState.sheet
                             val bounds = sheet.barBounds
@@ -2878,6 +2883,7 @@ private fun DockSlot(
     searchSize: Dp,
     gap: Dp,
     navCollapsedWidth: Dp,
+    presence: Float,
     offsetY: () -> Float,
     onSearch: () -> Unit,
     searchBackdrop: Backdrop?,
@@ -2908,6 +2914,7 @@ private fun DockSlot(
             offsetX = navOffsetX,
             offsetY = offsetY,
             collapsed = shrink > 0.96f,
+            presence = presence,
         )
         if (searchFraction > 0.001f) {
             Box(
