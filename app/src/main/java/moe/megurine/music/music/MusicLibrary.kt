@@ -54,6 +54,7 @@ object MusicLibrary {
     private const val KEY_SHOW_LYRIC_ROMAN = "show_lyric_roman"
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
+    private const val KEY_LYRIC_OPTIMIZE = "lyric_optimize"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
     private const val KEY_DOWNLOAD_NAME_PATTERN = "download_name_pattern"
@@ -207,6 +208,7 @@ object MusicLibrary {
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
+        lyricOptimize = prefs.getBoolean(KEY_LYRIC_OPTIMIZE, false),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
         } ?: AudioQuality.STANDARD,
@@ -474,6 +476,14 @@ object MusicLibrary {
     fun setShowSourceTags(show: Boolean) {
         _settings.value = _settings.value.copy(showSourceTags = show)
         prefs.edit().putBoolean(KEY_SHOW_SOURCE_TAGS, show).apply()
+    }
+
+    fun setLyricOptimize(enabled: Boolean) {
+        if (_settings.value.lyricOptimize == enabled) return
+        _settings.value = _settings.value.copy(lyricOptimize = enabled)
+        prefs.edit().putBoolean(KEY_LYRIC_OPTIMIZE, enabled).apply()
+        StreamApi.clearLyricCache()
+        PlaybackController.refreshLiveLyric()
     }
 
     fun setDownloadNamePattern(pattern: String) {

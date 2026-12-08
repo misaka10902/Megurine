@@ -141,6 +141,7 @@ data class MusicSettings(
     val liveLyric: Boolean = false,
     val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
+    val lyricOptimize: Boolean = false,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
     val downloadMetadata: Boolean = true,
     val downloadNamePattern: String = DOWNLOAD_NAME_SONG_ARTIST,

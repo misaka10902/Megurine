@@ -179,7 +179,6 @@ internal object SongMatch {
     /** 歌手必须可辨认，避免「同名不同人」被当成同一首。 */
     private const val ARTIST_GATE = 0.55f
 
-    private const val DURATION_CLOSE_MS = 3_000L
     private const val DURATION_FAR_MS = 15_000L
 
     /** 「不是原版录音」的标记词：匹配基准里没有、候选里出现，就拒收该候选。 */
@@ -251,21 +250,18 @@ internal object SongMatch {
         val albumKey = albumKeyOf(target.album)
         val albumScore = if (albumKey.isEmpty()) -1f else albumMatch(albumKey, album)
 
-        var total = when {
+        // 时长差过大直接拒收，不再做加减分微调：同一首歌的时长可以差几秒，
+        // 但差出 15 秒基本就是同名不同版，交给分数微调只会放进来翻唱/现场版。
+        if (target.durationMs > 0L && durationMs > 0L &&
+            kotlin.math.abs(target.durationMs - durationMs) > DURATION_FAR_MS
+        ) return 0f
+
+        val total = when {
             // 歌手缺失（异常数据）：只能靠歌名，要求接近完全一致
             artistKeys.isEmpty() -> titleScore * 0.9f
             // 专辑缺失或不可靠（各平台译名不同）：权重让给歌名与歌手
             albumScore < 0f -> titleScore * 0.55f + artistScore * 0.45f
-            else -> titleScore * 0.45f + artistScore * 0.35f + albumScore * 0.20f
-        }
-
-        if (target.durationMs > 0L && durationMs > 0L) {
-            val diff = kotlin.math.abs(target.durationMs - durationMs)
-            total += when {
-                diff <= DURATION_CLOSE_MS -> 0.04f
-                diff >= DURATION_FAR_MS -> -0.10f
-                else -> 0f
-            }
+            else -> titleScore * 0.50f + artistScore * 0.35f + albumScore * 0.15f
         }
         return total.coerceIn(0f, 1f)
     }
@@ -596,33 +592,27 @@ private object NeteaseApi {
         val target = SongMatch.normalize(name)
         if (target.isEmpty()) return@withContext ""
         artistIdCache[target]?.let { return@withContext it }
-        val raw = officialSearchRaw(100, name.trim(), 0, 30) ?: return@withContext ""
+        val raw = officialSearchRaw(100, name.trim(), 0, 20) ?: return@withContext ""
         runCatching {
             val arr = JSONObject(raw).optJSONObject("result")?.optJSONArray("artists")
                 ?: return@runCatching ""
-            var bestId = ""
-            var bestWeight = -1
+            var id = ""
             for (i in 0 until arr.length()) {
                 val a = arr.optJSONObject(i) ?: continue
-                val id = a.optString("id").ifBlank {
+                val candidateId = a.optString("id").ifBlank {
                     a.optLong("id", 0L).takeIf { it > 0 }?.toString().orEmpty()
                 }
-                if (id.isBlank()) continue
+                if (candidateId.isBlank()) continue
                 val candidate = SongMatch.normalize(a.optString("name"))
                 if (candidate.isEmpty()) continue
-                val songs = a.optInt("musicSize", 0)
-                val weight = when {
-                    candidate == target -> songs + 1_000_000
-                    candidate.length >= 3 && candidate.contains(target) -> songs
-                    target.length >= 3 && target.contains(candidate) -> songs / 2
-                    else -> -1
-                }
-                if (weight > bestWeight) {
-                    bestWeight = weight
-                    bestId = id
-                }
+                val same = candidate == target ||
+                    (candidate.length >= 3 && target.length >= 3 &&
+                        (candidate.startsWith(target) || target.startsWith(candidate)))
+                if (!same) continue
+                id = candidateId
+                if (candidate == target) break
             }
-            bestId
+            id
         }.getOrDefault("").also { if (it.isNotBlank()) artistIdCache[target] = it }
     }
 
@@ -790,81 +780,34 @@ private object NeteaseApi {
 
     suspend fun resolveAlbumId(albumName: String, artistName: String = ""): String? =
         withContext(Dispatchers.IO) {
-            val name = SongMatch.normalize(albumName)
+            val name = foldNumerals(SongMatch.normalize(albumName))
             if (name.isEmpty()) return@withContext null
             val artist = SongMatch.normalize(artistName)
             val cacheKey = name + "@" + artist
             albumIdCache[cacheKey]?.let { return@withContext it }
-            val folded = foldNumerals(name)
-
-            // 首选：先定位歌手，再在其专辑列表里按名称匹配。
-            // 歌手维度已确定，不会串到同名他人专辑，且能容忍「十一月的萧邦」↔「11月的萧邦」。
-            if (artist.isNotEmpty()) {
-                val artistId = resolveArtistId(artistName)
-                if (artistId.isNotBlank()) {
-                    matchArtistAlbum(artistId, folded)?.let { hit ->
-                        albumIdCache[cacheKey] = hit
-                        return@withContext hit
-                    }
-                }
+            // 一次搜索搞定：专辑名严格相等（中文数字折算），有歌手时再要求歌手命中。
+            // 不再翻歌手专辑列表、不再用低相似度兜底，避免同名专辑串到别人名下。
+            val keyword = if (artistName.isBlank()) {
+                albumName.trim()
+            } else {
+                "${artistName.trim()} ${albumName.trim()}"
             }
-
-            val candidates = searchAlbumCandidates(albumName, artistName, artist.isNotEmpty())
-            var strictId: String? = null
-            var strictScore = 0f
-            var looseId: String? = null
-            var looseScore = 0f
-            for ((id, candidateName, candidateArtists) in candidates) {
-                val nameScore = maxOf(
-                    SongMatch.similarity(name, candidateName),
-                    SongMatch.similarity(folded, foldNumerals(candidateName)),
-                )
-                if (nameScore < 0.6f) continue
-                // 退路：只按专辑名匹配
-                if (nameScore > looseScore) {
-                    looseScore = nameScore
-                    looseId = id
+            val raw = officialSearchRaw(10, keyword, 0, 30) ?: return@withContext null
+            val id = runCatching {
+                val arr = JSONObject(raw).optJSONObject("result")?.optJSONArray("albums")
+                    ?: return@runCatching null
+                for (i in 0 until arr.length()) {
+                    val a = arr.optJSONObject(i) ?: continue
+                    val candidateId = a.optString("id").ifBlank { continue }
+                    val candidate = foldNumerals(SongMatch.normalize(a.optString("name")))
+                    if (candidate != name) continue
+                    if (artist.isNotEmpty() && albumArtists(a).none { it == artist }) continue
+                    return@runCatching candidateId
                 }
-                // 其次：专辑名与歌手同时命中，排除同名不同歌手的专辑
-                val score = if (artist.isEmpty()) {
-                    if (nameScore < 0.98f) continue
-                    nameScore
-                } else {
-                    val artistScore = bestArtistScore(artist, candidateArtists)
-                    if (artistScore < 0.7f) continue
-                    nameScore * 0.6f + artistScore * 0.4f
-                }
-                if (score > strictScore) {
-                    strictScore = score
-                    strictId = id
-                }
-            }
-            (strictId ?: looseId).also { if (it != null) albumIdCache[cacheKey] = it }
+                null
+            }.getOrNull()
+            id.also { if (it != null) albumIdCache[cacheKey] = it }
         }
-
-    /** 在歌手自己的专辑列表里查找（最多翻 3 页）。歌手已确定，名称阈值可放宽。 */
-    private suspend fun matchArtistAlbum(artistId: String, foldedName: String): String? {
-        var offset = 0
-        var page = 0
-        var bestId: String? = null
-        var bestScore = 0f
-        while (page < 3) {
-            val (albums, more) = artistAlbums(artistId, offset, 50)
-            if (albums.isEmpty()) break
-            for (album in albums) {
-                val candidate = foldNumerals(SongMatch.normalize(album.name))
-                val score = SongMatch.similarity(foldedName, candidate)
-                if (score > bestScore) {
-                    bestScore = score
-                    bestId = album.id
-                }
-            }
-            if (bestScore >= 0.68f || !more) break
-            offset += albums.size
-            page++
-        }
-        return bestId?.takeIf { bestScore >= 0.5f }
-    }
 
     private val cnDigits = listOf("一", "二", "三", "四", "五", "六", "七", "八", "九")
 
@@ -883,33 +826,6 @@ private object NeteaseApi {
             out = out.replace(cnDigits[i], (i + 1).toString())
         }
         return out.replace("零", "0").replace("〇", "0")
-    }
-
-    private fun searchAlbumCandidates(
-        albumName: String,
-        artistName: String,
-        withArtist: Boolean,
-    ): List<Triple<String, String, List<String>>> {
-        val queries = ArrayList<String>(2)
-        if (withArtist) queries += "$artistName $albumName"
-        queries += albumName
-        val out = ArrayList<Triple<String, String, List<String>>>()
-        val seen = HashSet<String>()
-        for (kw in queries) {
-            val raw = officialSearchRaw(10, kw, 0, 40) ?: continue
-            val arr = runCatching {
-                JSONObject(raw).optJSONObject("result")?.optJSONArray("albums")
-            }.getOrNull() ?: continue
-            for (i in 0 until arr.length()) {
-                val a = arr.optJSONObject(i) ?: continue
-                val id = a.optString("id").ifBlank { continue }
-                if (!seen.add(id)) continue
-                val candidateName = SongMatch.normalize(a.optString("name"))
-                if (candidateName.isEmpty()) continue
-                out += Triple(id, candidateName, albumArtists(a))
-            }
-        }
-        return out
     }
 
     suspend fun albumInfo(albumId: String): StreamApi.AlbumInfo? = withContext(Dispatchers.IO) {
@@ -945,6 +861,47 @@ private object NeteaseApi {
             ?: weapiPost("/weapi/v3/song/detail", JSONObject().put("c", single))
             ?: return@withContext null
         parseTrackObject(root.optJSONArray("songs")?.optJSONObject(0))
+    }
+
+    // ------------------------------------------------------------------
+    // 歌词优化：同名歌曲匹配网易云 id，再走 weapi 取词
+    // ------------------------------------------------------------------
+
+    /** 已匹配到的网易歌曲；miss 记录明确无同名歌曲的条目，避免重复搜索。 */
+    private val lyricSongCache = ConcurrentHashMap<String, Song>()
+    private val lyricSongMisses = ConcurrentHashMap<String, Boolean>()
+
+    private fun lyricKeyOf(song: Song): String = song.source + "@" + song.id
+
+    suspend fun lyric(song: Song): LyricResult? = withContext(Dispatchers.IO) {
+        val key = lyricKeyOf(song)
+        val matched = lyricSongCache[key] ?: run {
+            if (lyricSongMisses.containsKey(key)) return@withContext null
+            val target = SongMatch.targetOf(song)
+            val artist = target.artists.firstOrNull().orEmpty()
+            val keyword = if (artist.isBlank()) target.title else "${target.title} $artist"
+            val raw = officialSearchRaw(1, keyword.trim(), 0, 20) ?: return@withContext null
+            val hit = SongMatch.pick(target, parseSearchSongs(raw)) ?: run {
+                if (lyricSongMisses.size > 256) lyricSongMisses.clear()
+                lyricSongMisses[key] = true
+                return@withContext null
+            }
+            if (lyricSongCache.size > 256) lyricSongCache.clear()
+            lyricSongCache[key] = hit
+            hit
+        }
+        val id = matched.id.toLongOrNull() ?: return@withContext null
+        val root = weapiPost(
+            "/weapi/song/lyric",
+            JSONObject().put("id", id).put("lv", 1).put("kv", 1).put("tv", 1),
+        ) ?: return@withContext null
+        val lyric = root.optJSONObject("lrc")?.optString("lyric").orEmpty()
+        if (lyric.isBlank()) return@withContext null
+        LyricResult(
+            lyric = lyric,
+            translation = root.optJSONObject("tlyric")?.optString("lyric").orEmpty(),
+            roman = root.optJSONObject("romalrc")?.optString("lyric").orEmpty(),
+        )
     }
 
     // ------------------------------------------------------------------
@@ -1172,15 +1129,6 @@ private object NeteaseApi {
         }
     }
 
-    private fun bestArtistScore(target: String, candidates: List<String>): Float {
-        var best = 0f
-        for (candidate in candidates) {
-            val score = SongMatch.similarity(target, candidate)
-            if (score > best) best = score
-        }
-        return best
-    }
-
     private fun parseSearchSongs(raw: String): List<Song> = runCatching {
         val result = JSONObject(raw).optJSONObject("result") ?: return@runCatching emptyList<Song>()
         val arr = result.optJSONArray("songs") ?: return@runCatching emptyList<Song>()
@@ -1271,6 +1219,8 @@ private object NeteaseApi {
         playlistTracksCache.clear()
         playlistFirstCoverCache.clear()
         trendCache.clear()
+        lyricSongCache.clear()
+        lyricSongMisses.clear()
     }
 }
 
@@ -1973,7 +1923,7 @@ object StreamApi {
     suspend fun rankingBoards(): List<TrendItem> = NeteaseApi.rankingBoards()
 
     // ------------------------------------------------------------------
-    // 歌词：只走歌曲当前音源，没有兜底
+    // 歌词：歌词优化开启时全链路（播放/实时/下载写词）优先 weapi，失败回落音源
     // ------------------------------------------------------------------
 
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
@@ -1996,6 +1946,18 @@ object StreamApi {
         readLyricDisk(song)?.let {
             putLyricMemory(song, it)
             return@withContext it
+        }
+        // 歌词优化开启：全局在线歌曲（播放、实时歌词、下载写词）统一优先 weapi 歌词，
+        // 匹配不到才回落到当前 MusicFree 音源；关闭时保持原来的音源歌词链路。
+        val optimized = if (MusicLibrary.settings.value.lyricOptimize) {
+            runCatching { NeteaseApi.lyric(song) }.getOrNull()
+        } else {
+            null
+        }
+        if (optimized != null && optimized.lyric.isNotBlank()) {
+            putLyricMemory(song, optimized)
+            writeLyricDisk(song, optimized)
+            return@withContext optimized
         }
         val fetched = sourceLyric(song) ?: return@withContext null
         putLyricMemory(song, fetched)
