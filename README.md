@@ -9,8 +9,7 @@
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
-**[开发者手记](https://github.com/misaka10902/Megurine/tree/main/assets/note.md) / [音源仓库](https://github.com/misaka10902/Megurine/tree/main/assets/source.md)**
-
+**[开发者手记](https://github.com/misaka10902/Megurine/tree/main/assets/note.md)
 ## 项目简介
 
 寻音是一款基于 Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持 MusicFree 在线音源、LISTEN.moe 在线电台、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
