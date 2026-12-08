@@ -4,6 +4,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.takeOrElse
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -2184,11 +2185,18 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            // 搜索按钮占用比例由分页位置连续推导：第 1 页 → 第 2 页平移时从 1 连续过渡到 0。
-            // 再乘上底栏在屏比例，切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
-            val dockPagerPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
-            val dockSearchFraction =
-                (1f - (dockPagerPos - 1f)).coerceIn(0f, 1f) * dockPresence
+            // 搜索槽位只跟“当前 tab 是否有搜索”这个离散状态走，并用 miuix 自己的显隐弹簧过渡，
+            // 与 miuix 内部 trailingAction 出现/消失是同一套动效；再乘上底栏在屏比例，
+            // 切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
+            // 以前按分页位置连续推导，滑动过程中导航条宽度逐帧变化，会不断重启
+            // GlassNavigationBar 内部的指示器弹簧，切 tab 时的伸缩与滑块动画就和 miuix 对不上。
+            val dockSearchTarget = if (selectedTab.intValue <= 1) 1f else 0f
+            val dockSearchSlotFraction by animateFloatAsState(
+                targetValue = dockSearchTarget,
+                animationSpec = GlassMotion.navShowHide(),
+                label = "homeDockSearchSlot",
+            )
+            val dockSearchFraction = dockSearchSlotFraction.coerceIn(0f, 1f) * dockPresence
             val dockSearchSlot = (dockSearchSize + dockGap) * dockSearchFraction
             val dockMiniFinalWidth = dockWidth - dockNavCollapsedWidth - dockGap - dockSearchSlot
             val dockMiniWidth =
@@ -2252,9 +2260,11 @@ fun HyperApp() {
                 AnimatedVisibility(
                     visible = route == null && !selectionActive && !searchExpanded && !wideScreen,
 
-                    // 离场/入场交给控件自身的缩放淡出（与搜索按钮同一套），这里只负责挂载与收尾。
-                    enter = fadeIn(tween(220)),
-                    exit = fadeOut(tween(160)),
+                    // 进出二级页/搜索页时导航栏上下平移 + 淡出，与上午基线（ad4a92c 之前）一致。
+                    enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 2 } +
+                        fadeIn(tween(220)),
+                    exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } +
+                        fadeOut(tween(160)),
                 ) {
 
                     DockSlot(
