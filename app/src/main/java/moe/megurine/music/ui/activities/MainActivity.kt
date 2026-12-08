@@ -68,7 +68,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -92,8 +91,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -117,6 +118,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -2945,22 +2947,22 @@ private fun DockSlot(
             trailingAction = null,
         )
         if (searchFraction > 0.001f) {
+            val searchPresence = searchFraction.coerceIn(0f, 1f)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = dockInset, bottom = BottomDockInset)
                     .size(searchSize)
-                    // 玻璃按钮的阴影/背景层是按矩形边界合成的，套上整层 alpha 或背景采样后
-                    // 会在圆形外露出一块直角灰块。这里按按钮真实形状（圆形）裁一次，
-                    // 与导航条用 GlassCapsule 裁剪同理，直角就没了。
-                    .clip(CircleShape)
-                    .graphicsLayer {
-                        translationY = offsetY()
-                        alpha = searchFraction
-                        val s = 0.82f + 0.18f * searchFraction
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin.Center
+                    // 位移走 layout offset、缩放走绘制变换，两者都不建 RenderNode 图层。
+                    // graphicsLayer 的图层尺寸就是节点 bounds，超出 bounds 的内容会被直接丢掉，
+                    // 而玻璃按钮的投影是画在 bounds 之外的：套整层 alpha/scale 只会剩下按钮大小
+                    // 的一块直角灰方块（投影被裁平），再 clip(CircleShape) 又把投影整个裁掉。
+                    // 所以这里既不建图层也不裁形状：投影交回控件自己的 glassShadow，
+                    // 淡出用 surfaceAlpha（miuix 内部会让投影按同一 alpha 一起淡），形状天然是圆的。
+                    .offset { IntOffset(0, offsetY().roundToInt()) }
+                    .drawWithContent {
+                        val s = 0.82f + 0.18f * searchPresence
+                        scale(s, s) { this@drawWithContent.drawContent() }
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -2972,12 +2974,15 @@ private fun DockSlot(
                     },
                     size = searchSize,
                     backdrop = searchBackdrop,
+                    surfaceAlpha = searchPresence,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
                         contentDescription = "搜索",
                         modifier = Modifier.size(26.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(
+                            alpha = 0.8f * searchPresence,
+                        ),
                     )
                 }
             }
