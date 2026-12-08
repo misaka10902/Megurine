@@ -158,13 +158,27 @@ internal fun HyperBottomBar(
         0.dp
     }
 
-    // 展开态走原生渲染：不 clip、不缩放、不平移，滑块与切 tab 全部交给 miuix，
-    // 与上午基线（f7c310f）完全一致；收缩/离场态才启用胶囊裁剪与平移。
-    // 判定只看 collapse：presence 在切播放条状态时会先于 collapse 离开 1，若把它算进来，
-    // 导航条会提前切到 else 分支造成一次闪动。presence 的淡出交给外层 AnimatedVisibility。
-    // trailingAction 恒为 null（搜索按钮始终是 dock 右缘的独立按钮），导航条宽度全程恒定，
-    // miuix 内部的指示器弹簧不会因为宽度变化被反复重启。
-    val nativeExpanded = p <= 0.001f
+    // 三个 alpha 都只是 p 的纯函数，没有"展开走另一套"的分支，所以展开就是收缩把 p 倒着走：
+    //   contentAlpha 官方导航条（图标/文字/滑块 + 它自己的玻璃底）
+    //   shapeAlpha   独立玻璃胶囊（内容层玻璃底淡掉后由它接管）
+    //   iconAlpha    收缩态那枚纯图标
+    val contentAlpha = (1f - p / NavContentFadeEnd).coerceIn(0f, 1f)
+    val shapeAlpha = (p / NavContentFadeEnd).coerceIn(0f, 1f)
+    val iconAlpha = ((p - CollapsedIconFadeStart) / (1f - CollapsedIconFadeStart)).coerceIn(0f, 1f)
+    // 只有收缩过程才需要窗口裁剪、离场淡出和额外投影；p = 0 时全部退回中性值，
+    // 渲染结果等价于"完全交给官方导航条"，所以不需要再给展开态单独一条分支。
+    // 以前正是那条分支：p 跨过阈值时 GlassNavigationBar 换了个调用点重新挂载，
+    // 内部的指示器 Animatable 被重置、玻璃重新采样，展开末段必然多出一次闪动。
+    val collapsing = p > 0.001f
+    // 当前 tab 的 slot 中心对齐窗口中心：内容是从两侧滑出去，而不是在半路被窗口边缘切一刀。
+    val navShift: Dp = if (width != null && expandedWidth != null && expandedWidth > 0.dp) {
+        val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
+        (width / 2f - slotCenter) * p
+    } else {
+        0.dp
+    }
+    // 投影只在独立形状层接手之后才需要，否则会和导航条自带的投影叠成两层。
+    val collapseShadow = if (shapeAlpha > 0.002f) Modifier.floatingBarShadow() else Modifier
 
     Box(
         modifier = Modifier
@@ -177,22 +191,7 @@ internal fun HyperBottomBar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (nativeExpanded) {
-            GlassNavigationBar(
-                items = allItems,
-                selectedIndex = currentIndex,
-                onSelect = onTabSelected,
-                backdrop = barBackdrop,
-                modifier = if (expandedWidth != null) {
-                    Modifier.width(expandedWidth)
-                } else {
-                    Modifier.fillMaxWidth(widthFraction)
-                },
-                defaultWindowInsetsPadding = false,
-                height = BottomFloatingHeight,
-                trailingAction = trailingAction,
-            )
-        } else {
+        // 整条导航条只挂载一次：收缩态与展开态是同一棵树，只是 p 的方向不同。
             // 容器只负责尺寸和离场淡出。背景形状由独立的一层玻璃提供：导航条里的玻璃底
             // 是 GlassNavigationBar 自己画的，内容一淡它就跟着没了，收缩态会变成"图标飘在壁纸上"。
             // 这里用和 GlassNavigationBarDefaults 同一套 material/stroke 画一颗胶囊，
@@ -208,19 +207,21 @@ internal fun HyperBottomBar(
                     )
                     .height(BottomFloatingHeight)
                     .graphicsLayer {
-                        val presenceValue = presence.coerceIn(0f, 1f)
-                        alpha = presenceValue
-                        val s = 0.82f + 0.18f * presenceValue
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin.Center
+                        if (collapsing) {
+                            val presenceValue = presence.coerceIn(0f, 1f)
+                            alpha = presenceValue
+                            val s = 0.82f + 0.18f * presenceValue
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin.Center
+                        }
                     }
-                    .floatingBarShadow(),
+                    .then(collapseShadow),
             ) {
                 // 形状层：透明度与内容层严格互补（相加恒为 1）。收缩前半段由官方导航条自己的
                 // 玻璃底提供形状，后半段由这一层接管，交接处总不透明度都在 0.75 以上，
                 // 既不会出现两层玻璃叠到发白，也不会出现中间某一帧底变透明。
-                val shapeAlpha = (p / NavContentFadeEnd).coerceIn(0f, 1f)
+                // 展开到底时 shapeAlpha 归 0，这一层根本不组合。
                 if (shapeAlpha > 0.002f) {
                     Box(
                         modifier = Modifier
@@ -234,23 +235,14 @@ internal fun HyperBottomBar(
                             .clip(GlassCapsule()),
                     )
                 }
+                // 内容层：窗口裁剪只在收缩时启用（p = 0 时导航条宽度正好等于容器，不需要裁，
+                // 裁了反而会把官方投影切掉）。始终是同一个 GlassNavigationBar 调用点，
+                // 随 p 变化只有 alpha / offset，不会重新挂载。
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .clip(GlassCapsule()),
+                        .then(if (collapsing) Modifier.clip(GlassCapsule()) else Modifier),
                 ) {
-                    // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
-                    // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐窗口中心：内容是从两侧滑出去，
-                    // 而不是在半路被窗口边缘切一刀。
-                    val navShift: Dp = if (width != null && expandedWidth != null && expandedWidth > 0.dp) {
-                        val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
-                        (width / 2f - slotCenter) * p
-                    } else {
-                        0.dp
-                    }
-                    // 内容（图标、文字、滑块）整层淡出：滑块不再需要对容器宽度做重算，
-                    // 也就不会出现"贴边突然变长"那一下。淡完就直接移除节点，避免透明层继续吃点击。
-                    val contentAlpha = (1f - p / NavContentFadeEnd).coerceIn(0f, 1f)
                     if (contentAlpha > 0.002f) {
                         GlassNavigationBar(
                             items = allItems,
@@ -269,13 +261,11 @@ internal fun HyperBottomBar(
                                 .graphicsLayer { alpha = contentAlpha },
                             defaultWindowInsetsPadding = false,
                             height = BottomFloatingHeight,
-                            trailingAction = null,
+                            trailingAction = trailingAction,
                         )
                     }
 
                     // 内容淡完后，容器里只剩当前 tab 这一枚纯图标：无滑块、无文字，居中并略放大。
-                    val iconAlpha = ((p - CollapsedIconFadeStart) / (1f - CollapsedIconFadeStart))
-                        .coerceIn(0f, 1f)
                     if (iconAlpha > 0.002f) {
                         Icon(
                             imageVector = tabIcons[currentIndex],
@@ -308,6 +298,5 @@ internal fun HyperBottomBar(
                     }
                 }
             }
-        }
     }
 }
