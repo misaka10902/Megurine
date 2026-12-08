@@ -148,12 +148,21 @@ object CoverLoader {
         if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
             return decodeLocal(url, maxSize)
         }
-        val bytes = HttpClient.imageBytes(
-            url,
-            mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)"),
-        ) ?: return null
+        val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
+        var bytes = HttpClient.imageBytes(url, headers)
+        var image = bytes?.let { decodeBytes(it, maxSize) }
 
-        val image = decodeBytes(bytes, maxSize) ?: return null
+        if (image == null) {
+            // 音源封面带的是脚本自己的 imageView/thumbnail 参数，个别 CDN 节点会返回空图；
+            // 退回官方 param 形式再取一次，避免整条来源的封面全部空白。
+            val fallback = StreamApi.plainCoverFallback(url, maxSize)
+            if (fallback.isNotBlank() && fallback != url) {
+                bytes = HttpClient.imageBytes(fallback, headers)
+                image = bytes?.let { decodeBytes(it, maxSize) }
+            }
+        }
+        if (image == null || bytes == null) return null
+
         writeDisk(cacheKey, bytes)
         pruneDisk()
         return image
