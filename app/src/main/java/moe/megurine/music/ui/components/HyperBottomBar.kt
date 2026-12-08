@@ -222,7 +222,7 @@ internal fun HyperBottomBar(
                         .offset(x = navShift),
                     defaultWindowInsetsPadding = false,
                     height = BottomFloatingHeight,
-                    trailingAction = trailingAction,
+                    trailingAction = null,
                 )
             }
         }
