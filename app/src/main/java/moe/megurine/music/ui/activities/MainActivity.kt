@@ -2889,8 +2889,11 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    val searchSlot = (searchSize + gap) * searchFraction
-    val navExpandedWidth = width?.let { it - searchSlot }
+    // 展开态让导航条保持全宽，搜索按钮作为原生 trailingAction 交给 miuix，
+    // 切 tab 时按钮的出现/消失与滑块动画全部走官方实现（与上午基线一致）。
+    // 收缩态维持原有的独立搜索按钮与宽度收缩逻辑，不改动。
+    val fullyExpanded = shrink <= 0.001f
+    val navExpandedWidth = width
     val navWidth = if (navExpandedWidth != null) {
         navExpandedWidth - (navExpandedWidth - navCollapsedWidth).coerceAtLeast(0.dp) * shrink
     } else {
@@ -2902,6 +2905,29 @@ private fun DockSlot(
     } else {
         0.dp
     }
+    val nativeSearchAction: (@Composable () -> Unit)? =
+        if (fullyExpanded && (tab == 0 || tab == 1)) {
+            {
+                val haptic = LocalHapticFeedback.current
+                GlassIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSearch()
+                    },
+                    size = searchSize,
+                    backdrop = searchBackdrop,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
+                        contentDescription = "搜索",
+                        modifier = Modifier.size(26.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
+                    )
+                }
+            }
+        } else {
+            null
+        }
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         HyperBottomBar(
@@ -2917,8 +2943,9 @@ private fun DockSlot(
             offsetY = offsetY,
             collapsed = shrink > 0.96f,
             presence = presence,
+            trailingAction = nativeSearchAction,
         )
-        if (searchFraction > 0.001f) {
+        if (!fullyExpanded && searchFraction > 0.001f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
