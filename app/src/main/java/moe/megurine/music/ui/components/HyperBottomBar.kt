@@ -135,6 +135,10 @@ internal fun HyperBottomBar(
     val shownItems = if (single) listOf(allItems[currentIndex]) else allItems
     val shownIndex = if (single) 0 else currentIndex
 
+    // 展开态走原生渲染：不 clip、不缩放、不平移，滑块与切 tab、trailingAction 的出现消失
+    // 全部交给 miuix，与上午基线（f7c310f）完全一致；收缩/离场态才启用胶囊裁剪与平移。
+    val nativeExpanded = p <= 0.001f && presence >= 0.999f
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -146,60 +150,77 @@ internal fun HyperBottomBar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // 容器负责连续收缩：clip 出胶囊形状，宽度从展开宽度收到圆形宽度。
-        Box(
-            modifier = Modifier
-                .then(
-                    if (width != null) {
-                        Modifier.width(width)
-                    } else {
-                        Modifier.fillMaxWidth(widthFraction)
-                    },
-                )
-                .height(BottomFloatingHeight)
-                .clip(GlassCapsule())
-                .graphicsLayer {
-                    val presenceValue = presence.coerceIn(0f, 1f)
-                    alpha = presenceValue
-                    val s = 0.82f + 0.18f * presenceValue
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = TransformOrigin.Center
-                },
-        ) {
-            // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
-            // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐圆形容器中心，其余 tab 被 clip 裁掉。
-            val navShift: Dp = if (!single && width != null && expandedWidth != null) {
-                val slotWidth = ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
-                val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
-                (width / 2f - slotCenter) * p
-            } else {
-                0.dp
-            }
+        if (nativeExpanded) {
             GlassNavigationBar(
-                items = shownItems,
-                selectedIndex = shownIndex,
-                onSelect = { index ->
-                    // 收缩态只剩当前 tab，点它就是展开底栏。
-                    if (single) onExpandCollapsed() else onTabSelected(index)
-                },
+                items = allItems,
+                selectedIndex = currentIndex,
+                onSelect = onTabSelected,
                 backdrop = barBackdrop,
-                modifier = Modifier
-                    .then(
-                        if (single) {
-                            // 单 item 用容器宽度，让 miuix 把图标精确居中在圆形底栏里。
-                            if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
-                        } else if (expandedWidth != null) {
-                            Modifier.width(expandedWidth)
-                        } else {
-                            Modifier.fillMaxWidth()
-                        },
-                    )
-                    .offset(x = navShift),
+                modifier = if (expandedWidth != null) {
+                    Modifier.width(expandedWidth)
+                } else {
+                    Modifier.fillMaxWidth(widthFraction)
+                },
                 defaultWindowInsetsPadding = false,
                 height = BottomFloatingHeight,
                 trailingAction = trailingAction,
             )
+        } else {
+            // 容器负责连续收缩：clip 出胶囊形状，宽度从展开宽度收到圆形宽度。
+            Box(
+                modifier = Modifier
+                    .then(
+                        if (width != null) {
+                            Modifier.width(width)
+                        } else {
+                            Modifier.fillMaxWidth(widthFraction)
+                        },
+                    )
+                    .height(BottomFloatingHeight)
+                    .clip(GlassCapsule())
+                    .graphicsLayer {
+                        val presenceValue = presence.coerceIn(0f, 1f)
+                        alpha = presenceValue
+                        val s = 0.82f + 0.18f * presenceValue
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin.Center
+                    },
+            ) {
+                // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
+                // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐圆形容器中心，其余 tab 被 clip 裁掉。
+                val navShift: Dp = if (!single && width != null && expandedWidth != null) {
+                    val slotWidth = ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
+                    val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
+                    (width / 2f - slotCenter) * p
+                } else {
+                    0.dp
+                }
+                GlassNavigationBar(
+                    items = shownItems,
+                    selectedIndex = shownIndex,
+                    onSelect = { index ->
+                        // 收缩态只剩当前 tab，点它就是展开底栏。
+                        if (single) onExpandCollapsed() else onTabSelected(index)
+                    },
+                    backdrop = barBackdrop,
+                    modifier = Modifier
+                        .then(
+                            if (single) {
+                                // 单 item 用容器宽度，让 miuix 把图标精确居中在圆形底栏里。
+                                if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
+                            } else if (expandedWidth != null) {
+                                Modifier.width(expandedWidth)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
+                        .offset(x = navShift),
+                    defaultWindowInsetsPadding = false,
+                    height = BottomFloatingHeight,
+                    trailingAction = null,
+                )
+            }
         }
     }
 }
