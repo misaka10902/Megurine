@@ -262,7 +262,9 @@ fun HyperPlayerPageContent(
     val lyricSong = state.playback.song
 
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
-    val cachedLyrics = remember(lyricSong?.id, radioActive, dropEmptyLyricLines) {
+    // lyricId 一起进 key：换源后歌曲 id 不变但歌词来源换了，必须重新取词
+    val lyricKey = lyricSong?.let { "${it.id}@${it.lyricId}" }.orEmpty()
+    val cachedLyrics = remember(lyricKey, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
         if (!radioActive && song != null) {
             StreamApi.cachedLyric(song)?.let {
@@ -272,23 +274,22 @@ fun HyperPlayerPageContent(
     }
 
     val loadedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
-    val loadedSongId = remember { mutableStateOf("") }
+    val loadedSongKey = remember { mutableStateOf("") }
     // 切歌等待本地/云端歌词时保留上一首，交给 AnimatedContent 做衔接（与 Melox retained document 同款）。
     val retainedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
 
     val lyricFetching = remember { mutableStateOf(false) }
-    val currentSongId = lyricSong?.id.orEmpty()
-    LaunchedEffect(currentSongId, radioActive, dropEmptyLyricLines) {
+    LaunchedEffect(lyricKey, radioActive, dropEmptyLyricLines) {
         if (radioActive) {
             loadedLyrics.value = emptyList()
-            loadedSongId.value = ""
+            loadedSongKey.value = ""
             lyricFetching.value = false
             return@LaunchedEffect
         }
         val song = lyricSong
         if (song == null) {
             loadedLyrics.value = emptyList()
-            loadedSongId.value = ""
+            loadedSongKey.value = ""
             lyricFetching.value = false
             return@LaunchedEffect
         }
@@ -296,7 +297,7 @@ fun HyperPlayerPageContent(
             loadedLyrics.value = buildLyrics(
                 it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines,
             )
-            loadedSongId.value = song.id
+            loadedSongKey.value = lyricKey
             lyricFetching.value = false
             return@LaunchedEffect
         }
@@ -311,18 +312,19 @@ fun HyperPlayerPageContent(
             else -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
         }
 
-        if (state.playback.song?.id == song.id) {
+        val liveKey = state.playback.song?.let { "${it.id}@${it.lyricId}" }.orEmpty()
+        if (liveKey == lyricKey) {
             if ((song.isLocal || song.isCloud) && data != null) StreamApi.cacheLyric(song, data)
             loadedLyrics.value = data?.let {
                 buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
             } ?: emptyList()
-            loadedSongId.value = song.id
+            loadedSongKey.value = lyricKey
             lyricFetching.value = false
         }
     }
 
     val lyricReady = cachedLyrics != null ||
-        (currentSongId.isNotEmpty() && loadedSongId.value == currentSongId)
+        (lyricKey.isNotEmpty() && loadedSongKey.value == lyricKey)
     val shownLyrics = when {
         cachedLyrics != null -> cachedLyrics
         lyricReady -> loadedLyrics.value

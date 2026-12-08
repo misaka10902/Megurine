@@ -1980,6 +1980,11 @@ object StreamApi {
 
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id]
 
+    /** 换源后旧音源的歌词作废，避免内存缓存把上一家的歌词直接命中。 */
+    fun dropLyricCache(songId: String) {
+        if (songId.isNotBlank()) lyricCache.remove(songId)
+    }
+
     /** 本地/云端歌词读出来后放入统一内存缓存，切歌回来可首帧命中（与在线歌词同款）。 */
     fun cacheLyric(song: Song, result: LyricResult) {
         putLyricMemory(song, result)
@@ -2088,6 +2093,11 @@ object StreamApi {
      * 直接来源 → 用户显式选择 → 取链实际命中 → 曾经取过评论的 → 智能选源顺序首位。
      */
     private fun currentSourcePlugin(song: Song): MusicFreePlugin? {
+        // 手动换过音源：歌词/评论必须跟着覆盖项走，
+        // 否则 song.source 里的旧插件会把上一家的歌词继续喂回来。
+        sourceOverrides[song.id]?.pluginId
+            ?.let { MusicFreePluginStore.pluginById(it) }
+            ?.let { return it }
         MusicFreeRuntime.parseSource(song.source)?.second
             ?.let { SourceApi.enabledPlugin(it) }
             ?.let { return it }
@@ -2314,11 +2324,11 @@ object StreamApi {
     }
 
     /**
-     * 用户在「切换音源」面板显式选定音源：只改取链，不动队列与元数据。
+     * 用户在「切换音源」面板显式选定音源：先改取链，再按需同步元数据。
      *
      * 智能选源歌曲靠 `preferredPlugins` 排到顺序最前；
      * 直接来源歌曲（`source = mf@平台@插件`）的 `source` 不会变，
-     * 因此额外记一条覆盖项，取链时改用新音源里已匹配到的条目。
+     * 因此额外记一条覆盖项，取链/歌词/评论都改用新音源里已匹配到的条目。
      */
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) {
         val songId = song.id
@@ -2340,6 +2350,28 @@ object StreamApi {
         // 换了音源，上一家音源「有评论」的判定作废
         commentPlugins.remove(songId)
         invalidateSongStream(songId)
+    }
+
+    /**
+     * 换源后把「直接来自音源」的歌曲元数据替换成新音源条目的：
+     * 歌名 / 歌手 / 专辑 / 封面 / 歌词来源 / 平台标签一起走。
+     *
+     * 网易云官方接口给元数据的歌曲（歌手页、专辑页、在线歌单页）**不在此列**：
+     * 它们的歌名歌手以官方数据为准，换源只换播放链路。
+     * 时长保留原值，避免进度条在换源瞬间跳一下（实际时长以播放器解码为准）。
+     */
+    fun adoptSourceMetadata(song: Song, matched: Song): Song {
+        if (!song.isMusicFree) return song
+        return song.copy(
+            name = matched.name.ifBlank { song.name },
+            artists = matched.artists.ifEmpty { song.artists },
+            album = matched.album.ifBlank { song.album },
+            cover = matched.cover.ifBlank { song.cover },
+            // 歌词按条目取，换成新条目的 id 后磁盘缓存 key（source + lyricId）也随之变化
+            lyricId = matched.lyricId.ifBlank { matched.id },
+            artistIds = matched.artistIds,
+            albumId = matched.albumId,
+        )
     }
 
     /**

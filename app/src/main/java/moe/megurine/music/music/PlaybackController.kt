@@ -868,6 +868,26 @@ object PlaybackController {
         sync()
     }
 
+    /**
+     * 手动切换音源后同步当前播放项：队列与播放态换成新音源条目的元数据，
+     * 正在播这一首时重建媒体项（标题/艺术家/封面进通知与超级岛）并重新取歌词。
+     */
+    fun applySourceSwitch(songId: String, updated: Song) {
+        if (radioActive) return
+        val index = queue.indexOfFirst { it.id == songId }
+        if (index < 0) return
+        val changed = queue[index] != updated
+        // 先清歌词缓存，state 更新后 UI 重新取词时就不会命中上一家的缓存
+        if (changed) StreamApi.dropLyricCache(songId)
+        if (changed) {
+            queue = queue.toMutableList().also { it[index] = updated }
+            _state.update { it.copy(queue = queue) }
+        }
+        if (player?.currentMediaItemIndex != index) return
+        reloadCurrent()
+        if (changed) refreshLiveLyric()
+    }
+
     fun playNext(song: Song) {
         if (radioActive) return
         val p = player ?: return
