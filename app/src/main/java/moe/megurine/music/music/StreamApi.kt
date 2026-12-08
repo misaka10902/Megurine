@@ -60,13 +60,44 @@ private object CoverUrls {
         return url
     }
 
+    /**
+     * 封面地址是否已自带尺寸参数。
+     *
+     * 官方接口用 `param=300y300`，音源脚本下发的是它自己的 `imageView/thumbnail` 形式。
+     * 两套规则不能叠加：给 `?imageView=1&thumbnail=500y500&type=jpg` 再补一个 `param`
+     * 会落到另一条缩图分支，部分 CDN 节点直接不给图。
+     */
+    fun hasOwnSizing(url: String): Boolean =
+        url.contains("param=", ignoreCase = true) ||
+            url.contains("imageView=", ignoreCase = true) ||
+            url.contains("thumbnail=", ignoreCase = true)
+
+    /**
+     * 音源（MusicFree）下发的封面：只做协议升级，原样保留脚本给的尺寸参数。
+     * 尺寸由脚本自己决定，宿主不再掺官方那套 `param`。
+     */
+    fun fromSource(raw: String): String = when {
+        raw.isBlank() -> ""
+        raw.startsWith("//") -> "https:$raw"
+        isHttp(raw) -> secure(raw)
+        else -> raw
+    }
+
     fun sized(url: String, size: Int): String {
         if (url.isBlank()) return ""
         if (isLocal(url) || !isHttp(url)) return url
         val secureUrl = secure(url)
-        if (secureUrl.contains("param=", ignoreCase = true)) return secureUrl
+        if (hasOwnSizing(secureUrl)) return secureUrl
         val separator = if (secureUrl.contains("?")) "&" else "?"
         return "$secureUrl${separator}param=${size}y$size"
+    }
+
+    /** 兜底基址：去掉查询串后的网易图床地址，别的图床返回空串（不要乱拼 param）。 */
+    fun plainFallback(url: String): String {
+        if (url.isBlank() || !isHttp(url)) return ""
+        val secureUrl = secure(url)
+        if (!isNeteaseImageHost(secureUrl)) return ""
+        return secureUrl.substringBefore('?')
     }
 
     private fun isNeteaseImageHost(url: String): Boolean {
@@ -2097,7 +2128,20 @@ object StreamApi {
     fun coverUrl(song: Song, size: Int = 300): String {
         val cover = song.cover.ifBlank { song.picId }
         if (cover.isBlank()) return ""
+        // 音源（含自动选源）的封面由脚本自己的接口下发，与官方网易接口的 `param` 规则分开：
+        // 前者原样透传，后者才补尺寸。
+        if (song.isMusicFree || song.isAutoSource) return CoverUrls.fromSource(cover)
         return CoverUrls.sized(cover, size)
+    }
+
+    /** 供通知栏/封面缓存判断：该地址是否已由音源自己带好尺寸参数。 */
+    fun coverHasOwnSizing(url: String): Boolean = CoverUrls.hasOwnSizing(url)
+
+    /** 封面兜底：丢掉音源自带的尺寸参数，改走官方 `param` 形式；非网易图床不兜底。 */
+    fun plainCoverFallback(url: String, size: Int): String {
+        val base = CoverUrls.plainFallback(url)
+        if (base.isBlank()) return ""
+        return "$base?param=${size}y$size"
     }
 
     fun sizedCover(url: String, size: Int = 300): String = CoverUrls.sized(url, size)

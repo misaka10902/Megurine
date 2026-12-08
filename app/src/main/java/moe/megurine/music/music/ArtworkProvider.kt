@@ -77,9 +77,11 @@ class ArtworkProvider : ContentProvider() {
             return digest.joinToString("") { "%02x".format(it) }
         }
 
-        private fun withSize(url: String, size: Int): String {
+        private fun withSize(url: String, size: Int, source: String): String {
             if (!url.startsWith("http", ignoreCase = true)) return url
-            if (url.contains("param=", ignoreCase = true)) return url
+            // 音源封面由脚本自带尺寸（imageView/thumbnail），不能掺官方接口的 param
+            if (source.startsWith("mf@")) return url
+            if (StreamApi.coverHasOwnSizing(url)) return url
             val sep = if (url.contains("?")) "&" else "?"
             return "$url${sep}param=${size}y${size}"
         }
@@ -108,7 +110,7 @@ class ArtworkProvider : ContentProvider() {
             enforceBudget(context)
 
             if (picId.startsWith("http", ignoreCase = true)) {
-                val directBytes = download(withSize(picId, size))?.takeIf { it.size >= 1024 }
+                val directBytes = download(withSize(picId, size, source))?.takeIf { it.size >= 1024 }
                 if (directBytes == null) {
                     failed.add(failKey)
                     return null
