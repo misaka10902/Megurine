@@ -59,8 +59,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
@@ -69,9 +67,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -608,6 +609,21 @@ private fun LyricRow(
     var secondaryLayout by remember(secondary) { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
     val secondaryGapPx = with(density) { LYRIC_TRANSLATION_GAP_DP.dp.roundToPx() }
+    val blurRadiusPx = with(density) { blurDp.toPx() }
+    val glyphOutsetPx = lyricGlyphOutsetPx(with(density) { fontSize.toPx() } * 1.43f)
+    val glyphOutset = with(density) { glyphOutsetPx.toDp() }
+    val blurOutset = with(density) { (blurRadiusPx * 3f).toDp() }
+    val secondaryFullPx = (
+        secondaryLayout?.size?.height?.toFloat()
+            ?: with(density) { translationLineHeight.toPx() }
+        ) + secondaryGapPx
+    // Melox 同款：模糊/透明图层带外扩，文字按完整高度绘制时不会被图层边界裁出硬边。
+    val rowLayerOutsets = LayerOutsets(
+        left = glyphOutset + blurOutset,
+        top = glyphOutset + blurOutset,
+        right = glyphOutset + blurOutset,
+        bottom = with(density) { (glyphOutsetPx + secondaryFullPx).toDp() } + blurOutset,
+    )
 
     val liftStrength = if (isCurrent) {
         1f
@@ -620,22 +636,27 @@ private fun LyricRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-
-            .graphicsLayer { translationY = shift() }
+            .graphicsLayer {
+                translationY = shift()
+                compositingStrategy = if (blurRadiusPx > 0f) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+                renderEffect = if (blurRadiusPx > 0f) {
+                    BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp)
+                } else {
+                    null
+                }
+                outsets = rowLayerOutsets
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) {
                 if (isCurrent) onDismiss?.invoke() else onSeek(line.timeMs)
             }
-            .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp)
-            .then(
-                if (blurEnabled) {
-                    Modifier.blur(blurDp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                } else {
-                    Modifier
-                },
-            ),
+            .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp),
     ) {
         if (line.text.isNotBlank()) {
             if (drawsWords) {
@@ -683,39 +704,59 @@ private fun LyricRow(
             Spacer(Modifier.height(10.dp))
         }
         if (hasSecondary) {
-            Text(
-                text = secondary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints.copy(minHeight = 0))
-                        val height = ((placeable.height + secondaryGapPx) * secondaryExpansion)
-                            .roundToInt()
-                        layout(placeable.width, height.coerceIn(0, constraints.maxHeight)) {
-                            placeable.place(0, secondaryGapPx)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = secondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                            val height = ((placeable.height + secondaryGapPx) * secondaryExpansion)
+                                .roundToInt()
+                            layout(placeable.width, height.coerceIn(0, constraints.maxHeight)) {
+                                placeable.place(0, secondaryGapPx)
+                            }
                         }
-                    }
-                    .animatedTextAlignment(secondaryLayout, alignFraction)
-                    .graphicsLayer { this.alpha = secondaryOpacity }
-                    .then(
-                        if (secondaryOpacity == 0f) {
-                            Modifier.clearAndSetSemantics { }
-                        } else {
-                            Modifier
-                        },
-                    ),
-                color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
-                fontSize = translationSize,
-                fontWeight = translationWeight,
-                textAlign = TextAlign.Start,
-                lineHeight = translationLineHeight,
-                onTextLayout = { secondaryLayout = it },
-            )
+                        .animatedTextAlignment(secondaryLayout, alignFraction)
+                        .graphicsLayer {
+                            this.alpha = secondaryOpacity
+                            // 高度仍在收放时文字按完整高度绘制，扩展 alpha 图层边界去掉硬切边。
+                            outsets = LayerOutsets(
+                                left = 0.dp,
+                                top = 0.dp,
+                                right = 0.dp,
+                                bottom = with(density) {
+                                    (secondaryFullPx * (1f - secondaryExpansion.coerceIn(0f, 1f))).toDp()
+                                },
+                            )
+                        }
+                        .then(
+                            if (secondaryOpacity == 0f) {
+                                Modifier.clearAndSetSemantics { }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                    fontSize = translationSize,
+                    fontWeight = translationWeight,
+                    textAlign = TextAlign.Start,
+                    lineHeight = translationLineHeight,
+                    onTextLayout = { secondaryLayout = it },
+                )
+            }
         }
     }
 }
 
 private const val LyricFloatMaxOffsetPx = 4f
+
+/** 与 Melox 同款：按字号估算字形的最大绘制外扩，避免模糊/透明图层按布局高度裁掉字。 */
+private fun lyricGlyphOutsetPx(textHeightPx: Float): Float =
+    maxOf(
+        textHeightPx * 0.72f,
+        textHeightPx * 0.12f + 12f * 3f * 1.12f + LyricFloatMaxOffsetPx,
+    )
 
 private const val LyricInactiveAlpha = 0.55f
 
