@@ -615,7 +615,10 @@ fun HyperApp() {
     )
     val dockShrink = dockCollapseShrink(
         progress = dockProgress,
-        opening = !homeDockCollapsed && dockProgress > 0.001f,
+        // 展开时只要进度还没归零就继续走展开曲线。若在 0.001f 提前切回收缩曲线，
+        // p³ 会不连续地跳到 1-(1-p)⁵≈0.005，越过 DockSlot 的 fullyExpanded(0.001)
+        // 阈值，造成导航条在展开末段反复横跳。归零时两条曲线都精确为 0，无跳变。
+        opening = !homeDockCollapsed && dockProgress > 0f,
     )
     // 收缩与下移并行：宽度用快出曲线，下移用慢入曲线，保证进入底栏行时已经让出位置。
     val dockBarShrink = dockCollapseShrink(
