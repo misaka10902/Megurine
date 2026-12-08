@@ -613,18 +613,9 @@ fun HyperApp() {
         ),
         label = "homeDockBarCollapse",
     )
-    val dockShrink = dockCollapseShrink(
-        progress = dockProgress,
-        // 展开时只要进度还没归零就继续走展开曲线。若在 0.001f 提前切回收缩曲线，
-        // p³ 会不连续地跳到 1-(1-p)⁵≈0.005，越过 DockSlot 的 fullyExpanded(0.001)
-        // 阈值，造成导航条在展开末段反复横跳。归零时两条曲线都精确为 0，无跳变。
-        opening = !homeDockCollapsed && dockProgress > 0f,
-    )
+    val dockShrink = dockCollapseShrink(progress = dockProgress)
     // 收缩与下移并行：宽度用快出曲线，下移用慢入曲线，保证进入底栏行时已经让出位置。
-    val dockBarShrink = dockCollapseShrink(
-        progress = dockBarProgress,
-        opening = dockBarProgress > dockBarTarget + 0.001f,
-    )
+    val dockBarShrink = dockCollapseShrink(progress = dockBarProgress)
     // 下移量与页面无关：只跟随收缩动画本身，这样进入二级页只扩宽、不回弹上抬。
     val dockDrop = dockProgress * dockProgress
     // 底栏在屏上的比例：搜索按钮的避让与淡出都用它收尾，避免切页时硬切。
@@ -2275,7 +2266,6 @@ fun HyperApp() {
                         width = if (!wideScreen) dockWidth else null,
                         dockInset = dockInset,
                         shrink = dockShrink,
-                        progress = dockProgress,
                         searchFraction = dockSearchFraction,
                         searchSize = dockSearchSize,
                         gap = dockGap,
@@ -2862,13 +2852,13 @@ private fun RailSlot(
 }
 
 /**
- * 底栏收缩的宽度曲线。
- * 收缩用快出曲线（先快速让位、再慢慢收尾）；展开用镜像曲线（先快速铺开、再慢慢收尾），
- * 两个方向的手感对称，也避免展开时控件被塞在极窄的胶囊里停留。
+ * 底栏收缩曲线：收缩与展开共用这一条，state 只是 progress 的纯函数。
+ * 所以展开就是把收缩倒着走一遍（同一条 curve、同一个 tween），手感天然对称。
+ * 以前按方向分成 1-(1-p)⁵（收缩）和 p³（展开）两条，二者并不是镜像关系，
+ * 展开还额外多出末段的宽度收尾，才会出现"收缩没问题、展开一堆毛病"。
  */
-private fun dockCollapseShrink(progress: Float, opening: Boolean): Float {
+private fun dockCollapseShrink(progress: Float): Float {
     val p = progress.coerceIn(0f, 1f)
-    if (opening) return p * p * p
     val tail = 1f - p
     return 1f - tail * tail * tail * tail * tail
 }
@@ -2883,7 +2873,6 @@ private fun DockSlot(
     width: Dp?,
     dockInset: Dp,
     shrink: Float,
-    progress: Float,
     searchFraction: Float,
     searchSize: Dp,
     gap: Dp,
@@ -2894,20 +2883,16 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    // 展开末段搜索按钮由独立按钮切回 trailingAction，避让量随 shrink 连续归零，
-    // 避免 navExpandedWidth 在 fullyExpanded 翻转时突跳一次造成回弹。
-    val fullyExpanded = shrink <= 0.001f
-    // 独立搜索按钮可见时（shrink>0.001）保留完整避让量 searchSlot，右缘绝不重叠；
-    // 切回 trailingAction 后（shrink<=0.001）避让量在最后一段进度内平滑收到 0。
-    // 曲库/我的页 searchFraction=0，宽度始终一致。
+    // 单一曲线之后，展开就是收缩的逆向，末段不再有"只走宽度"的尾巴。剩下唯一会让
+    // 导航条到位后继续动的，是搜索按钮的交接：miuix 的 trailingAction 排在胶囊外侧
+    // （布局是 [胶囊][ActionSpacing][按钮]），它一挂上去胶囊就短掉一个 searchSlot、
+    // 按钮同时左移同样距离，再被宽度曲线拉回来；叠上 GlassNavigationBar 内部
+    // snapshotFlow { barWidthState }.collectLatest { 指示器弹簧 }（每 1px 宽度变化重启一次），
+    // 就是到位后反复横跳的来源。所以搜索按钮全程留在胶囊外（dock 右缘），
+    // 导航条宽度全程恒为 w - searchSlot：胶囊和按钮在整段伸缩里一次都不动。
     val searchSlot = (searchSize + gap) * searchFraction
-    // 直接按动画进度做 smoothstep：p=0.1 时仍保留完整避让（按钮刚切回 trailingAction），
-    // p=0 时避让归零（导航条长到全宽）。两端导数均为 0，避免宽度突加速把 trailingAction
-    // 的 miuix 弹簧带过冲；比按 shrink=p³ 归零更平缓。
-    val avoidT = (progress / 0.1f).coerceIn(0f, 1f)
-    val avoidFraction = avoidT * avoidT * (3f - 2f * avoidT)
     val navExpandedWidth = width?.let { w ->
-        (w - searchSlot * avoidFraction).coerceAtLeast(navCollapsedWidth)
+        (w - searchSlot).coerceAtLeast(navCollapsedWidth)
     }
     val navWidth = if (navExpandedWidth != null) {
         navExpandedWidth - (navExpandedWidth - navCollapsedWidth).coerceAtLeast(0.dp) * shrink
@@ -2920,30 +2905,6 @@ private fun DockSlot(
     } else {
         0.dp
     }
-    val nativeSearchAction: (@Composable () -> Unit)? =
-        if (fullyExpanded && (tab == 0 || tab == 1)) {
-            {
-                val haptic = LocalHapticFeedback.current
-                GlassIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onSearch()
-                    },
-                    size = searchSize,
-                    backdrop = searchBackdrop,
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
-                        contentDescription = "搜索",
-                        modifier = Modifier.size(26.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
-                    )
-                }
-            }
-        } else {
-            null
-        }
-
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         HyperBottomBar(
             selectedTab = tab,
@@ -2958,9 +2919,9 @@ private fun DockSlot(
             offsetY = offsetY,
             collapsed = shrink > 0.96f,
             presence = presence,
-            trailingAction = nativeSearchAction,
+            trailingAction = null,
         )
-        if (!fullyExpanded && searchFraction > 0.001f) {
+        if (searchFraction > 0.001f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
