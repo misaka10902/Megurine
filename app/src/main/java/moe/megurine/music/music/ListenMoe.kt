@@ -63,7 +63,9 @@ data class ListenMoeSong(
     fun toSong(): Song = Song(
         id = "listenmoe:$id",
         name = title,
-        artists = if (artist.isBlank()) emptyList() else listOf(artist),
+        // 电台接口给的是数组，解析时已拼成「A / B」；这里再拆回多位歌手，
+        // 否则列表与歌手页都会把整串当成一个人。
+        artists = SongMatch.splitArtists(artist),
         album = album,
         picId = "",
         lyricId = "",

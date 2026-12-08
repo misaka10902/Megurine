@@ -989,11 +989,15 @@ internal fun Song.toJson(): JSONObject = JSONObject().apply {
 
 internal fun songFromJson(o: JSONObject): Song {
     val artistsArr = o.optJSONArray("artists")
-    val artists = if (artistsArr == null) emptyList() else
+    val rawArtists = if (artistsArr == null) emptyList() else
         (0 until artistsArr.length()).mapNotNull { artistsArr.optString(it).ifBlank { null } }
+    // 旧数据把「A&B」存成一位歌手：读回来统一拆开，已入库的歌曲也按多位歌手显示。
+    val artists = rawArtists.flatMap { SongMatch.splitArtists(it) }.distinct()
     val artistIdsArr = o.optJSONArray("artistIds")
-    val artistIds = if (artistIdsArr == null) emptyList() else
+    val rawIds = if (artistIdsArr == null) emptyList() else
         (0 until artistIdsArr.length()).mapNotNull { artistIdsArr.optString(it).ifBlank { null } }
+    // 歌手个数被拆分改变后，平台 ID 无法再逐位对应，一律走名称解析，避免点到错的歌手。
+    val artistIds = if (artists.size == rawArtists.size) rawIds else emptyList()
     return Song(
         id = o.optString("id"),
         name = o.optString("name"),
