@@ -576,8 +576,8 @@ fun HyperApp() {
         var lastOffset = behavior.state.contentOffset
         snapshotFlow { behavior.state.contentOffset }.collect { offset ->
             val delta = offset - lastOffset
-            if (delta > 1.5f) homeDockCollapsed = true
-            else if (delta < -1.5f) homeDockCollapsed = false
+            if (delta < -1.5f) homeDockCollapsed = true
+            else if (delta > 1.5f) homeDockCollapsed = false
             lastOffset = offset
         }
     }
@@ -2838,8 +2838,9 @@ private fun DockSlot(
     } else {
         null
     }
+    // 导航栏左缘始终对齐 dock 左缘，只从右侧收缩宽度；展开态不再整体居中。
     val navOffsetX = if (width != null && navWidth != null) {
-        (navWidth - width) / 2 * shrink
+        (navWidth - width) / 2
     } else {
         0.dp
     }
