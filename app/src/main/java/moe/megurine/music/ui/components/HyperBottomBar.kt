@@ -193,7 +193,10 @@ internal fun HyperBottomBar(
                 trailingAction = trailingAction,
             )
         } else {
-            // 容器负责连续收缩：clip 出胶囊形状，宽度从展开宽度收到圆形宽度。
+            // 容器只负责尺寸和离场淡出。背景形状由独立的一层玻璃提供：导航条里的玻璃底
+            // 是 GlassNavigationBar 自己画的，内容一淡它就跟着没了，收缩态会变成"图标飘在壁纸上"。
+            // 这里用和 GlassNavigationBarDefaults 同一套 material/stroke 画一颗胶囊，
+            // 形状、描边、投影与展开态完全一致，视觉上是同一个控件在收窄，而不是换了一个控件。
             Box(
                 modifier = Modifier
                     .then(
@@ -204,7 +207,6 @@ internal fun HyperBottomBar(
                         },
                     )
                     .height(BottomFloatingHeight)
-                    .clip(GlassCapsule())
                     .graphicsLayer {
                         val presenceValue = presence.coerceIn(0f, 1f)
                         alpha = presenceValue
@@ -212,74 +214,98 @@ internal fun HyperBottomBar(
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin.Center
-                    },
+                    }
+                    .floatingBarShadow(),
             ) {
-                // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
-                // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐窗口中心：内容是从两侧滑出去，
-                // 而不是在半路被窗口边缘切一刀。
-                val navShift: Dp = if (width != null && expandedWidth != null && expandedWidth > 0.dp) {
-                    val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
-                    (width / 2f - slotCenter) * p
-                } else {
-                    0.dp
-                }
-                // 内容（图标、文字、滑块）整层淡出：滑块不再需要对容器宽度做重算，
-                // 也就不会出现"贴边突然变长"那一下。淡完就直接移除节点，避免透明层继续吃点击。
-                val contentAlpha = (1f - p / NavContentFadeEnd).coerceIn(0f, 1f)
-                if (contentAlpha > 0.002f) {
-                    GlassNavigationBar(
-                        items = allItems,
-                        selectedIndex = currentIndex,
-                        onSelect = onTabSelected,
-                        backdrop = barBackdrop,
-                        modifier = Modifier
-                            .then(
-                                if (expandedWidth != null) {
-                                    Modifier.width(expandedWidth)
-                                } else {
-                                    Modifier.fillMaxWidth()
-                                },
-                            )
-                            .offset(x = navShift)
-                            .graphicsLayer { alpha = contentAlpha },
-                        defaultWindowInsetsPadding = false,
-                        height = BottomFloatingHeight,
-                        trailingAction = null,
-                    )
-                }
-
-                // 内容淡完后，容器里只剩当前 tab 这一枚纯图标：无滑块、无文字，居中并略放大。
-                val iconAlpha = ((p - CollapsedIconFadeStart) / (1f - CollapsedIconFadeStart))
-                    .coerceIn(0f, 1f)
-                if (iconAlpha > 0.002f) {
-                    Icon(
-                        imageVector = tabIcons[currentIndex],
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(CollapsedIconSize)
-                            .graphicsLayer {
-                                alpha = iconAlpha
-                                val s = 0.86f + 0.14f * iconAlpha
-                                scaleX = s
-                                scaleY = s
-                                transformOrigin = TransformOrigin.Center
-                            },
-                    )
-                }
-
-                // 内容退场后整块胶囊都可以点：点它就展开底栏（原先由收缩态导航条的 onSelect 承担）。
-                if (contentAlpha <= 0.002f) {
+                // 形状层：透明度与内容层严格互补（相加恒为 1）。收缩前半段由官方导航条自己的
+                // 玻璃底提供形状，后半段由这一层接管，交接处总不透明度都在 0.75 以上，
+                // 既不会出现两层玻璃叠到发白，也不会出现中间某一帧底变透明。
+                val shapeAlpha = (p / NavContentFadeEnd).coerceIn(0f, 1f)
+                if (shapeAlpha > 0.002f) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onExpandCollapsed,
-                            ),
+                            .graphicsLayer { alpha = shapeAlpha }
+                            .floatingBarGlass(
+                                backdrop = barBackdrop,
+                                shape = GlassCapsule(),
+                                enabled = advancedMaterial,
+                            )
+                            .clip(GlassCapsule()),
                     )
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(GlassCapsule()),
+                ) {
+                    // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
+                    // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐窗口中心：内容是从两侧滑出去，
+                    // 而不是在半路被窗口边缘切一刀。
+                    val navShift: Dp = if (width != null && expandedWidth != null && expandedWidth > 0.dp) {
+                        val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
+                        (width / 2f - slotCenter) * p
+                    } else {
+                        0.dp
+                    }
+                    // 内容（图标、文字、滑块）整层淡出：滑块不再需要对容器宽度做重算，
+                    // 也就不会出现"贴边突然变长"那一下。淡完就直接移除节点，避免透明层继续吃点击。
+                    val contentAlpha = (1f - p / NavContentFadeEnd).coerceIn(0f, 1f)
+                    if (contentAlpha > 0.002f) {
+                        GlassNavigationBar(
+                            items = allItems,
+                            selectedIndex = currentIndex,
+                            onSelect = onTabSelected,
+                            backdrop = barBackdrop,
+                            modifier = Modifier
+                                .then(
+                                    if (expandedWidth != null) {
+                                        Modifier.width(expandedWidth)
+                                    } else {
+                                        Modifier.fillMaxWidth()
+                                    },
+                                )
+                                .offset(x = navShift)
+                                .graphicsLayer { alpha = contentAlpha },
+                            defaultWindowInsetsPadding = false,
+                            height = BottomFloatingHeight,
+                            trailingAction = null,
+                        )
+                    }
+
+                    // 内容淡完后，容器里只剩当前 tab 这一枚纯图标：无滑块、无文字，居中并略放大。
+                    val iconAlpha = ((p - CollapsedIconFadeStart) / (1f - CollapsedIconFadeStart))
+                        .coerceIn(0f, 1f)
+                    if (iconAlpha > 0.002f) {
+                        Icon(
+                            imageVector = tabIcons[currentIndex],
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurfaceContainer,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(CollapsedIconSize)
+                                .graphicsLayer {
+                                    alpha = iconAlpha
+                                    val s = 0.86f + 0.14f * iconAlpha
+                                    scaleX = s
+                                    scaleY = s
+                                    transformOrigin = TransformOrigin.Center
+                                },
+                        )
+                    }
+
+                    // 内容退场后整块胶囊都可以点：点它就展开底栏（原先由收缩态导航条的 onSelect 承担）。
+                    if (contentAlpha <= 0.002f) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onExpandCollapsed,
+                                ),
+                        )
+                    }
                 }
             }
         }
