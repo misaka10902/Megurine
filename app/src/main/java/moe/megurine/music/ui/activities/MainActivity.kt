@@ -169,6 +169,7 @@ import moe.megurine.music.ui.components.PlaylistAddMenuPopup
 import moe.megurine.music.ui.components.PlaylistJsonImportDialog
 import moe.megurine.music.ui.components.PlaylistLinkImportDialog
 import moe.megurine.music.ui.components.HyperBottomBar
+import moe.megurine.music.ui.components.NavContentPadding
 import moe.megurine.music.ui.components.HyperNavigationRail
 import moe.megurine.music.ui.components.SelectionActionBar
 import moe.megurine.music.ui.components.TopBarSlotGlassButton
@@ -634,7 +635,6 @@ fun HyperApp() {
     )
     val dockSearchSize = BottomFloatingHeight
     val dockGap = 8.dp
-    val dockNavCollapsedWidth = BottomFloatingHeight + 8.dp
 
     fun exitSelection() {
         selectionBar?.onExit?.invoke()
@@ -2192,6 +2192,13 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
+            // 收缩态胶囊宽度对齐"有搜索按钮时"（探索/发现页）单个 tab 的槽位长度：
+            // 展开宽度 (dockWidth - searchSlot) 去掉左右留白后四等分。以前固定用
+            // BottomFloatingHeight + 8dp，比槽位短一截，收缩到最后切单 item 时槽位宽度
+            // 从整条容器宽度换成 1/4 槽，滑块尺寸会跳一档；对齐后收缩前后槽位长度一致。
+            val dockNavCollapsedWidth =
+                ((dockWidth - (dockSearchSize + dockGap) - NavContentPadding * 2) / 4)
+                    .coerceAtLeast(0.dp)
             // 搜索槽位只跟“当前 tab 是否有搜索”这个离散状态走，并用 miuix 自己的显隐弹簧过渡，
             // 与 miuix 内部 trailingAction 出现/消失是同一套动效；再乘上底栏在屏比例，
             // 切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
@@ -2939,17 +2946,14 @@ private fun DockSlot(
             trailingAction = null,
         )
         if (searchFraction > 0.001f) {
-            val searchPresence = searchFraction.coerceIn(0f, 1f)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = dockInset, bottom = BottomDockInset)
                     .graphicsLayer {
                         translationY = offsetY()
-                        // 只做位移与缩放：透明度交给控件自己的 surfaceAlpha。
-                        // 整层 alpha 会把玻璃按钮的阴影层一起按矩形边界压暗，
-                        // 出现和按钮形状（圆形）不一致的直角阴影。
-                        val s = 0.82f + 0.18f * searchPresence
+                        alpha = searchFraction
+                        val s = 0.82f + 0.18f * searchFraction
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin.Center
@@ -2964,13 +2968,12 @@ private fun DockSlot(
                     },
                     size = searchSize,
                     backdrop = searchBackdrop,
-                    surfaceAlpha = searchPresence,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
                         contentDescription = "搜索",
                         modifier = Modifier.size(26.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f * searchPresence),
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
                     )
                 }
             }
