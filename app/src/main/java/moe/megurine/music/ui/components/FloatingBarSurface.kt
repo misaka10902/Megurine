@@ -15,6 +15,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -31,6 +32,7 @@ internal fun Modifier.floatingBarGlass(
     backdrop: Backdrop?,
     shape: GlassShape,
     enabled: Boolean,
+    shadow: GlassShadow? = null,
 ): Modifier {
 
     val material: GlassMaterial = GlassNavigationBarDefaults.material()
@@ -40,7 +42,7 @@ internal fun Modifier.floatingBarGlass(
         alpha = 1f,
         material = material,
         stroke = GlassNavigationBarDefaults.stroke(),
-        shadow = null,
+        shadow = shadow,
         shading = false,
         fallback = Modifier.clip(shape).background(hyperSurfaceColor().copy(alpha = 1f)),
     )

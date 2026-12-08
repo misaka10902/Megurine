@@ -91,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2275,6 +2276,7 @@ fun HyperApp() {
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
                         width = if (!wideScreen) dockWidth else null,
+                        expandedWidth = if (!wideScreen) dockWidth - dockSearchSlot else null,
                         dockInset = dockInset,
                         shrink = dockShrink,
                         searchFraction = dockSearchFraction,
@@ -2882,6 +2884,7 @@ private fun DockSlot(
     hyperBackdrop: Backdrop,
     widthFraction: Float,
     width: Dp?,
+    expandedWidth: Dp?,
     dockInset: Dp,
     shrink: Float,
     searchFraction: Float,
@@ -2916,12 +2919,14 @@ private fun DockSlot(
             hyperBackdrop = hyperBackdrop,
             widthFraction = widthFraction,
             width = navWidth,
+            expandedWidth = navExpandedWidth,
             offsetX = navOffsetX,
             offsetY = offsetY,
-            collapsed = shrink > 0.96f,
+            collapse = shrink,
             presence = presence,
         )
         if (searchFraction > 0.001f) {
+            val searchShadowOutsets = LayerOutsets(24.dp, 24.dp, 24.dp, 24.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -2933,6 +2938,8 @@ private fun DockSlot(
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin.Center
+                        // 淡入淡出时按钮会离屏合成，图层边界会把阴影切成直角，这里按阴影半径外扩。
+                        outsets = searchShadowOutsets
                     },
                 contentAlignment = Alignment.Center,
             ) {
