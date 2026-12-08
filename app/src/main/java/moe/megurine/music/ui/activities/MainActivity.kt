@@ -2275,7 +2275,6 @@ fun HyperApp() {
                         width = if (!wideScreen) dockWidth else null,
                         dockInset = dockInset,
                         shrink = dockShrink,
-                        progress = dockProgress,
                         searchFraction = dockSearchFraction,
                         searchSize = dockSearchSize,
                         gap = dockGap,
@@ -2883,7 +2882,6 @@ private fun DockSlot(
     width: Dp?,
     dockInset: Dp,
     shrink: Float,
-    progress: Float,
     searchFraction: Float,
     searchSize: Dp,
     gap: Dp,
@@ -2894,20 +2892,14 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    // 展开末段搜索按钮由独立按钮切回 trailingAction，避让量随 shrink 连续归零，
-    // 避免 navExpandedWidth 在 fullyExpanded 翻转时突跳一次造成回弹。
+    // 搜索按钮在展开态是 trailingAction，收缩态是右下角独立按钮：两者都要占用 dock 右端
+    // 同一个 searchSlot。所以导航条的展开宽度全程固定为 w - searchSlot，动画末段不再变化，
+    // miuix 的 snapshotFlow(barWidth)+collectLatest 就不会在到位后重启指示器弹簧产生回弹。
+    // 曲库/我的页 searchFraction=0，searchSlot=0，宽度始终是全宽。
     val fullyExpanded = shrink <= 0.001f
-    // 独立搜索按钮可见时（shrink>0.001）保留完整避让量 searchSlot，右缘绝不重叠；
-    // 切回 trailingAction 后（shrink<=0.001）避让量在最后一段进度内平滑收到 0。
-    // 曲库/我的页 searchFraction=0，宽度始终一致。
     val searchSlot = (searchSize + gap) * searchFraction
-    // 直接按动画进度做 smoothstep：p=0.1 时仍保留完整避让（按钮刚切回 trailingAction），
-    // p=0 时避让归零（导航条长到全宽）。两端导数均为 0，避免宽度突加速把 trailingAction
-    // 的 miuix 弹簧带过冲；比按 shrink=p³ 归零更平缓。
-    val avoidT = (progress / 0.1f).coerceIn(0f, 1f)
-    val avoidFraction = avoidT * avoidT * (3f - 2f * avoidT)
     val navExpandedWidth = width?.let { w ->
-        (w - searchSlot * avoidFraction).coerceAtLeast(navCollapsedWidth)
+        (w - searchSlot).coerceAtLeast(navCollapsedWidth)
     }
     val navWidth = if (navExpandedWidth != null) {
         navExpandedWidth - (navExpandedWidth - navCollapsedWidth).coerceAtLeast(0.dp) * shrink
