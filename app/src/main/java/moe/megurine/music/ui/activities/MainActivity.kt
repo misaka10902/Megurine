@@ -600,7 +600,12 @@ fun HyperApp() {
     // 让导航栏离场时保持收缩形态，不会一边下滑一边回弹。
     val dockProgress by animateFloatAsState(
         targetValue = if (homeDockCollapsed) 1f else 0f,
-        animationSpec = tween(440, easing = FastOutSlowInEasing),
+        // 曲线只有一条（展开就是收缩倒放），所以"展开更快"只靠时长区分：
+        // 收缩仍用 440ms 从容让位，展开回位用 340ms，节奏更紧凑。
+        animationSpec = tween(
+            durationMillis = if (homeDockCollapsed) 440 else 340,
+            easing = FastOutSlowInEasing,
+        ),
         label = "homeDockCollapse",
     )
     // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时宽度回到整条 dock，
@@ -609,7 +614,9 @@ fun HyperApp() {
     val dockBarProgress by animateFloatAsState(
         targetValue = dockBarTarget,
         animationSpec = tween(
-            durationMillis = if (homeDockActive) 440 else 340,
+            // 与 dockProgress 同一条曲线、同一套时长：只有"收缩让位"这一步是 440ms，
+            // 展开回位（以及底栏离屏后回到整条 dock）都用 340ms。
+            durationMillis = if (homeDockActive && homeDockCollapsed) 440 else 340,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockBarCollapse",
