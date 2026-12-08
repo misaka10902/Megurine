@@ -1022,7 +1022,11 @@ fun SourceSwitchSheet(
                                         }
                                         if (matched != null) {
                                             StreamApi.setPreferredSource(current, plugin.id, matched)
-                                            PlaybackController.reloadCurrent()
+                                            // 直接来源歌曲：歌手/歌名/专辑/封面/歌词一起换成新音源条目的
+                                            PlaybackController.applySourceSwitch(
+                                                current.id,
+                                                StreamApi.adoptSourceMetadata(current, matched),
+                                            )
                                         } else {
                                             Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()
                                         }
