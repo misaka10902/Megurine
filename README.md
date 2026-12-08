@@ -9,7 +9,7 @@
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
-**[开发者手记](https://github.com/misaka10902/Megurine/tree/main/assets/note.md)**  **·**  **[音源仓库](https://github.com/misaka10902/Megurine/tree/main/assets/source.md)**
+**[开发者手记](https://github.com/misaka10902/Megurine/tree/main/assets/note.md) / [音源仓库](https://github.com/misaka10902/Megurine/tree/main/assets/source.md)**
 
 ## 项目简介
 
