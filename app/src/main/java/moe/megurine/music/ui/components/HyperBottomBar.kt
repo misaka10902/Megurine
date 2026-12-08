@@ -2,6 +2,7 @@ package moe.megurine.music.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -90,14 +91,16 @@ internal fun HyperBottomBar(
 
     width: Dp? = null,
     trailingAction: (@Composable () -> Unit)? = null,
+    offsetX: Dp = 0.dp,
     offsetY: () -> Float = { 0f },
+    collapsed: Boolean = false,
 ) {
     if (hyperBackdrop == null) return
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val barBackdrop = if (advancedMaterial) hyperBackdrop else null
 
-    val items = remember {
+    val allItems = remember {
         listOf(
             GlassNavigationItem(icon = MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(), label = "探索", contentDescription = "探索"),
             GlassNavigationItem(icon = MiuixIcons.Symbol.InsuranceFinance.toImageVector().scaledBottomBarIcon(), label = "发现", contentDescription = "发现"),
@@ -105,11 +108,14 @@ internal fun HyperBottomBar(
             GlassNavigationItem(icon = MiuixIcons.Symbol.ContactsCircle.toImageVector().scaledBottomBarIcon(), label = "我的", contentDescription = "我的"),
         )
     }
+    val currentIndex = selectedTab.coerceIn(allItems.indices)
+    val visibleItems = if (collapsed) listOf(allItems[currentIndex]) else allItems
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = BottomDockInset)
+            .offset(x = offsetX)
             .graphicsLayer {
                 val shift = offsetY()
                 if (shift != 0f) translationY = shift
@@ -117,9 +123,9 @@ internal fun HyperBottomBar(
         contentAlignment = Alignment.Center,
     ) {
         GlassNavigationBar(
-            items = items,
-            selectedIndex = selectedTab,
-            onSelect = onTabSelected,
+            items = visibleItems,
+            selectedIndex = if (collapsed) 0 else currentIndex,
+            onSelect = { index -> onTabSelected(if (collapsed) currentIndex else index) },
             backdrop = barBackdrop,
             modifier = if (width != null) {
                 Modifier.width(width)
