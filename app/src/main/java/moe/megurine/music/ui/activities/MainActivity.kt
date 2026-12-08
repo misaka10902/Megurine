@@ -2892,17 +2892,16 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    // 展开态让导航条保持全宽，搜索按钮作为原生 trailingAction 交给 miuix，
-    // 切 tab 时按钮的出现/消失与滑块动画全部走官方实现（与上午基线一致）。
-    // 收缩态维持原有的独立搜索按钮与宽度收缩逻辑，不改动。
+    // 展开末段搜索按钮由独立按钮切回 trailingAction，避让量随 shrink 连续归零，
+    // 避免 navExpandedWidth 在 fullyExpanded 翻转时突跳一次造成回弹。
     val fullyExpanded = shrink <= 0.001f
-    // 展开态搜索按钮是 trailingAction（占导航条内部右端，导航条为完整 width）；
-    // 收缩态搜索按钮变成右下角独立按钮，导航条必须保留同样的右侧避让量 searchSlot，
-    // 否则 tab 区域会在"避让短状态/完整状态"之间跳变、导航条右端还会撞上独立按钮，
-    // 表现为切换形态时重叠并反复闪动。曲库/我的页 searchFraction=0，宽度始终一致。
+    // 独立搜索按钮可见时（shrink>0.001）保留完整避让量 searchSlot，右缘绝不重叠；
+    // 切回 trailingAction 后（shrink<=0.001）避让量在最后一段进度内平滑收到 0。
+    // 曲库/我的页 searchFraction=0，宽度始终一致。
     val searchSlot = (searchSize + gap) * searchFraction
+    val avoidFraction = (shrink / 0.001f).coerceIn(0f, 1f)
     val navExpandedWidth = width?.let { w ->
-        if (fullyExpanded) w else (w - searchSlot).coerceAtLeast(navCollapsedWidth)
+        (w - searchSlot * avoidFraction).coerceAtLeast(navCollapsedWidth)
     }
     val navWidth = if (navExpandedWidth != null) {
         navExpandedWidth - (navExpandedWidth - navCollapsedWidth).coerceAtLeast(0.dp) * shrink
