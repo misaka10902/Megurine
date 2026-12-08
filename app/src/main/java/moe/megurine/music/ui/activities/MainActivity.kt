@@ -9,6 +9,9 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadow
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 
 import android.Manifest
@@ -91,10 +94,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -118,7 +120,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.core.content.ContextCompat
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -2888,6 +2889,22 @@ private fun dockCollapseShrink(progress: Float): Float {
     return 1f - tail * tail * tail * tail * tail
 }
 
+/**
+ * 图层的 outsets：把玻璃按钮的投影范围撑进 RenderNode 的绘制边界。
+ *
+ * 投影画在控件 bounds 之外，而 RenderNode 只绘制 bounds 内的内容，所以任何套了 alpha 的
+ * 图层都会把投影裁成控件大小的直角灰块——miuix 官方 GlassNavigationBarLayout 处理
+ * trailingAction 时就是靠 `outsets = shadowOutsets`（注释原文 "Preserve the icon button
+ * shadow outside the offscreen alpha layer"）。库里的 `popupShadowOutsets` 是 internal，
+ * 这里只用到"撑到投影边界"这一个作用：reach = radius * density / SourceDensity，
+ * 四边统一取 reach（投影偏移只有 2dp，多撑一点没有视觉差异）。
+ */
+private fun Density.dockShadowOutsets(shadow: GlassShadow): LayerOutsets {
+    val sourceScale = density / GlassDefaults.SourceDensity
+    val reach = (shadow.radius * sourceScale).coerceAtLeast(1f)
+    return LayerOutsets(all = reach.toDp())
+}
+
 @Composable
 private fun DockSlot(
     selectedTab: MutableIntState,
@@ -2948,21 +2965,24 @@ private fun DockSlot(
         )
         if (searchFraction > 0.001f) {
             val searchPresence = searchFraction.coerceIn(0f, 1f)
+            val density = LocalDensity.current
+            // 整层 alpha + scale 淡出/缩放：按钮会彻底消失，不会和导航条叠在一起。
+            // 投影不丢的关键是 miuix 官方 GlassNavigationBarLayout 里的那句
+            // `outsets = shadowOutsets`（注释原文 "Preserve the icon button shadow
+            // outside the offscreen alpha layer"）：把图层边界按投影范围向外撑，
+            // RenderNode 才不会把 bounds 外的投影裁成按钮大小的直角灰块。
+            val shadowOutsets = remember(density) { density.dockShadowOutsets(GlassShadows.Regular) }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = dockInset, bottom = BottomDockInset)
                     .size(searchSize)
-                    // 位移走 layout offset、缩放走绘制变换，两者都不建 RenderNode 图层。
-                    // graphicsLayer 的图层尺寸就是节点 bounds，超出 bounds 的内容会被直接丢掉，
-                    // 而玻璃按钮的投影是画在 bounds 之外的：套整层 alpha/scale 只会剩下按钮大小
-                    // 的一块直角灰方块（投影被裁平），再 clip(CircleShape) 又把投影整个裁掉。
-                    // 所以这里既不建图层也不裁形状：投影交回控件自己的 glassShadow，
-                    // 淡出用 surfaceAlpha（miuix 内部会让投影按同一 alpha 一起淡），形状天然是圆的。
-                    .offset { IntOffset(0, offsetY().roundToInt()) }
-                    .drawWithContent {
-                        val s = 0.82f + 0.18f * searchPresence
-                        scale(s, s) { this@drawWithContent.drawContent() }
+                    .graphicsLayer {
+                        outsets = shadowOutsets
+                        translationY = offsetY()
+                        scaleX = searchPresence
+                        scaleY = searchPresence
+                        alpha = searchPresence
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -2974,15 +2994,12 @@ private fun DockSlot(
                     },
                     size = searchSize,
                     backdrop = searchBackdrop,
-                    surfaceAlpha = searchPresence,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
                         contentDescription = "搜索",
                         modifier = Modifier.size(26.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(
-                            alpha = 0.8f * searchPresence,
-                        ),
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
                     )
                 }
             }
