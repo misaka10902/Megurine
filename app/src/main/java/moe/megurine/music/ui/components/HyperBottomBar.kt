@@ -86,6 +86,7 @@ private fun ImageVector.scaledBottomBarIcon(): ImageVector {
 internal fun HyperBottomBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
+    onExpandCollapsed: () -> Unit = {},
     hyperBackdrop: Backdrop? = null,
     widthFraction: Float = BottomFloatingWidthFraction,
 
@@ -125,7 +126,10 @@ internal fun HyperBottomBar(
         GlassNavigationBar(
             items = visibleItems,
             selectedIndex = if (collapsed) 0 else currentIndex,
-            onSelect = { index -> onTabSelected(if (collapsed) currentIndex else index) },
+            onSelect = { index ->
+                // 收缩态只剩当前 tab，点它就是展开底栏；展开态才切页。
+                if (collapsed) onExpandCollapsed() else onTabSelected(index)
+            },
             backdrop = barBackdrop,
             modifier = if (width != null) {
                 Modifier.width(width)
