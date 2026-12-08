@@ -273,6 +273,7 @@ internal fun HyperBottomBar(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clickable(
+                                    enabled = p > 0.96f,
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = onExpandCollapsed,
