@@ -106,7 +106,7 @@ object CloudTags {
     }
 
     fun apply(song: Song, info: CloudTagInfo): Song {
-        val artists = info.artist?.let { splitArtists(it) }
+        val artists = info.artist?.let { SongMatch.splitArtists(it) }
         return song.copy(
             name = info.title?.takeIf { it.isNotBlank() } ?: song.name,
             artists = artists?.takeIf { it.isNotEmpty() } ?: song.artists,
@@ -114,9 +114,6 @@ object CloudTags {
             cover = info.cover?.let { Uri.fromFile(it).toString() } ?: song.cover,
         )
     }
-
-    private fun splitArtists(raw: String): List<String> =
-        raw.split('/', ';', '、', '&', ',').map { it.trim() }.filter { it.isNotBlank() }
 
     private fun writeCover(context: Context, path: String, bytes: ByteArray): File? = runCatching {
         val file = File(dir(context), "${key(path)}.img")

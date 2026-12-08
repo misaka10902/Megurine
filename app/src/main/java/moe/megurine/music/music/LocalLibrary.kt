@@ -204,7 +204,7 @@ object LocalLibrary {
                 val song = Song(
                     id = "local:${uri}",
                     name = title,
-                    artists = listOf(artist ?: UNKNOWN),
+                    artists = SongMatch.splitArtists(artist.orEmpty()).ifEmpty { listOf(UNKNOWN) },
                     album = album ?: UNKNOWN,
                     picId = "",
                     lyricId = "",
@@ -323,7 +323,7 @@ object LocalLibrary {
             id = "local:$uriText",
             name = clean(tags?.title)
                 ?: displayName.substringBeforeLast('.', displayName).ifBlank { "未知歌曲" },
-            artists = listOf(clean(tags?.artist) ?: UNKNOWN),
+            artists = SongMatch.splitArtists(clean(tags?.artist).orEmpty()).ifEmpty { listOf(UNKNOWN) },
             album = clean(tags?.album) ?: UNKNOWN,
             picId = "",
             lyricId = "",
@@ -377,7 +377,7 @@ object LocalLibrary {
             id = "local:$uriText",
             name = clean(tags?.title)
                 ?: file.name.substringBeforeLast('.', file.name).ifBlank { "未知歌曲" },
-            artists = listOf(clean(tags?.artist) ?: UNKNOWN),
+            artists = SongMatch.splitArtists(clean(tags?.artist).orEmpty()).ifEmpty { listOf(UNKNOWN) },
             album = clean(tags?.album) ?: UNKNOWN,
             picId = "",
             lyricId = "",

@@ -169,7 +169,7 @@ private object HanFold {
  * 换源、分享链接、歌手页/专辑页歌曲、歌单导入四处共用同一套评分。
  * 只看「歌名 + 歌手 + 专辑」，时长仅作微调；不看 id（各平台 id 体系完全不同）。
  */
-private object SongMatch {
+internal object SongMatch {
 
     const val THRESHOLD = 0.80f
 
@@ -211,9 +211,17 @@ private object SongMatch {
         durationMs: Long = 0L,
     ): Target = Target(title, splitArtists(artist), album, durationMs)
 
-    /** 「A / B」「A、B」这类歌手串拆成独立歌手，逐位参与比对（括号说明在归一化时统一去掉）。 */
+    /**
+     * 「A / B」「A、B」「A&B」这类歌手串拆成独立歌手，逐位参与比对
+     * （括号说明在归一化时统一去掉）。
+     *
+     * 音源普遍把合唱写成「A&B」或「A & B」，两种密度都要认，否则整串会被当成一位歌手：
+     * 列表只显示成一个名字，点进去也查不到人。
+     */
+    private val ARTIST_SEPARATORS = Regex("""[/／、,，;；]|[&＆]""")
+
     fun splitArtists(raw: String): List<String> =
-        raw.split("/", "、", ",", "，", ";", "；", " & ", "／")
+        raw.split(ARTIST_SEPARATORS)
             .map { it.trim() }
             .filter { it.isNotBlank() && it != "未知艺术家" }
             .distinct()
@@ -1340,29 +1348,31 @@ private object SourceApi {
     }
 
     private fun artistsOf(item: JSONObject): Pair<List<String>, List<String>> {
-        val names = ArrayList<String>()
-        val ids = ArrayList<String>()
+        // 用 LinkedHashMap 保持顺序，同时让 names 与 ids 严格一一对应：
+        // 「A&B」拆出来的第二位歌手没有自己的平台 ID，回落成名字，避免索引错位。
+        val slots = LinkedHashMap<String, String>()
         val array = item.optJSONArray("artists")
         if (array != null) {
             for (i in 0 until array.length()) {
-                val artist = array.optJSONObject(i) ?: continue
-                val name = textOf(artist, "name", "artist", "title")
-                if (name.isNotBlank()) names += name
-                val id = textOf(artist, "id", "artistId", "mid")
-                ids += id.ifBlank { name }
+                val artist = array.optJSONObject(i)
+                // 少数音源直接给字符串数组
+                val rawName = if (artist != null) {
+                    textOf(artist, "name", "artist", "title")
+                } else {
+                    array.optString(i).trim()
+                }
+                if (rawName.isBlank()) continue
+                val rawId = artist?.let { textOf(it, "id", "artistId", "mid") }.orEmpty()
+                SongMatch.splitArtists(rawName).forEachIndexed { index, part ->
+                    slots[part] = if (index == 0) rawId.ifBlank { part } else part
+                }
             }
         }
-        if (names.isEmpty()) {
+        if (slots.isEmpty()) {
             val single = textOf(item, "artist", "artistName", "singer")
-            if (single.isNotBlank()) {
-                val parts = single.split(Regex("[/、,，]| & "))
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                names += parts
-                ids += parts
-            }
+            SongMatch.splitArtists(single).forEach { slots[it] = it }
         }
-        return names to ids
+        return slots.keys.toList() to slots.values.toList()
     }
 
     private fun durationOf(item: JSONObject): Long {

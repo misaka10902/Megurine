@@ -417,11 +417,11 @@ object WebDavApi {
         val artists: List<String>
         if (parts.size == 2) {
             if (pattern == MusicSettings.DOWNLOAD_NAME_ARTIST_SONG) {
-                artists = listOf(parts[0])
+                artists = SongMatch.splitArtists(parts[0]).ifEmpty { listOf(parts[0]) }
                 name = parts[1]
             } else {
                 name = parts[0]
-                artists = listOf(parts[1])
+                artists = SongMatch.splitArtists(parts[1]).ifEmpty { listOf(parts[1]) }
             }
         } else {
             name = stem
