@@ -137,7 +137,11 @@ internal fun HyperBottomBar(
 
     // 展开态走原生渲染：不 clip、不缩放、不平移，滑块与切 tab、trailingAction 的出现消失
     // 全部交给 miuix，与上午基线（f7c310f）完全一致；收缩/离场态才启用胶囊裁剪与平移。
-    val nativeExpanded = p <= 0.001f && presence >= 0.999f
+    // 必须与 DockSlot 的 fullyExpanded（只看 shrink）用同一判定：presence 在切播放条状态时
+    // 会先于 shrink 离开 1，若把它算进来，导航条会提前切到 else 分支丢弃 trailingAction，
+    // 而独立按钮因 !fullyExpanded=false 又不渲染，搜索按钮瞬间消失、导航条闪一下。
+    // presence 的淡出交给外层 AnimatedVisibility，展开态这里不需要再处理。
+    val nativeExpanded = p <= 0.001f
 
     Box(
         modifier = Modifier
