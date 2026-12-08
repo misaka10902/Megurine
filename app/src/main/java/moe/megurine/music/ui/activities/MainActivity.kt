@@ -68,6 +68,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -169,7 +170,6 @@ import moe.megurine.music.ui.components.PlaylistAddMenuPopup
 import moe.megurine.music.ui.components.PlaylistJsonImportDialog
 import moe.megurine.music.ui.components.PlaylistLinkImportDialog
 import moe.megurine.music.ui.components.HyperBottomBar
-import moe.megurine.music.ui.components.NavContentPadding
 import moe.megurine.music.ui.components.HyperNavigationRail
 import moe.megurine.music.ui.components.SelectionActionBar
 import moe.megurine.music.ui.components.TopBarSlotGlassButton
@@ -2192,13 +2192,12 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            // 收缩态胶囊宽度对齐"有搜索按钮时"（探索/发现页）单个 tab 的槽位长度：
-            // 展开宽度 (dockWidth - searchSlot) 去掉左右留白后四等分。以前固定用
-            // BottomFloatingHeight + 8dp，比槽位短一截，收缩到最后切单 item 时槽位宽度
-            // 从整条容器宽度换成 1/4 槽，滑块尺寸会跳一档；对齐后收缩前后槽位长度一致。
+            // 收缩态胶囊宽度写死为「有搜索按钮时（探索/发现页）展开态导航条宽度的 1/4」：
+            // 展开宽度 = dockWidth - (搜索按钮 dockSearchSize + 间距 dockGap)，四等分就是一个
+            // tab 的占位长度。以前固定 BottomFloatingHeight + 8dp = 60dp，比 1/4 短一截，
+            // 收缩到位时左侧胶囊明显偏短。
             val dockNavCollapsedWidth =
-                ((dockWidth - (dockSearchSize + dockGap) - NavContentPadding * 2) / 4)
-                    .coerceAtLeast(0.dp)
+                ((dockWidth - (dockSearchSize + dockGap)) / 4).coerceAtLeast(0.dp)
             // 搜索槽位只跟“当前 tab 是否有搜索”这个离散状态走，并用 miuix 自己的显隐弹簧过渡，
             // 与 miuix 内部 trailingAction 出现/消失是同一套动效；再乘上底栏在屏比例，
             // 切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
@@ -2950,6 +2949,11 @@ private fun DockSlot(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = dockInset, bottom = BottomDockInset)
+                    .size(searchSize)
+                    // 玻璃按钮的阴影/背景层是按矩形边界合成的，套上整层 alpha 或背景采样后
+                    // 会在圆形外露出一块直角灰块。这里按按钮真实形状（圆形）裁一次，
+                    // 与导航条用 GlassCapsule 裁剪同理，直角就没了。
+                    .clip(CircleShape)
                     .graphicsLayer {
                         translationY = offsetY()
                         alpha = searchFraction
