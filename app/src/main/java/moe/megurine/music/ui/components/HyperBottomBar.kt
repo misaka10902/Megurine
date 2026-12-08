@@ -128,12 +128,12 @@ internal fun HyperBottomBar(
     }
     val currentIndex = selectedTab.coerceIn(allItems.indices)
     val p = collapse.coerceIn(0f, 1f)
-    // 收缩态也保持 4 个 item：只靠裁剪窗口 + navShift 把当前 tab 移到容器圆心。
-    // 以前 p>0.96 会切成「单 item」，item 槽位宽度在那一帧从 1/4 槽换成整条容器宽度，
-    // 灰色滑块就会突跳一下（小滑块 → 大滑块）。保持 4 个 item 后滑块尺寸全程恒定，
-    // 只有平移与裁剪，收缩/展开的形态变化才是连续的。
-    // single 现在只用来决定"点击收缩态胶囊 = 展开底栏"这一个行为。
+    // 收缩态切成单 item，交给 miuix 原生在圆形容器里居中绘制。
+    // 固定展开宽度 + navShift 平移裁剪在收缩完成时会把当前 tab 移出可见窗口，
+    // 表现为整条导航条消失；单 item 由原生居中，位置精确且 indicator 动画仍是官方的。
     val single = p > 0.96f
+    val shownItems = if (single) listOf(allItems[currentIndex]) else allItems
+    val shownIndex = if (single) 0 else currentIndex
 
     // 展开态走原生渲染：不 clip、不缩放、不平移，滑块与切 tab 全部交给 miuix，
     // 与上午基线（f7c310f）完全一致；收缩/离场态才启用胶囊裁剪与平移。
@@ -193,7 +193,7 @@ internal fun HyperBottomBar(
             ) {
                 // 原生导航条始终保持展开宽度，item 永不被挤压，滑块与切 tab 动画全部走官方实现。
                 // 收缩时整体水平平移，让当前 tab 的 slot 中心对齐圆形容器中心，其余 tab 被 clip 裁掉。
-                val navShift: Dp = if (width != null && expandedWidth != null) {
+                val navShift: Dp = if (!single && width != null && expandedWidth != null) {
                     val slotWidth = ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
                     val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
                     (width / 2f - slotCenter) * p
@@ -201,16 +201,19 @@ internal fun HyperBottomBar(
                     0.dp
                 }
                 GlassNavigationBar(
-                    items = allItems,
-                    selectedIndex = currentIndex,
+                    items = shownItems,
+                    selectedIndex = shownIndex,
                     onSelect = { index ->
-                        // 收缩态只剩当前 tab 可见，点它就是展开底栏。
+                        // 收缩态只剩当前 tab，点它就是展开底栏。
                         if (single) onExpandCollapsed() else onTabSelected(index)
                     },
                     backdrop = barBackdrop,
                     modifier = Modifier
                         .then(
-                            if (expandedWidth != null) {
+                            if (single) {
+                                // 单 item 用容器宽度，让 miuix 把图标精确居中在圆形底栏里。
+                                if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
+                            } else if (expandedWidth != null) {
                                 Modifier.width(expandedWidth)
                             } else {
                                 Modifier.fillMaxWidth()

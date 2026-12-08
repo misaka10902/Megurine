@@ -1070,30 +1070,35 @@ private object NeteaseApi {
     // 分享链接匹配
     // ------------------------------------------------------------------
 
-    private fun neteaseSearch(keyword: String, count: Int): List<Song> {
-        val raw = officialSearchRaw(1, keyword, 0, count) ?: return emptyList()
-        return parseSearchSongs(raw)
+    /** 分享链接匹配结果：必须区分"没有同名歌曲"与"请求失败"，两者不能共用 miss 缓存。 */
+    internal sealed interface ShareMatch {
+        data class Found(val id: String) : ShareMatch
+        data object Missing : ShareMatch
+        data object Failed : ShareMatch
     }
 
     /**
      * 分享链接匹配：拿标题 + 歌手在网易云找同一首歌。
-     * 只在需要分享 / 歌词兜底时调用一次，结果由 [StreamApi] 缓存。
+     * 网络失败返回 [ShareMatch.Failed]，调用方不能像"没有同名歌曲"那样长期缓存，
+     * 否则一次请求抖动就会让这首歌在半小时内都拿不到分享链接（超级岛时有时无的主因之一）。
      */
-    suspend fun findSongForShare(target: SongMatch.Target): Song? = withContext(Dispatchers.IO) {
-        if (target.title.isBlank()) return@withContext null
-        val queries = ArrayList<String>(2)
-        val artist = target.artists.firstOrNull().orEmpty()
-        if (artist.isNotBlank()) queries += "$artist ${target.title}"
-        queries += target.title
-        for (query in queries) {
-            val pool = runCatching { neteaseSearch(query, 10) }.getOrDefault(emptyList())
-            if (pool.isEmpty()) continue
-            SongMatch.pick(target, pool)?.let { return@withContext it }
-            // 已经有结果但都对不上，说明命名差异太大，换查询也基本无望，省掉一次请求
-            break
+    internal suspend fun findShareMatch(target: SongMatch.Target): ShareMatch =
+        withContext(Dispatchers.IO) {
+            if (target.title.isBlank()) return@withContext ShareMatch.Missing
+            val queries = ArrayList<String>(2)
+            val artist = target.artists.firstOrNull().orEmpty()
+            if (artist.isNotBlank()) queries += "$artist ${target.title}"
+            queries += target.title
+            for (query in queries) {
+                val raw = officialSearchRaw(1, query, 0, 10) ?: return@withContext ShareMatch.Failed
+                val pool = runCatching { parseSearchSongs(raw) }.getOrDefault(emptyList())
+                if (pool.isEmpty()) continue
+                SongMatch.pick(target, pool)?.let { return@withContext ShareMatch.Found(it.id) }
+                // 已经有结果但都对不上，说明命名差异太大，换查询也基本无望，省掉一次请求
+                break
+            }
+            ShareMatch.Missing
         }
-        null
-    }
 
     // ------------------------------------------------------------------
     // 解析
@@ -2161,33 +2166,62 @@ object StreamApi {
 
     private val neteaseMatchIds = ConcurrentHashMap<String, String>()
     private val neteaseMatchMisses = ConcurrentHashMap<String, Long>()
+    private val neteaseMatchErrors = ConcurrentHashMap<String, Long>()
     private val neteaseMatchLocks = ConcurrentHashMap<String, Mutex>()
     private val shareUrlCache = ConcurrentHashMap<String, String>()
 
+    /** 确实没有同名歌曲：30 分钟内不再搜，避免每次通知重建都发一次请求。 */
     private const val MATCH_MISS_TTL_MS = 30 * 60 * 1000L
 
+    /** 请求失败：只挡 1 分钟，网络恢复后能很快补上分享链接。 */
+    private const val MATCH_ERROR_TTL_MS = 60 * 1000L
+
     fun cachedShareUrl(songId: String): String? = shareUrlCache[songId]?.takeIf { it.isNotBlank() }
+
+    /**
+     * 歌曲 ID 本身就是网易云歌曲 ID 时返回它。
+     * 只有两类成立：网易云元数据歌曲（source=netease），以及平台确实是网易云的音源歌曲。
+     * 其它平台（QQ/酷狗/酷我/咪咕/B站/汽水…）的 id 拼成 music.163.com/song?id= 是无效链接，
+     * 必须走搜索匹配，不能像以前那样对所有"智能选源"歌曲无条件当成网易云 ID。
+     */
+    fun neteaseSongId(song: Song): String? {
+        if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
+        if (song.source == NETEASE) return song.id
+        if (!song.isMusicFree && !song.isAutoSource) return null
+        if (song.platformKey != MusicFreePlatforms.NETEASE) return null
+        return song.id.takeIf { id -> id.all { it.isDigit() } }
+    }
 
     /** 网易云元数据歌曲直接用自己的 ID；音源歌曲需要一次匹配，结果长期缓存。 */
     private suspend fun neteaseMatchId(song: Song): String? = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return@withContext null
-        if (song.isAutoSource || song.source == NETEASE) return@withContext song.id
+        neteaseSongId(song)?.let { return@withContext it }
         neteaseMatchIds[song.id]?.let { return@withContext it }
         if (matchMissFresh(song.id)) return@withContext null
+        if (matchErrorFresh(song.id)) return@withContext null
         if (neteaseMatchLocks.size > 256) neteaseMatchLocks.clear()
         val lock = neteaseMatchLocks.computeIfAbsent(song.id) { Mutex() }
         lock.withLock {
             neteaseMatchIds[song.id]?.let { return@withLock it }
             if (matchMissFresh(song.id)) return@withLock null
-            val matched = NeteaseApi.findSongForShare(SongMatch.targetOf(song))
-            if (matched == null) {
-                if (neteaseMatchMisses.size > 512) neteaseMatchMisses.clear()
-                neteaseMatchMisses[song.id] = System.currentTimeMillis()
-                null
-            } else {
-                if (neteaseMatchIds.size > 1024) neteaseMatchIds.clear()
-                neteaseMatchIds[song.id] = matched.id
-                matched.id
+            if (matchErrorFresh(song.id)) return@withLock null
+            when (val matched = NeteaseApi.findShareMatch(SongMatch.targetOf(song))) {
+                is NeteaseApi.ShareMatch.Found -> {
+                    if (neteaseMatchIds.size > 1024) neteaseMatchIds.clear()
+                    neteaseMatchIds[song.id] = matched.id
+                    matched.id
+                }
+                NeteaseApi.ShareMatch.Missing -> {
+                    if (neteaseMatchMisses.size > 512) neteaseMatchMisses.clear()
+                    neteaseMatchMisses[song.id] = System.currentTimeMillis()
+                    null
+                }
+                NeteaseApi.ShareMatch.Failed -> {
+                    // 不能当成"没有同名歌曲"缓存半小时，否则一次网络抖动就让超级岛长时间没有分享链接。
+                    if (neteaseMatchErrors.size > 512) neteaseMatchErrors.clear()
+                    neteaseMatchErrors[song.id] = System.currentTimeMillis()
+                    null
+                }
             }
         }
     }
@@ -2199,9 +2233,16 @@ object StreamApi {
         return false
     }
 
+    private fun matchErrorFresh(songId: String): Boolean {
+        val at = neteaseMatchErrors[songId] ?: return false
+        if (System.currentTimeMillis() - at <= MATCH_ERROR_TTL_MS) return true
+        neteaseMatchErrors.remove(songId)
+        return false
+    }
+
     /**
      * 预热分享链接。通知栏/超级岛在通知线程同步读取缓存，所以必须在播放开始时准备好。
-     * 同一首歌并发调用只会真正解析一次，失败结果保留 30 分钟。
+     * 同一首歌并发调用只会真正解析一次。
      */
     suspend fun warmShareUrl(song: Song): String? = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return@withContext null
