@@ -91,7 +91,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
@@ -533,7 +532,7 @@ fun HyperApp() {
         targetValue = if (wideScreen || homeDockCollapsed) {
             0.dp
         } else if (route == null && !searchExpanded) 0.dp else MiniPlayerHeight + MiniPlayerToNavBarSpacing,
-        animationSpec = tween(durationMillis = 380),
+        animationSpec = tween(durationMillis = 300),
         label = "miniPlayerShift",
     )
 
@@ -560,7 +559,7 @@ fun HyperApp() {
     val homeDockActive = route == null && !searchExpanded && !selectionActive && !wideScreen
     val dockTracking = homeDockActive && !playerState.isExpanded
     // 累计同方向滚动达到阈值才切换，避免轻碰即触发。
-    val dockScrollThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
     LaunchedEffect(
         selectedTab.intValue,
         dockTracking,
@@ -600,7 +599,7 @@ fun HyperApp() {
     // 让导航栏离场时保持收缩形态，不会一边下滑一边回弹。
     val dockProgress by animateFloatAsState(
         targetValue = if (homeDockCollapsed) 1f else 0f,
-        animationSpec = tween(440, easing = FastOutSlowInEasing),
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "homeDockCollapse",
     )
     // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时宽度回到整条 dock，
@@ -609,7 +608,7 @@ fun HyperApp() {
     val dockBarProgress by animateFloatAsState(
         targetValue = dockBarTarget,
         animationSpec = tween(
-            durationMillis = if (homeDockActive) 440 else 340,
+            durationMillis = if (homeDockActive) 320 else 240,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockBarCollapse",
@@ -628,7 +627,7 @@ fun HyperApp() {
     // 底栏在屏上的比例：搜索按钮的避让与淡出都用它收尾，避免切页时硬切。
     val dockPresence by animateFloatAsState(
         targetValue = if (homeDockActive) 1f else 0f,
-        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "homeDockPresence",
     )
     val dockSearchSize = BottomFloatingHeight
@@ -2191,16 +2190,11 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            // 搜索按钮原本是 miuix 导航栏的 trailingAction，进出由导航栏自己的动画控制；
-            // 这里同样按“当前 tab 是否有搜索按钮”这一状态驱动，不跟分页位置走，
-            // 这样跨任意 tab 切换（含连翻两页）的速度都和发现 ↔ 曲库时一致。
-            val dockSearchTarget = if (selectedTab.intValue <= 1) 1f else 0f
-            val dockSearchAnim by animateFloatAsState(
-                targetValue = dockSearchTarget,
-                animationSpec = tween(440, easing = FastOutSlowInEasing),
-                label = "homeDockSearch",
-            )
-            val dockSearchFraction = dockSearchAnim * dockPresence
+            // 搜索按钮占用比例由分页位置连续推导：第 1 页 → 第 2 页平移时从 1 连续过渡到 0。
+            // 再乘上底栏在屏比例，切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
+            val dockPagerPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+            val dockSearchFraction =
+                (1f - (dockPagerPos - 1f)).coerceIn(0f, 1f) * dockPresence
             val dockSearchSlot = (dockSearchSize + dockGap) * dockSearchFraction
             val dockMiniFinalWidth = dockWidth - dockNavCollapsedWidth - dockGap - dockSearchSlot
             val dockMiniWidth =
@@ -2276,7 +2270,6 @@ fun HyperApp() {
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
                         width = if (!wideScreen) dockWidth else null,
-                        expandedWidth = if (!wideScreen) dockWidth - dockSearchSlot else null,
                         dockInset = dockInset,
                         shrink = dockShrink,
                         searchFraction = dockSearchFraction,
@@ -2884,7 +2877,6 @@ private fun DockSlot(
     hyperBackdrop: Backdrop,
     widthFraction: Float,
     width: Dp?,
-    expandedWidth: Dp?,
     dockInset: Dp,
     shrink: Float,
     searchFraction: Float,
@@ -2920,13 +2912,13 @@ private fun DockSlot(
             widthFraction = widthFraction,
             width = navWidth,
             expandedWidth = navExpandedWidth,
+            collapse = shrink,
             offsetX = navOffsetX,
             offsetY = offsetY,
-            collapse = shrink,
+            collapsed = shrink > 0.96f,
             presence = presence,
         )
         if (searchFraction > 0.001f) {
-            val searchShadowOutsets = LayerOutsets(24.dp, 24.dp, 24.dp, 24.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -2938,8 +2930,6 @@ private fun DockSlot(
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin.Center
-                        // 淡入淡出时按钮会离屏合成，图层边界会把阴影切成直角，这里按阴影半径外扩。
-                        outsets = searchShadowOutsets
                     },
                 contentAlignment = Alignment.Center,
             ) {
