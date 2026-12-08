@@ -2275,6 +2275,7 @@ fun HyperApp() {
                         width = if (!wideScreen) dockWidth else null,
                         dockInset = dockInset,
                         shrink = dockShrink,
+                        progress = dockProgress,
                         searchFraction = dockSearchFraction,
                         searchSize = dockSearchSize,
                         gap = dockGap,
@@ -2882,6 +2883,7 @@ private fun DockSlot(
     width: Dp?,
     dockInset: Dp,
     shrink: Float,
+    progress: Float,
     searchFraction: Float,
     searchSize: Dp,
     gap: Dp,
@@ -2899,7 +2901,11 @@ private fun DockSlot(
     // 切回 trailingAction 后（shrink<=0.001）避让量在最后一段进度内平滑收到 0。
     // 曲库/我的页 searchFraction=0，宽度始终一致。
     val searchSlot = (searchSize + gap) * searchFraction
-    val avoidFraction = (shrink / 0.001f).coerceIn(0f, 1f)
+    // 直接按动画进度做 smoothstep：p=0.1 时仍保留完整避让（按钮刚切回 trailingAction），
+    // p=0 时避让归零（导航条长到全宽）。两端导数均为 0，避免宽度突加速把 trailingAction
+    // 的 miuix 弹簧带过冲；比按 shrink=p³ 归零更平缓。
+    val avoidT = (progress / 0.1f).coerceIn(0f, 1f)
+    val avoidFraction = avoidT * avoidT * (3f - 2f * avoidT)
     val navExpandedWidth = width?.let { w ->
         (w - searchSlot * avoidFraction).coerceAtLeast(navCollapsedWidth)
     }
