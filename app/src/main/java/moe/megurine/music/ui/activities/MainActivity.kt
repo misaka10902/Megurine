@@ -593,15 +593,40 @@ fun HyperApp() {
             }
         }
     }
+    // 导航栏自身的收缩进度：只由滑动状态驱动。进出二级页/搜索页不改它，
+    // 让导航栏离场时保持收缩形态，不会一边下滑一边回弹。
     val dockProgress by animateFloatAsState(
         targetValue = if (homeDockCollapsed) 1f else 0f,
         animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "homeDockCollapse",
     )
+    // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时回到正常形态，
+    // 宽度向左右两端铺满整条 dock；垂直方向只会向上抬回原位，没有下沉。
+    val dockBarTarget = if (homeDockCollapsed && homeDockActive) 1f else 0f
+    val dockBarProgress by animateFloatAsState(
+        targetValue = dockBarTarget,
+        animationSpec = tween(
+            durationMillis = if (homeDockActive) 320 else 240,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "homeDockBarCollapse",
+    )
+    val dockShrink = dockCollapseShrink(
+        progress = dockProgress,
+        opening = !homeDockCollapsed && dockProgress > 0.001f,
+    )
     // 收缩与下移并行：宽度用快出曲线，下移用慢入曲线，保证进入底栏行时已经让出位置。
-    val dockTail = 1f - dockProgress
-    val dockShrink = 1f - dockTail * dockTail * dockTail * dockTail * dockTail
-    val dockDrop = dockProgress * dockProgress
+    val dockBarShrink = dockCollapseShrink(
+        progress = dockBarProgress,
+        opening = dockBarProgress > dockBarTarget + 0.001f,
+    )
+    val dockDrop = dockBarProgress * dockBarProgress
+    // 底栏在屏上的比例：搜索按钮的避让与淡出都用它收尾，避免切页时硬切。
+    val dockPresence by animateFloatAsState(
+        targetValue = if (homeDockActive) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "homeDockPresence",
+    )
     val dockSearchSize = BottomFloatingHeight
     val dockGap = 8.dp
     val dockNavCollapsedWidth = BottomFloatingHeight + 8.dp
@@ -2163,18 +2188,17 @@ fun HyperApp() {
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
             // 搜索按钮占用比例由分页位置连续推导：第 1 页 → 第 2 页平移时从 1 连续过渡到 0。
+            // 再乘上底栏在屏比例，切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
             val dockPagerPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
-            val dockSearchFraction = if (route == null && !wideScreen) {
-                (1f - (dockPagerPos - 1f)).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+            val dockSearchFraction =
+                (1f - (dockPagerPos - 1f)).coerceIn(0f, 1f) * dockPresence
             val dockSearchSlot = (dockSearchSize + dockGap) * dockSearchFraction
             val dockMiniFinalWidth = dockWidth - dockNavCollapsedWidth - dockGap - dockSearchSlot
-            val dockMiniWidth = dockWidth - (dockWidth - dockMiniFinalWidth).coerceAtLeast(0.dp) * dockShrink
+            val dockMiniWidth =
+                dockWidth - (dockWidth - dockMiniFinalWidth).coerceAtLeast(0.dp) * dockBarShrink
             val dockInset = (maxWidth - dockWidth) / 2
             val dockMiniOffsetX =
-                (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockShrink
+                (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockBarShrink
 
             AnimatedVisibility(
                 visible = !selectionActive && route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate,
@@ -2205,7 +2229,7 @@ fun HyperApp() {
                         onOpenQueue = { showQueueSheet = true },
                         widthFraction = MiniPlayerWidthFraction,
                         width = if (!wideScreen) dockMiniWidth else null,
-                        queueExpand = { 1f - dockShrink },
+                        queueExpand = { 1f - dockBarShrink },
                         modifier = Modifier
                             .offset(
                                 x = if (!wideScreen) dockMiniOffsetX else 0.dp,
@@ -2238,6 +2262,7 @@ fun HyperApp() {
                     DockSlot(
                         selectedTab = selectedTab,
                         onTabSelected = selectTab,
+                        onExpandCollapsed = { homeDockCollapsed = false },
                         hyperBackdrop = activeBackdrop,
                         widthFraction = dockFraction,
                         width = if (!wideScreen) dockWidth else null,
@@ -2774,6 +2799,7 @@ fun HyperApp() {
             state = playerState,
             contentBackdrop = playerPageLayer,
             glassBackdrop = activeBackdrop,
+            queueExpand = { 1f - dockBarShrink },
             onOpenQueue = { showQueueSheet = true },
             onOpenSleepTimer = { showSleepTimer = true },
             onMore = {
@@ -2826,10 +2852,23 @@ private fun RailSlot(
     )
 }
 
+/**
+ * 底栏收缩的宽度曲线。
+ * 收缩用快出曲线（先快速让位、再慢慢收尾）；展开用镜像曲线（先快速铺开、再慢慢收尾），
+ * 两个方向的手感对称，也避免展开时控件被塞在极窄的胶囊里停留。
+ */
+private fun dockCollapseShrink(progress: Float, opening: Boolean): Float {
+    val p = progress.coerceIn(0f, 1f)
+    if (opening) return p * p * p
+    val tail = 1f - p
+    return 1f - tail * tail * tail * tail * tail
+}
+
 @Composable
 private fun DockSlot(
     selectedTab: MutableIntState,
     onTabSelected: (Int) -> Unit,
+    onExpandCollapsed: () -> Unit,
     hyperBackdrop: Backdrop,
     widthFraction: Float,
     width: Dp?,
@@ -2862,6 +2901,7 @@ private fun DockSlot(
         HyperBottomBar(
             selectedTab = tab,
             onTabSelected = onTabSelected,
+            onExpandCollapsed = onExpandCollapsed,
             hyperBackdrop = hyperBackdrop,
             widthFraction = widthFraction,
             width = navWidth,
