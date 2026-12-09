@@ -15,8 +15,8 @@ class HyperApp : Application() {
         super.onCreate()
         instance = this
         MusicLibrary.init(this)
-        // 首次进入搜索页时 FAB 依赖已启用音源列表，必须在启动时同步装载，
-        // 否则 compose 先读到空列表隐藏 FAB，直到进入音源设置触发 load() 才补上。
+        
+        
         MusicFreePluginStore.load()
 
         LocalLibrary.init(this)

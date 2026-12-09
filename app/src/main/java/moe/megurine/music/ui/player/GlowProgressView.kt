@@ -25,10 +25,10 @@ import androidx.compose.ui.draw.drawBehind
 import moe.megurine.music.R
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 进度条头部流光：与 Melox 的 PlayerProgressGlow 一致，只负责在进度头部叠一层光晕，
- * 轨道与已播放部分由 Compose 直接绘制。
- */
+
+
+
+
 private class PlayerProgressGlow(context: Context) {
 
     private val shader = RuntimeShader(ProgressHeadShader).apply {

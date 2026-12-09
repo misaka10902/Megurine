@@ -30,7 +30,7 @@ data class Song(
     val isMusicFree: Boolean get() = source.startsWith("mf@")
     val isAutoSource: Boolean get() = source == StreamApi.AUTO_SOURCE
 
-    /** 需要联网取流的歌曲（本地/云端/电台都有自己的流）。 */
+    
     val isOnline: Boolean
         get() = !isLocal && !isCloud && !isRadio && id.isNotBlank()
 
@@ -47,7 +47,7 @@ data class Song(
         MusicFreePlatforms.label(platformKey)
     } else ""
 
-    /** 非内置五家（QQ/网易/酷狗/酷我/咪咕）的在线音源：专辑元数据不可靠，只保留歌手。 */
+    
     val isNonPrimarySource: Boolean
         get() = (isMusicFree || isAutoSource) && !MusicFreePlatforms.isPrimary(platformKey)
     val artistText: String get() = artists.joinToString(" / ").ifBlank { "未知艺术家" }
@@ -85,11 +85,11 @@ data class Playlist(
     val cover: String = "",
 )
 
-/**
- * 四档与 MusicFree 插件的 `supportedQualities`（low / standard / high / super）一一对应：
- * STANDARD→low、HIGH→standard、HIGHER→high、LOSSLESS→super。
- * br 只作为缓存与内部标识，改动会破坏已持久化的设置，勿随意调整。
- */
+
+
+
+
+
 enum class AudioQuality(val br: Int, val label: String, val bitrateText: String) {
     STANDARD(128, "标准", "128Kbps"),
     HIGH(192, "高品", "192Kbps"),
@@ -104,7 +104,7 @@ data class MusicSettings(
     val bufferWaitSeconds: Int = DEFAULT_BUFFER_WAIT_SECONDS,
     val autoResume: Boolean = false,
     val audioFade: Boolean = true,
-    /** 原生「上一首」语义：播放未满 3 秒时先回到本曲开头。 */
+    
     val nativePreviousSwitch: Boolean = false,
     val coverCornerRadius: Float = 12f,
 
@@ -120,7 +120,7 @@ data class MusicSettings(
     val lyricFontSize: Float = 24f,
 
     val lyricFontWeight: Int = 500,
-    /** 解析歌词时丢弃只有时间轴、没有文字的行；云端与本地歌曲统一适用。 */
+    
     val dropEmptyLyricLines: Boolean = true,
     val titleCentered: Boolean = true,
     val showLyricsTranslation: Boolean = true,
@@ -138,16 +138,16 @@ data class MusicSettings(
 
     val volumeBalance: Boolean = false,
 
-    /** 允许与其他应用一起播放：开启时不申请音频焦点，被别的应用播放打断也不暂停。 */
+    
     val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
     val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
-    /** 取链失败时按「在线音源」排序换源；关闭后直接切下一首。 */
+    
     val fallbackSourceOnFailure: Boolean = true,
     val lyricOptimize: Boolean = false,
-    /** 歌词优化开启时是否取逐字歌词；关闭时只取行级时间。 */
+    
     val lyricWordByWord: Boolean = true,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
     val downloadMetadata: Boolean = true,

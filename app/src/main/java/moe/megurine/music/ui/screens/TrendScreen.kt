@@ -69,9 +69,9 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/**
- * 发现页分类：顺序固定，标签即歌单广场的分类名（cat 直接取标签原文）。
- */
+
+
+
 val TrendCategories: List<String> = listOf(
     "全部",
     "华语",
@@ -113,8 +113,8 @@ fun TrendScreen(
     val cardStart = 20.dp + contentStartInset
     val cardEnd = 20.dp + contentEndInset
 
-    // 封面按格子的真实像素取图：之前统一按 700 请求、620 解码，
-    // 比实际显示大了三成，滚动时每行新卡都要多解一遍多余像素。
+    
+    
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val coverPx = remember(columns, density, screenWidthDp, cardStart, cardEnd) {
@@ -123,7 +123,7 @@ fun TrendScreen(
         with(density) { cell.toPx().roundToInt() }.coerceIn(260, 620)
     }
 
-    // 每个分类各存一份列表与分页游标：滑回已看过的分类直接命中，不会互相覆盖。
+    
     val itemsByCat = remember { mutableStateMapOf<String, List<StreamApi.TrendItem>>() }
     val offsetByCat = remember { mutableStateMapOf<String, Int>() }
     val noMoreByCat = remember { mutableStateMapOf<String, Boolean>() }
@@ -198,7 +198,7 @@ fun TrendScreen(
     ) { page ->
         val cat = categories[page]
         val items = itemsByCat[cat].orEmpty()
-        // 还没拿到首屏结果（含请求进行中）都算首次加载，避免先闪一下空态。
+        
         val loading = !itemsByCat.containsKey(cat) || loadingByCat[cat] == true
         val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
@@ -275,8 +275,8 @@ fun TrendScreen(
                             coverPx = coverPx,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
-                            // 只让当前分类取封面：切换动画途经的页不白解一遍图。
-                            // 滚动过程中不要再改这个开关，否则解码会被反复取消重启。
+                            
+                            
                             active = page == tab,
                         )
                     }

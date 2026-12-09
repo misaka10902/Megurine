@@ -381,18 +381,18 @@ class PlaybackService : MediaSessionService() {
     companion object {
         @Volatile private var instance: PlaybackService? = null
 
-        /**
-         * 主动重建媒体通知。
-         * 网易云分享链接是异步解析的，首次通知构造时经常还没就绪；media3 只在播放状态/元数据
-         * 变化时重建通知，不会因为缓存随后就绪而自动刷新，于是超级岛时有时无分享入口。
-         * 解析完成后调用这里补一次通知即可。
-         */
+        
+
+
+
+
+
         fun refreshNotification() {
             val service = instance ?: return
             val session = service.session ?: return
             service.mainHandler.post {
-                // onUpdateNotification(MediaSession) 在 1.11 只是给子类覆盖的钩子，默认空实现；
-                // 真正重建通知的是 onUpdateNotificationAsync。
+                
+                
                 val _ = service.onUpdateNotificationAsync(session, false)
             }
         }

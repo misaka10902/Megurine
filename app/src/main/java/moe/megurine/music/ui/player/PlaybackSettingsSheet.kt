@@ -32,13 +32,13 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
-/**
- * 播放页「播放设置」面板。
- *
- * 与「播放与音频」设置页 **刻意解耦**：这里不引用设置页的任何组合，只维护下面这三张卡片，
- * 设置页以后新增/调整设置项不会同步到这个面板；要加东西必须在这里另外写。
- * 卡片无标题，间距与设置页无标题卡片一致（12dp）。
- */
+
+
+
+
+
+
+
 @Composable
 internal fun PlaybackSettingsSheet(
     visible: Boolean,
@@ -51,7 +51,7 @@ internal fun PlaybackSettingsSheet(
 
     var showEqualizer by remember { mutableStateOf(false) }
 
-    // 本地/云端歌曲没有「播放音质」这一层，但仍保留「倍速播放」
+    
     val showQuality = song != null && !song.isLocal && !song.isCloud
 
     HyperSheet(

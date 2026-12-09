@@ -21,18 +21,18 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * MusicFree 插件运行时：用一个隐藏 WebView 承载用户导入的 CommonJS 音源脚本。
- *
- * 宿主向插件注入：module/exports/require（axios/env shim）。
- * 所有插件网络请求经 [HostBridge.httpRequest] 由宿主 OkHttp 发出，规避 WebView 的 CORS 限制。
- */
+
+
+
+
+
+
 object MusicFreeRuntime {
 
     private const val CALL_TIMEOUT_MS = 25_000L
     private const val SOURCE_PREFIX = "mf@"
 
-    /** 预载一批插件的源码字符上限，避免单次 evaluateJavascript 传入数 MB 卡死主线程。 */
+    
     private const val RELOAD_BATCH_CHARS = 400_000
 
     private const val RELOAD_BATCH_TIMEOUT_MS = 8_000L
@@ -41,14 +41,14 @@ object MusicFreeRuntime {
 
     private const val PROBE_TIMEOUT_MS = 8_000L
 
-    /** 运行时兼容脚本，见 assets/mf-bootstrap.js。 */
+    
     private const val BOOTSTRAP_ASSET = "mf-bootstrap.js"
 
-    /**
-     * ESM 编译产物（esbuild / rollup）会把插件对象挂在 `module.exports.default` 上，
-     * 外层只有 `__esModule` 与 `default` 两个键。不解包则 `p.search` 恒为 undefined，
-     * 表现为「导入成功、加载成功，但搜索不出任何结果」。
-     */
+    
+
+
+
+
     private const val UNWRAP_DEFAULT_JS =
         "if(m&&m.default&&typeof m.search!=='function'&&" +
             "(typeof m.default==='object'||typeof m.default==='function'))m=m.default;"
@@ -60,14 +60,14 @@ object MusicFreeRuntime {
     @Volatile
     private var webView: WebView? = null
 
-    /** 页面加载完成且 crypto-js 已注入后才 complete，避免 eval 早于 document ready。 */
+    
     private var pageReady = CompletableDeferred<Unit>()
 
     private val httpScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val JS_BRIDGE = "MusicFreeHost"
 
-    /** 在主线程同步创建并缓存 WebView，修复原先 post 异步导致恒返回 null 的竞态。 */
+    
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun ensureWebView(): WebView? = withContext(Dispatchers.Main) {
         webView ?: runCatching {
@@ -115,7 +115,7 @@ object MusicFreeRuntime {
             }
         }
 
-        /** 由 JS axios/fetch shim 调用，宿主发真实请求后回填 __mfHttpResolve。 */
+        
         @JavascriptInterface
         fun httpRequest(callId: String, url: String, method: String, headersJson: String, body: String?) {
             val _ = httpScope.launch {
@@ -181,7 +181,7 @@ object MusicFreeRuntime {
         }
     }
 
-    /** 插件是否已安装且启用 */
+    
     fun sourceOf(pluginId: String, platform: String): String =
         "$SOURCE_PREFIX${MusicFreePlatforms.normalize(platform)}@$pluginId"
 
@@ -193,15 +193,15 @@ object MusicFreeRuntime {
         return parts[0] to parts[1]
     }
 
-    /**
-     * 从插件源码中静态提取元数据，避免执行任意代码。
-     */
-    /**
-     * 源码级元信息解析（兜底）。
-     *
-     * 优先读脚本头部的 JSDoc 注释（`@name` / `@version` / `@author`），
-     * 再退回 `platform:` 这类字段；混淆脚本拿不到真实值时应改走 [probeMeta]。
-     */
+    
+
+
+    
+
+
+
+
+
     fun parseMeta(code: String): MusicFreePluginStore.Meta {
         fun unescape(raw: String): String {
             if (raw.indexOf('\\') < 0) return raw
@@ -281,10 +281,10 @@ object MusicFreeRuntime {
         )
     }
 
-    /**
-     * 在运行时里加载脚本，直接读 `module.exports` 的真实元信息。
-     * 混淆脚本的 `platform` / `author` / `version` 只有这样才能拿到正确值。
-     */
+    
+
+
+
     suspend fun probeMeta(code: String): MusicFreePluginStore.Meta? {
         if (code.isBlank()) return null
         val script = buildString {
@@ -345,7 +345,7 @@ object MusicFreeRuntime {
         return result
     }
 
-    /** 载入插件代码。module.exports 保存到 window.__mfPlugins[id]。 */
+    
     suspend fun loadPlugin(plugin: MusicFreePlugin): Boolean {
         val script = buildString {
             append("(function(){")
@@ -406,12 +406,12 @@ object MusicFreeRuntime {
         return ok.size
     }
 
-    /**
-     * 插件运行时脚本（axios / qs / cheerio / he / Buffer / dayjs / big-integer 兼容层）。
-     *
-     * 放在 assets/mf-bootstrap.js，不再内嵌成 Kotlin 字符串：
-     * 与测试脚手架共用同一份文件，避免两边漂移；改脚本也不用碰 Kotlin。
-     */
+    
+
+
+
+
+
     private fun bootstrapJs(): String = bootstrapScript
 
     private val bootstrapScript: String by lazy {
@@ -420,9 +420,9 @@ object MusicFreeRuntime {
         }.getOrDefault("")
     }
 
-    /**
-     * 调用插件导出函数，返回原始 JSON 文本（失败返回 null）。
-     */
+    
+
+
     suspend fun call(
         pluginId: String,
         method: String,
@@ -457,9 +457,9 @@ object MusicFreeRuntime {
         else -> jsString(value.toString())
     }
 
-    /**
-     * 拉取远程插件源码。
-     */
+    
+
+
     suspend fun fetchScript(url: String): String? = withContext(Dispatchers.IO) {
         HttpClient.sourceText(
             url.trim(),

@@ -151,12 +151,12 @@ private fun Modifier.searchTopSpacing(searchTopPadding: () -> Dp): Modifier {
     }
 }
 
-/**
- * FAB 在「贴播放条（End）」与「贴键盘（EndOverlay 等效）」之间平滑过渡。
- *
- * 与 .imePadding() 在同一 layout 阶段读取同一份 IME inset，用连续位移抵消底栏占位；
- * 键盘高度未超过底栏时保持原位，超过后逐帧跟随，避免二值状态刷新滞后导致的下沉/回跳。
- */
+
+
+
+
+
+
 @Composable
 private fun Modifier.searchSourceFabImeShift(bottomBar: Dp): Modifier {
     val imeInsets = WindowInsets.ime

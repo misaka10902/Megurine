@@ -69,7 +69,7 @@ fun HyperPlayerLayer(
     onOpenQueue: () -> Unit = {},
     onMore: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
-    // 交接层要沿用播放条当前的收缩程度，否则展开/收起播放页时播放列表按钮会突然出现。
+    
     queueExpand: () -> Float = { 1f },
 ) {
     BackHandler(enabled = state.isExpanded) {

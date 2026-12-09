@@ -23,10 +23,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private const val FLOWMIX_PACKAGE = "cn.ykload.flowmix"
 
-/**
- * 「选择均衡器」面板：系统均衡器 / 小米音质音效 / Flowmix。
- * 设置页与播放页「播放设置」面板共用同一份实现，跳转与失败提示都收敛在这里。
- */
+
+
+
+
 @Composable
 internal fun EqualizerPickerSheet(
     visible: Boolean,

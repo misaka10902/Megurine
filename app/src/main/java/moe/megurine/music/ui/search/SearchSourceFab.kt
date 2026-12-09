@@ -30,12 +30,12 @@ import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 搜索结果列表为悬浮按钮预留的底部空间。 */
+
 internal val SearchSourceFabReserve: Dp = GlassFloatingActionButtonDefaults.Size + 12.dp
 
-/**
- * 在线搜索的搜索源选择按钮：玻璃底色与底部导航栏一致，点击后由 [SearchSourceMenu] 弹出音源列表。
- */
+
+
+
 @Composable
 internal fun SearchSourceButton(
     backdrop: Backdrop?,
@@ -62,10 +62,10 @@ internal fun SearchSourceButton(
     }
 }
 
-/**
- * 搜索源下拉：列出所有已开启音源，选中项打勾；点击写入 [MusicLibrary.setSearchPluginId]，
- * 搜索页监听该设置并刷新结果。
- */
+
+
+
+
 @Composable
 internal fun BoxScope.SearchSourceMenu(
     show: Boolean,
@@ -75,13 +75,13 @@ internal fun BoxScope.SearchSourceMenu(
 ) {
     val plugins by MusicFreePluginStore.plugins.collectAsState()
     val settings by MusicLibrary.settings.collectAsState()
-    // 顺序以「在线音源」设置里拖动后的顺序为准，搜索源默认取第一个
+    
     val enabled = remember(plugins) { MusicFreePluginStore.enabledPlugins() }
     if (enabled.isEmpty()) return
     val currentId = settings.searchPluginId.takeIf { id -> enabled.any { it.id == id } }
         ?: enabled.first().id
-    // miuix 依据窗口下方剩余空间决定展开方向，但窗口边界不含 IME，键盘弹出时仍会误判为下方充足。
-    // 将锚点上沿虚拟下移，强制判定为向上展开；最终位置仍以真实 anchor.bottom 贴着按钮上方。
+    
+    
     val upwardAnchor = anchorBounds.copy(
         top = anchorBounds.bottom + with(LocalDensity.current) { 800.dp.toPx() },
     )

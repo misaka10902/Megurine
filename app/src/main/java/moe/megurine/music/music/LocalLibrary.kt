@@ -294,11 +294,11 @@ object LocalLibrary {
         }
     }
 
-    /**
-     * 从音频文件里抽出内嵌封面落到缓存。CoverLoader 和 MediaItem 都能直接读 file:// URI；
-     * 外部应用分享进来的 content:// 音频不在 MediaStore 曲库里，拿不到 albumart 的 albumId，
-     * 所以只能走这里，不能再把 cover 留空。
-     */
+    
+
+
+
+
     private fun embeddedArtUri(
         app: Context,
         retriever: MediaMetadataRetriever,

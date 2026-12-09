@@ -79,7 +79,7 @@ class ArtworkProvider : ContentProvider() {
 
         private fun withSize(url: String, size: Int, source: String): String {
             if (!url.startsWith("http", ignoreCase = true)) return url
-            // 音源封面由脚本自带尺寸（imageView/thumbnail），不能掺官方接口的 param
+            
             if (source.startsWith("mf@")) return url
             if (StreamApi.coverHasOwnSizing(url)) return url
             val sep = if (url.contains("?")) "&" else "?"

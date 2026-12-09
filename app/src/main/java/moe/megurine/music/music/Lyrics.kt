@@ -29,10 +29,10 @@ data class LyricResult(
 
 private val TIME_TAG = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
 
-/** 逐字歌词的行内时间轴，如 `[00:12.00]<00:12.30>字<00:12.60>幕` */
+
 private val WORD_TAG = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
 
-/** 行内时间轴：方括号与尖括号都可能是逐字时间，按出现顺序统一匹配 */
+
 private val INLINE_TAG = Regex(
     """\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]|<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""",
 )
@@ -73,13 +73,13 @@ private fun parseLrc(raw: String?): Map<Long, String> {
     return result
 }
 
-/**
- * 译文/罗马音按时间查表。
- *
- * 不同来源的时间轴精度不一样（QQ 的译文按 10ms 取整，与 QRC 主歌词会差几毫秒），
- * 精确匹配会让大部分行取不到译文，所以按最近时间取，并限制在 [window] 毫秒内，
- * 避免把相邻行的译文错配过来。
- */
+
+
+
+
+
+
+
 private class LyricIndex(map: Map<Long, String>) {
     private val times = map.keys.toLongArray().also { it.sort() }
     private val values = map
@@ -105,7 +105,7 @@ private class LyricIndex(map: Map<Long, String>) {
     }
 }
 
-/** 行内逐字时间轴：`start` 是该字开始时间，`trailing` 标记字后是否跟着空格。 */
+
 private data class WordMark(val start: Long, val text: String, val trailing: Boolean)
 
 private data class RawLrcLine(
@@ -115,10 +115,10 @@ private data class RawLrcLine(
     val marks: List<WordMark> = emptyList(),
 )
 
-/**
- * 普通逐字歌词（enhanced LRC）：行首的连续时间戳是行时间，
- * 其后夹在文字之间的 `<>` / `[]` 时间戳是逐字时间。
- */
+
+
+
+
 private fun wordMarks(payload: String, lineStart: Long): List<WordMark> {
     val tags = INLINE_TAG.findAll(payload).toList()
     if (tags.isEmpty()) return emptyList()
@@ -166,7 +166,7 @@ private fun parseLrcLines(raw: String?): List<RawLrcLine> {
         val tags = TIME_TAG.findAll(line).toList()
         if (tags.isEmpty()) return@forEach
         if (line.substring(0, tags.first().range.first).isNotBlank()) return@forEach
-        // 只有连续且只隔空白的行首时间戳才算这一行的起始时间
+        
         var leading = 1
         while (leading < tags.size && line.substring(
                 tags[leading - 1].range.last + 1,
@@ -248,10 +248,10 @@ fun currentLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
     return if (index < 0) 0 else index
 }
 
-// ---------------------------------------------------------------------------
-// TTML（逐字歌词）：W3C Timed Text Markup Language，Apple Music / AMLL 常用格式
-// 仅解析播放所需的行、行内逐字时间与译文，不处理排版样式。
-// ---------------------------------------------------------------------------
+
+
+
+
 
 private const val TTML_DEFAULT_FRAME_RATE = 30.0
 private const val TTML_DEFAULT_TICK_RATE = 10_000_000.0
