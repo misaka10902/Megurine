@@ -1643,7 +1643,7 @@ fun AlbumScreen(
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
-    // 与搜索结果页一致：加载期间内容保持透明（布局照常测量），加载完成后整页淡入。
+    
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
@@ -1672,7 +1672,7 @@ fun AlbumScreen(
             albumArtist = info.artist
             publishDate = info.publishDate
         } else if (exactSong != null && exactSong.album.isNotBlank()) {
-            // 专辑信息取不到时只展示歌曲自带的专辑名，不再用搜索结果硬凑曲目（那要多一次搜索且容易串专辑）
+            
             songs = emptyList()
             albumTitle = exactSong.album
             cover = exactSong.cover.ifBlank { null }
@@ -1764,7 +1764,7 @@ fun AlbumScreen(
             }
         },
         overlay = {
-            // 只做原地淡出：容器尺寸不变，loading 消失时不会向右下角漂移。
+            
             val loadingAlpha by animateFloatAsState(
                 targetValue = if (loading) 1f else 0f,
                 animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),

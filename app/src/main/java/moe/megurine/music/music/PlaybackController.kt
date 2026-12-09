@@ -56,7 +56,7 @@ object PlaybackController {
     private const val POSITION_JUMP_FRESH_MS = 2_500L
     private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
 
-    /** 拖到进度条最右端时保留的尾巴，避免 seek 到 duration 被判定为播放结束。 */
+    
     private const val SeekEndGuardMs = 500L
 
     private var player: Player? = null
@@ -151,7 +151,7 @@ object PlaybackController {
             }
             val song = _state.value.song ?: return
             if (!song.isOnline) {
-                // 本地 / 云端没有音源可换：沿用原样重试，失败次数用尽就停在这里。
+                
                 scope.launch {
                     delay(1_000)
                     val p = player ?: return@launch
@@ -287,7 +287,7 @@ object PlaybackController {
                     radioWasPlaying = playing
                 } else if (p != null && p.isPlaying) {
                     watchPositionJump(p)
-                    // 时长只认播放器解析值，缺失时用当前曲目的元数据，绝不沿用上一首的时长。
+                    
                     val duration = p.duration.takeIf { d -> d != C.TIME_UNSET && d > 0L }
                         ?: queue.getOrNull(p.currentMediaItemIndex)?.durationMs
                         ?: 0L
@@ -400,19 +400,19 @@ object PlaybackController {
         val limitMs = MusicLibrary.settings.value.bufferWaitSeconds * 1_000L
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
-            // 播放链接已经拿到，缓冲仍超过设定时长：这个音源拉不动数据，直接下一首。
+            
             skipAfterBufferTimeout()
         }
     }
 
-    /**
-     * 播放失败后的处理：开启「播放失败时尝试更换音源」时按音源排序换源续播，
-     * 换不到（或该开关关闭）就切下一首。
-     */
+    
+
+
+
     private suspend fun recoverPlaybackFailure(p: Player, song: Song) {
         val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
         if (MusicLibrary.settings.value.fallbackSourceOnFailure) {
-            // 失败音源的半截缓存先丢掉，换源后重新拉，别把旧数据当成新音源。
+            
             invalidateCurrentCache(p)
             if (StreamApi.fallbackPlaybackSource(song, currentBr)) {
                 bufferWatchSongId = song.id
@@ -544,10 +544,10 @@ object PlaybackController {
         }
     }
 
-    /**
-     * 预热分享链接。通知栏 / 超级岛在通知线程同步读缓存，而网易云匹配是一次网络请求，
-     * 往往晚于首次通知构造；解析完成后必须主动重建一次通知，把 shareData 补进超级岛。
-     */
+    
+
+
+
     private fun warmShare(song: Song) {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return
         scope.launch {
@@ -557,7 +557,7 @@ object PlaybackController {
         }
     }
 
-    /** 通知构造时链接还没就绪的兜底入口（由 IslandShare 调用），成功后同样刷新通知。 */
+    
     fun ensureIslandShare(song: Song) = warmShare(song)
 
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
@@ -800,8 +800,8 @@ object PlaybackController {
         val p = player ?: return
         if (queue.isEmpty()) return
         if (MusicLibrary.settings.value.nativePreviousSwitch) {
-            // 原生切歌语义（一周前版本原样）：本曲已播放超过 3 秒时按上一首，先回到本曲开头；
-            // 未超过 3 秒才真正切上一首；首曲绕回队列末尾。
+            
+            
             if (p.currentPosition > 3000L) {
                 markExternalSeek(0L)
                 p.seekTo(0L)
@@ -834,12 +834,12 @@ object PlaybackController {
         val p = player ?: return
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0L }
             ?: _state.value.durationMs.takeIf { it > 0L }
-        // 直接 seek 到 duration 会被 ExoPlayer 判为已结束并立刻切歌，末尾留一点余量。
+        
         val upper = duration?.let { (it - SeekEndGuardMs).coerceAtLeast(0L) } ?: Long.MAX_VALUE
         val target = positionMs.coerceIn(0L, upper)
         markExternalSeek(target)
         p.seekTo(target)
-        // seek 后立即把真实目标位置回传给 UI，进度条不再等下一次 400ms 采样。
+        
         _state.update {
             it.copy(
                 positionMs = target,
@@ -885,16 +885,16 @@ object PlaybackController {
         sync()
     }
 
-    /**
-     * 手动切换音源后同步当前播放项：队列与播放态换成新音源条目的元数据，
-     * 正在播这一首时重建媒体项（标题/艺术家/封面进通知与超级岛）并重新取歌词。
-     */
+    
+
+
+
     fun applySourceSwitch(songId: String, updated: Song) {
         if (radioActive) return
         val index = queue.indexOfFirst { it.id == songId }
         if (index < 0) return
         val changed = queue[index] != updated
-        // 先清歌词缓存，state 更新后 UI 重新取词时就不会命中上一家的缓存
+        
         if (changed) StreamApi.dropLyricCache(songId)
         if (changed) {
             queue = queue.toMutableList().also { it[index] = updated }

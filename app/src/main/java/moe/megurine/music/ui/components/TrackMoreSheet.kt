@@ -168,7 +168,7 @@ fun HyperSheet(
 
     progressiveBlur: Boolean = false,
 
-    /** 收起动画结束回调，用于「关掉本面板后紧接着弹出另一个面板」的时序衔接。 */
+    
     onDismissFinished: (() -> Unit)? = null,
 
     scrollOffset: (() -> Float)? = null,
@@ -408,7 +408,7 @@ fun TrackMoreSheet(
                         label = "专辑",
                         value = target.albumText,
                         modifier = Modifier.weight(1f),
-                        // 未知专辑没有可进入的详情页，置灰且不响应点击
+                        
                         enabled = target.album.isNotBlank(),
                         onLongClick = { copyToClipboard("专辑名称", target.albumText) },
                     ) { onDismiss(); onOpenAlbum(target) }
@@ -417,8 +417,8 @@ fun TrackMoreSheet(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            // 四格时每格宽度 = (行宽 - 3 个间距) / 4；收藏页少一格、格子被拉宽，高度仍按四格算，
-            // 这样三格只横向拉长，上下高度与四格面板完全一致。
+            
+            
             val tileHeight = if (LocalIsWideScreen.current) {
                 TrackActionTileHeight
             } else {
@@ -599,7 +599,7 @@ private fun TrackSummaryHeader(
                             container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
                         )
                     } else if (target.isAutoSource && showSourceTags) {
-                        // 网易云元数据（歌手页/专辑页/歌单页）的曲目只是「在线」，不算某个音源的歌
+                        
                         SourceBadge(text = "在线", container = SourceColorOnline)
                     } else if (target.isCloud) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
@@ -876,7 +876,7 @@ private fun MenuEntry(
 private val TrackActionTileHeight = 48.dp
 private val TrackActionTileGap = 12.dp
 
-/** 收藏红心：MIUI 系红（与设置页红徽标同色）。 */
+
 private val FavoriteHeartRed = Color(0xFFE74B3C)
 
 @Composable
@@ -907,7 +907,7 @@ private fun TrackActionTileShell(
     val scheme = MiuixTheme.colorScheme
     Box(
         modifier = modifier
-            // 高度由调用方按「四格布局」统一算出，格子少一格时只横向拉长，不再按 16:10 跟着变高
+            
             .height(height)
             .clip(RoundedCornerShape(20.dp))
             .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
@@ -921,7 +921,7 @@ private fun TrackActionTileShell(
     )
 }
 
-/** 与播放页「随机/顺序/单曲循环」完全一致的图标切换动效。 */
+
 private fun <S> AnimatedContentTransitionScope<S>.favoriteIconTransition() =
     (
         fadeIn(tween(180, delayMillis = 130, easing = LinearOutSlowInEasing)) +
@@ -934,7 +934,7 @@ private fun <S> AnimatedContentTransitionScope<S>.favoriteIconTransition() =
             scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
     )
 
-/** 「选择音源」面板：列出所有已启用音源，顺序与「在线音源」设置一致，当前取链音源用主题色 + 对号标注。 */
+
 @Composable
 fun SourceSwitchSheet(
     visible: Boolean,
@@ -1022,7 +1022,7 @@ fun SourceSwitchSheet(
                                         }
                                         if (matched != null) {
                                             StreamApi.setPreferredSource(current, plugin.id, matched)
-                                            // 直接来源歌曲：歌手/歌名/专辑/封面/歌词一起换成新音源条目的
+                                            
                                             PlaybackController.applySourceSwitch(
                                                 current.id,
                                                 StreamApi.adoptSourceMetadata(current, matched),
@@ -1184,7 +1184,7 @@ fun ArtistPickerSheet(
         val target = lastSong ?: return@HyperSheet
         val visible = song != null
         val listState = rememberLazyListState()
-        // 音源条目的歌手 ID 属于原平台，不能当作网易云歌手 ID 使用，按名称解析。
+        
         fun artistIdAt(index: Int): String =
             target.artistIds.getOrNull(index).orEmpty().takeIf { !target.isMusicFree }.orEmpty()
         var avatars by remember(target.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }

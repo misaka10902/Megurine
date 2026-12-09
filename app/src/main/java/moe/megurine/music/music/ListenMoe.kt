@@ -63,8 +63,8 @@ data class ListenMoeSong(
     fun toSong(): Song = Song(
         id = "listenmoe:$id",
         name = title,
-        // 电台接口给的是数组，解析时已拼成「A / B」；这里再拆回多位歌手，
-        // 否则列表与歌手页都会把整串当成一个人。
+        
+        
         artists = SongMatch.splitArtists(artist),
         album = album,
         picId = "",
@@ -273,7 +273,7 @@ object ListenMoeController {
 
     suspend fun findSourceMatch(): Song? = _state.value.song?.let { findSourceMatch(it) }
 
-    /** 从已启用音源（按排序优先级）里搜索电台当前曲目的同名歌曲。 */
+    
     suspend fun findSourceMatch(target: ListenMoeSong): Song? {
         sourceCache?.let { (id, song) -> if (id == target.id) return song }
         if (target.title.isBlank()) return null

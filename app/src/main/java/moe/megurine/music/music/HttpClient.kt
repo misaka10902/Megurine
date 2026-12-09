@@ -44,10 +44,10 @@ internal object HttpClient {
                 .build()
         }
 
-    /**
-     * 封面专用客户端：OkHttp 默认每主机并发 5（列表一屏几十张只能排 6 轮），
-     * 单独放到 16，避免列表缩略图排队把播放页大图也堵在后面。
-     */
+    
+
+
+
     private val imageClient: OkHttpClient by lazy {
         client.newBuilder()
             .dispatcher(
@@ -138,7 +138,7 @@ internal object HttpClient {
         response.body()?.bytes()
     }
 
-    /** 图片下载：走封面专用客户端，单主机并发更高。 */
+    
     fun imageBytes(
         url: String,
         headers: Map<String, String> = emptyMap(),

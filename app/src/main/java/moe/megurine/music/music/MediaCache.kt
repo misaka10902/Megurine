@@ -408,8 +408,8 @@ object MediaCache {
             transferListener?.let { ds.addTransferListener(it) }
             delegate = ds
             val opened = ds.open(dataSpec)
-            // 打开成功说明上游已恢复正常：清掉可疑标记，否则这条 URI 会永久绕过磁盘缓存，
-            // 每次播放都完整走一遍网络（这是流量偏大的隐性来源之一）。
+            
+            
             if (suspect) MediaCache.clearSuspect(context, dataSpec.uri.toString())
             return opened
         }

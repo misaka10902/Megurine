@@ -463,7 +463,7 @@ fun ArtistScreen(
                 }
             }
 
-            // 只做原地淡出：容器尺寸不变，loading 消失时不会向右下角漂移。
+            
             val loadingAlpha by animateFloatAsState(
                 targetValue = if (loading) 1f else 0f,
                 animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),

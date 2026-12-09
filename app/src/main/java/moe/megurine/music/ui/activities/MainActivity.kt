@@ -533,7 +533,7 @@ fun HyperApp() {
 
     var homeDockCollapsed by remember { mutableStateOf(false) }
 
-    // 收缩态下播放条已经下移到底栏那一行，进出二级页/搜索页只做左右扩宽，垂直方向保持不动。
+    
     val miniPlayerShift by animateDpAsState(
 
         targetValue = if (wideScreen || homeDockCollapsed) {
@@ -562,10 +562,10 @@ fun HyperApp() {
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
 
-    // 只在首页可见且播放页未展开时跟踪滚动；展开/收起播放页不改变收缩状态。
+    
     val homeDockActive = route == null && !searchExpanded && !selectionActive && !wideScreen
     val dockTracking = homeDockActive && !playerState.isExpanded
-    // 累计同方向滚动达到阈值才切换，避免轻碰即触发。
+    
     val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
     LaunchedEffect(
         selectedTab.intValue,
@@ -588,7 +588,7 @@ fun HyperApp() {
             val delta = offset - lastOffset
             lastOffset = offset
             if (delta == 0f) return@collect
-            // 方向反转时重新累计，避免来回抖动被误判为一次滑动。
+            
             if ((accumulated > 0f && delta < 0f) || (accumulated < 0f && delta > 0f)) {
                 accumulated = 0f
             }
@@ -602,37 +602,37 @@ fun HyperApp() {
             }
         }
     }
-    // 导航栏自身的收缩进度：只由滑动状态驱动。进出二级页/搜索页不改它，
-    // 让导航栏离场时保持收缩形态，不会一边下滑一边回弹。
+    
+    
     val dockProgress by animateFloatAsState(
         targetValue = if (homeDockCollapsed) 1f else 0f,
-        // 曲线只有一条（展开就是收缩倒放），所以"展开更快"只靠时长区分：
-        // 收缩仍用 440ms 从容让位，展开回位用 340ms，节奏更紧凑。
+        
+        
         animationSpec = tween(
             durationMillis = if (homeDockCollapsed) 440 else 340,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockCollapse",
     )
-    // 播放条的收缩几何：底栏不在屏上（二级页/搜索/多选/横屏）时宽度回到整条 dock，
-    // 但垂直位置只跟收缩状态走，进出其它页面不再上下移动，只有左右扩宽。
+    
+    
     val dockBarTarget = if (homeDockCollapsed && homeDockActive) 1f else 0f
     val dockBarProgress by animateFloatAsState(
         targetValue = dockBarTarget,
         animationSpec = tween(
-            // 与 dockProgress 同一条曲线、同一套时长：只有"收缩让位"这一步是 440ms，
-            // 展开回位（以及底栏离屏后回到整条 dock）都用 340ms。
+            
+            
             durationMillis = if (homeDockActive && homeDockCollapsed) 440 else 340,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockBarCollapse",
     )
     val dockShrink = dockCollapseShrink(progress = dockProgress)
-    // 收缩与下移并行：宽度用快出曲线，下移用慢入曲线，保证进入底栏行时已经让出位置。
+    
     val dockBarShrink = dockCollapseShrink(progress = dockBarProgress)
-    // 下移量与页面无关：只跟随收缩动画本身，这样进入二级页只扩宽、不回弹上抬。
+    
     val dockDrop = dockProgress * dockProgress
-    // 底栏在屏上的比例：搜索按钮的避让与淡出都用它收尾，避免切页时硬切。
+    
     val dockPresence by animateFloatAsState(
         targetValue = if (homeDockActive) 1f else 0f,
         animationSpec = tween(300, easing = FastOutSlowInEasing),
@@ -678,7 +678,7 @@ fun HyperApp() {
     var pendingDirectDelete by remember { mutableStateOf(emptyList<Song>()) }
     var pendingMediaDelete by remember { mutableStateOf(emptyList<Song>()) }
 
-    /** 收藏页 / 本地歌单里音源已失效的歌曲：等待用户决定重新匹配还是移除。 */
+    
     var rematchRequest by remember { mutableStateOf<SourceRematchRequest?>(null) }
 
     val rootView = LocalView.current
@@ -946,7 +946,7 @@ fun HyperApp() {
 
     fun openMatchedArtist(name: String, fallbackId: String = "") {
         if (name.isBlank()) return
-        // 与专辑页一致：先进入页面，歌手 ID 解析与内容加载交给 ArtistScreen 自己完成
+        
         playerState.collapse()
         searchExpanded = false
         pushRoute(MusicRoute.Artist(name, fallbackId))
@@ -954,8 +954,8 @@ fun HyperApp() {
 
     fun openMatchedAlbum(name: String, artist: String, fallbackId: String = "", songId: String = "") {
         if (name.isBlank()) return
-        // 直接进入专辑页，专辑 ID 的解析与内容加载交给页面自己做，
-        // 页面加载期间显示 loading，加载完成后内容淡入。
+        
+        
         playerState.collapse()
         searchExpanded = false
         pushRoute(
@@ -973,10 +973,10 @@ fun HyperApp() {
         index: Int,
         hapticFeedback: Boolean = true,
         preferFirstSource: Boolean = false,
-        /**
-         * 收藏页 / 本地歌单页传入「从该列表移除这首歌」的回调：
-         * 表示这批歌曲固定绑定添加时的音源，不参与自动换源。
-         */
+        
+
+
+
         onUnavailableSource: ((Song) -> Unit)? = null,
     ) {
         if (songs.isEmpty()) return
@@ -1002,7 +1002,7 @@ fun HyperApp() {
                             MusicLibrary.settings.value.quality.br,
                         )
                     }
-                    // 预热分享链接，通知栏构造超级岛参数时可同步读取。
+                    
                     val _ = StreamApi.warmShareUrl(target)
                 }
                 PlaybackController.playSongs(songs, index)
@@ -1420,7 +1420,7 @@ fun HyperApp() {
                                 }
                             },
                             backdrop = if (advancedMaterial) glassBackdrop else null,
-                            // 分类数量远超一屏，必须左右滑；横屏也不再套 2/3 限宽，直接铺满。
+                            
                             modifier = Modifier
                                 .padding(
                                     start = 20.dp,
@@ -1430,7 +1430,7 @@ fun HyperApp() {
                                 )
                                 .fillMaxWidth(),
                             colors = GlassTabRowDefaults.primaryColors(),
-                            // 分类行不需要外围投影：顶栏是玻璃材质，多一层投影会显出一圈灰边。
+                            
                             shadow = null,
                         )
                     }
@@ -2208,14 +2208,14 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            // 收缩态 dock slot 是 52×52 的正圆：宽度取底栏高度 BottomFloatingHeight，
-            // 与 GlassCapsule() 的四角 50% 圆角一起得到标准圆形，正好放一枚 30dp 图标。
+            
+            
             val dockNavCollapsedWidth = dockSearchSize
-            // 搜索槽位只跟“当前 tab 是否有搜索”这个离散状态走，并用 miuix 自己的显隐弹簧过渡，
-            // 与 miuix 内部 trailingAction 出现/消失是同一套动效；再乘上底栏在屏比例，
-            // 切到二级页/搜索页时搜索按钮与避让占位一起淡出，不会硬切。
-            // 以前按分页位置连续推导，滑动过程中导航条宽度逐帧变化，会不断重启
-            // GlassNavigationBar 内部的指示器弹簧，切 tab 时的伸缩与滑块动画就和 miuix 对不上。
+            
+            
+            
+            
+            
             val dockSearchTarget = if (selectedTab.intValue <= 1) 1f else 0f
             val dockSearchSlotFraction by animateFloatAsState(
                 targetValue = dockSearchTarget,
@@ -2286,7 +2286,7 @@ fun HyperApp() {
                 AnimatedVisibility(
                     visible = route == null && !selectionActive && !searchExpanded && !wideScreen,
 
-                    // 进出二级页/搜索页时导航栏上下平移 + 淡出，与上午基线（ad4a92c 之前）一致。
+                    
                     enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeIn(tween(220)),
                     exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } +
@@ -2422,15 +2422,15 @@ fun HyperApp() {
                     }
                 },
                 onAddToFavorite = { song ->
-                    // 面板内直接切换：不弹 toast、不收面板，靠图标动画给反馈
+                    
                     MusicLibrary.toggleFavorite(song)
                 },
                 onOpenAlbum = { song ->
                     openMatchedAlbum(
                         name = song.albumText,
                         artist = song.artists.firstOrNull().orEmpty(),
-                        // 音源条目的 albumId 属于原平台，不能当作网易云专辑 ID 使用；
-                        // 网易云元数据（歌手页/专辑页/歌单页）的曲目可以直接带上。
+                        
+                        
                         fallbackId = song.albumId.takeIf { !song.isMusicFree }.orEmpty(),
                         songId = song.id.takeIf { !song.isMusicFree }.orEmpty(),
                     )
@@ -2442,8 +2442,8 @@ fun HyperApp() {
                         song.artists.isEmpty() -> openMatchedArtist(song.artistText)
                         else -> openMatchedArtist(
                             name = song.artists.first(),
-                            // 音源条目的 artistId 属于原平台（QQ/酷我…），不能当作网易云歌手 ID；
-                            // 带过去会让歌手页查到空数据（无歌曲/无专辑/无百科），交给页面按名称解析。
+                            
+                            
                             fallbackId = song.artistIds.firstOrNull()
                                 ?.takeIf { !song.isMusicFree }.orEmpty(),
                         )
@@ -2887,28 +2887,28 @@ private fun RailSlot(
     )
 }
 
-/**
- * 底栏收缩曲线：收缩与展开共用这一条，state 只是 progress 的纯函数。
- * 所以展开就是把收缩倒着走一遍（同一条 curve、同一个 tween），手感天然对称。
- * 以前按方向分成 1-(1-p)⁵（收缩）和 p³（展开）两条，二者并不是镜像关系，
- * 展开还额外多出末段的宽度收尾，才会出现"收缩没问题、展开一堆毛病"。
- */
+
+
+
+
+
+
 private fun dockCollapseShrink(progress: Float): Float {
     val p = progress.coerceIn(0f, 1f)
     val tail = 1f - p
     return 1f - tail * tail * tail * tail * tail
 }
 
-/**
- * 图层的 outsets：把玻璃按钮的投影范围撑进 RenderNode 的绘制边界。
- *
- * 投影画在控件 bounds 之外，而 RenderNode 只绘制 bounds 内的内容，所以任何套了 alpha 的
- * 图层都会把投影裁成控件大小的直角灰块——miuix 官方 GlassNavigationBarLayout 处理
- * trailingAction 时就是靠 `outsets = shadowOutsets`（注释原文 "Preserve the icon button
- * shadow outside the offscreen alpha layer"）。库里的 `popupShadowOutsets` 是 internal，
- * 这里只用到"撑到投影边界"这一个作用：reach = radius * density / SourceDensity，
- * 四边统一取 reach（投影偏移只有 2dp，多撑一点没有视觉差异）。
- */
+
+
+
+
+
+
+
+
+
+
 private fun Density.dockShadowOutsets(shadow: GlassShadow): LayerOutsets {
     val sourceScale = density / GlassDefaults.SourceDensity
     val reach = (shadow.radius * sourceScale).coerceAtLeast(1f)
@@ -2935,13 +2935,13 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    // 单一曲线之后，展开就是收缩的逆向，末段不再有"只走宽度"的尾巴。剩下唯一会让
-    // 导航条到位后继续动的，是搜索按钮的交接：miuix 的 trailingAction 排在胶囊外侧
-    // （布局是 [胶囊][ActionSpacing][按钮]），它一挂上去胶囊就短掉一个 searchSlot、
-    // 按钮同时左移同样距离，再被宽度曲线拉回来；叠上 GlassNavigationBar 内部
-    // snapshotFlow { barWidthState }.collectLatest { 指示器弹簧 }（每 1px 宽度变化重启一次），
-    // 就是到位后反复横跳的来源。所以搜索按钮全程留在胶囊外（dock 右缘），
-    // 导航条宽度全程恒为 w - searchSlot：胶囊和按钮在整段伸缩里一次都不动。
+    
+    
+    
+    
+    
+    
+    
     val searchSlot = (searchSize + gap) * searchFraction
     val navExpandedWidth = width?.let { w ->
         (w - searchSlot).coerceAtLeast(navCollapsedWidth)
@@ -2951,7 +2951,7 @@ private fun DockSlot(
     } else {
         null
     }
-    // 导航栏左缘始终对齐 dock 左缘，只从右侧收缩宽度；展开态不再整体居中。
+    
     val navOffsetX = if (width != null && navWidth != null) {
         (navWidth - width) / 2
     } else {
@@ -2976,11 +2976,11 @@ private fun DockSlot(
         if (searchFraction > 0.001f) {
             val searchPresence = searchFraction.coerceIn(0f, 1f)
             val density = LocalDensity.current
-            // 整层 alpha + scale 淡出/缩放：按钮会彻底消失，不会和导航条叠在一起。
-            // 投影不丢的关键是 miuix 官方 GlassNavigationBarLayout 里的那句
-            // `outsets = shadowOutsets`（注释原文 "Preserve the icon button shadow
-            // outside the offscreen alpha layer"）：把图层边界按投影范围向外撑，
-            // RenderNode 才不会把 bounds 外的投影裁成按钮大小的直角灰块。
+            
+            
+            
+            
+            
             val shadowOutsets = remember(density) { density.dockShadowOutsets(GlassShadows.Regular) }
             Box(
                 modifier = Modifier
@@ -3151,9 +3151,9 @@ private fun QualitySheet(
 
 private enum class SearchMode { Online, Library }
 
-/**
- * 收藏页 / 本地歌单里「音源已失效」的歌曲：等待用户决定重新匹配，还是取消并移除。
- */
+
+
+
 private data class SourceRematchRequest(
     val songs: List<Song>,
     val index: Int,

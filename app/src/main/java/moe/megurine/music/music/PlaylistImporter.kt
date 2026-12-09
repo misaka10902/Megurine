@@ -17,7 +17,7 @@ data class PlaylistImportResult(
 
 object PlaylistImporter {
 
-    /** 链接导入只走 MusicFree 插件；JSON 导入仍保留原有的逐首匹配流程。 */
+    
     suspend fun importFromLink(raw: String): PlaylistImportResult {
         val imported = StreamApi.importPlaylistFromLink(raw)
         return PlaylistImportResult(
@@ -120,7 +120,7 @@ object PlaylistImporter {
         val keyword = if (artist.isBlank()) name else "$name $artist"
         val results = runCatching { StreamApi.searchSongs(keyword, 12) }.getOrDefault(emptyList())
         if (results.isEmpty()) return null
-        // 与换源 / 分享链接共用同一套「歌名 + 歌手 + 专辑」评分，不再各写一套
+        
         return StreamApi.bestMatch(results, name, artist)
     }
 }

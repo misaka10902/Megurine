@@ -21,7 +21,7 @@ data class PlayerTrack(
     val album: String,
     val durationMs: Long,
     val coverUrl: String?,
-    /** 迷你播放条用的小图：那个位置只有几十 dp，没必要为它下载 1200 的大图。 */
+    
     val coverUrlSmall: String? = coverUrl,
     val lyricId: String = "",
     val hasSong: Boolean,

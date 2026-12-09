@@ -106,12 +106,12 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
-/**
- * 在线音源管理页。
- *
- * 结构沿用设置页：小标题 + 音源卡片 + 「更多选项」设置组。
- * 音源入口收敛到右上角的加号（弹窗输入链接后导入），不再内嵌仓库列表。
- */
+
+
+
+
+
+
 @Composable
 fun SourceSettingsScreen(
     onBack: () -> Unit,
@@ -134,13 +134,13 @@ fun SourceSettingsScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
-    // 排序即取链优先级：提交后让 StreamApi 的轮询状态从新顺序重新开始
+    
     val dragState = rememberDragReorderState { from, to ->
         MusicFreePluginStore.reorder(from, to)
         StreamApi.invalidateAutoOrder()
     }
     fun pluginGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        // item 0 是 DetailPage 的 header 槽，item 1 是「已导入的音源」小标题
+        
         val dataIndex = info.index - 2
         if (dataIndex !in plugins.indices) null else ReorderGeom(
             dataIndex,
@@ -173,7 +173,7 @@ fun SourceSettingsScreen(
         }
     }
 
-    // 先让 GlassDialog 播放退场动画，再清理承载文案的删除目标
+    
     val dismissDelete: () -> Unit = {
         showDeleteDialog = false
         scope.launch {
@@ -182,7 +182,7 @@ fun SourceSettingsScreen(
         }
     }
 
-    // 改名对话框同理：退场动画跑完再丢掉目标，否则标题会在动画中途变空
+    
     val dismissRename: () -> Unit = {
         showRenameDialog = false
         scope.launch {
@@ -193,7 +193,7 @@ fun SourceSettingsScreen(
 
     LaunchedEffect(Unit) {
         MusicFreePluginStore.load()
-        // 旧版本导入的音源可能缺少作者/版本，进入页面时用运行时元信息补正一次
+        
         MusicFreePluginStore.plugins.value
             .filter { it.author.isBlank() || it.version.isBlank() || it.version == "0.0.0" }
             .forEach { plugin ->
@@ -384,7 +384,7 @@ fun SourceSettingsScreen(
                             MusicLibrary.setLyricOptimize(it)
                         },
                     )
-                    // 与「背景风格 → 流光样式」同款显隐：依赖项关掉就整体收起。
+                    
                     AnimatedVisibility(
                         visible = settings.lyricOptimize,
                         modifier = Modifier.fillMaxWidth(),
@@ -674,10 +674,10 @@ private fun SourceImportDialog(
     }
 }
 
-/**
- * 「自定义名称」对话框：外观与「获取音源」一致（玻璃底 + 单行输入框 + 取消/主色确认），
- * 名称留空直接确认时由 [MusicFreePluginStore.rename] 回落成默认名。
- */
+
+
+
+
 @Composable
 private fun RenameSourceDialog(
     show: Boolean,
