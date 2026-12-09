@@ -1,8 +1,11 @@
 package moe.megurine.music.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -10,10 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,6 +116,91 @@ private fun ImageVector.scaledBottomBarIcon(): ImageVector {
 
     addGroup(root, true)
     return builder.build()
+}
+
+/**
+ * 收缩态（dockslot）里只剩这一枚图标。
+ *
+ * 左右滑动切 tab 时索引会换，但容器里始终只有一枚图标，直接换图就是硬切。
+ * 这里让旧图标先横向压扁到消失，新图标再从一条竖线横向展开出来，
+ * 读起来就是"图标被挤出去、又抽回来"的伸缩过渡。
+ */
+@Composable
+private fun CollapsedTabIcon(
+    icons: List<ImageVector>,
+    index: Int,
+    iconAlpha: Float,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    var shown by remember { mutableIntStateOf(index) }
+    var outgoing by remember { mutableIntStateOf(-1) }
+    val stretch = remember { Animatable(1f) }
+
+    LaunchedEffect(index) {
+        if (index == shown) return@LaunchedEffect
+        val from = shown
+        shown = index
+        outgoing = from
+        stretch.snapTo(0f)
+        stretch.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = 900f,
+                visibilityThreshold = 0.001f,
+            ),
+        )
+        outgoing = -1
+    }
+
+    val p = stretch.value.coerceIn(0f, 1f)
+    val scale = 0.86f + 0.14f * iconAlpha
+    Box(
+        modifier = modifier
+            .size(CollapsedIconSize)
+            .graphicsLayer {
+                alpha = iconAlpha
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin.Center
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val previous = outgoing
+        if (previous >= 0) {
+            Icon(
+                imageVector = icons[previous],
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        // 旧图标横向压扁并淡出（压扁只走前 60%，后半段留给新图标展开）。
+                        val k = (p / 0.6f).coerceIn(0f, 1f)
+                        scaleX = 1f - k
+                        scaleY = 1f - 0.12f * k
+                        alpha = 1f - k
+                        transformOrigin = TransformOrigin.Center
+                    },
+            )
+        }
+        Icon(
+            imageVector = icons[shown],
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // 新图标从一条竖线横向展开，末尾略微过冲再回落。
+                    val grow = (p / 0.7f).coerceIn(0f, 1f)
+                    scaleX = 0.06f + 0.94f * grow
+                    scaleY = 0.9f + 0.1f * grow
+                    alpha = (p * 1.4f).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin.Center
+                },
+        )
+    }
 }
 
 @Composable
@@ -267,20 +360,12 @@ internal fun HyperBottomBar(
 
                     // 内容淡完后，容器里只剩当前 tab 这一枚纯图标：无滑块、无文字，居中并略放大。
                     if (iconAlpha > 0.002f) {
-                        Icon(
-                            imageVector = tabIcons[currentIndex],
-                            contentDescription = null,
+                        CollapsedTabIcon(
+                            icons = tabIcons,
+                            index = currentIndex,
+                            iconAlpha = iconAlpha,
                             tint = MiuixTheme.colorScheme.onSurfaceContainer,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(CollapsedIconSize)
-                                .graphicsLayer {
-                                    alpha = iconAlpha
-                                    val s = 0.86f + 0.14f * iconAlpha
-                                    scaleX = s
-                                    scaleY = s
-                                    transformOrigin = TransformOrigin.Center
-                                },
+                            modifier = Modifier.align(Alignment.Center),
                         )
                     }
 

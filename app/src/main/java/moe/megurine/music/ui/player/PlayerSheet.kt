@@ -21,6 +21,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 internal object PlayerSheetSpec {
@@ -73,6 +74,16 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
         private set
 
     var isDragging by mutableStateOf(false)
+        private set
+
+    /**
+     * 展开/收起动画正在跑（用户手指拖拽不算）。
+     *
+     * 播放条靠这个状态在动画期间屏蔽触摸：动画没停的时候播放条既不在最终位置，
+     * 又还挂在屏幕上，任何一次点击都会被当成"点播放条展开"，把刚要收起的播放页又顶回去。
+     * 动画停下、播放条落到最终位置后才重新接受触摸。
+     */
+    var isAnimating by mutableStateOf(false)
         private set
 
     var barBounds by mutableStateOf(Rect.Zero)
@@ -130,6 +141,8 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
         dragTravel = travelPx()
         isDragging = true
         animationJob?.cancel()
+        // 手指接管后不再算"自动动画"：播放条要继续跟着手指走，也必须保持可拖。
+        isAnimating = false
     }
 
     fun dragBy(delta: Float) {
@@ -181,18 +194,25 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     private fun animateTo(target: Float, velocity: Float) {
         val carried = if (animationJob?.isActive == true) animation.velocity else velocity
         animationJob?.cancel()
+        isAnimating = true
         animationJob = scope.launch {
-            animation.snapTo(renderedProgress)
-            animation.animateTo(
-                targetValue = target,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = 360f,
-                    visibilityThreshold = 0.0004f,
-                ),
-                initialVelocity = carried,
-            ) {
-                if (!isDragging) renderedProgress = value
+            val myJob = coroutineContext.job
+            try {
+                animation.snapTo(renderedProgress)
+                animation.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = 360f,
+                        visibilityThreshold = 0.0004f,
+                    ),
+                    initialVelocity = carried,
+                ) {
+                    if (!isDragging) renderedProgress = value
+                }
+            } finally {
+                // 被下一次动画顶替时不许把状态抢回来：只有当前这一个 job 能清标记。
+                if (animationJob == myJob) isAnimating = false
             }
         }
     }

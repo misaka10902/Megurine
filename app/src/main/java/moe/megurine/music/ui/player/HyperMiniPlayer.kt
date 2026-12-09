@@ -106,6 +106,11 @@ fun HyperMiniPlayer(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val density = LocalDensity.current.density
     val dragState = rememberDraggableState { delta -> sheet.dragBy(delta) }
+    // 播放条挂在屏幕上但还没落到最终位置（展开/收起动画中，或正被手指拖着）时，
+    // 一律不接受触摸：动画期间的点击会被当成"点播放条展开"，把正在收起的播放页又顶回去。
+    // 等它真的停到最终位置（collapsed 且没有动画）才重新开放交互。
+    val touchEnabled = !sheet.isMounted
+    val dragEnabled = !state.isExpanded && !sheet.isAnimating
 
     Box(
         modifier = modifier
@@ -131,6 +136,7 @@ fun HyperMiniPlayer(
                 )
                 .clip(GlassCapsule())
                 .clickable(
+                    enabled = touchEnabled,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onExpand,
@@ -138,7 +144,7 @@ fun HyperMiniPlayer(
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Vertical,
-                    enabled = !state.isExpanded,
+                    enabled = dragEnabled,
                     onDragStarted = { sheet.dragStart() },
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
@@ -154,6 +160,7 @@ fun HyperMiniPlayer(
                 state = state,
                 barHeight = barHeight,
                 interactive = true,
+                touchEnabled = touchEnabled,
                 onOpenQueue = onOpenQueue,
                 queueExpand = queueExpand,
             )
@@ -168,6 +175,7 @@ internal fun MiniPlayerBarContent(
     modifier: Modifier = Modifier,
     coverAlpha: () -> Float = { 1f },
     interactive: Boolean = true,
+    touchEnabled: Boolean = interactive,
     onOpenQueue: () -> Unit = {},
     queueExpand: () -> Float = { 1f },
 ) {
@@ -226,7 +234,7 @@ internal fun MiniPlayerBarContent(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (interactive) {
+                if (interactive && touchEnabled) {
                     Modifier.pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = {
@@ -409,6 +417,7 @@ internal fun MiniPlayerBarContent(
             tint = MiuixTheme.colorScheme.onSurface,
             boxSize = 36.dp,
             iconSize = 22.dp,
+            enabled = touchEnabled,
             onClick = { state.togglePlayPause() },
         )
         val queueAlpha = queueExpand().coerceIn(0f, 1f)
@@ -423,6 +432,7 @@ internal fun MiniPlayerBarContent(
                 description = "播放列表",
 
                 iconSize = 26.dp,
+                enabled = touchEnabled,
                 onClick = { onOpenQueue() },
             )
         }
@@ -435,12 +445,14 @@ private fun MiniPlayerControl(
     imageVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
     description: String,
     iconSize: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .size(36.dp)
             .clickable(
+                enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
