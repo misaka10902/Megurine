@@ -117,15 +117,6 @@ internal fun PlaybackSettingsSheet(
                         MusicLibrary.setHighPrecisionOutput(it)
                     },
                 )
-                SwitchPreference(
-                    title = "音量平衡",
-                    checked = settings.volumeBalance,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setVolumeBalance(it)
-                        PlaybackController.onVolumeBalanceChanged(it)
-                    },
-                )
             }
         }
     }

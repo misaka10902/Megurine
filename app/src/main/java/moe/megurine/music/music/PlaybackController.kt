@@ -129,9 +129,7 @@ object PlaybackController {
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !radioActive) {
                 _state.value.song?.let { MusicLibrary.addHistory(it) }
             }
-            refreshReplayGain(_state.value.song)
             _state.value.song?.let { warmShare(it) }
-
             _state.value.song?.takeIf { it.isCloud }?.let { song ->
                 scope.launch { WebDavApi.ensureOffline(HyperApp.instance, song) }
             }
@@ -502,34 +500,6 @@ object PlaybackController {
     }
 
     private val currentBr: Int get() = MusicLibrary.settings.value.quality.br
-
-    private fun refreshReplayGain(song: Song?) {
-        if (!MusicLibrary.settings.value.volumeBalance || song == null || radioActive) {
-            ReplayGainState.reset()
-            return
-        }
-        scope.launch(Dispatchers.IO) {
-            val db = when {
-                song.isLocal -> ReplayGainReader.readUri(HyperApp.instance, song.localUri)
-                song.isCloud -> WebDavApi.offlineFile(HyperApp.instance, song)
-                    .takeIf { it.length() > 0L }?.let(ReplayGainReader::readFile)
-                else -> null
-            }
-            ReplayGainState.multiplier = if (MusicLibrary.settings.value.volumeBalance) {
-                replayGainMultiplier(db)
-            } else {
-                1f
-            }
-        }
-    }
-
-    fun onVolumeBalanceChanged(enabled: Boolean) {
-        if (!enabled) {
-            ReplayGainState.reset()
-        } else {
-            refreshReplayGain(_state.value.song)
-        }
-    }
 
     private fun prefetchNext() {
         if (radioActive) return

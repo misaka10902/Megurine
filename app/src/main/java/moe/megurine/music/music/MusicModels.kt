@@ -138,8 +138,6 @@ data class MusicSettings(
 
     val predictiveBack: Boolean = false,
 
-    val volumeBalance: Boolean = false,
-
     val equalizerGains: List<Float> = List(EQUALIZER_BAND_COUNT) { 0f },
 
     val equalizerPreset: Int = 0,

@@ -128,15 +128,6 @@ fun PlaybackSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "音量平衡",
-                        checked = musicSettings.volumeBalance,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setVolumeBalance(it)
-                            PlaybackController.onVolumeBalanceChanged(it)
-                        },
-                    )
-                    SwitchPreference(
                         title = "允许与其他应用一起播放",
                         checked = musicSettings.allowPlayWithOthers,
                         onCheckedChange = {
