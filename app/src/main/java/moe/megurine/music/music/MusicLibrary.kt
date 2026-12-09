@@ -47,6 +47,7 @@ object MusicLibrary {
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_VOLUME_BALANCE = "volume_balance"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
+    private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_AUTO_RESUME = "auto_resume"
@@ -203,7 +204,7 @@ object MusicLibrary {
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
         predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
         volumeBalance = prefs.getBoolean(KEY_VOLUME_BALANCE, false),
-        audioFocus = prefs.getBoolean(KEY_AUDIO_FOCUS, false),
+        allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
@@ -452,9 +453,9 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, enabled).apply()
     }
 
-    fun setAudioFocus(enabled: Boolean) {
-        _settings.value = _settings.value.copy(audioFocus = enabled)
-        prefs.edit().putBoolean(KEY_AUDIO_FOCUS, enabled).apply()
+    fun setAllowPlayWithOthers(allowed: Boolean) {
+        _settings.value = _settings.value.copy(allowPlayWithOthers = allowed)
+        prefs.edit().putBoolean(KEY_ALLOW_PLAY_WITH_OTHERS, allowed).apply()
     }
 
     fun setAutoResume(enabled: Boolean) {
@@ -597,6 +598,17 @@ object MusicLibrary {
         val normalized = folders.filter { it.isNotBlank() }.distinct()
         _settings.value = _settings.value.copy(scanFolders = normalized)
         prefs.edit().putString(KEY_SCAN_FOLDERS, normalized.joinToString("\n")).apply()
+    }
+
+    /**
+     * 旧设置项「音频焦点」与现在这项语义相反（开 = 申请焦点、被别的应用抢占就暂停），
+     * 迁移时取反；从未改动过（两个键都不存在）则用新默认值「关」。
+     */
+    private fun readAllowPlayWithOthers(): Boolean = when {
+        prefs.contains(KEY_ALLOW_PLAY_WITH_OTHERS) ->
+            prefs.getBoolean(KEY_ALLOW_PLAY_WITH_OTHERS, false)
+        prefs.contains(KEY_AUDIO_FOCUS) -> !prefs.getBoolean(KEY_AUDIO_FOCUS, false)
+        else -> false
     }
 
     private fun readAdvancedMaterial(): Boolean {

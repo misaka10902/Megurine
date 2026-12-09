@@ -138,7 +138,8 @@ data class MusicSettings(
 
     val volumeBalance: Boolean = false,
 
-    val audioFocus: Boolean = false,
+    /** 允许与其他应用一起播放：开启时不申请音频焦点，被别的应用播放打断也不暂停。 */
+    val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
     val searchPluginId: String = "",

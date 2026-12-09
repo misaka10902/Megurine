@@ -176,7 +176,7 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = "更换壁纸",
-                    startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.Wallpaper) },
+                    startAction = { SettingsBadge(SettingsBadgePink, MiuixIcons.Symbol.Wallpaper) },
                     onClick = onOpenWallpaper,
                 )
                 ArrowPreference(
@@ -286,6 +286,7 @@ private val SettingsBadgeYellow = Color(0xFFF5BF45)
 private val SettingsBadgeOrange = Color(0xFFED722E)
 private val SettingsBadgeGray = Color(0xFF8F9CAD)
 private val SettingsBadgePurple = Color(0xFF7468F0)
+private val SettingsBadgePink = Color(0xFFED678A)
 private val SettingsBadgeGlyphColor = Color.White
 private val SettingsBadgeTextGap = 16.dp
 

@@ -86,24 +86,6 @@ fun PlaybackSettingsScreen(
                         keyPoints = speedOptions.indices.map { it.toFloat() },
                         showKeyPoints = true,
                     )
-                    val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
-                    SliderPreference(
-                        title = "缓冲等待时间",
-                        value = waitOptions.indexOf(musicSettings.bufferWaitSeconds)
-                            .coerceAtLeast(0)
-                            .toFloat(),
-                        onValueChange = { index ->
-                            val target = waitOptions[index.toInt().coerceIn(waitOptions.indices)]
-                            if (target != musicSettings.bufferWaitSeconds) {
-                                MusicLibrary.setBufferWaitSeconds(target)
-                            }
-                        },
-                        valueText = "${musicSettings.bufferWaitSeconds} 秒",
-                        valueRange = 0f..(waitOptions.lastIndex).toFloat(),
-                        steps = (waitOptions.size - 2).coerceAtLeast(0),
-                        keyPoints = waitOptions.indices.map { it.toFloat() },
-                        showKeyPoints = true,
-                    )
                     OverlayDropdownMenu(
                         title = "播放音质",
                         summary = "实际音质以音源为准",
@@ -161,12 +143,11 @@ fun PlaybackSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "音频焦点",
-                        summary = "当其他应用播放音频时暂停播放，系统的多声音设置会影响此功能",
-                        checked = musicSettings.audioFocus,
+                        title = "允许与其他应用一起播放",
+                        checked = musicSettings.allowPlayWithOthers,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setAudioFocus(it)
+                            MusicLibrary.setAllowPlayWithOthers(it)
                             PlaybackController.applyAudioFocus()
                         },
                     )

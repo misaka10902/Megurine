@@ -717,7 +717,7 @@ object PlaybackController {
         .build()
 
     fun applyAudioFocus() {
-        AudioFocusMonitor.setEnabled(MusicLibrary.settings.value.audioFocus)
+        AudioFocusMonitor.setEnabled(!MusicLibrary.settings.value.allowPlayWithOthers)
     }
 
     fun play() {
@@ -800,8 +800,16 @@ object PlaybackController {
         val p = player ?: return
         if (queue.isEmpty()) return
         if (MusicLibrary.settings.value.nativePreviousSwitch) {
-            // 原生语义：播放未满 3 秒先回到本曲开头，超过 3 秒才切上一首。
-            p.seekToPrevious()
+            // 原生切歌语义：本曲还没播满 3 秒时按上一首，重新播放当前这首（含自然播到的下一首），
+            // 播过 3 秒才真正回到上一首；首曲绕回队列末尾。
+            if (p.currentPosition <= 3000L) {
+                markExternalSeek(0L)
+                p.seekTo(0L)
+            } else {
+                val idx = p.currentMediaItemIndex
+                val target = if (idx > 0) idx - 1 else queue.lastIndex
+                if (target in queue.indices) p.seekTo(target, 0L) else p.seekTo(0L)
+            }
             p.play()
             sync()
             return
