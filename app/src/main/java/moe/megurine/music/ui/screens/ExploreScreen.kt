@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -117,8 +119,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.TrendStore
@@ -307,7 +307,7 @@ fun ExploreScreen(
 
     val cardShape = rememberSquircleShape(20.dp)
     val cardColors = cardGlassColors()
-    val pageScrollState = rememberScrollState()
+    val pageScrollState = rememberLazyListState()
 
         Box(
         modifier = modifier
@@ -320,7 +320,9 @@ fun ExploreScreen(
 
         val pinContent = LocalConfiguration.current.let {
             it.screenWidthDp > it.screenHeightDp
-        } && !refreshing && pageScrollState.value > 0
+        } && !refreshing && (
+            pageScrollState.firstVisibleItemIndex > 0 || pageScrollState.firstVisibleItemScrollOffset > 0
+            )
 
         // 排行榜列数：竖屏固定两列；横屏按这一行实际可用宽度在 3~6 列之间弹性取。
         val landscape = LocalConfiguration.current.let {
@@ -338,6 +340,9 @@ fun ExploreScreen(
                 maximumColumns = 6,
             )
         }
+        val rankingRows = remember(rankingBoards, rankingColumns) {
+            rankingBoards.chunked(rankingColumns)
+        }
         PullToRefresh(
             isRefreshing = refreshing,
             onRefresh = { refreshRecommend() },
@@ -350,18 +355,20 @@ fun ExploreScreen(
                 fontWeight = FontWeight.Medium,
             ),
         ) {
-            Column(
+            // 首页内容按需组合：排行榜有几十张带模糊渐变的卡片，
+            // 一次性全部组合并解码封面，就是切到首页那一下卡顿的根源。
+            LazyColumn(
+                state = pageScrollState,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (pinContent) Modifier.cancelRefreshPush(fullHeightPx) else Modifier)
-                    .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
-                    .verticalScroll(pageScrollState)
-                    .padding(
-                        top = topInset + 4.dp,
-                        bottom = PlayBarTopReserve + 24.dp,
-                    ),
+                    .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset }),
+                contentPadding = PaddingValues(
+                    top = topInset + 4.dp,
+                    bottom = PlayBarTopReserve + 24.dp,
+                ),
             ) {
-
+                item(key = "recommend") {
                 SectionHeading(
                     text = "猜你想听",
                     horizontalPadding = 0.dp,
@@ -433,7 +440,9 @@ fun ExploreScreen(
                         }
                     }
                 }
+                }
 
+                item(key = "radio") {
                 Spacer(Modifier.height(20.dp))
 
                 SectionHeading(
@@ -448,8 +457,10 @@ fun ExploreScreen(
                     startPadding = cardStart,
                     endPadding = cardEnd,
                 )
+                }
 
                 if (recommendBoards.isNotEmpty()) {
+                    item(key = "boards") {
                     Spacer(Modifier.height(20.dp))
 
                     SectionHeading(
@@ -466,9 +477,11 @@ fun ExploreScreen(
                         endPadding = cardEnd,
                         onOpen = onOpenPlaylist,
                     )
+                    }
                 }
 
                 if (rankingBoards.isNotEmpty()) {
+                    item(key = "ranking") {
                     Spacer(Modifier.height(20.dp))
 
                     SectionHeading(
@@ -478,13 +491,17 @@ fun ExploreScreen(
                         endPadding = titleEnd,
                     )
 
-                    RankingGrid(
-                        boards = rankingBoards,
-                        columns = rankingColumns,
-                        startPadding = cardStart,
-                        endPadding = cardEnd,
-                        onOpen = onOpenPlaylist,
-                    )
+                    }
+                    itemsIndexed(rankingRows, key = { index, _ -> "ranking-$index" }) { index, row ->
+                        RankingRow(
+                            row = row,
+                            columns = rankingColumns,
+                            startPadding = cardStart,
+                            endPadding = cardEnd,
+                            bottomPadding = if (index == rankingRows.lastIndex) 0.dp else 12.dp,
+                            onOpen = onOpenPlaylist,
+                        )
+                    }
                 }
 
             }
@@ -616,42 +633,37 @@ private fun PlaylistBoardRow(
 }
 
 /**
- * 排行榜：不做横向滑动，直接按列铺在首页里。
+ * 排行榜的一行：由外层 LazyColumn 逐行按需组合，
+ * 离屏的行根本不会进组合，也不会去解码封面。
  * 竖屏固定两列；横屏按可用宽度在 3~6 列之间弹性取列数。
  */
 @Composable
-private fun RankingGrid(
-    boards: List<StreamApi.TrendItem>,
+private fun RankingRow(
+    row: List<StreamApi.TrendItem>,
     columns: Int,
     startPadding: Dp,
     endPadding: Dp,
+    bottomPadding: Dp,
     onOpen: (StreamApi.TrendItem) -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = startPadding, end = endPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        boards.chunked(columns).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                row.forEach { item ->
-                    PlaylistCard(
-                        item = item,
-                        titleSize = 18.sp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f),
-                    ) { onOpen(item) }
-                }
-                // 最后一行不满时补空位，保证前面几张卡不会被拉宽。
-                repeat(columns - row.size) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+        row.forEach { item ->
+            PlaylistCard(
+                item = item,
+                titleSize = 18.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f),
+            ) { onOpen(item) }
+        }
+        // 最后一行不满时补空位，保证前面几张卡不会被拉宽。
+        repeat(columns - row.size) {
+            Spacer(Modifier.weight(1f))
         }
     }
 }
