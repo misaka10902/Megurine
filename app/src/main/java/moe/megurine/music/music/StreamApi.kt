@@ -2541,8 +2541,7 @@ object StreamApi {
             tried++
             val match = SourceApi.match(plugin, target)
             if (match == null) {
-                if (matchMisses.size > 2048) matchMisses.clear()
-                matchMisses["$pluginId@$id"] = System.currentTimeMillis()
+                rememberMatchMiss(pluginId, id)
                 continue
             }
             val item = SourceApi.itemFor(
@@ -2555,7 +2554,7 @@ object StreamApi {
             )
             val media = SourceApi.media(plugin, item, br)
             if (media == null) {
-                matchMisses["$pluginId@$id"] = System.currentTimeMillis()
+                rememberMatchMiss(pluginId, id)
                 continue
             }
             autoStates[key] = AutoState(order, cursor - 1)
@@ -2570,18 +2569,60 @@ object StreamApi {
         null
     }
 
-    /** 缓冲/加载失败时切到下一个已启用音源；没有下一个时返回 false 让播放器跳歌。 */
-    fun advanceAutoSource(songId: String, br: Int): Boolean {
-        val key = autoKey(songId, br)
-        val state = autoStates[key] ?: return false
-        if (state.index >= state.order.lastIndex) {
-            autoStates.remove(key)
-            invalidateStreamUrl(songId, br, AUTO_SOURCE)
-            return false
+    /** 记录一次「这个音源没有这首歌／取不到链」，短时间内不再重复尝试。 */
+    private fun rememberMatchMiss(pluginId: String, songId: String) {
+        if (matchMisses.size > 2048) matchMisses.clear()
+        matchMisses["$pluginId@$songId"] = System.currentTimeMillis()
+    }
+
+    /**
+     * 播放失败时按「在线音源」里的排序换到下一个音源取链。
+     *
+     * 起点是这首歌当前实际命中的音源，依次往后找，走到末尾再绕回它前面，
+     * 因此「列表里所有音源都取不到链」才返回 false。命中后立刻把覆盖项、
+     * 条目 ID 与取链缓存一起改写，下一次 prepare 直接走缓存，不用二次匹配。
+     */
+    suspend fun fallbackPlaybackSource(song: Song, br: Int): Boolean = withContext(Dispatchers.IO) {
+        if (!song.isOnline) return@withContext false
+        SourceApi.ensureLoaded()
+        val order = MusicFreePluginStore.enabledPlugins().map { it.id }
+        if (order.isEmpty()) return@withContext false
+        val current = streamPluginId(song).orEmpty()
+        val from = order.indexOf(current)
+        val chain = if (from < 0) order else order.drop(from + 1) + order.take(from)
+        val target = SongMatch.targetOf(song)
+        for (pluginId in chain) {
+            if (localMissFresh(pluginId, song.id)) continue
+            val plugin = MusicFreePluginStore.pluginById(pluginId) ?: continue
+            val match = SourceApi.match(plugin, target)
+            if (match == null) {
+                rememberMatchMiss(pluginId, song.id)
+                continue
+            }
+            val platform = SourceApi.platformOf(match.source)
+            val item = SourceApi.itemFor(
+                id = match.id,
+                plugin = plugin,
+                platform = platform,
+                title = match.name,
+                artist = match.artistText,
+                album = match.album,
+            )
+            val media = SourceApi.media(plugin, item, br)
+            if (media == null) {
+                rememberMatchMiss(pluginId, song.id)
+                continue
+            }
+            sourceOverrides[song.id] = SourceOverride(plugin.id, match.id, platform)
+            streamPlugins[song.id] = plugin.id
+            streamItemIds[song.id] = match.id
+            actualPlatforms[song.id] = SourceApi.textOf(item, "platform", "source")
+                .ifBlank { plugin.name }
+            urlCache[urlKey(song.id, br, song.source)] = UrlEntry(media.first, System.currentTimeMillis())
+            if (media.second > 0L) resolvedSizeCache[urlKey(song.id, br, song.source)] = media.second
+            return@withContext true
         }
-        state.index += 1
-        invalidateStreamUrl(songId, br, AUTO_SOURCE)
-        return true
+        false
     }
 
     // ------------------------------------------------------------------

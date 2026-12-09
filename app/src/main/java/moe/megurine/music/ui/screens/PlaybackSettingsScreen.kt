@@ -89,7 +89,6 @@ fun PlaybackSettingsScreen(
                     val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
                     SliderPreference(
                         title = "缓冲等待时间",
-                        summary = "超过设定时长时，自动换源或播放下一首",
                         value = waitOptions.indexOf(musicSettings.bufferWaitSeconds)
                             .coerceAtLeast(0)
                             .toFloat(),
@@ -118,6 +117,15 @@ fun PlaybackSettingsScreen(
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setAutoResume(it)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "原生切换机制",
+                        summary = "歌曲播放未超过3秒时，点击上一首将从头播放该歌曲",
+                        checked = musicSettings.nativePreviousSwitch,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setNativePreviousSwitch(it)
                         },
                     )
                     SwitchPreference(
