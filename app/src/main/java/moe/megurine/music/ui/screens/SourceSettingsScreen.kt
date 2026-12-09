@@ -2,6 +2,11 @@ package moe.megurine.music.ui.screens
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -326,13 +331,29 @@ fun SourceSettingsScreen(
                     )
                     SwitchPreference(
                         title = "歌词优化",
-                        summary = "为歌曲匹配来自网易云音乐的歌词",
+                        summary = "为歌曲匹配来自 LyricProvider 的歌词",
                         checked = settings.lyricOptimize,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setLyricOptimize(it)
                         },
                     )
+                    // 与「背景风格 → 流光样式」同款显隐：依赖项关掉就整体收起。
+                    AnimatedVisibility(
+                        visible = settings.lyricOptimize,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    ) {
+                        SwitchPreference(
+                            title = "显示逐字歌词",
+                            checked = settings.lyricWordByWord,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setLyricWordByWord(it)
+                            },
+                        )
+                    }
                 }
             }
         }
