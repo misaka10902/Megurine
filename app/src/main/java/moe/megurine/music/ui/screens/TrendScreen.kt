@@ -165,7 +165,9 @@ fun TrendScreen(
         val target = selectedTab.coerceIn(categories.indices)
         if (tab != target) {
             tab = target
-            pagerState.animateScrollToPage(target)
+            // 20 个分类横向切换，滑动动画会依次组合中间的每一页并触发它们的首屏请求；
+            // 直接落位，过渡交给下面的淡入淡出。
+            pagerState.scrollToPage(target)
         }
     }
 
@@ -180,7 +182,8 @@ fun TrendScreen(
             .fillMaxSize()
             .clipToBounds()
             .contentFade(pageFade),
-        beyondViewportPageCount = 1,
+        // 只组合当前分类：每页都是满屏网格 + 封面图，预组合相邻页会白占一份内存。
+        beyondViewportPageCount = 0,
 
         userScrollEnabled = false,
     ) { page ->
@@ -191,7 +194,9 @@ fun TrendScreen(
         val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
 
-        LaunchedEffect(cat) {
+        LaunchedEffect(cat, page, tab) {
+            // 分类请求按需发起：只有真正显示中的那一页才拉首屏数据。
+            if (page != tab) return@LaunchedEffect
             loadFirst(cat)
         }
 
