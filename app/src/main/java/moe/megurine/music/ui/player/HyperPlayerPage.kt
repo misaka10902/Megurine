@@ -80,7 +80,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -130,6 +129,7 @@ import moe.megurine.music.music.buildLyrics
 import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.edgeFadeMask
 import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -2147,7 +2147,7 @@ private fun PlayerTitle(
                 .fillMaxWidth()
                 .padding(horizontal = sideInset)
                 .clipToBounds()
-                .playerTitleEdgeMask { maskStrength.value },
+                .edgeFadeMask({ maskStrength.value }, width = 12.dp),
             label = "playerTitleTrack",
         ) { target ->
             Column(
@@ -2198,32 +2198,6 @@ private fun rememberTrackSwitchFreeze(track: PlayerTrack): Boolean {
     }
     return switching
 }
-
-private val PlayerTitleEdgeFadeWidth = 12.dp
-
-private fun Modifier.playerTitleEdgeMask(strength: () -> Float): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithCache {
-        val fadeWidth = PlayerTitleEdgeFadeWidth.toPx()
-        val edgeFraction = (fadeWidth / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.18f)
-        onDrawWithContent {
-            drawContent()
-            val s = strength().coerceIn(0f, 1f)
-            if (s > 0.001f) {
-
-                val clear = Color.Black.copy(alpha = 1f - s)
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to clear,
-                        edgeFraction to Color.Black,
-                        1f - edgeFraction to Color.Black,
-                        1f to clear,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }
-    }
 
 private data class PlayerTitleContent(
     val key: String,

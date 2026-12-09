@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -111,11 +112,21 @@ private sealed interface LaunchRoute : NavKey {
 @Composable
 fun OobeHost(
     modifier: Modifier = Modifier,
+    onEntered: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val store = remember(context) { OobeStore(context) }
     var visible by remember { mutableStateOf(store.shouldShow()) }
+    // 通知权限只在引导结束、真正进入应用后申请一次；老用户已完成引导时首帧即进入。
+    val enteredCallback = rememberUpdatedState(onEntered)
+    var enteredReported by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (!visible && !enteredReported) {
+            enteredReported = true
+            enteredCallback.value()
+        }
+    }
     val startupFrame = if (visible) rememberGraphicsLayer() else null
     var captureArmed by remember(startupFrame) { mutableStateOf(false) }
     var frameRecorded by remember(startupFrame) { mutableStateOf(false) }
