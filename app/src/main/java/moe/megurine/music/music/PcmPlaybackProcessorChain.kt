@@ -18,6 +18,9 @@ internal class PcmPlaybackProcessorChain(
 ) : AudioProcessorChain {
     private val sonic = if (useSonic) SonicAudioProcessor() else null
     private val processors = listOfNotNull(
+        // High resolution PCM is converted to float first so every stage below sees a width it
+        // can process, including the resampler at the end of the chain.
+        PcmFormatAdapter(),
         // Vocal removal runs before the equalizer so the bands shape the backing track.
         if (karaokeEnabled != null && karaokeStrength != null) {
             KaraokeAudioProcessor(karaokeEnabled, karaokeStrength)
