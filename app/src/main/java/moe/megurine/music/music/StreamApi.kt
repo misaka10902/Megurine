@@ -864,47 +864,6 @@ private object NeteaseApi {
     }
 
     // ------------------------------------------------------------------
-    // 歌词优化：同名歌曲匹配网易云 id，再走 weapi 取词
-    // ------------------------------------------------------------------
-
-    /** 已匹配到的网易歌曲；miss 记录明确无同名歌曲的条目，避免重复搜索。 */
-    private val lyricSongCache = ConcurrentHashMap<String, Song>()
-    private val lyricSongMisses = ConcurrentHashMap<String, Boolean>()
-
-    private fun lyricKeyOf(song: Song): String = song.source + "@" + song.id
-
-    suspend fun lyric(song: Song): LyricResult? = withContext(Dispatchers.IO) {
-        val key = lyricKeyOf(song)
-        val matched = lyricSongCache[key] ?: run {
-            if (lyricSongMisses.containsKey(key)) return@withContext null
-            val target = SongMatch.targetOf(song)
-            val artist = target.artists.firstOrNull().orEmpty()
-            val keyword = if (artist.isBlank()) target.title else "${target.title} $artist"
-            val raw = officialSearchRaw(1, keyword.trim(), 0, 20) ?: return@withContext null
-            val hit = SongMatch.pick(target, parseSearchSongs(raw)) ?: run {
-                if (lyricSongMisses.size > 256) lyricSongMisses.clear()
-                lyricSongMisses[key] = true
-                return@withContext null
-            }
-            if (lyricSongCache.size > 256) lyricSongCache.clear()
-            lyricSongCache[key] = hit
-            hit
-        }
-        val id = matched.id.toLongOrNull() ?: return@withContext null
-        val root = weapiPost(
-            "/weapi/song/lyric",
-            JSONObject().put("id", id).put("lv", 1).put("kv", 1).put("tv", 1).put("rv", 1),
-        ) ?: return@withContext null
-        val lyric = root.optJSONObject("lrc")?.optString("lyric").orEmpty()
-        if (lyric.isBlank()) return@withContext null
-        LyricResult(
-            lyric = lyric,
-            translation = root.optJSONObject("tlyric")?.optString("lyric").orEmpty(),
-            roman = root.optJSONObject("romalrc")?.optString("lyric").orEmpty(),
-        )
-    }
-
-    // ------------------------------------------------------------------
     // 歌单（改版前临时保留）/ 榜单
     // ------------------------------------------------------------------
 
@@ -1230,8 +1189,112 @@ private object NeteaseApi {
         playlistTracksCache.clear()
         playlistFirstCoverCache.clear()
         trendCache.clear()
-        lyricSongCache.clear()
-        lyricSongMisses.clear()
+    }
+}
+
+// ------------------------------------------------------------------
+// 歌词优化：按同名歌曲匹配算法找到 QQ 音乐曲目，取 QRC 逐字歌词
+// ------------------------------------------------------------------
+
+private const val LYRIC_PROVIDER_SOURCE = "lyricprovider"
+
+/**
+ * 歌词源。曲库搜索 → 同名匹配（复用 [SongMatch]）→ QRC 下载解密 → 增强 LRC。
+ *
+ * 全部是公开的 HTTPS 接口，不需要登录态与签名，只需要 `Referer: y.qq.com`；
+ * 时间轴是逐字绝对毫秒，因此能直接喂给 [buildLyrics] 的 `<>` 解析。
+ */
+private object LyricProviderApi {
+
+    private const val SEARCH_URL = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
+    private const val LYRIC_URL = "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg"
+
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+    private val headers = mapOf(
+        "User-Agent" to USER_AGENT,
+        "Referer" to "https://y.qq.com/",
+        "Accept" to "*/*",
+    )
+
+    /** 搜索结果用于匹配，命中一条就够：取前 10 条交给 [SongMatch] 打分。 */
+    suspend fun lyric(song: Song, wordByWord: Boolean): LyricResult? =
+        withContext(Dispatchers.IO) {
+            val target = SongMatch.targetOf(song)
+            val keyword = listOf(target.title, target.artists.firstOrNull().orEmpty())
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            if (keyword.isBlank()) return@withContext null
+
+            val hit = searchCandidates(keyword)
+                ?.let { SongMatch.pick(target, it) }
+                ?: return@withContext null
+            val xml = download(hit.id) ?: return@withContext null
+            val content = decryptBlock(xml, "content") ?: return@withContext null
+            val lines = QrcLyric.parse(content)
+            if (lines.isEmpty()) return@withContext null
+
+            LyricResult(
+                lyric = if (wordByWord) QrcLyric.enhancedLrc(lines) else QrcLyric.plainLrc(lines),
+                translation = decryptBlock(xml, "contentts")
+                    ?.let { QrcLyric.plainLrc(QrcLyric.parse(it)) }
+                    .orEmpty(),
+                roman = decryptBlock(xml, "contentroma")
+                    ?.let { QrcLyric.plainLrc(QrcLyric.parse(it)) }
+                    .orEmpty(),
+            )
+        }
+
+    private fun searchCandidates(keyword: String): List<Song>? {
+        val url = SEARCH_URL + "?format=json&n=10&cr=1&p=1&w=" +
+            URLEncoder.encode(keyword, "UTF-8")
+            val raw = HttpClient.text(url, headers = headers) ?: return null
+            // 响应偶尔带 callback 包装，从第一个 '{' 开始才是 JSON。
+            val start = raw.indexOf('{')
+            if (start < 0) return null
+            val root = runCatching { JSONObject(raw.substring(start)) }.getOrNull() ?: return null
+        val list = root.optJSONObject("data")
+            ?.optJSONObject("song")
+            ?.optJSONArray("list")
+            ?: return null
+
+        return (0 until list.length()).mapNotNull { index ->
+            val item = list.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optLong("songid", 0L).takeIf { it > 0L } ?: return@mapNotNull null
+            val name = item.optString("songname").takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val singers = item.optJSONArray("singer")
+            val artists = (0 until (singers?.length() ?: 0)).mapNotNull { i ->
+                singers?.optJSONObject(i)?.optString("name")?.takeIf { it.isNotBlank() }
+            }
+            Song(
+                id = id.toString(),
+                name = name,
+                artists = artists,
+                album = item.optString("albumname"),
+                picId = "",
+                lyricId = "",
+                durationMs = item.optInt("interval", 0) * 1000L,
+                source = LYRIC_PROVIDER_SOURCE,
+            )
+        }
+    }
+
+    private fun download(musicId: String): String? = HttpClient.post(
+        LYRIC_URL,
+        "version=15&miniversion=100&lrctype=4&musicid=" + URLEncoder.encode(musicId, "UTF-8"),
+        headers = headers + ("Content-Type" to "application/x-www-form-urlencoded"),
+    )
+
+    /** 取 `<tag><![CDATA[十六进制]]>` 块并解密；缺失或解不开都返回 null。 */
+    private fun decryptBlock(xml: String, tag: String): String? {
+        val match = Regex("<$tag[^>]*>.*?<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
+            .find(xml) ?: return null
+            val hex = match.groupValues[1].trim()
+            if (hex.isEmpty()) return null
+            return runCatching { QrcCodec.decrypt(hex) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 }
 
@@ -1940,8 +2003,8 @@ object StreamApi {
     // 歌词：歌词优化开启时全链路（播放/实时/下载写词）优先 weapi，失败回落音源
     // ------------------------------------------------------------------
 
-    // schema 2 起缓存 weapi 的 romalrc（rv=1）；旧缓存自动失效，避免罗马音开关开启后仍命中空字段。
-    private const val LYRIC_CACHE_SCHEMA = 2
+    // schema 3 起歌词源改为 LyricProvider（QQ QRC），旧缓存里的网易 LRC 必须失效。
+    private const val LYRIC_CACHE_SCHEMA = 3
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
 
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id]
@@ -1963,10 +2026,11 @@ object StreamApi {
             putLyricMemory(song, it)
             return@withContext it
         }
-        // 歌词优化开启：全局在线歌曲（播放、实时歌词、下载写词）统一优先 weapi 歌词，
-        // 匹配不到才回落到当前 MusicFree 音源；关闭时保持原来的音源歌词链路。
+        // 歌词优化开启：全局在线歌曲（播放、实时歌词、下载写词）统一优先 LyricProvider 的
+        // QRC 歌词，匹配不到才回落到当前 MusicFree 音源；关闭时保持原来的音源歌词链路。
         val optimized = if (MusicLibrary.settings.value.lyricOptimize) {
-            runCatching { NeteaseApi.lyric(song) }.getOrNull()
+            val wordByWord = MusicLibrary.settings.value.lyricWordByWord
+            runCatching { LyricProviderApi.lyric(song, wordByWord) }.getOrNull()
         } else {
             null
         }

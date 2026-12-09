@@ -263,8 +263,9 @@ fun HyperPlayerPageContent(
 
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
     val lyricOptimize = settings.lyricOptimize
+    val lyricWordByWord = settings.lyricWordByWord
     // lyricId + 歌词优化开关一起进 key：换源或切换歌词来源后都必须重新取词
-    val lyricKey = lyricSong?.let { "${it.id}@${it.lyricId}@$lyricOptimize" }.orEmpty()
+    val lyricKey = lyricSong?.let { "${it.id}@${it.lyricId}@$lyricOptimize@$lyricWordByWord" }.orEmpty()
     val cachedLyrics = remember(lyricKey, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
         if (!radioActive && song != null) {
@@ -313,7 +314,9 @@ fun HyperPlayerPageContent(
             else -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
         }
 
-        val liveKey = state.playback.song?.let { "${it.id}@${it.lyricId}@$lyricOptimize" }.orEmpty()
+        val liveKey = state.playback.song
+            ?.let { "${it.id}@${it.lyricId}@$lyricOptimize@$lyricWordByWord" }
+            .orEmpty()
         if (liveKey == lyricKey) {
             if ((song.isLocal || song.isCloud) && data != null) StreamApi.cacheLyric(song, data)
             loadedLyrics.value = data?.let {

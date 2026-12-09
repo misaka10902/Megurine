@@ -55,6 +55,7 @@ object MusicLibrary {
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_LYRIC_OPTIMIZE = "lyric_optimize"
+    private const val KEY_LYRIC_WORD_BY_WORD = "lyric_word_by_word"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
     private const val KEY_DOWNLOAD_NAME_PATTERN = "download_name_pattern"
@@ -209,6 +210,7 @@ object MusicLibrary {
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         lyricOptimize = prefs.getBoolean(KEY_LYRIC_OPTIMIZE, false),
+        lyricWordByWord = prefs.getBoolean(KEY_LYRIC_WORD_BY_WORD, true),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
         } ?: AudioQuality.STANDARD,
@@ -482,6 +484,14 @@ object MusicLibrary {
         if (_settings.value.lyricOptimize == enabled) return
         _settings.value = _settings.value.copy(lyricOptimize = enabled)
         prefs.edit().putBoolean(KEY_LYRIC_OPTIMIZE, enabled).apply()
+        StreamApi.clearLyricCache()
+        PlaybackController.refreshLiveLyric()
+    }
+
+    fun setLyricWordByWord(enabled: Boolean) {
+        if (_settings.value.lyricWordByWord == enabled) return
+        _settings.value = _settings.value.copy(lyricWordByWord = enabled)
+        prefs.edit().putBoolean(KEY_LYRIC_WORD_BY_WORD, enabled).apply()
         StreamApi.clearLyricCache()
         PlaybackController.refreshLiveLyric()
     }
