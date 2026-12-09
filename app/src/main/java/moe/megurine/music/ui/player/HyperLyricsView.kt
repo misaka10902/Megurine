@@ -119,6 +119,28 @@ private const val WORD_CLOCK_RESYNC_MS = 260f
 private const val LYRIC_RETURN_SCROLL_MS = 640
 private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
+/**
+ * 切进度时，把离开焦点的行的逐字时间冻结在跳转前那一刻（Melox 的同名机制）。
+ * 否则新进度会让旧行用新时间重新扫描：若新进度落在旧行第一个字之前，
+ * [WordLine.distanceAt] 返回行首，逐字高亮瞬间回退到行首，也就是看到的"回缩"。
+ * 冻结状态在该行 alpha 结算到静止值后清除。
+ */
+private fun lyricLineRenderPositionMs(
+    lineIndex: Int,
+    displayedPositionMs: Float,
+    outgoingSeekLineIndex: Int,
+    outgoingSeekPositionMs: Float,
+): Float = if (lineIndex == outgoingSeekLineIndex) outgoingSeekPositionMs else displayedPositionMs
+
+private fun lyricOutgoingSeekCanClear(
+    lineIndex: Int,
+    outgoingSeekLineIndex: Int,
+    currentLineIndex: Int,
+    settledAlpha: Float,
+): Boolean = lineIndex == outgoingSeekLineIndex &&
+    currentLineIndex != lineIndex &&
+    settledAlpha <= LyricRowRestingAlpha + 0.002f
+
 @Composable
 fun HyperLyricsView(
     lines: List<LyricLine>,
@@ -195,6 +217,9 @@ fun HyperLyricsView(
     var followResumeKey by remember(lines) { mutableStateOf(0) }
 
     var lastFocusIndex by remember(lines) { mutableIntStateOf(currentIndex) }
+
+    // 切进度时离开焦点的行 → 冻结的逐字时间；alpha 结算到静止值后移除。
+    var outgoingSeekPositions by remember(lines) { mutableStateOf(emptyMap<Int, Float>()) }
 
     var retainedTravelPx by remember(lines) { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableIntStateOf(0) }
@@ -522,6 +547,7 @@ fun HyperLyricsView(
                 },
             ) {
                 items(lines.size, key = { i -> "${lines[i].timeMs}_$i" }) { i ->
+                    val preservesOutgoingSeekProgress = i != currentIndex && i in outgoingSeekPositions
                     LyricRow(
                         line = lines[i],
                         distance = abs(i - currentIndex),
@@ -532,11 +558,34 @@ fun HyperLyricsView(
                         blurEnabled = blurEnabled,
                         shift = { motion.offset(i) },
                         wordByWord = hasWordLyrics,
-                        wordPosition = { wordClock.floatValue },
+                        wordPosition = {
+                            lyricLineRenderPositionMs(
+                                lineIndex = i,
+                                displayedPositionMs = wordClock.floatValue,
+                                outgoingSeekLineIndex = if (preservesOutgoingSeekProgress) i else -1,
+                                outgoingSeekPositionMs = outgoingSeekPositions[i] ?: 0f,
+                            )
+                        },
                         onSeek = { time ->
+                            val leavingTime = wordClock.floatValue
+                            // 记录所有当前活跃行离开时的逐字时间，目标行自己用新进度。
+                            outgoingSeekPositions = (outgoingSeekPositions +
+                                (currentIndex to leavingTime)) - i
                             isUserBrowsing = false
                             wordClock.floatValue = time.toFloat()
                             onSeek(time)
+                        },
+                        onAlphaSettled = { settledAlpha ->
+                            if (
+                                lyricOutgoingSeekCanClear(
+                                    lineIndex = i,
+                                    outgoingSeekLineIndex = if (i in outgoingSeekPositions) i else -1,
+                                    currentLineIndex = currentIndex,
+                                    settledAlpha = settledAlpha,
+                                )
+                            ) {
+                                outgoingSeekPositions = outgoingSeekPositions - i
+                            }
                         },
                         onDismiss = onDismiss,
                     )
@@ -560,6 +609,7 @@ private fun LyricRow(
     wordByWord: Boolean,
     wordPosition: () -> Float,
     onSeek: (Long) -> Unit,
+    onAlphaSettled: (Float) -> Unit,
     onDismiss: (() -> Unit)?,
 ) {
     val weightSettings by MusicLibrary.settings.collectAsState()
@@ -583,6 +633,11 @@ private fun LyricRow(
         animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing),
         label = "lyricRowAlpha",
     )
+    // alpha 结算后再归还冻结的逐字进度：淡出期间保持跳转前的时间，避免逐字回退到行首。
+    LaunchedEffect(targetAlpha) {
+        snapshotFlow { alpha }.first { abs(it - targetAlpha) < 0.002f }
+        onAlphaSettled(targetAlpha)
+    }
     val blurDp by animateDpAsState(
         targetValue = if (!blurEnabled || isCurrent) {
             0.dp
