@@ -46,7 +46,11 @@ internal class KaraokeAudioProcessor(
         if (!inputBuffer.hasRemaining()) return
         val output = replaceOutputBuffer(inputBuffer.remaining())
         val stereo = inputAudioFormat.channelCount == 2
-        val target = if (enabled() && stereo) strength().coerceIn(0f, 1f).toDouble() else 0.0
+        val target = if (enabled() && stereo) {
+            strength().coerceIn(0f, 1f) * STRENGTH_SCALE
+        } else {
+            0.0
+        }
         // Fully bypassed: no filters, no per-sample work at all.
         if (target == 0.0 && smoothStrength < 1e-4) {
             output.put(inputBuffer)
@@ -120,8 +124,9 @@ internal class KaraokeAudioProcessor(
             val confidence = (midEnergy / (midEnergy + sideEnergy * 0.65 + 1e-9)).coerceIn(0.0, 1.0)
 
             // Centered vocals get the full attenuation, wide stereo passages are held back a bit
-            // so the instrumental does not turn hollow.
-            val attenuation = strength * (0.76 + 0.24 * confidence)
+            // so the instrumental does not turn hollow. The working range spans twice the plain
+            // 0..1 scale, so the attenuation saturates instead of flipping the vocal out of phase.
+            val attenuation = (strength * (0.76 + 0.24 * confidence)).coerceAtMost(1.0)
             val newMid = low + vocal * (1.0 - attenuation) + air
             val newSide = side * (1.0 + 0.16 * strength)
             return (newMid + newSide).coerceIn(-1.0, 1.0) to
@@ -131,3 +136,6 @@ internal class KaraokeAudioProcessor(
 }
 
 private const val BUTTERWORTH = 0.7071067811865476
+
+/** The slider covers 0..100%; the processor maps it onto twice that span. */
+private const val STRENGTH_SCALE = 2.0
