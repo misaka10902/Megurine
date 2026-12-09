@@ -138,6 +138,9 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
+/** 推荐歌单栏目展示的卡片数量。 */
+private const val BoardCardCount = 15
+
 private val GenreKeywords = listOf(
     "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
     "金属", "后摇", "R&B", "ACG", "古风", "轻音乐",
@@ -162,6 +165,7 @@ fun ExploreScreen(
     onOpenArtist: (String, String) -> Unit,
     onOpenAlbum: (String, String, String) -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenPlaylist: (StreamApi.TrendItem) -> Unit = {},
     onOpenRadio: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenLocalLibrary: () -> Unit = {},
@@ -233,6 +237,21 @@ fun ExploreScreen(
     var refreshing by remember { mutableStateOf(false) }
 
     val recommendRowState = rememberLazyListState()
+
+    // 首页两个歌单栏目：推荐歌单从「官方」歌单池里随机抽 15 个，排行榜取网易云榜单。
+    var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
+    var rankingBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
+            .getOrDefault(emptyList())
+        if (boards.isNotEmpty()) {
+            recommendBoards = boards.shuffled().take(BoardCardCount)
+        }
+        val ranking = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
+        if (ranking.isNotEmpty()) rankingBoards = ranking
+    }
+    val recommendBoardRowState = rememberLazyListState()
+    val rankingBoardRowState = rememberLazyListState()
 
     fun refreshRecommend() {
         if (refreshing) return
@@ -399,6 +418,44 @@ fun ExploreScreen(
                     endPadding = cardEnd,
                 )
 
+                if (recommendBoards.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+
+                    SectionHeading(
+                        text = "推荐歌单",
+                        horizontalPadding = 0.dp,
+                        startPadding = titleStart,
+                        endPadding = titleEnd,
+                    )
+
+                    PlaylistBoardRow(
+                        boards = recommendBoards,
+                        state = recommendBoardRowState,
+                        startPadding = cardStart,
+                        endPadding = cardEnd,
+                        onOpen = onOpenPlaylist,
+                    )
+                }
+
+                if (rankingBoards.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+
+                    SectionHeading(
+                        text = "排行榜",
+                        horizontalPadding = 0.dp,
+                        startPadding = titleStart,
+                        endPadding = titleEnd,
+                    )
+
+                    PlaylistBoardRow(
+                        boards = rankingBoards,
+                        state = rankingBoardRowState,
+                        startPadding = cardStart,
+                        endPadding = cardEnd,
+                        onOpen = onOpenPlaylist,
+                    )
+                }
+
             }
         }
         }
@@ -495,6 +552,27 @@ private fun RadioModeCard(
                 color = Color(0xFFF6EADA).copy(alpha = 0.8f),
                 fontSize = 13.sp,
             )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistBoardRow(
+    boards: List<StreamApi.TrendItem>,
+    state: androidx.compose.foundation.lazy.LazyListState,
+    startPadding: Dp,
+    endPadding: Dp,
+    onOpen: (StreamApi.TrendItem) -> Unit,
+) {
+    LazyRow(
+        state = state,
+
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = startPadding, end = endPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(boards, key = { it.id }) { item ->
+            PlaylistCard(item = item) { onOpen(item) }
         }
     }
 }
@@ -948,6 +1026,122 @@ private fun RecommendCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * 歌单卡片：与「猜你想听」歌曲卡片同一套视觉（同宽 200dp、同样的玻璃模糊渐变、
+ * 标题压在底部渐变上），只是整体收成正方形。
+ */
+@Composable
+private fun PlaylistCard(
+    item: StreamApi.TrendItem,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
+
+    val bounce = rememberChipBounce(interactionSource)
+
+    val coverUrl = remember(item.cover) {
+        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
+    }
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.12f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
+        label = "playlistCardHighlight",
+    )
+    Box(
+        modifier = modifier
+            .width(200.dp)
+            .height(200.dp)
+            .chipBounce(bounce)
+            .squircleClip(20.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        NetCover(
+            url = coverUrl,
+            modifier = Modifier.fillMaxSize(),
+            corner = 0.dp,
+            maxSize = CoverSize.MEDIUM.decode,
+            pinned = true,
+        )
+        if (advancedMaterial) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(38.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.58f to Color.Transparent,
+                                    0.74f to Color.Black,
+                                    1.0f to Color.Black,
+                                )
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
+                NetCover(
+                    url = coverUrl,
+                    modifier = Modifier.fillMaxSize(),
+                    corner = 0.dp,
+                    maxSize = CoverSize.MEDIUM.decode,
+                    pinned = true,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.45f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
+                        )
+                    )
+                ),
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White.copy(alpha = highlightAlpha)),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+        ) {
+            Text(
+                text = item.name,
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.trackCount > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${item.trackCount} 首歌曲",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
