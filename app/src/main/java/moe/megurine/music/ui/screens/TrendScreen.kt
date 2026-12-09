@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
@@ -52,8 +53,6 @@ import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
-import moe.megurine.music.ui.effects.contentFade
-import moe.megurine.music.ui.effects.rememberContentFade
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
@@ -165,21 +164,23 @@ fun TrendScreen(
         val target = selectedTab.coerceIn(categories.indices)
         if (tab != target) {
             tab = target
-            pagerState.animateScrollToPage(target)
+            // 跨多页时不做逐页滚动动画：那样每一页都会被组合一次并各自触发一次加载，
+            // 点一个远处的分类会连拉十几页数据，滑动也会明显掉帧。
+            if (abs(target - pagerState.currentPage) > 1) {
+                pagerState.scrollToPage(target)
+            } else {
+                pagerState.animateScrollToPage(target)
+            }
         }
-    }
-
-    val pageFade = rememberContentFade(emptyList<StreamApi.TrendItem>())
-    LaunchedEffect(tab) {
-        pageFade.blink()
     }
 
     HorizontalPager(
         state = pagerState,
+        // 不再给整页挂 alpha 图层：切分类时 pager 自身就有滚动动画，
+        // 整页淡入会让 20 个分类来回刷新时多一次全页重绘。
         modifier = modifier
             .fillMaxSize()
-            .clipToBounds()
-            .contentFade(pageFade),
+            .clipToBounds(),
         beyondViewportPageCount = 1,
 
         userScrollEnabled = false,
