@@ -330,6 +330,14 @@ fun SourceSettingsScreen(
                         },
                     )
                     SwitchPreference(
+                        title = "播放失败时尝试更换音源",
+                        checked = settings.fallbackSourceOnFailure,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setFallbackSourceOnFailure(it)
+                        },
+                    )
+                    SwitchPreference(
                         title = "歌词优化",
                         summary = "为歌曲匹配来自 LyricProvider 的歌词",
                         checked = settings.lyricOptimize,
