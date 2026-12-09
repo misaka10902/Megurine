@@ -5,11 +5,8 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * Removes the centered vocal of a stereo track, leaving the backing track.
@@ -94,16 +91,16 @@ internal class KaraokeAudioProcessor(
         private val rate = sampleRate.coerceAtLeast(8000).toDouble()
 
         // 150 Hz Linkwitz-Riley 4th order: two cascaded Butterworth sections per branch.
-        private val lowA = Biquad.lowPass(150.0, rate, BUTTERWORTH)
-        private val lowB = Biquad.lowPass(150.0, rate, BUTTERWORTH)
-        private val highA = Biquad.highPass(150.0, rate, BUTTERWORTH)
-        private val highB = Biquad.highPass(150.0, rate, BUTTERWORTH)
+        private val lowA = AudioBiquad.lowPass(150.0, rate, BUTTERWORTH, 1)
+        private val lowB = AudioBiquad.lowPass(150.0, rate, BUTTERWORTH, 1)
+        private val highA = AudioBiquad.highPass(150.0, rate, BUTTERWORTH, 1)
+        private val highB = AudioBiquad.highPass(150.0, rate, BUTTERWORTH, 1)
 
         // 5.5 kHz Linkwitz-Riley 4th order on the branch above 150 Hz.
-        private val vocalA = Biquad.lowPass(5500.0, rate, BUTTERWORTH)
-        private val vocalB = Biquad.lowPass(5500.0, rate, BUTTERWORTH)
-        private val airA = Biquad.highPass(5500.0, rate, BUTTERWORTH)
-        private val airB = Biquad.highPass(5500.0, rate, BUTTERWORTH)
+        private val vocalA = AudioBiquad.lowPass(5500.0, rate, BUTTERWORTH, 1)
+        private val vocalB = AudioBiquad.lowPass(5500.0, rate, BUTTERWORTH, 1)
+        private val airA = AudioBiquad.highPass(5500.0, rate, BUTTERWORTH, 1)
+        private val airB = AudioBiquad.highPass(5500.0, rate, BUTTERWORTH, 1)
 
         private val envelope = 1.0 - exp(-1.0 / (rate * 0.025))
         private var midEnergy = 1e-6
@@ -113,10 +110,10 @@ internal class KaraokeAudioProcessor(
             val mid = (left + right) * 0.5
             val side = (left - right) * 0.5
 
-            val low = lowB.process(lowA.process(mid))
-            val above = highB.process(highA.process(mid))
-            val vocal = vocalB.process(vocalA.process(above))
-            val air = airB.process(airA.process(above))
+            val low = lowB.process(lowA.process(mid, 0), 0)
+            val above = highB.process(highA.process(mid, 0), 0)
+            val vocal = vocalB.process(vocalA.process(above, 0), 0)
+            val air = airB.process(airA.process(above, 0), 0)
 
             midEnergy += (vocal * vocal - midEnergy) * envelope
             sideEnergy += (side * side - sideEnergy) * envelope
@@ -134,52 +131,3 @@ internal class KaraokeAudioProcessor(
 }
 
 private const val BUTTERWORTH = 0.7071067811865476
-
-/** Direct form II transposed biquad used for the crossover sections. */
-private class Biquad(
-    private val b0: Double,
-    private val b1: Double,
-    private val b2: Double,
-    private val a1: Double,
-    private val a2: Double,
-) {
-    private var z1 = 0.0
-    private var z2 = 0.0
-
-    fun process(input: Double): Double {
-        val output = b0 * input + z1
-        z1 = b1 * input - a1 * output + z2
-        z2 = b2 * input - a2 * output
-        return output
-    }
-
-    companion object {
-        fun lowPass(frequency: Double, sampleRate: Double, q: Double): Biquad {
-            val omega = 2 * PI * frequency / sampleRate
-            val alpha = sin(omega) / (2 * q)
-            val cosine = cos(omega)
-            val a0 = 1 + alpha
-            return Biquad(
-                b0 = (1 - cosine) / 2 / a0,
-                b1 = (1 - cosine) / a0,
-                b2 = (1 - cosine) / 2 / a0,
-                a1 = -2 * cosine / a0,
-                a2 = (1 - alpha) / a0,
-            )
-        }
-
-        fun highPass(frequency: Double, sampleRate: Double, q: Double): Biquad {
-            val omega = 2 * PI * frequency / sampleRate
-            val alpha = sin(omega) / (2 * q)
-            val cosine = cos(omega)
-            val a0 = 1 + alpha
-            return Biquad(
-                b0 = (1 + cosine) / 2 / a0,
-                b1 = -(1 + cosine) / a0,
-                b2 = (1 + cosine) / 2 / a0,
-                a1 = -2 * cosine / a0,
-                a2 = (1 - alpha) / a0,
-            )
-        }
-    }
-}
