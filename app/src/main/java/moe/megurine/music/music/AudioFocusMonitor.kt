@@ -14,6 +14,8 @@ object AudioFocusMonitor {
 
     private var enabled = false
     private var playbackRequested = false
+    private var focusPausePending = false
+    private var resumeOnGain = false
     private var focusRequest: AudioFocusRequest? = null
     private var generation = 0L
 
@@ -39,9 +41,20 @@ object AudioFocusMonitor {
     }
 
     fun onPlaybackIntentChanged(play: Boolean) {
-        playbackRequested = play
-        if (!enabled) return
-        if (play) acquireFocus() else clearFocus()
+        if (play) {
+            playbackRequested = true
+            focusPausePending = false
+            resumeOnGain = false
+            if (enabled) acquireFocus()
+            return
+        }
+        if (focusPausePending) {
+            focusPausePending = false
+            return
+        }
+        playbackRequested = false
+        resumeOnGain = false
+        if (enabled) clearFocus()
     }
 
     private fun acquireFocus() {
@@ -58,8 +71,17 @@ object AudioFocusMonitor {
             .setAcceptsDelayedFocusGain(true)
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ change ->
-                if (enabled && generation == myGeneration && isFocusLoss(change) && playbackRequested) {
-                    PlaybackController.pause()
+                if (!enabled || generation != myGeneration) return@setOnAudioFocusChangeListener
+                when {
+                    isFocusLoss(change) && playbackRequested -> {
+                        focusPausePending = true
+                        resumeOnGain = true
+                        PlaybackController.pause()
+                    }
+                    change == AudioManager.AUDIOFOCUS_GAIN && resumeOnGain -> {
+                        resumeOnGain = false
+                        if (playbackRequested) PlaybackController.play()
+                    }
                 }
             }, handler)
             .build()
