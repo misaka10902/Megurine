@@ -104,6 +104,8 @@ data class MusicSettings(
     val bufferWaitSeconds: Int = DEFAULT_BUFFER_WAIT_SECONDS,
     val autoResume: Boolean = false,
     val audioFade: Boolean = true,
+    /** 原生「上一首」语义：播放未满 3 秒时先回到本曲开头。 */
+    val nativePreviousSwitch: Boolean = false,
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
@@ -141,6 +143,8 @@ data class MusicSettings(
     val liveLyric: Boolean = false,
     val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
+    /** 取链失败时按「在线音源」排序换源；关闭后直接切下一首。 */
+    val fallbackSourceOnFailure: Boolean = true,
     val lyricOptimize: Boolean = false,
     /** 歌词优化开启时是否取逐字歌词；关闭时只取行级时间。 */
     val lyricWordByWord: Boolean = true,

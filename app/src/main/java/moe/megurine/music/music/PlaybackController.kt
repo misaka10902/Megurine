@@ -79,8 +79,6 @@ object PlaybackController {
     private var bufferWatchStartMs = 0L
     private var bufferWatchFired = false
 
-    private var bufferWatchSongHasPlayed = false
-
     private var watchPosMs = -1L
     private var watchAtMs = 0L
     private var watchSuppressUntilMs = 0L
@@ -126,7 +124,6 @@ object PlaybackController {
             resetBufferWatch()
             watchPosMs = -1L
             watchAtMs = 0L
-            bufferWatchSongHasPlayed = false
             errorRetryCount = 0
             sync()
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !radioActive) {
@@ -152,32 +149,31 @@ object PlaybackController {
                 }
                 return
             }
-            if (_state.value.song?.isAutoSource == true) {
+            val song = _state.value.song ?: return
+            if (!song.isOnline) {
+                // 本地 / 云端没有音源可换：沿用原样重试，失败次数用尽就停在这里。
                 scope.launch {
-                    delay(600)
+                    delay(1_000)
                     val p = player ?: return@launch
                     if (radioActive || !p.playWhenReady) return@launch
+                    if (errorRetryCount >= ERROR_RETRY_LIMIT) return@launch
+                    errorRetryCount++
                     val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
-                    switchAutoSourceOrNext(p, resumeAt)
+                    invalidateCurrentCache(p)
+                    markExternalSeek(resumeAt)
+                    p.seekTo(resumeAt.coerceAtLeast(0L))
+                    p.prepare()
+                    p.play()
                 }
                 return
             }
-
             scope.launch {
-                delay(1_000)
+                delay(600)
                 val p = player ?: return@launch
                 if (radioActive || !p.playWhenReady) return@launch
-                if (errorRetryCount >= ERROR_RETRY_LIMIT) return@launch
-                errorRetryCount++
-                val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
-                invalidateCurrentCache(p)
-                markExternalSeek(resumeAt)
-                p.seekTo(resumeAt.coerceAtLeast(0L))
-                p.prepare()
-                p.play()
+                recoverPlaybackFailure(p, song)
             }
         }
-
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -200,7 +196,6 @@ object PlaybackController {
 
         (exo as? ExoPlayer)?.setAudioAttributes(audioAttributes(), false)
         applyMode(exo, _state.value.mode)
-        bufferWatchSongHasPlayed = false
         errorRetryCount = 0
         watchPosMs = -1L
         watchAtMs = 0L
@@ -291,7 +286,6 @@ object PlaybackController {
                     }
                     radioWasPlaying = playing
                 } else if (p != null && p.isPlaying) {
-                    bufferWatchSongHasPlayed = true
                     watchPositionJump(p)
                     // 时长只认播放器解析值，缺失时用当前曲目的元数据，绝不沿用上一首的时长。
                     val duration = p.duration.takeIf { d -> d != C.TIME_UNSET && d > 0L }
@@ -406,41 +400,33 @@ object PlaybackController {
         val limitMs = MusicLibrary.settings.value.bufferWaitSeconds * 1_000L
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
-            if (song.isAutoSource) {
-                if (switchAutoSourceOrNext(p, p.currentPosition)) {
-                    bufferWatchSongId = song.id
-                    bufferWatchStartMs = SystemClock.elapsedRealtime()
-                    bufferWatchFired = false
-                }
-                return
-            }
-            if (bufferWatchSongHasPlayed) {
-
-                invalidateCurrentCache(p)
-                markExternalSeek(p.currentPosition)
-                p.seekTo(p.currentPosition.coerceAtLeast(0L))
-            } else {
-                skipAfterBufferTimeout()
-            }
+            // 播放链接已经拿到，缓冲仍超过设定时长：这个音源拉不动数据，直接下一首。
+            skipAfterBufferTimeout()
         }
     }
 
-    /** 返回 true 表示已切换到下一个音源并重新开始等待；false 表示已跳到下一首。 */
-    private fun switchAutoSourceOrNext(p: Player, resumeAt: Long): Boolean {
-        val song = _state.value.song ?: return false
-        if (!song.isAutoSource) return false
-        val advanced = StreamApi.advanceAutoSource(song.id, currentBr)
-        invalidateCurrentCache(p)
-        markExternalSeek(resumeAt)
-        if (!advanced) {
-            skipAfterBufferTimeout()
-            return false
+    /**
+     * 播放失败后的处理：开启「播放失败时尝试更换音源」时按音源排序换源续播，
+     * 换不到（或该开关关闭）就切下一首。
+     */
+    private suspend fun recoverPlaybackFailure(p: Player, song: Song) {
+        val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
+        if (MusicLibrary.settings.value.fallbackSourceOnFailure) {
+            // 失败音源的半截缓存先丢掉，换源后重新拉，别把旧数据当成新音源。
+            invalidateCurrentCache(p)
+            if (StreamApi.fallbackPlaybackSource(song, currentBr)) {
+                bufferWatchSongId = song.id
+                bufferWatchStartMs = SystemClock.elapsedRealtime()
+                bufferWatchFired = false
+                markExternalSeek(resumeAt)
+                p.seekTo(resumeAt.coerceAtLeast(0L))
+                p.prepare()
+                p.play()
+                sync()
+                return
+            }
         }
-        p.seekTo(resumeAt.coerceAtLeast(0L))
-        p.prepare()
-        p.play()
-        sync()
-        return true
+        skipAfterBufferTimeout()
     }
 
     private fun skipAfterBufferTimeout() {
@@ -629,7 +615,6 @@ object PlaybackController {
         }
 
         p.volume = MusicLibrary.settings.value.volume
-        bufferWatchSongHasPlayed = false
         errorRetryCount = 0
         val item = MediaItem.Builder()
             .setMediaId("listenmoe:${station.key}")
@@ -702,7 +687,6 @@ object PlaybackController {
         val br = currentBr
         val p = player ?: return
         queue = songs
-        bufferWatchSongHasPlayed = false
         errorRetryCount = 0
         val items = songs.map { it.toMediaItem(br) }
         val duration = songs[index].durationMs
@@ -815,6 +799,14 @@ object PlaybackController {
         if (radioActive) return
         val p = player ?: return
         if (queue.isEmpty()) return
+        if (MusicLibrary.settings.value.nativePreviousSwitch) {
+            // 原生语义：播放未满 3 秒先回到本曲开头，超过 3 秒才切上一首。
+            p.seekToPrevious()
+            p.play()
+            sync()
+            return
+        }
+
         if (_state.value.mode == PlayMode.SHUFFLE) {
             p.seekToPreviousMediaItem()
             sync()
@@ -979,7 +971,6 @@ object PlaybackController {
         leaveRadio()
         queue = emptyList()
         MusicLibrary.clearSession()
-        bufferWatchSongHasPlayed = false
         errorRetryCount = 0
         p.clearMediaItems()
         p.stop()

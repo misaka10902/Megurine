@@ -51,9 +51,11 @@ object MusicLibrary {
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_AUTO_RESUME = "auto_resume"
     private const val KEY_AUDIO_FADE = "audio_fade"
+    private const val KEY_NATIVE_PREVIOUS = "native_previous_switch"
     private const val KEY_SHOW_LYRIC_ROMAN = "show_lyric_roman"
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
+    private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
     private const val KEY_LYRIC_OPTIMIZE = "lyric_optimize"
     private const val KEY_LYRIC_WORD_BY_WORD = "lyric_word_by_word"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
@@ -206,9 +208,11 @@ object MusicLibrary {
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
+        nativePreviousSwitch = prefs.getBoolean(KEY_NATIVE_PREVIOUS, false),
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
+        fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
         lyricOptimize = prefs.getBoolean(KEY_LYRIC_OPTIMIZE, false),
         lyricWordByWord = prefs.getBoolean(KEY_LYRIC_WORD_BY_WORD, true),
         downloadQuality = AudioQuality.entries.firstOrNull {
@@ -463,6 +467,11 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_AUDIO_FADE, enabled).apply()
     }
 
+    fun setNativePreviousSwitch(enabled: Boolean) {
+        _settings.value = _settings.value.copy(nativePreviousSwitch = enabled)
+        prefs.edit().putBoolean(KEY_NATIVE_PREVIOUS, enabled).apply()
+    }
+
     fun setShowLyricRoman(enabled: Boolean) {
         _settings.value = _settings.value.copy(showLyricRoman = enabled)
         prefs.edit().putBoolean(KEY_SHOW_LYRIC_ROMAN, enabled).apply()
@@ -478,6 +487,11 @@ object MusicLibrary {
     fun setShowSourceTags(show: Boolean) {
         _settings.value = _settings.value.copy(showSourceTags = show)
         prefs.edit().putBoolean(KEY_SHOW_SOURCE_TAGS, show).apply()
+    }
+
+    fun setFallbackSourceOnFailure(enabled: Boolean) {
+        _settings.value = _settings.value.copy(fallbackSourceOnFailure = enabled)
+        prefs.edit().putBoolean(KEY_FALLBACK_SOURCE, enabled).apply()
     }
 
     fun setLyricOptimize(enabled: Boolean) {
