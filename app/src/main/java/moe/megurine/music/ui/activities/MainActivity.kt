@@ -154,6 +154,7 @@ import moe.megurine.music.ui.components.CommentsSheet
 import moe.megurine.music.ui.components.AppTooltip
 import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.edgeFadeMask
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.GlassMenuOption
@@ -362,8 +363,23 @@ class MainActivity : ComponentActivity() {
         captureOpenIntent(intent)
         setContent {
             HyperTheme {
-
-                OobeHost {
+                val context = LocalContext.current
+                val notifLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { }
+                OobeHost(
+                    onEntered = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    },
+                ) {
                     HyperApp()
                 }
             }
@@ -852,19 +868,6 @@ fun HyperApp() {
                 jsonImportStatus = null
                 Toast.makeText(context, e.message ?: "导入失败", Toast.LENGTH_LONG).show()
             }
-        }
-    }
-
-    val notifLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -1428,7 +1431,8 @@ fun HyperApp() {
                                     top = trendTabTopPadding,
                                     bottom = trendTabBottomPadding,
                                 )
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .edgeFadeMask({ 1f }, width = 8.dp),
                             colors = GlassTabRowDefaults.primaryColors(),
                             
                             shadow = null,
