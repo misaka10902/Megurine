@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.R
 import moe.megurine.music.music.MusicLibrary
@@ -121,6 +123,7 @@ import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.TrendStore
 import moe.megurine.music.ui.utils.contentFraction
+import moe.megurine.music.ui.utils.responsiveColumnCount
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.animation.core.animateFloatAsState
@@ -239,30 +242,36 @@ fun ExploreScreen(
     val recommendRowState = rememberLazyListState()
 
     // 首页两个歌单栏目：推荐歌单从「官方」歌单池里随机抽 15 个，排行榜取网易云榜单。
+    var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var rankingBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     LaunchedEffect(Unit) {
         val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
             .getOrDefault(emptyList())
         if (boards.isNotEmpty()) {
+            boardPool = boards
             recommendBoards = boards.shuffled().take(BoardCardCount)
         }
         val ranking = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
         if (ranking.isNotEmpty()) rankingBoards = ranking
     }
     val recommendBoardRowState = rememberLazyListState()
-    val rankingBoardRowState = rememberLazyListState()
 
     fun refreshRecommend() {
         if (refreshing) return
 
         val snapshot = recommendPool
+        val boards = boardPool
         refreshing = true
         refreshScope.launch {
 
             delay(420)
             if (snapshot.isNotEmpty()) {
                 RecommendStore.ids.value = snapshot.shuffled().take(10).map { it.id }
+            }
+            // 歌单栏目跟歌曲推荐一起刷新：同一份歌单池重新抽 15 个。
+            if (boards.isNotEmpty()) {
+                recommendBoards = boards.shuffled().take(BoardCardCount)
             }
             refreshing = false
         }
@@ -307,6 +316,23 @@ fun ExploreScreen(
         val pinContent = LocalConfiguration.current.let {
             it.screenWidthDp > it.screenHeightDp
         } && !refreshing && pageScrollState.value > 0
+
+        // 排行榜列数：竖屏固定两列；横屏按这一行实际可用宽度在 3~6 列之间弹性取。
+        val landscape = LocalConfiguration.current.let {
+            it.screenWidthDp > it.screenHeightDp
+        }
+        val rankingColumns = if (!landscape) {
+            2
+        } else {
+            responsiveColumnCount(
+                availableWidth = (maxWidth - cardStart - cardEnd).coerceAtLeast(0.dp),
+                horizontalPadding = 0.dp,
+                minimumCellWidth = 140.dp,
+                spacing = 12.dp,
+                minimumColumns = 3,
+                maximumColumns = 6,
+            )
+        }
         PullToRefresh(
             isRefreshing = refreshing,
             onRefresh = { refreshRecommend() },
@@ -447,9 +473,9 @@ fun ExploreScreen(
                         endPadding = titleEnd,
                     )
 
-                    PlaylistBoardRow(
+                    RankingGrid(
                         boards = rankingBoards,
-                        state = rankingBoardRowState,
+                        columns = rankingColumns,
                         startPadding = cardStart,
                         endPadding = cardEnd,
                         onOpen = onOpenPlaylist,
@@ -572,7 +598,54 @@ private fun PlaylistBoardRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(boards, key = { it.id }) { item ->
-            PlaylistCard(item = item) { onOpen(item) }
+            PlaylistCard(
+                item = item,
+                titleSize = 14.sp,
+                modifier = Modifier
+                    .width(200.dp)
+                    .height(200.dp),
+            ) { onOpen(item) }
+        }
+    }
+}
+
+/**
+ * 排行榜：不做横向滑动，直接按列铺在首页里。
+ * 竖屏固定两列；横屏按可用宽度在 3~6 列之间弹性取列数。
+ */
+@Composable
+private fun RankingGrid(
+    boards: List<StreamApi.TrendItem>,
+    columns: Int,
+    startPadding: Dp,
+    endPadding: Dp,
+    onOpen: (StreamApi.TrendItem) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startPadding, end = endPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        boards.chunked(columns).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                row.forEach { item ->
+                    PlaylistCard(
+                        item = item,
+                        titleSize = 22.sp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f),
+                    ) { onOpen(item) }
+                }
+                // 最后一行不满时补空位，保证前面几张卡不会被拉宽。
+                repeat(columns - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -1038,6 +1111,7 @@ private fun RecommendCard(
 private fun PlaylistCard(
     item: StreamApi.TrendItem,
     modifier: Modifier = Modifier,
+    titleSize: TextUnit = 20.sp,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -1056,8 +1130,6 @@ private fun PlaylistCard(
     )
     Box(
         modifier = modifier
-            .width(200.dp)
-            .height(200.dp)
             .chipBounce(bounce)
             .squircleClip(20.dp)
             .clickable(
@@ -1122,26 +1194,16 @@ private fun PlaylistCard(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         ) {
             Text(
                 text = item.name,
                 color = Color.White,
-                fontSize = 20.sp,
+                fontSize = titleSize,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (item.trackCount > 0) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${item.trackCount} 首歌曲",
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
