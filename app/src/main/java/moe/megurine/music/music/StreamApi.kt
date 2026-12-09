@@ -1020,16 +1020,22 @@ private object NeteaseApi {
         return result
     }
 
-    suspend fun chartBoards(offset: Int = 0, limit: Int = 30): List<StreamApi.TrendItem> =
+    suspend fun chartBoards(
+        offset: Int = 0,
+        limit: Int = 30,
+        cat: String = "官方",
+    ): List<StreamApi.TrendItem> =
         withContext(Dispatchers.IO) {
+            // 每个分类各存一份：发现页 20 个分类互不覆盖，回到已看过的分类直接用缓存。
+            val cacheKey = if (cat == "官方") "recommend" else cat
             if (offset == 0) {
-                trendCache["recommend"]?.let { return@withContext it }
+                trendCache[cacheKey]?.let { return@withContext it }
             }
-            val disk = if (offset == 0) TrendStore.load("recommend") else emptyList()
+            val disk = if (offset == 0) TrendStore.load(cacheKey) else emptyList()
             val root = weapiPost(
                 "/weapi/playlist/list",
                 JSONObject()
-                    .put("cat", "官方")
+                    .put("cat", cat)
                     .put("order", "hot")
                     .put("limit", limit)
                     .put("offset", offset)
@@ -1043,10 +1049,10 @@ private object NeteaseApi {
                 parsed
             }
             if (offset == 0 && parsed.isNotEmpty()) {
-                trendCache["recommend"] = parsed
-                TrendStore.save("recommend", parsed)
+                trendCache[cacheKey] = parsed
+                TrendStore.save(cacheKey, parsed)
             } else if (offset == 0 && disk.isNotEmpty()) {
-                trendCache["recommend"] = disk
+                trendCache[cacheKey] = disk
             }
             result
         }
@@ -1922,8 +1928,11 @@ object StreamApi {
     suspend fun playlistFirstCover(playlistId: String): String =
         NeteaseApi.playlistFirstCover(playlistId)
 
-    suspend fun chartBoards(offset: Int = 0, limit: Int = 30): List<TrendItem> =
-        NeteaseApi.chartBoards(offset, limit)
+    suspend fun chartBoards(
+        offset: Int = 0,
+        limit: Int = 30,
+        cat: String = "官方",
+    ): List<TrendItem> = NeteaseApi.chartBoards(offset, limit, cat)
 
     suspend fun rankingBoards(): List<TrendItem> = NeteaseApi.rankingBoards()
 
