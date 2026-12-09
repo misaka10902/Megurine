@@ -143,7 +143,7 @@ internal fun HyperBottomBar(
     }
     val allItems = remember(tabIcons) {
         listOf(
-            GlassNavigationItem(icon = tabIcons[0], label = "探索".unbreakableLabel(), contentDescription = "探索"),
+            GlassNavigationItem(icon = tabIcons[0], label = "首页".unbreakableLabel(), contentDescription = "首页"),
             GlassNavigationItem(icon = tabIcons[1], label = "发现".unbreakableLabel(), contentDescription = "发现"),
             GlassNavigationItem(icon = tabIcons[2], label = "曲库".unbreakableLabel(), contentDescription = "曲库"),
             GlassNavigationItem(icon = tabIcons[3], label = "我的".unbreakableLabel(), contentDescription = "我的"),
