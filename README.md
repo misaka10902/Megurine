@@ -148,8 +148,8 @@
 - **音乐锁屏功能**<br>待小米官方推送该功能后适配。
 - 探索页、发现页重新设计 ✅已完成，正在优化流畅度
 - 接入 Lyrico 等插件实现更完善的歌词优化 ✅已接入 [LyricProvider](https://github.com/tomakino/LyricProvider)
+- 优化智能换源逻辑 ✅已完成
 - 为 MusicFree 音源提供自定义命名等功能
-- 优化智能换源逻辑
 - 评论区内容显示优化
 - 适配 HyperLyrics 等模块实现超级岛歌词
 
