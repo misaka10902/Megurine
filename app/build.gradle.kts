@@ -12,8 +12,8 @@ android {
         applicationId = "moe.megurine.music"
         minSdk = 33
         targetSdk = 37
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 62
-        versionName = (findProperty("appVersionName") as String?) ?: "2.0.1"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 46
+        versionName = (findProperty("appVersionName") as String?) ?: "2.0.2"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
