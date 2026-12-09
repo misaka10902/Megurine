@@ -1868,6 +1868,8 @@ object StreamApi {
 
     private suspend fun normalizePlaylistInput(platform: String, url: String): String =
         when (platform) {
+            // QQ 的 importMusicSheet 能自己解析链接，但 getMusicSheetInfo 只认数字歌单 ID
+            MusicFreePlatforms.QQ -> playlistIdFromUrl(url).ifBlank { url }
             MusicFreePlatforms.KUGOU -> resolveKugouSpecialId(url) ?: url
             MusicFreePlatforms.MIGU ->
                 Regex("""[?&]playlistId=(\d+)""").find(url)?.groupValues?.getOrNull(1)
@@ -1878,7 +1880,7 @@ object StreamApi {
 
     /** 各类分享链接里可用于 getMusicSheetInfo 的歌单 ID。 */
     private fun playlistIdFromUrl(url: String): String =
-        Regex("""[?&](?:id|playlistId|specialid)=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+        Regex("""[?&](?:id|pid|playlistId|specialid)=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
             .find(url)?.groupValues?.getOrNull(1)
             ?: Regex("""/(?:playlist|songlist|playlistDetail)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
                 .find(url)?.groupValues?.getOrNull(1)
@@ -1965,6 +1967,44 @@ object StreamApi {
     }
 
     /**
+     * 取一次音源的歌单详情：标题和封面都在返回的 sheetItem / playlist / info 里，
+     * 不能只看 importMusicSheet 的歌曲数组（那里没有歌单封面）。
+     */
+    private suspend fun playlistSheetInfo(
+        plugin: MusicFreePlugin,
+        url: String,
+        input: String,
+    ): JSONObject? {
+        val id = playlistIdFromUrl(url)
+        for (candidate in linkedSetOf(id, input).filter { it.isNotBlank() }.take(2)) {
+            val raw = withTimeoutOrNull(6_000) {
+                runCatching {
+                    MusicFreeRuntime.call(
+                        plugin.id,
+                        "getMusicSheetInfo",
+                        JSONObject().put("id", candidate),
+                        1,
+                    )
+                }.getOrNull()
+            } ?: continue
+            val obj = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            if (coverFromSheetJson(obj).isNotBlank() || titleFromSheetJson(raw).isNotBlank()) return obj
+        }
+        return null
+    }
+
+    /** 歌单封面：各家插件可能放在 sheetItem / playlist / info 下，键名也不统一。 */
+    private fun coverFromSheetJson(obj: JSONObject): String {
+        val keys = arrayOf("artwork", "coverImg", "cover", "pic", "imgurl", "imgUrl")
+        SourceApi.textOf(obj, *keys).takeIf { it.isNotBlank() }?.let { return it }
+        for (key in listOf("sheetItem", "playlist", "info")) {
+            val nested = obj.optJSONObject(key) ?: continue
+            SourceApi.textOf(nested, *keys).takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return ""
+    }
+
+    /**
      * 链接导入：只走 MusicFree 插件的 `importMusicSheet`，按域名选中对应厂商的已启用音源。
      * 条目直接由插件原始 JSON 转成固定音源歌曲（mf@平台@插件ID），不经过网易云匹配。
      */
@@ -1986,11 +2026,13 @@ object StreamApi {
             arr.optJSONObject(i)?.let { SourceApi.songFromItem(it, plugin, platform = platform) }
         }.distinctBy { it.id }
         if (songs.isEmpty()) throw IllegalStateException("歌单为空或获取失败")
-        ImportedPlaylist(
-            name = importedPlaylistTitle(plugin, platform, url, input).ifBlank { "添加歌单" },
-            songs = songs,
-            cover = songs.firstOrNull()?.cover.orEmpty(),
-        )
+        val sheetInfo = playlistSheetInfo(plugin, url, input)
+        val name = titleFromSheetJson(sheetInfo?.toString())
+            .ifBlank { importedPlaylistTitle(plugin, platform, url, input) }
+            .ifBlank { "添加歌单" }
+        val cover = sheetInfo?.let { coverFromSheetJson(it) }.orEmpty()
+            .ifBlank { songs.firstOrNull()?.cover.orEmpty() }
+        ImportedPlaylist(name = name, songs = songs, cover = cover)
     }
 
     /** 按音源顺序搜索，命中即止（猜你想听 / 电台兜底）。 */
