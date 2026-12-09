@@ -1,10 +1,10 @@
-/*
- * QRC（QQ 音乐逐字歌词）编解码：3DES 解密 + zlib 解压。
- * 取自 LyricProvider（Apache-2.0）的 qrckit 实现，仅改包名与可见性。
- * Copyright 2026 Proify, Tomakino
- * Licensed under the Apache License, Version 2.0
- * http://www.apache.org/licenses/LICENSE-2.0
- */
+
+
+
+
+
+
+
 
 package moe.megurine.music.music
 
@@ -62,7 +62,7 @@ internal object QrcCodec {
                 "040d0b00020b0e070f04000908010d0a030e0c030905070c05020a0f060801060106040b0b0d0d080c010304070a0e070a090f050600080f000e05020903020c0d01020f080d0408060a0f030b0701040a0c090503060e0b0500000e0c09070207020b01040e010709040c0a0e08020d000f060c0a090d000f0303050506080b").bytes()
     private val K = "!@#)(*$%123ZXC!@!@#)(NHL".toByteArray(Charsets.US_ASCII)
 
-    // S 盒 + P 置换合并成 8×64 查找表；每项已是 32 位 f 输出
+    
     private val SP = Array(8) { i ->
         IntArray(64) { x ->
             val s = SB[i * 64 + x]
@@ -75,7 +75,7 @@ internal object QrcCodec {
         }
     }
 
-    // IP 表：8 个输入字节 → 输出低/高 32 位（每项只含该字节的贡献）
+    
     private val IP_LO = Array(8) { bi ->
         IntArray(256) { v ->
             var x = 0
@@ -105,7 +105,7 @@ internal object QrcCodec {
         }
     }
 
-    // FP 表：8 个输入字节（r 的低 4 字节 + l 的低 4 字节）→ 输出低/高 32 位
+    
     private val FP_LO = Array(8) { bi ->
         IntArray(256) { v ->
             var x = 0

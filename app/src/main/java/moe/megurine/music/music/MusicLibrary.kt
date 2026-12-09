@@ -600,10 +600,10 @@ object MusicLibrary {
         prefs.edit().putString(KEY_SCAN_FOLDERS, normalized.joinToString("\n")).apply()
     }
 
-    /**
-     * 旧设置项「音频焦点」与现在这项语义相反（开 = 申请焦点、被别的应用抢占就暂停），
-     * 迁移时取反；从未改动过（两个键都不存在）则用新默认值「关」。
-     */
+    
+
+
+
     private fun readAllowPlayWithOthers(): Boolean = when {
         prefs.contains(KEY_ALLOW_PLAY_WITH_OTHERS) ->
             prefs.getBoolean(KEY_ALLOW_PLAY_WITH_OTHERS, false)
@@ -685,7 +685,7 @@ object MusicLibrary {
         }
     }
 
-    /** 收藏 / 本地歌单里的歌曲重新匹配到新音源后，原地替换条目（保持顺序与归属）。 */
+    
     fun updateSongSource(oldId: String, song: Song) {
         val replace: (Song) -> Song = { old -> if (old.id == oldId) song else old }
 
@@ -1037,12 +1037,12 @@ internal fun songFromJson(o: JSONObject): Song {
     val artistsArr = o.optJSONArray("artists")
     val rawArtists = if (artistsArr == null) emptyList() else
         (0 until artistsArr.length()).mapNotNull { artistsArr.optString(it).ifBlank { null } }
-    // 旧数据把「A&B」存成一位歌手：读回来统一拆开，已入库的歌曲也按多位歌手显示。
+    
     val artists = rawArtists.flatMap { SongMatch.splitArtists(it) }.distinct()
     val artistIdsArr = o.optJSONArray("artistIds")
     val rawIds = if (artistIdsArr == null) emptyList() else
         (0 until artistIdsArr.length()).mapNotNull { artistIdsArr.optString(it).ifBlank { null } }
-    // 歌手个数被拆分改变后，平台 ID 无法再逐位对应，一律走名称解析，避免点到错的歌手。
+    
     val artistIds = if (artists.size == rawArtists.size) rawIds else emptyList()
     return Song(
         id = o.optString("id"),

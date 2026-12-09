@@ -28,7 +28,7 @@ object Downloader {
         val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
         var code = HttpClient.downloadTo(info.url, tempFile, 15_000, 30_000, headers)
         if (code !in 200..299) {
-            // 插件返回的是带时效的签名地址，缓存里那条可能已过期，强制重取一次
+            
             tempFile.delete()
             val fresh = StreamApi.resolveStream(song, br, force = true)
             if (fresh != null) {

@@ -140,7 +140,7 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
-/** 推荐歌单栏目展示的卡片数量。 */
+
 private const val BoardCardCount = 15
 
 private val GenreKeywords = listOf(
@@ -204,8 +204,8 @@ fun ExploreScreen(
         }
         val seeds = localPool.take(12)
         val extra = LinkedHashMap<String, Song>()
-        // 推荐全部来自已启用音源：按种子歌曲的歌手、流派关键词各搜一轮，
-        // 不再经由网易云官方接口补歌。
+        
+        
         seeds.mapNotNull { it.artists.firstOrNull()?.trim()?.takeIf { n -> n.isNotBlank() } }
             .distinct()
             .take(3)
@@ -240,12 +240,12 @@ fun ExploreScreen(
 
     val recommendRowState = rememberLazyListState()
 
-    // 首页两个歌单栏目：推荐歌单从「官方」歌单池里随机抽 15 个，排行榜取网易云榜单。
+    
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var rankingBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     LaunchedEffect(Unit) {
-        // 两个栏目各拉各的数据：串行等前者返回，只会让首页一直空着。
+        
         launch {
             val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
                 .getOrDefault(emptyList())
@@ -273,7 +273,7 @@ fun ExploreScreen(
             if (snapshot.isNotEmpty()) {
                 RecommendStore.ids.value = snapshot.shuffled().take(10).map { it.id }
             }
-            // 歌单栏目跟歌曲推荐一起刷新：同一份歌单池重新抽 15 个。
+            
             if (boards.isNotEmpty()) {
                 recommendBoards = boards.shuffled().take(BoardCardCount)
             }
@@ -323,7 +323,7 @@ fun ExploreScreen(
             pageScrollState.firstVisibleItemIndex > 0 || pageScrollState.firstVisibleItemScrollOffset > 0
             )
 
-        // 排行榜列数：竖屏固定两列；横屏按这一行实际可用宽度在 3~6 列之间弹性取。
+        
         val landscape = LocalConfiguration.current.let {
             it.screenWidthDp > it.screenHeightDp
         }
@@ -354,8 +354,8 @@ fun ExploreScreen(
                 fontWeight = FontWeight.Medium,
             ),
         ) {
-            // 首页内容按需组合：排行榜有几十张带模糊渐变的卡片，
-            // 一次性全部组合并解码封面，就是切到首页那一下卡顿的根源。
+            
+            
             LazyColumn(
                 state = pageScrollState,
                 modifier = Modifier
@@ -624,11 +624,11 @@ private fun PlaylistBoardRow(
     }
 }
 
-/**
- * 排行榜的一行：由外层 LazyColumn 逐行按需组合，
- * 离屏的行根本不会进组合，也不会去解码封面。
- * 竖屏固定两列；横屏按可用宽度在 3~6 列之间弹性取列数。
- */
+
+
+
+
+
 @Composable
 private fun RankingRow(
     row: List<StreamApi.TrendItem>,
@@ -653,7 +653,7 @@ private fun RankingRow(
                     .aspectRatio(1f),
             ) { onOpen(item) }
         }
-        // 最后一行不满时补空位，保证前面几张卡不会被拉宽。
+        
         repeat(columns - row.size) {
             Spacer(Modifier.weight(1f))
         }
@@ -892,7 +892,7 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
-            // 与歌手页 AlbumGridCell 同一条链路（sizedCover + 网易云 https 缩略），尺寸按 48dp 行收敛
+            
             url = StreamApi.sizedCover(album.cover, CoverSize.SMALL.request).ifBlank { null },
             modifier = Modifier.size(48.dp),
             corner = 12.dp,
@@ -1113,10 +1113,10 @@ private fun RecommendCard(
     }
 }
 
-/**
- * 歌单卡片：与「猜你想听」歌曲卡片同一套视觉（同宽 200dp、同样的玻璃模糊渐变、
- * 标题压在底部渐变上），只是整体收成正方形。
- */
+
+
+
+
 @Composable
 private fun PlaylistCard(
     item: StreamApi.TrendItem,

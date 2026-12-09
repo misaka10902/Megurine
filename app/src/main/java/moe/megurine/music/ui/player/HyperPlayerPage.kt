@@ -264,7 +264,7 @@ fun HyperPlayerPageContent(
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
     val lyricOptimize = settings.lyricOptimize
     val lyricWordByWord = settings.lyricWordByWord
-    // lyricId + 歌词优化开关一起进 key：换源或切换歌词来源后都必须重新取词
+    
     val lyricKey = lyricSong?.let { "${it.id}@${it.lyricId}@$lyricOptimize@$lyricWordByWord" }.orEmpty()
     val cachedLyrics = remember(lyricKey, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
@@ -277,7 +277,7 @@ fun HyperPlayerPageContent(
 
     val loadedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     val loadedSongKey = remember { mutableStateOf("") }
-    // 切歌等待本地/云端歌词时保留上一首，交给 AnimatedContent 做衔接（与 Melox retained document 同款）。
+    
     val retainedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
 
     val lyricFetching = remember { mutableStateOf(false) }
@@ -1799,7 +1799,7 @@ private fun PlayerTransport(
             enter = chromeEnterTop,
             exit = chromeExitTop,
         ) {
-            // 时长取播放器解析出的真实值，元数据里的时长只作兜底。
+            
             val progressDurationMs = if (radioMode) {
                 radioSong?.durationMs ?: 0L
             } else {
@@ -1810,8 +1810,8 @@ private fun PlayerTransport(
                     if (lyricsActionsInFlow && showLyricsActions) lyricsActions()
                     if (showLyricsActions) Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
                 }
-                // 位置与 seek 都包成稳定的 lambda：进度条只在绘制期读位置，
-                // 播放器每 400ms 的采样就不会把内部拖动状态重组掉。
+                
+                
                 val progressPosition = remember(radioMode) {
                     { if (radioMode) radioPosition else state.positionMs }
                 }
@@ -1968,7 +1968,7 @@ private fun PlayerTransport(
                             )
                             val playingSong = state.playback.song
                             if (playingSong != null) {
-                                // 任何来源（含本地/云端）点进去都是同一个「播放设置」面板，不再弹「选择音源」
+                                
                                 PageIconButton(
                                     imageVector = MiuixIcons.Symbol.Audio.toImageVector(SymbolWeights.Demibold),
                                     description = "播放设置",
@@ -2384,10 +2384,10 @@ private fun PageIconButton(
     }
 }
 
-// 进度条：交互与位置推导照抄 Melox 的 PlayerProgress（关闭交叉淡化后的正常路径）。
-// 位置以 lambda 传入、只在绘制期读取，播放器采样不触发重组；
-// 按下时记住锚点位置，拖动按「锚点 + 手指水平位移」换算，松手才提交一次 seek，
-// 所以采样回跳、切歌后的旧时长都不会把指针拉走或拉不到头。
+
+
+
+
 private val PlayerProgressIdleHeight = 4.5.dp
 private val PlayerProgressPressedHeight = 9.5.dp
 private val PlayerProgressTouchHeight = 28.dp
@@ -2437,7 +2437,7 @@ private fun HyperProgressBar(
     val trackColor = PageTextPrimary.copy(alpha = 0.19f)
     val fallbackColor = PageTextPrimary.copy(alpha = 0.82f)
 
-    // 显示位置只在绘制期读取：拖动中是手势目标值，其余时间就是播放器采样的真实位置。
+    
     val displayedPosition = remember(currentPositionMs, safeDuration) {
         { if (isSeeking) seekPositionMs else currentPositionMs().coerceIn(0L, safeDuration) }
     }

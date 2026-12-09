@@ -132,8 +132,8 @@ fun OobeHost(
             Modifier
                 .clearAndSetSemantics { hideFromAccessibility() }
                 .drawWithContent {
-                    // Melox 在 settingsLoaded 后录制首帧；本项目主界面数据异步加载，
-                    // 启动时录制必然是初始空状态，因此收敛为点击「继续」那一刻录制当前画面。
+                    
+                    
                     if (captureArmed && preparedFrame == null) {
                         startupFrame.record { this@drawWithContent.drawContent() }
                         if (this.size.toIntSize() == size && size.width > 0 && size.height > 0) {
@@ -181,7 +181,7 @@ private fun WelcomeNavigation(
         onDispose { launchBackOwner.navigationEventDispatcher.dispose() }
     }
 
-    // 录制完成后才真正前进，保证展开转场始终有画面可画。
+    
     LaunchedEffect(preparedFrame, pendingEnter) {
         if (!pendingEnter || preparedFrame == null) return@LaunchedEffect
         if (backStack.lastOrNull() != LaunchRoute.Welcome) return@LaunchedEffect

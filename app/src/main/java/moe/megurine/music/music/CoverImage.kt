@@ -43,9 +43,9 @@ object CoverLoader {
 
     private const val DISK_MAX_BYTES = 128L * 1024 * 1024
 
-    // 普通封面与「正在展示」的封面各自有一份预算，谁都不能无限吃内存：
-    // pinned 之前是无上限的 HashMap，首页几十张歌单/榜单封面会把它撑到上百 MB，
-    // 每个 tab 都往里面塞图，最后只能靠 GC 频繁回收，切 tab 就整机卡。
+    
+    
+    
     private val memory = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             value.width * value.height * 4
@@ -60,9 +60,9 @@ object CoverLoader {
 
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    // 解码是纯 CPU 活：不留并发上限时，滚动一屏十几张封面会同时开解，
-    // CPU 被吃满的同时还会顶出一波内存尖峰，表现就是列表一滚就掉帧。
-    // 三条通道够填满一屏，又不会压垮主线程所在的核。
+    
+    
+    
     private val decodeSlots = Semaphore(3)
 
     private suspend fun decodeLimited(bytes: ByteArray, maxSize: Int): ImageBitmap? {
@@ -122,8 +122,8 @@ object CoverLoader {
     }
 
     fun trimMemory() {
-        // 系统 TRIM 回收时两份预算都要让出来：pinned 里是各页面正在展示的封面，
-        // 只清普通缓存等于没释放，回收不了内存就会一直卡在临界点上。
+        
+        
         memory.evictAll()
         pinnedCache.evictAll()
     }
@@ -177,8 +177,8 @@ object CoverLoader {
         var image = bytes?.let { decodeLimited(it, maxSize) }
 
         if (image == null) {
-            // 音源封面带的是脚本自己的 imageView/thumbnail 参数，个别 CDN 节点会返回空图；
-            // 退回官方 param 形式再取一次，避免整条来源的封面全部空白。
+            
+            
             val fallback = StreamApi.plainCoverFallback(url, maxSize)
             if (fallback.isNotBlank() && fallback != url) {
                 bytes = HttpClient.imageBytes(fallback, headers)
@@ -217,8 +217,8 @@ object CoverLoader {
         java.io.File(moe.megurine.music.HyperApp.instance.cacheDir, AppCache.COVER_DIR)
             .apply { if (!exists()) mkdirs() }
 
-    // 每次下载完都扫一遍缓存目录（listFiles + 排序 + 求和）会把 IO 线程占死，
-    // 滚动时连续取图会被自己拖慢；半分钟内做一次就够。
+    
+    
     private val lastPruneAt = java.util.concurrent.atomic.AtomicLong(0L)
 
     private fun pruneDisk() {
@@ -283,8 +283,8 @@ fun NetCover(
     contentDescription: String? = null,
     maxSize: Int = CoverSize.MEDIUM.decode,
     pinned: Boolean = false,
-    // 长列表/分页场景的按需加载开关：为 false 时只占位、不解码。
-    // 例如发现页在 20 个分类之间滑动时，只有真正要去的那一页才允许取图。
+    
+    
     active: Boolean = true,
 ) {
 

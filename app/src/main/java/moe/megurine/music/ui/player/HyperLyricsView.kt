@@ -617,7 +617,7 @@ private fun LyricRow(
         secondaryLayout?.size?.height?.toFloat()
             ?: with(density) { translationLineHeight.toPx() }
         ) + secondaryGapPx
-    // Melox 同款：模糊/透明图层带外扩，文字按完整高度绘制时不会被图层边界裁出硬边。
+    
     val rowLayerOutsets = LayerOutsets(
         left = glyphOutset + blurOutset,
         top = glyphOutset + blurOutset,
@@ -720,7 +720,7 @@ private fun LyricRow(
                         .animatedTextAlignment(secondaryLayout, alignFraction)
                         .graphicsLayer {
                             this.alpha = secondaryOpacity
-                            // 高度仍在收放时文字按完整高度绘制，扩展 alpha 图层边界去掉硬切边。
+                            
                             outsets = LayerOutsets(
                                 left = 0.dp,
                                 top = 0.dp,
@@ -751,7 +751,7 @@ private fun LyricRow(
 
 private const val LyricFloatMaxOffsetPx = 4f
 
-/** 与 Melox 同款：按字号估算字形的最大绘制外扩，避免模糊/透明图层按布局高度裁掉字。 */
+
 private fun lyricGlyphOutsetPx(textHeightPx: Float): Float =
     maxOf(
         textHeightPx * 0.72f,

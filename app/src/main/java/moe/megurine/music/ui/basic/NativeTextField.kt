@@ -39,7 +39,7 @@ class NativeTextFieldHandle {
 
     internal var focusedFlag by mutableStateOf(false)
 
-    /** 每次主动收键盘都自增，让上一次 autofocus 排队中的 post 不再把键盘弹回来。 */
+    
     private var imeGeneration = 0
 
     val isFocused: Boolean get() = focusedFlag
