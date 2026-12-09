@@ -154,7 +154,7 @@ fun SettingsScreen(
                         DropdownEntry(
                             items = listOf(
                                 DropdownItem(
-                                    text = "探索",
+                                    text = "首页",
                                     selected = homeTab == 0,
                                     onClick = { MusicLibrary.setDefaultHomeTab(0) },
                                 ),

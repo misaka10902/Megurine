@@ -36,7 +36,7 @@ internal fun HyperNavigationRail(
 
     val tabs = remember {
         listOf(
-            MiuixIcons.Symbol.Recording.toImageVector() to "探索",
+            MiuixIcons.Symbol.Recording.toImageVector() to "首页",
             MiuixIcons.Symbol.XiaomiOneFingerLink.toImageVector() to "发现",
             MiuixIcons.Symbol.MultiSplitScreen.toImageVector() to "曲库",
             MiuixIcons.Symbol.ContactsCircle.toImageVector() to "我的",
