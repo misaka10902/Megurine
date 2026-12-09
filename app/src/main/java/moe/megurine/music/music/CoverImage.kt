@@ -42,19 +42,25 @@ object CoverLoader {
 
     private const val DISK_MAX_BYTES = 128L * 1024 * 1024
 
-    private val memory = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
+    // 普通封面与「正在展示」的封面各自有一份预算，谁都不能无限吃内存：
+    // pinned 之前是无上限的 HashMap，首页几十张歌单/榜单封面会把它撑到上百 MB，
+    // 每个 tab 都往里面塞图，最后只能靠 GC 频繁回收，切 tab 就整机卡。
+    private val memory = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             value.width * value.height * 4
     }
 
-    private val pinnedCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val pinnedCache = object : LruCache<String, ImageBitmap>(40 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            value.width * value.height * 4
+    }
 
     private val resolved = ConcurrentHashMap<String, String>()
 
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
-        if (pinned) pinnedCache[key(url, maxSize)] else memory.get(key(url, maxSize))
+        if (pinned) pinnedCache.get(key(url, maxSize)) else memory.get(key(url, maxSize))
 
     fun peekResolved(picId: String, size: Int, source: String = "netease"): String? =
         resolved["$source@$picId@$size"]
@@ -62,14 +68,14 @@ object CoverLoader {
     suspend fun load(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? {
         if (url.isBlank()) return null
         val k = key(url, maxSize)
-        if (pinned) pinnedCache[k]?.let { return it }
+        if (pinned) pinnedCache.get(k)?.let { return it }
         memory.get(k)?.let { return it }
         return withContext(Dispatchers.IO) {
             if (locks.size > 1024) locks.clear()
             val mutex = locks.computeIfAbsent(k) { Mutex() }
             mutex.withLock {
 
-                if (pinned) pinnedCache[k]?.let { return@withLock it }
+                if (pinned) pinnedCache.get(k)?.let { return@withLock it }
                 memory.get(k)?.let { return@withLock it }
 
                 val image = readDisk(canonical(url), maxSize) ?: run {
@@ -77,7 +83,7 @@ object CoverLoader {
                     download(target, canonical(url), maxSize)
                 }
                 image?.also {
-                    if (pinned) pinnedCache[k] = it else memory.put(k, it)
+                    if (pinned) pinnedCache.put(k, it) else memory.put(k, it)
                 }
             }
         }
@@ -87,12 +93,12 @@ object CoverLoader {
         load(url, maxSize, pinned = true)
 
     fun clearPinned() {
-        pinnedCache.clear()
+        pinnedCache.evictAll()
     }
 
     fun clearMemory() {
         memory.evictAll()
-        pinnedCache.clear()
+        pinnedCache.evictAll()
         resolved.clear()
     }
 
@@ -101,7 +107,10 @@ object CoverLoader {
     }
 
     fun trimMemory() {
+        // 系统 TRIM 回收时两份预算都要让出来：pinned 里是各页面正在展示的封面，
+        // 只清普通缓存等于没释放，回收不了内存就会一直卡在临界点上。
         memory.evictAll()
+        pinnedCache.evictAll()
     }
 
     fun trimResolved() {
