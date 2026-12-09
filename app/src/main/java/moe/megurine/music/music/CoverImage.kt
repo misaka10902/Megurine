@@ -260,6 +260,9 @@ fun NetCover(
     contentDescription: String? = null,
     maxSize: Int = CoverSize.MEDIUM.decode,
     pinned: Boolean = false,
+    // 长列表/分页场景的按需加载开关：为 false 时只占位、不解码。
+    // 例如发现页在 20 个分类之间滑动时，只有真正要去的那一页才允许取图。
+    active: Boolean = true,
 ) {
 
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
@@ -270,7 +273,8 @@ fun NetCover(
     var image by remember(url, maxSize, pinned) { mutableStateOf(cachedInitial) }
     val fadeFromCache = cachedInitial != null
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
-    LaunchedEffect(url, maxSize, pinned) {
+    LaunchedEffect(url, maxSize, pinned, active) {
+        if (!active) return@LaunchedEffect
         if (image != null || url == null) return@LaunchedEffect
 
         repeat(2) { attempt ->

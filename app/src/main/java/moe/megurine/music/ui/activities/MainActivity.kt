@@ -467,13 +467,7 @@ fun HyperApp() {
             navJob.value = scope.launch {
                 val myJob = coroutineContext.job
                 try {
-                    // 相邻页用弹簧动画（能看到内容平移），跨页直接落位：
-                    // 让动画滚过中间页会把无关页的列表、玻璃层一起带上，白烧两帧以上的绘制。
-                    if (kotlin.math.abs(index - pagerState.currentPage) > 1) {
-                        pagerState.scrollToPage(index)
-                    } else {
-                        pagerState.springAnimateToPage(index)
-                    }
+                    pagerState.springAnimateToPage(index)
                 } finally {
                     if (navJob.value == myJob) {
                         isNavigating.value = false
@@ -1498,9 +1492,7 @@ fun HyperApp() {
 
                             flingBehavior = pagerFlingBehavior,
 
-                            // 只保活当前页与左右各一页：四页全部常驻会让每页的玻璃 backdrop、
-                            // 榜单列表、曲库列表同时参与组合与绘制，切 tab 时整机都被拖慢。
-                            beyondViewportPageCount = 1,
+                            beyondViewportPageCount = 3,
                             userScrollEnabled = !selectionActive,
                         ) { tab ->
 
