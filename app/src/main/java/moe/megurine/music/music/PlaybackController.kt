@@ -726,12 +726,11 @@ object PlaybackController {
 
     fun play() {
         val p = player ?: return
-        duckJob?.cancel()
-        duckJob = null
-        duckActive = false
         if (p.playbackState == Player.STATE_IDLE) p.prepare()
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
+        duckJob?.cancel()
+        duckActive = false
         uiPausePending = false
         sync()
         if (!MusicLibrary.settings.value.audioFade) {
@@ -752,11 +751,10 @@ object PlaybackController {
 
     fun pause() {
         val p = player ?: return
-        duckJob?.cancel()
-        duckJob = null
-        duckActive = false
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
+        duckJob?.cancel()
+        duckActive = false
 
         uiPausePending = true
         sync()
@@ -778,6 +776,7 @@ object PlaybackController {
         }
     }
 
+    /** 临时焦点（导航/通知）期间降低音量，不暂停播放，对齐 Melox 的 duck。 */
     fun duckVolume() {
         val p = player ?: return
         if (duckActive) return
@@ -795,6 +794,7 @@ object PlaybackController {
         }
     }
 
+    /** 临时焦点退出后恢复音量，对齐 Melox 的 unduck。 */
     fun unduckVolume() {
         if (!duckActive) return
         duckActive = false

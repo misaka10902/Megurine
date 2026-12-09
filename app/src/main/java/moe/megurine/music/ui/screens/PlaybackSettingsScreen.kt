@@ -1,16 +1,12 @@
 package moe.megurine.music.ui.screens
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import moe.megurine.music.ui.components.EqualizerPickerSheet
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -29,13 +25,12 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 fun PlaybackSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
+    onOpenEqualizer: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val musicSettings by MusicLibrary.settings.collectAsState()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
-
-    var showEqualizerSheet by remember { mutableStateOf(false) }
 
     DetailPage(
         title = "播放与音频",
@@ -93,20 +88,20 @@ fun PlaybackSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                     SwitchPreference(
+                        title = "原生切换机制",
+                        summary = "歌曲播放超过3秒时，点击上一首将从头播放该歌曲，否则切换到上一首",
+                        checked = musicSettings.nativePreviousSwitch,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setNativePreviousSwitch(it)
+                        },
+                    )
+                    SwitchPreference(
                         title = "启动应用时恢复播放",
                         checked = musicSettings.autoResume,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setAutoResume(it)
-                        },
-                    )
-                    SwitchPreference(
-                        title = "原生切换机制",
-                        summary = "歌曲播放未超过3秒时，点击上一首将从头播放该歌曲",
-                        checked = musicSettings.nativePreviousSwitch,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setNativePreviousSwitch(it)
                         },
                     )
                     SwitchPreference(
@@ -122,7 +117,7 @@ fun PlaybackSettingsScreen(
                 SettingsSection(title = "音频输出") {
                     ArrowPreference(
                         title = "均衡器",
-                        onClick = { showEqualizerSheet = true },
+                        onClick = onOpenEqualizer,
                     )
                     SwitchPreference(
                         title = "高精度输出",
@@ -154,9 +149,4 @@ fun PlaybackSettingsScreen(
             }
         }
     }
-
-    EqualizerPickerSheet(
-        visible = showEqualizerSheet,
-        onDismiss = { showEqualizerSheet = false },
-    )
 }

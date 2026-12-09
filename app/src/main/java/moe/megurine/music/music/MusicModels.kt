@@ -125,6 +125,8 @@ data class MusicSettings(
     val titleCentered: Boolean = true,
     val showLyricsTranslation: Boolean = true,
     val showLyricRoman: Boolean = false,
+    // "replace" = 罗马音/粤语拼音替代翻译行；"parallel" = 并行显示在原文行上方
+    val lyricRomanMode: String = "replace",
 
     val playBarLyrics: Boolean = false,
     val playBarLyricsTranslation: Boolean = false,
@@ -137,6 +139,8 @@ data class MusicSettings(
     val predictiveBack: Boolean = false,
 
     val volumeBalance: Boolean = false,
+
+    val equalizerGains: List<Float> = List(EQUALIZER_BAND_COUNT) { 0f },
 
     
     val allowPlayWithOthers: Boolean = false,
@@ -183,6 +187,10 @@ data class MusicSettings(
         )
         val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
         const val DEFAULT_BUFFER_WAIT_SECONDS = 15
+
+        const val EQUALIZER_BAND_COUNT = 10
+        const val EQUALIZER_GAIN_LIMIT = 6f
+        const val EQUALIZER_GAIN_STEP = 0.5f
 
         val BUFFER_WAIT_OPTIONS = listOf(5, 10, 15, 20, 25, 30)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)
