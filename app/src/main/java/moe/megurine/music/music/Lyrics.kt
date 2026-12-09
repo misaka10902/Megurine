@@ -73,6 +73,38 @@ private fun parseLrc(raw: String?): Map<Long, String> {
     return result
 }
 
+/**
+ * 译文/罗马音按时间查表。
+ *
+ * 不同来源的时间轴精度不一样（QQ 的译文按 10ms 取整，与 QRC 主歌词会差几毫秒），
+ * 精确匹配会让大部分行取不到译文，所以按最近时间取，并限制在 [window] 毫秒内，
+ * 避免把相邻行的译文错配过来。
+ */
+private class LyricIndex(map: Map<Long, String>) {
+    private val times = map.keys.toLongArray().also { it.sort() }
+    private val values = map
+
+    fun at(time: Long, window: Long = 300L): String {
+        if (times.isEmpty()) return ""
+        values[time]?.let { return it }
+        var low = 0
+        var high = times.lastIndex
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (times[mid] < time) low = mid + 1 else high = mid - 1
+        }
+        val after = times.getOrNull(low)
+        val before = times.getOrNull(low - 1)
+        val nearest = when {
+            after == null -> before
+            before == null -> after
+            time - before <= after - time -> before
+            else -> after
+        } ?: return ""
+        return if (kotlin.math.abs(nearest - time) <= window) values[nearest].orEmpty() else ""
+    }
+}
+
 /** 行内逐字时间轴：`start` 是该字开始时间，`trailing` 标记字后是否跟着空格。 */
 private data class WordMark(val start: Long, val text: String, val trailing: Boolean)
 
@@ -173,8 +205,8 @@ fun buildLyrics(
     }
     val main = parseLrcLines(raw)
     if (main.isEmpty()) return emptyList()
-    val trans = parseLrc(translationRaw)
-    val roman = parseLrc(romanRaw)
+    val trans = LyricIndex(parseLrc(translationRaw))
+    val roman = LyricIndex(parseLrc(romanRaw))
 
     val byTime = LinkedHashMap<Long, MutableList<RawLrcLine>>()
     main.forEach { line -> byTime.getOrPut(line.time) { ArrayList() } += line }
@@ -187,7 +219,7 @@ fun buildLyrics(
             .filter { it.isNotBlank() && it != original }
             .distinct()
             .joinToString(" ")
-        val text = trans[time]?.takeIf { it.isNotBlank() } ?: inline
+        val text = trans.at(time).takeIf { it.isNotBlank() } ?: inline
         val nextTime = sorted.getOrNull(index + 1)?.key
         val lineEnd = nextTime?.takeIf { it > time } ?: (time + LRC_FALLBACK_LINE_MS)
         val marks = list.firstOrNull { it.marks.isNotEmpty() }?.marks.orEmpty()
@@ -197,7 +229,7 @@ fun buildLyrics(
             val end = if (wordIndex == marks.lastIndex) lineEnd else (next ?: lineEnd)
             LyricWord(start, end.coerceAtLeast(start + 1L), mark.text, mark.trailing)
         }
-        LyricLine(time, original, text, roman[time].orEmpty(), words)
+        LyricLine(time, original, text, roman.at(time), words)
     }
     return if (dropEmptyLines) {
         lines.filter { it.text.isNotBlank() || it.translation.isNotBlank() }

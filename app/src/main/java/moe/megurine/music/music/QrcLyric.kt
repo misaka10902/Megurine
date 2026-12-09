@@ -92,6 +92,15 @@ internal object QrcLyric {
         }
     }
 
+    /**
+     * 某个歌词块统一成普通 LRC：QRC 转成行级时间，本身就是 LRC 的原样返回
+     * （QQ 的译文块 contentts 是明文 LRC，并不是密文）。
+     */
+    fun toLrc(raw: String): String {
+        val lines = parse(raw)
+        return if (lines.isNotEmpty()) plainLrc(lines) else raw.trim()
+    }
+
     private fun stamp(ms: Long): String {
         val value = ms.coerceAtLeast(0L)
         val minute = value / 60_000L
