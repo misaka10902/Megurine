@@ -600,7 +600,7 @@ private fun PlaylistBoardRow(
         items(boards, key = { it.id }) { item ->
             PlaylistCard(
                 item = item,
-                titleSize = 14.sp,
+                titleSize = 18.sp,
                 modifier = Modifier
                     .width(200.dp)
                     .height(200.dp),
@@ -635,7 +635,7 @@ private fun RankingGrid(
                 row.forEach { item ->
                     PlaylistCard(
                         item = item,
-                        titleSize = 22.sp,
+                        titleSize = 20.sp,
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f),
