@@ -535,6 +535,7 @@ fun HyperLyricsView(
                         wordPosition = { wordClock.floatValue },
                         onSeek = { time ->
                             isUserBrowsing = false
+                            wordClock.floatValue = time.toFloat()
                             onSeek(time)
                         },
                         onDismiss = onDismiss,

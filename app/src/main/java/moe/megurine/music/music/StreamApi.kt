@@ -782,16 +782,11 @@ private object NeteaseApi {
         withContext(Dispatchers.IO) {
             val name = foldNumerals(SongMatch.normalize(albumName))
             if (name.isEmpty()) return@withContext null
-            val artist = SongMatch.normalize(artistName)
-            val cacheKey = name + "@" + artist
+            val cacheKey = name
             albumIdCache[cacheKey]?.let { return@withContext it }
             
             
-            val keyword = if (artistName.isBlank()) {
-                albumName.trim()
-            } else {
-                "${artistName.trim()} ${albumName.trim()}"
-            }
+            val keyword = albumName.trim()
             val raw = officialSearchRaw(10, keyword, 0, 30) ?: return@withContext null
             val id = runCatching {
                 val arr = JSONObject(raw).optJSONObject("result")?.optJSONArray("albums")
@@ -801,7 +796,6 @@ private object NeteaseApi {
                     val candidateId = a.optString("id").ifBlank { continue }
                     val candidate = foldNumerals(SongMatch.normalize(a.optString("name")))
                     if (candidate != name) continue
-                    if (artist.isNotEmpty() && albumArtists(a).none { it == artist }) continue
                     return@runCatching candidateId
                 }
                 null
@@ -1068,22 +1062,6 @@ private object NeteaseApi {
     
     
     
-
-    private fun albumArtists(a: JSONObject): List<String> {
-        val out = ArrayList<String>()
-        a.optJSONObject("artist")?.optString("name")?.let {
-            if (it.isNotBlank()) out += SongMatch.normalize(it)
-        }
-        val artists = a.optJSONArray("artists")
-        if (artists != null) {
-            for (k in 0 until artists.length()) {
-                artists.optJSONObject(k)?.optString("name")?.let {
-                    if (it.isNotBlank()) out += SongMatch.normalize(it)
-                }
-            }
-        }
-        return out
-    }
 
     private fun albumArtistText(a: JSONObject): String {
         val single = a.optJSONObject("artist")?.optString("name").orEmpty()
