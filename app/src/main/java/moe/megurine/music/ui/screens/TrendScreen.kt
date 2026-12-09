@@ -165,9 +165,7 @@ fun TrendScreen(
         val target = selectedTab.coerceIn(categories.indices)
         if (tab != target) {
             tab = target
-            // 20 个分类横向切换，滑动动画会依次组合中间的每一页并触发它们的首屏请求；
-            // 直接落位，过渡交给下面的淡入淡出。
-            pagerState.scrollToPage(target)
+            pagerState.animateScrollToPage(target)
         }
     }
 
@@ -182,8 +180,7 @@ fun TrendScreen(
             .fillMaxSize()
             .clipToBounds()
             .contentFade(pageFade),
-        // 只组合当前分类：每页都是满屏网格 + 封面图，预组合相邻页会白占一份内存。
-        beyondViewportPageCount = 0,
+        beyondViewportPageCount = 1,
 
         userScrollEnabled = false,
     ) { page ->
@@ -194,9 +191,7 @@ fun TrendScreen(
         val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
 
-        LaunchedEffect(cat, page, tab) {
-            // 分类请求按需发起：只有真正显示中的那一页才拉首屏数据。
-            if (page != tab) return@LaunchedEffect
+        LaunchedEffect(cat) {
             loadFirst(cat)
         }
 
@@ -267,6 +262,9 @@ fun TrendScreen(
                             item = item,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
+                            // 只有当前显示的分类才取封面：分类之间滑动动画会途经若干页，
+                            // 途经页一并解码封面就是切 tab 卡死的主因。
+                            active = page == tab,
                         )
                     }
                     if (loadingMore) {
@@ -293,6 +291,7 @@ private fun TrendCard(
     item: StreamApi.TrendItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    active: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -325,6 +324,7 @@ private fun TrendCard(
                     corner = 18.dp,
                     maxSize = CoverSize.MEDIUM.decode,
                     contentDescription = item.name,
+                    active = active,
                 )
             } else {
                 Box(
