@@ -138,7 +138,7 @@
 
 ### 外部应用接入
 - 支持跳转到 [Melox](https://github.com/Inefy-03/Melox)、[Halycon](https://github.com/Kifranei/Halcyon/)、[椒盐音乐](https://saltplayer.com/)播放本地歌曲
-- 支持跳转到 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger)修改本地歌曲的元数据
+- 支持跳转到 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger) 修改本地歌曲的元数据
 - 支持跳转到 [Flowmix](https://docs.flowmix.ykload.com/) 调节均衡器
 
 **如果您想让开发者在应用内接入您的应用，欢迎提 issue 或 PR**
