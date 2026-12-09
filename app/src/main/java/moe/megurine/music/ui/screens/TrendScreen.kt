@@ -21,12 +21,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -207,6 +208,15 @@ fun TrendScreen(
                     if (lastRow >= rows - 2) loadMore(cat)
                 }
         }
+
+        // 只在真正滚到视口里才去取封面：网格会预组合屏幕外的若干项，
+        // 那些项提前解码就是上下滑动掉帧的原因。
+        val visibleRange by remember(tabGridState) {
+            derivedStateOf {
+                val info = tabGridState.layoutInfo.visibleItemsInfo
+                if (info.isEmpty()) IntRange.EMPTY else info.first().index..info.last().index
+            }
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             if (loading) {
                 Box(
@@ -257,14 +267,13 @@ fun TrendScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(items, key = { "$cat#${it.id}" }) { item ->
+                    itemsIndexed(items, key = { _, item -> "$cat#${item.id}" }) { index, item ->
                         TrendCard(
                             item = item,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
-                            // 只有当前显示的分类才取封面：分类之间滑动动画会途经若干页，
-                            // 途经页一并解码封面就是切 tab 卡死的主因。
-                            active = page == tab,
+                            // 分类切换动画途经的页 + 视口外的预组合项，都不取封面。
+                            active = page == tab && index in visibleRange,
                         )
                     }
                     if (loadingMore) {
