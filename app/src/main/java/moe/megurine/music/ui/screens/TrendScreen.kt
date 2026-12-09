@@ -21,13 +21,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -42,11 +41,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
@@ -111,6 +112,16 @@ fun TrendScreen(
 
     val cardStart = 20.dp + contentStartInset
     val cardEnd = 20.dp + contentEndInset
+
+    // 封面按格子的真实像素取图：之前统一按 700 请求、620 解码，
+    // 比实际显示大了三成，滚动时每行新卡都要多解一遍多余像素。
+    val density = LocalDensity.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val coverPx = remember(columns, density, screenWidthDp, cardStart, cardEnd) {
+        val available = screenWidthDp.dp - cardStart - cardEnd
+        val cell = (available - 12.dp * (columns - 1)) / columns
+        with(density) { cell.toPx().roundToInt() }.coerceIn(260, 620)
+    }
 
     // 每个分类各存一份列表与分页游标：滑回已看过的分类直接命中，不会互相覆盖。
     val itemsByCat = remember { mutableStateMapOf<String, List<StreamApi.TrendItem>>() }
@@ -208,15 +219,6 @@ fun TrendScreen(
                     if (lastRow >= rows - 2) loadMore(cat)
                 }
         }
-
-        // 只在真正滚到视口里才去取封面：网格会预组合屏幕外的若干项，
-        // 那些项提前解码就是上下滑动掉帧的原因。
-        val visibleRange by remember(tabGridState) {
-            derivedStateOf {
-                val info = tabGridState.layoutInfo.visibleItemsInfo
-                if (info.isEmpty()) IntRange.EMPTY else info.first().index..info.last().index
-            }
-        }
         Box(modifier = Modifier.fillMaxSize()) {
             if (loading) {
                 Box(
@@ -267,13 +269,15 @@ fun TrendScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    itemsIndexed(items, key = { _, item -> "$cat#${item.id}" }) { index, item ->
+                    items(items, key = { item -> "$cat#${item.id}" }) { item ->
                         TrendCard(
                             item = item,
+                            coverPx = coverPx,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
-                            // 分类切换动画途经的页 + 视口外的预组合项，都不取封面。
-                            active = page == tab && index in visibleRange,
+                            // 只让当前分类取封面：切换动画途经的页不白解一遍图。
+                            // 滚动过程中不要再改这个开关，否则解码会被反复取消重启。
+                            active = page == tab,
                         )
                     }
                     if (loadingMore) {
@@ -298,6 +302,7 @@ fun TrendScreen(
 @Composable
 private fun TrendCard(
     item: StreamApi.TrendItem,
+    coverPx: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = true,
@@ -305,8 +310,8 @@ private fun TrendCard(
     val scheme = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interactionSource)
-    val cover = remember(item.cover) {
-        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
+    val cover = remember(item.cover, coverPx) {
+        StreamApi.sizedCover(item.cover, coverPx).ifBlank { null }
     }
     Column(
         modifier = modifier
@@ -331,7 +336,7 @@ private fun TrendCard(
                     url = cover,
                     modifier = Modifier.fillMaxSize(),
                     corner = 18.dp,
-                    maxSize = CoverSize.MEDIUM.decode,
+                    maxSize = coverPx,
                     contentDescription = item.name,
                     active = active,
                 )
