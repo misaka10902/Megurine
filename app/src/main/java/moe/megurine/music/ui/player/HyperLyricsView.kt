@@ -114,8 +114,6 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
 
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 
-private const val WORD_CLOCK_RESYNC_MS = 260f
-
 private const val LYRIC_RETURN_SCROLL_MS = 640
 private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
@@ -162,41 +160,63 @@ fun HyperLyricsView(
 
     val hasWordLyrics = remember(lines) { lines.any { it.words.isNotEmpty() } }
     val wordClock = remember(lines) { mutableFloatStateOf(0f) }
+    // Melox lyricSeekRequestPending：点击歌词后、播放器确认 seek 前，显示时间钉在目标进度。
+    // 否则平滑时钟的局部 clock 仍停在旧进度，下一帧重扫会让逐字回退到行首。
+    var pendingSeekKey by remember(lines) { mutableIntStateOf(0) }
+    var pendingSeekMs by remember(lines) { mutableStateOf(0L) }
+    val latestPendingSeekKey = rememberUpdatedState(pendingSeekKey)
+    val latestPendingSeekMs = rememberUpdatedState(pendingSeekMs)
+    fun displayedWordPositionMs(): Float =
+        if (latestPendingSeekKey.value > 0) latestPendingSeekMs.value.toFloat()
+        else wordClock.floatValue
+
     LaunchedEffect(hasWordLyrics, isPlaying) {
         if (!hasWordLyrics || isPlaying) return@LaunchedEffect
         wordClock.floatValue = pausedPositionMs.toFloat()
     }
+    // Melox lyricSeekRequestIsAcknowledged：播放器已把进度落到 seek 目标后解除钉住。
+    LaunchedEffect(pendingSeekKey) {
+        if (pendingSeekKey == 0) return@LaunchedEffect
+        val target = pendingSeekMs
+        snapshotFlow { PlaybackController.state.value.positionMs }
+            .first { (it - target).let { d -> d in -250L..250L } }
+        withFrameMillis { }
+        pendingSeekKey = 0
+    }
     LaunchedEffect(hasWordLyrics, isPlaying, songId) {
         if (!hasWordLyrics || !isPlaying) return@LaunchedEffect
-        var clock = PlaybackController.state.value.positionMs.toFloat()
         var lastFrame = 0L
         while (true) {
             withFrameMillis { frame ->
                 val snapshot = PlaybackController.state.value
                 if (!snapshot.isPlaying) {
-                    clock = snapshot.positionMs.toFloat()
+                    wordClock.floatValue = snapshot.positionMs.toFloat()
                     lastFrame = frame
-                    wordClock.floatValue = clock
+                    return@withFrameMillis
+                }
+                // Melox seek 待确认：钉在目标进度，绝不让旧进度重扫逐字。
+                if (latestPendingSeekKey.value > 0) {
+                    wordClock.floatValue = latestPendingSeekMs.value.toFloat()
+                    lastFrame = frame
                     return@withFrameMillis
                 }
                 val speed = MusicLibrary.settings.value.playbackSpeed
                     .takeIf { it.isFinite() && it > 0f } ?: 1f
                 val sampled = snapshot.positionMs + (SystemClock.elapsedRealtime() -
                     snapshot.positionUpdateElapsedRealtimeMs).coerceIn(0L, 1_200L) * speed
-                val first = lastFrame == 0L
-                clock = if (first) {
+                // Melox stabilizedLyricPlaybackPositionMs：挂起过久重新锚定，
+                // 否则时钟只前进不回退（max），避免逐字进度倒退到行首。
+                val frameAdvance = frame - lastFrame
+                val clock = wordClock.floatValue
+                wordClock.floatValue = if (lastFrame == 0L || frameAdvance > 250L) {
                     sampled
                 } else {
-                    val advanced = clock + (frame - lastFrame).coerceIn(0L, 80L) * speed
-                    val gap = sampled - advanced
-                    if (abs(gap) > WORD_CLOCK_RESYNC_MS) {
-                        sampled
-                    } else {
-                        advanced + gap * 0.01f
-                    }
+                    maxOf(
+                        sampled,
+                        clock + frameAdvance.coerceIn(0L, 80L) * speed,
+                    )
                 }
                 lastFrame = frame
-                wordClock.floatValue = clock
             }
         }
     }
@@ -561,17 +581,20 @@ fun HyperLyricsView(
                         wordPosition = {
                             lyricLineRenderPositionMs(
                                 lineIndex = i,
-                                displayedPositionMs = wordClock.floatValue,
+                                displayedPositionMs = displayedWordPositionMs(),
                                 outgoingSeekLineIndex = if (preservesOutgoingSeekProgress) i else -1,
                                 outgoingSeekPositionMs = outgoingSeekPositions[i] ?: 0f,
                             )
                         },
                         onSeek = { time ->
-                            val leavingTime = wordClock.floatValue
+                            val leavingTime = displayedWordPositionMs()
                             // 记录所有当前活跃行离开时的逐字时间，目标行自己用新进度。
                             outgoingSeekPositions = (outgoingSeekPositions +
                                 (currentIndex to leavingTime)) - i
                             isUserBrowsing = false
+                            // Melox seekRequestKey：钉住目标进度直到播放器确认，避免逐字回退到行首。
+                            pendingSeekMs = time
+                            pendingSeekKey += 1
                             wordClock.floatValue = time.toFloat()
                             onSeek(time)
                         },

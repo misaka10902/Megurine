@@ -42,7 +42,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreen
 import top.yukonga.miuix.kmp.icon.symbol.Recording
-import top.yukonga.miuix.kmp.icon.symbol.XiaomiOneFingerLink
+import top.yukonga.miuix.kmp.icon.symbol.LargeScreenZone
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -231,7 +231,7 @@ internal fun HyperBottomBar(
     val tabIcons = remember {
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(),
-            MiuixIcons.Symbol.XiaomiOneFingerLink.toImageVector().scaledBottomBarIcon(),
+            MiuixIcons.Symbol.LargeScreenZone.toImageVector().scaledBottomBarIcon(),
             MiuixIcons.Symbol.MultiSplitScreen.toImageVector().scaledBottomBarIcon(),
             MiuixIcons.Symbol.ContactsCircle.toImageVector().scaledBottomBarIcon(),
         )

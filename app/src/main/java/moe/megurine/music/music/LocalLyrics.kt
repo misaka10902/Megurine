@@ -1,18 +1,37 @@
 package moe.megurine.music.music
 
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 object LocalLyrics {
 
     private const val TLYRIC_DELIMITER = "\n[TLYRIC]\n"
     private const val HEAD_LIMIT = 512 * 1024
+    private const val MAX_SIDECAR_BYTES = 2L * 1024L * 1024L
+    private val SHARED_STORAGE_ROOTS = listOf(
+        "/storage/emulated/0",
+        "/storage/self/primary",
+        "/mnt/sdcard",
+        "/sdcard",
+    )
 
     fun read(context: Context, song: Song): LyricResult? {
         if (!song.isLocal) return null
-        val raw = readRaw(context.applicationContext, song.localUri) ?: return null
-        return split(raw)
+        val app = context.applicationContext
+        val raw = readRaw(app, song.localUri)
+        if (raw != null) return split(raw)
+        return readSidecar(app, song)
     }
 
     fun parse(bytes: ByteArray): LyricResult? {
@@ -36,6 +55,185 @@ object LocalLyrics {
         val bytes = runCatching { openHead(app, uriText) }.getOrNull() ?: return null
         if (bytes.size < 10) return null
         return parseId3(bytes) ?: parseFlac(bytes)
+    }
+
+    private fun readSidecar(app: Context, song: Song): LyricResult? {
+        val location = audioLocation(app, song.localUri) ?: return null
+        val (fileName, folderPath) = location
+        if (fileName.any { it == '/' || it == '\\' }) return null
+        val stem = fileName.substringBeforeLast('.', fileName).takeIf(String::isNotBlank)
+            ?: return null
+        val mainNames = listOf("$stem.lrc", "$stem.ttml")
+        val translationNames = listOf("${stem}_trans.lrc", "$stem.trans.lrc", "$stem.zh.lrc")
+        val candidateNames = (mainNames + translationNames).distinct()
+        val indexedUris by lazy { querySidecarUris(app, song.localUri, folderPath, candidateNames) }
+        for (name in mainNames) {
+            val main = readSidecarText(app, folderPath, indexedUris[name], name) ?: continue
+            val translation = translationNames.firstNotNullOfOrNull { transName ->
+                readSidecarText(app, folderPath, indexedUris[transName], transName)
+            }.orEmpty()
+            return LyricResult(main, translation)
+        }
+        return null
+    }
+
+    private fun readSidecarText(app: Context, folderPath: String?, uri: Uri?, name: String): String? = try {
+        readDirectSidecar(folderPath, name) ?: uri?.let { readUriText(app, it) }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun audioLocation(app: Context, uriText: String): Pair<String, String?>? {
+        val uri = runCatching { Uri.parse(uriText) }.getOrNull() ?: return null
+        if (uri.scheme == "file") {
+            val path = uri.path ?: return null
+            val file = File(path)
+            return file.name to file.parent
+        }
+        if (uri.authority != MediaStore.AUTHORITY) return null
+        val folderColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.MediaColumns.RELATIVE_PATH
+        } else {
+            MediaStore.MediaColumns.DATA
+        }
+        return try {
+            app.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, folderColumn),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val path = cursor.getString(1)
+                val folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    path
+                } else {
+                    path?.let { File(it).parent }
+                }
+                cursor.getString(0) to folder
+            }
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun querySidecarUris(
+        app: Context,
+        audioUriText: String,
+        folderPath: String?,
+        candidateNames: List<String>,
+    ): Map<String, Uri> {
+        val relativePath = folderPath.toRelativeMediaStorePath()
+        val collection = audioUriText.toMediaStoreFilesCollection()
+        if (relativePath == null || collection == null || candidateNames.isEmpty()) return emptyMap()
+        val cursor = try {
+            app.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME),
+                "${MediaStore.Files.FileColumns.RELATIVE_PATH} = ? AND " +
+                    "${MediaStore.Files.FileColumns.DISPLAY_NAME} IN (${candidateNames.joinToString { "?" }})",
+                (listOf(relativePath) + candidateNames).toTypedArray(),
+                null,
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } ?: return emptyMap()
+        return cursor.use {
+            val idColumn = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+            val nameColumn = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            buildMap {
+                while (it.moveToNext()) {
+                    val name = it.getString(nameColumn).orEmpty()
+                    if (name in candidateNames && name !in this) {
+                        put(name, ContentUris.withAppendedId(collection, it.getLong(idColumn)))
+                    }
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readDirectSidecar(folderPath: String?, name: String): String? {
+        if (folderPath.isNullOrBlank()) return null
+        val directory = when {
+            folderPath.startsWith("/storage/") || folderPath.startsWith("/sdcard/") ||
+                folderPath.startsWith("/mnt/") -> File(folderPath)
+            else -> File(Environment.getExternalStorageDirectory(), folderPath.trimStart('/'))
+        }.canonicalFile
+        val file = File(directory, name).canonicalFile
+        if (file.parentFile != directory || !file.isFile ||
+            file.length() !in 1..MAX_SIDECAR_BYTES
+        ) return null
+        return file.inputStream().use(::readBounded)
+    }
+
+    private fun readUriText(app: Context, uri: Uri): String? {
+        val input = try {
+            app.contentResolver.openInputStream(uri)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return input.use(::readBounded)
+    }
+
+    private fun readBounded(input: InputStream): String? {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_SIDECAR_BYTES) return null
+            output.write(buffer, 0, read)
+        }
+        return decodeText(output.toByteArray()).takeIf(String::isNotBlank)
+    }
+
+    private fun decodeText(bytes: ByteArray): String {
+        if (bytes.startsWith(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))) {
+            return String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
+        }
+        if (bytes.startsWith(byteArrayOf(0xFF.toByte(), 0xFE.toByte()))) {
+            return String(bytes, 2, bytes.size - 2, StandardCharsets.UTF_16LE)
+        }
+        if (bytes.startsWith(byteArrayOf(0xFE.toByte(), 0xFF.toByte()))) {
+            return String(bytes, 2, bytes.size - 2, StandardCharsets.UTF_16BE)
+        }
+        return try {
+            StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString()
+        } catch (_: CharacterCodingException) {
+            String(bytes, charset("GB18030"))
+        }
+    }
+
+    private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
+        size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+
+    private fun String?.toRelativeMediaStorePath(): String? {
+        var path = this?.replace('\\', '/')?.trim().orEmpty()
+        if (path.isEmpty()) return null
+        SHARED_STORAGE_ROOTS.firstOrNull { root ->
+            path.equals(root, ignoreCase = true) || path.startsWith("$root/", ignoreCase = true)
+        }?.let { root -> path = path.substring(root.length) }
+        return path.trim('/').takeIf(String::isNotEmpty)?.plus("/")
+    }
+
+    private fun String.toMediaStoreFilesCollection(): Uri? {
+        val audioUri = runCatching { Uri.parse(this) }.getOrNull() ?: return null
+        if (audioUri.scheme != "content" || audioUri.authority != MediaStore.AUTHORITY) return null
+        val volumeName = audioUri.pathSegments.firstOrNull()?.takeIf(String::isNotBlank)
+            ?: return null
+        return MediaStore.Files.getContentUri(volumeName)
     }
 
     private fun openHead(app: Context, uriText: String): ByteArray {
