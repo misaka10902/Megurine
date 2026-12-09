@@ -204,6 +204,7 @@ fun SourceSettingsScreen(
 
     DetailPage(
         title = "在线音源",
+        subtitle = "支持导入 MusicFree 音源",
         onBack = onBack,
         backdrop = backdrop,
         header = {},
