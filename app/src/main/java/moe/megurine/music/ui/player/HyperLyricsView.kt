@@ -140,10 +140,8 @@ fun HyperLyricsView(
 
     val hasWordLyrics = remember(lines) { lines.any { it.words.isNotEmpty() } }
     val wordClock = remember(lines) { mutableFloatStateOf(0f) }
-    val seekTargetMs = remember(lines) { mutableFloatStateOf(-1f) }
     LaunchedEffect(hasWordLyrics, isPlaying) {
         if (!hasWordLyrics || isPlaying) return@LaunchedEffect
-        seekTargetMs.floatValue = -1f
         wordClock.floatValue = pausedPositionMs.toFloat()
     }
     LaunchedEffect(hasWordLyrics, isPlaying, songId) {
@@ -164,25 +162,15 @@ fun HyperLyricsView(
                 val sampled = snapshot.positionMs + (SystemClock.elapsedRealtime() -
                     snapshot.positionUpdateElapsedRealtimeMs).coerceIn(0L, 1_200L) * speed
                 val first = lastFrame == 0L
-                val seekTarget = seekTargetMs.floatValue
-                clock = when {
-                    seekTarget >= 0f -> {
-                        if (abs(sampled - seekTarget) <= WORD_CLOCK_RESYNC_MS) {
-                            seekTargetMs.floatValue = -1f
-                            sampled
-                        } else {
-                            seekTarget
-                        }
-                    }
-                    first -> sampled
-                    else -> {
-                        val advanced = clock + (frame - lastFrame).coerceIn(0L, 80L) * speed
-                        val gap = sampled - advanced
-                        if (abs(gap) > WORD_CLOCK_RESYNC_MS) {
-                            sampled
-                        } else {
-                            advanced + gap * 0.01f
-                        }
+                clock = if (first) {
+                    sampled
+                } else {
+                    val advanced = clock + (frame - lastFrame).coerceIn(0L, 80L) * speed
+                    val gap = sampled - advanced
+                    if (abs(gap) > WORD_CLOCK_RESYNC_MS) {
+                        sampled
+                    } else {
+                        advanced + gap * 0.01f
                     }
                 }
                 lastFrame = frame
@@ -547,7 +535,6 @@ fun HyperLyricsView(
                         wordPosition = { wordClock.floatValue },
                         onSeek = { time ->
                             isUserBrowsing = false
-                            seekTargetMs.floatValue = time.toFloat()
                             wordClock.floatValue = time.toFloat()
                             onSeek(time)
                         },
