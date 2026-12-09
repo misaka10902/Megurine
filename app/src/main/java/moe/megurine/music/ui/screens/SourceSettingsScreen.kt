@@ -96,6 +96,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -127,6 +128,8 @@ fun SourceSettingsScreen(
     var showImport by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var deleteAnchor by remember { mutableIntStateOf(-1) }
+    var renamePlugin by remember { mutableStateOf<MusicFreePlugin?>(null) }
+    var showRenameDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     // 排序即取链优先级：提交后让 StreamApi 的轮询状态从新顺序重新开始
@@ -174,6 +177,15 @@ fun SourceSettingsScreen(
         scope.launch {
             delay(300)
             pendingDelete = null
+        }
+    }
+
+    // 改名对话框同理：退场动画跑完再丢掉目标，否则标题会在动画中途变空
+    val dismissRename: () -> Unit = {
+        showRenameDialog = false
+        scope.launch {
+            delay(300)
+            renamePlugin = null
         }
     }
 
@@ -270,6 +282,11 @@ fun SourceSettingsScreen(
                                     MusicFreePluginStore.setEnabled(plugin.id, !plugin.enabled)
                                     scope.launch { MusicFreeRuntime.reloadAll() }
                                 },
+                                onRename = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    renamePlugin = plugin
+                                    showRenameDialog = true
+                                },
                                 onShare = {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     val url = plugin.srcUrl
@@ -281,7 +298,7 @@ fun SourceSettingsScreen(
                                             putExtra(Intent.EXTRA_TEXT, url)
                                         }
                                         val _ = runCatching {
-                                            context.startActivity(Intent.createChooser(send, plugin.name))
+                                            context.startActivity(Intent.createChooser(send, plugin.displayName))
                                         }
                                     }
                                 },
@@ -371,7 +388,7 @@ fun SourceSettingsScreen(
         ConfirmDialog(
             show = showDeleteDialog,
             title = "删除音源",
-            summary = "确定删除「${plugin.name}」吗？",
+            summary = "确定删除「${plugin.displayName}」吗？",
             onConfirm = {
                 dismissDelete()
                 deleteAnchor = plugins.indexOfFirst { it.id == plugin.id }.coerceAtLeast(0)
@@ -385,6 +402,19 @@ fun SourceSettingsScreen(
             onDismiss = dismissDelete,
             backdrop = popupBackdrop,
             destructive = true,
+        )
+    }
+
+    renamePlugin?.let { plugin ->
+        RenameSourceDialog(
+            show = showRenameDialog,
+            initialName = plugin.displayName,
+            backdrop = popupBackdrop,
+            onDismiss = dismissRename,
+            onConfirm = { name ->
+                MusicFreePluginStore.rename(plugin.id, name)
+                dismissRename()
+            },
         )
     }
 
@@ -449,6 +479,7 @@ private fun PluginCard(
     plugin: MusicFreePlugin,
     dragModifier: Modifier = Modifier,
     onToggle: () -> Unit,
+    onRename: () -> Unit,
     onShare: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
@@ -462,7 +493,7 @@ private fun PluginCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = plugin.name,
+                text = plugin.displayName,
                 modifier = Modifier.weight(1f),
                 fontSize = 17.sp,
                 fontWeight = FontWeight(550),
@@ -485,6 +516,12 @@ private fun PluginCard(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
+            PluginIconButton(
+                imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
+                description = "自定义名称",
+                onClick = onRename,
+            )
+            Spacer(Modifier.width(8.dp))
             PluginIconButton(
                 imageVector = MiuixIcons.Symbol.Share.toImageVector(),
                 description = "分享",
@@ -599,7 +636,7 @@ private fun SourceImportDialog(
                     Text("取消", style = MiuixTheme.textStyles.button)
                 }
                 TextButton(
-                    text = "加载",
+                    text = "获取",
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         hideIme()
@@ -613,6 +650,96 @@ private fun SourceImportDialog(
         }
 
         LoadingDialog(show = busy, text = "正在导入音源......")
+    }
+}
+
+/**
+ * 「自定义名称」对话框：外观与「获取音源」一致（玻璃底 + 单行输入框 + 取消/主色确认），
+ * 名称留空直接确认时由 [MusicFreePluginStore.rename] 回落成默认名。
+ */
+@Composable
+private fun RenameSourceDialog(
+    show: Boolean,
+    initialName: String,
+    backdrop: Backdrop?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    var name by remember { mutableStateOf("") }
+    var imeEnabled by remember { mutableStateOf(true) }
+    val fieldHandle = rememberNativeTextFieldHandle()
+    LaunchedEffect(show, initialName) {
+        if (show) {
+            name = initialName
+            imeEnabled = true
+        }
+    }
+
+    AutoFocusImeEffect(fieldHandle, show && imeEnabled)
+
+    val hideIme: () -> Unit = {
+        imeEnabled = false
+        fieldHandle.hideIme()
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
+
+    GlassDialog(
+        title = "自定义名称",
+        show = show,
+        onDismissRequest = {
+            hideIme()
+            onDismiss()
+        },
+        backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
+        material = glassSurfaceMaterial(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            DialogTextField(
+                value = name,
+                onValueChange = { name = it },
+                hint = "请输入音源名称",
+                textStyle = TextStyle(
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                ),
+                handle = fieldHandle,
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        hideIme()
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Normal,
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+                TextButton(
+                    text = "确定",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        hideIme()
+                        onConfirm(name.trim())
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
+        }
     }
 }
 

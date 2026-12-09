@@ -145,9 +145,11 @@ private fun CollapsedTabIcon(
         stretch.snapTo(0f)
         stretch.animateTo(
             targetValue = 1f,
+            // 弹簧角频率 ∝ √stiffness，速度取 0.6 倍 ⇒ stiffness × 0.36（900 → 324）。
+            // 阻尼比保持不变，所以慢下来之后还是同一段"压扁—回弹"的曲线，只是更从容。
             animationSpec = spring(
                 dampingRatio = 0.72f,
-                stiffness = 900f,
+                stiffness = 324f,
                 visibilityThreshold = 0.001f,
             ),
         )

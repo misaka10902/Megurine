@@ -23,12 +23,23 @@ data class MusicFreePlugin(
     val searchTypes: List<String> = emptyList(),
     /** 取链优先级：越小越优先，由设置页长按拖拽写入。 */
     val order: Int = 0,
-)
+    /**
+     * 用户在设置页自定义的显示名称。单独存一份而不是直接改 [name]：
+     * [name] 还是插件自报的平台名，平台识别（品牌色、分享链接、标签）全靠它，
+     * 改名不能把音源识别成「其它」。
+     */
+    val customName: String = "",
+) {
+    /** 界面上一律用这个：改过名就是改后的名字。 */
+    val displayName: String get() = customName.ifBlank { name }
+}
 
 object MusicFreePluginStore {
 
     private const val DIR = "mf_plugins"
     private const val INDEX = "index.json"
+    /** 自定义名称留空时回落到的名字。 */
+    const val DEFAULT_CUSTOM_NAME = "自定义音源"
     private val SAFE_PLUGIN_ID = Regex("[A-Za-z0-9_-]+")
 
     private val _plugins = MutableStateFlow<List<MusicFreePlugin>>(emptyList())
@@ -73,6 +84,7 @@ object MusicFreePluginStore {
                 }.orEmpty(),
                 // 旧版本没有 order 字段，退化为索引顺序，保证升级后行为不变
                 order = if (o.has("order")) o.optInt("order") else i,
+                customName = o.optString("customName"),
             )
         }
         _plugins.value = list
@@ -85,14 +97,11 @@ object MusicFreePluginStore {
     }
 
     /**
-     * 内置五家（QQ/网易/酷狗/酷我/咪咕）的已启用音源，网易优先、其余保持用户排序。
-     * 音源切换、歌手页/专辑页/在线歌单页取链都只认这几家。
+     * 已启用音源，顺序与「在线音源」设置里完全一致。
+     * 智能选源、歌词/评论补取、音源切换、搜索源列表都以这个顺序为唯一基准，
+     * 不再把网易顶到最前（用户拖动排序就是最终优先级）。
      */
     fun primaryPlugins(): List<MusicFreePlugin> = enabledPlugins()
-        .filter { MusicFreePlatforms.isPrimary(it.name) }
-        .sortedBy {
-            if (MusicFreePlatforms.normalize(it.name) == MusicFreePlatforms.NETEASE) 0 else 1
-        }
 
     /** 设置页长按拖拽提交：from/to 为当前显示（按 order 排序）中的位置。 */
     fun reorder(from: Int, to: Int) {
@@ -151,6 +160,7 @@ object MusicFreePluginStore {
                     (0 until types.length()).mapNotNull { types.optString(it).ifBlank { null } }
                 }.orEmpty(),
                 order = if (o.has("order")) o.optInt("order") else i,
+                customName = o.optString("customName"),
             )
         }
         val codeFiles = restored.map { "${it.id}.js" }.toSet()
@@ -202,6 +212,8 @@ object MusicFreePluginStore {
             updatedAt = now,
             searchTypes = parsed.searchTypes,
             order = old?.order ?: (_plugins.value.maxOfOrNull { it.order } ?: -1) + 1,
+            // 更新音源不应该把用户自定义的名字冲掉
+            customName = old?.customName.orEmpty(),
         )
         if (!persist(pluginId, code, _plugins.value.filter { it.id != pluginId } + plugin)) return null
         _plugins.value = _plugins.value.filter { it.id != pluginId } + plugin
@@ -219,6 +231,21 @@ object MusicFreePluginStore {
         load()
         val target = _plugins.value.firstOrNull { it.id == id } ?: return
         val updated = target.copy(enabled = enabled, updatedAt = System.currentTimeMillis())
+        if (!persist(null, null, _plugins.value.map { if (it.id == id) updated else it })) return
+        _plugins.value = _plugins.value.map { if (it.id == id) updated else it }
+    }
+
+    /**
+     * 自定义音源显示名。只改 [MusicFreePlugin.customName]，
+     * 插件自报的 [MusicFreePlugin.name] 原样保留给平台识别用。
+     */
+    fun rename(id: String, name: String) {
+        load()
+        val target = _plugins.value.firstOrNull { it.id == id } ?: return
+        val trimmed = name.trim()
+        val effective = trimmed.ifBlank { DEFAULT_CUSTOM_NAME }
+        if (target.displayName == effective) return
+        val updated = target.copy(customName = effective, updatedAt = System.currentTimeMillis())
         if (!persist(null, null, _plugins.value.map { if (it.id == id) updated else it })) return
         _plugins.value = _plugins.value.map { if (it.id == id) updated else it }
     }
@@ -273,6 +300,7 @@ object MusicFreePluginStore {
         .put("updatedAt", p.updatedAt)
         .put("searchTypes", JSONArray(p.searchTypes))
         .put("order", p.order)
+        .put("customName", p.customName)
 
     data class Meta(
         val name: String = "",
