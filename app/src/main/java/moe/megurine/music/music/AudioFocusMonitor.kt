@@ -25,7 +25,7 @@ object AudioFocusMonitor {
     fun init(context: Context) {
         audioManager = context.applicationContext
             .getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        enabled = MusicLibrary.settings.value.audioFocus
+        enabled = !MusicLibrary.settings.value.allowPlayWithOthers
     }
 
     fun setEnabled(value: Boolean) {

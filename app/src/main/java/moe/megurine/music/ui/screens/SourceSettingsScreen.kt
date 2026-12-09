@@ -63,6 +63,7 @@ import moe.megurine.music.music.MusicFreePlugin
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicFreeRuntime
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
@@ -99,6 +100,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -338,6 +340,24 @@ fun SourceSettingsScreen(
         item {
             Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                 SettingsSection(title = "更多选项") {
+                    val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
+                    SliderPreference(
+                        title = "缓冲等待时间",
+                        value = waitOptions.indexOf(settings.bufferWaitSeconds)
+                            .coerceAtLeast(0)
+                            .toFloat(),
+                        onValueChange = { index ->
+                            val target = waitOptions[index.toInt().coerceIn(waitOptions.indices)]
+                            if (target != settings.bufferWaitSeconds) {
+                                MusicLibrary.setBufferWaitSeconds(target)
+                            }
+                        },
+                        valueText = "${settings.bufferWaitSeconds} 秒",
+                        valueRange = 0f..(waitOptions.lastIndex).toFloat(),
+                        steps = (waitOptions.size - 2).coerceAtLeast(0),
+                        keyPoints = waitOptions.indices.map { it.toFloat() },
+                        showKeyPoints = true,
+                    )
                     SwitchPreference(
                         title = "显示音源标签",
                         checked = settings.showSourceTags,
