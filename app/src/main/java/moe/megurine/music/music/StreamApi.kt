@@ -1234,16 +1234,16 @@ private object LyricProviderApi {
             val xml = download(hit.id) ?: return@withContext null
             val content = decryptBlock(xml, "content") ?: return@withContext null
             val lines = QrcLyric.parse(content)
-            if (lines.isEmpty()) return@withContext null
+            // 部分曲目没有逐字 QRC，只给普通 LRC，这种原样使用。
+            val lyric = when {
+                lines.isNotEmpty() -> if (wordByWord) QrcLyric.enhancedLrc(lines) else QrcLyric.plainLrc(lines)
+                else -> content.takeIf { it.contains('[') }
+            } ?: return@withContext null
 
             LyricResult(
-                lyric = if (wordByWord) QrcLyric.enhancedLrc(lines) else QrcLyric.plainLrc(lines),
-                translation = decryptBlock(xml, "contentts")
-                    ?.let { QrcLyric.plainLrc(QrcLyric.parse(it)) }
-                    .orEmpty(),
-                roman = decryptBlock(xml, "contentroma")
-                    ?.let { QrcLyric.plainLrc(QrcLyric.parse(it)) }
-                    .orEmpty(),
+                lyric = lyric,
+                translation = decryptBlock(xml, "contentts")?.let(QrcLyric::toLrc).orEmpty(),
+                roman = decryptBlock(xml, "contentroma")?.let(QrcLyric::toLrc).orEmpty(),
             )
         }
 
@@ -1288,13 +1288,17 @@ private object LyricProviderApi {
         headers = headers + ("Content-Type" to "application/x-www-form-urlencoded"),
     )
 
-    /** 取 `<tag><![CDATA[十六进制]]>` 块并解密；缺失或解不开都返回 null。 */
+    /** 取 `<tag><![CDATA[...]]>` 块并解密；缺失或解不开都返回 null。 */
     private fun decryptBlock(xml: String, tag: String): String? {
         val match = Regex("<$tag[^>]*>.*?<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
             .find(xml) ?: return null
-            val hex = match.groupValues[1].trim()
-            if (hex.isEmpty()) return null
-            return runCatching { QrcCodec.decrypt(hex) }.getOrNull()?.takeIf { it.isNotBlank() }
+        val body = match.groupValues[1].trim()
+        if (body.isEmpty()) return null
+        // content 是加密的十六进制，contentts / contentroma 直接给明文 LRC。
+        if (body.contains('[')) return body
+        return runCatching { QrcCodec.decrypt(body) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: body.takeIf { it.contains('[') }
     }
 }
 
@@ -2004,7 +2008,8 @@ object StreamApi {
     // ------------------------------------------------------------------
 
     // schema 3 起歌词源改为 LyricProvider（QQ QRC），旧缓存里的网易 LRC 必须失效。
-    private const val LYRIC_CACHE_SCHEMA = 3
+    // schema 4 起解析 QQ 的明文译文块（contentts），此前缓存里的译文是空的。
+    private const val LYRIC_CACHE_SCHEMA = 4
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
 
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id]
