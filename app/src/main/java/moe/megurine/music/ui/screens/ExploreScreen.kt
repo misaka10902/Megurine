@@ -246,14 +246,19 @@ fun ExploreScreen(
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var rankingBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     LaunchedEffect(Unit) {
-        val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
-            .getOrDefault(emptyList())
-        if (boards.isNotEmpty()) {
-            boardPool = boards
-            recommendBoards = boards.shuffled().take(BoardCardCount)
+        // 两个栏目各拉各的数据：串行等前者返回，只会让首页一直空着。
+        launch {
+            val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
+                .getOrDefault(emptyList())
+            if (boards.isNotEmpty()) {
+                boardPool = boards
+                recommendBoards = boards.shuffled().take(BoardCardCount)
+            }
         }
-        val ranking = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
-        if (ranking.isNotEmpty()) rankingBoards = ranking
+        launch {
+            val ranking = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
+            if (ranking.isNotEmpty()) rankingBoards = ranking
+        }
     }
     val recommendBoardRowState = rememberLazyListState()
 
@@ -601,6 +606,7 @@ private fun PlaylistBoardRow(
             PlaylistCard(
                 item = item,
                 titleSize = 18.sp,
+                titleLines = 2,
                 modifier = Modifier
                     .width(200.dp)
                     .height(200.dp),
@@ -635,7 +641,7 @@ private fun RankingGrid(
                 row.forEach { item ->
                     PlaylistCard(
                         item = item,
-                        titleSize = 20.sp,
+                        titleSize = 18.sp,
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f),
@@ -1112,6 +1118,7 @@ private fun PlaylistCard(
     item: StreamApi.TrendItem,
     modifier: Modifier = Modifier,
     titleSize: TextUnit = 20.sp,
+    titleLines: Int = 1,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -1201,7 +1208,7 @@ private fun PlaylistCard(
                 color = Color.White,
                 fontSize = titleSize,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = titleLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
