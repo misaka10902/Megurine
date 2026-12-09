@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -106,7 +105,6 @@ fun EqualizerScreen(
                             style = MiuixTheme.textStyles.subtitle,
                             color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier
-                                .offset(x = 12.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable(
                                     enabled = equalizerInteractive,
@@ -116,7 +114,9 @@ fun EqualizerScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     MusicLibrary.resetEqualizer()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                // 小标题内部左右各留 28dp，叠加外层 12dp 与 SettingsSection 的 -12dp 后，
+                                // 文字左缘距屏幕 28dp；右侧用 12 + 16 镜像到同一距离。
+                                .padding(start = 12.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
                         )
                     },
                 ) {
@@ -345,8 +345,8 @@ private fun EffectTile(
         modifier = modifier.aspectRatio(2f),
         enabled = enabled,
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) colors.primaryContainer else colors.secondaryContainer,
-        contentColor = if (selected) colors.onPrimaryContainer else colors.onSecondaryContainer,
+        color = if (selected) colors.primary else colors.secondaryContainer,
+        contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
         shadowElevation = 0.dp,
     ) {
         Box(
