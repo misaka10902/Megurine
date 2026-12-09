@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,14 +30,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.EqualizerFrequencies
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
+import moe.megurine.music.ui.components.EqualizerPickerSheet
+import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalSlider
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -52,6 +59,8 @@ fun EqualizerScreen(
     val settings by MusicLibrary.settings.collectAsState()
     val haptic = LocalHapticFeedback.current
     val resetInteraction = remember { MutableInteractionSource() }
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
+    var pickerVisible by remember { mutableStateOf(false) }
 
     DetailPage(
         title = "均衡器",
@@ -67,7 +76,7 @@ fun EqualizerScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingsSection(
-                    title = "均衡调节",
+                    title = "均衡器调节",
                     titleTrailing = {
                         Text(
                             text = "重置",
@@ -86,10 +95,26 @@ fun EqualizerScreen(
                         )
                     },
                 ) {
+                    GlassScrollableTabRow(
+                        tabs = MusicSettings.EQUALIZER_PRESET_TABS,
+                        selectedIndex = settings.equalizerPreset,
+                        onSelect = { index ->
+                            if (index != settings.equalizerPreset) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.selectEqualizerPreset(index)
+                            }
+                        },
+                        backdrop = if (advancedMaterial) backdrop else null,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        colors = GlassTabRowDefaults.primaryColors(),
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                            .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         EqualizerFrequencies.forEachIndexed { band, _ ->
@@ -124,18 +149,20 @@ fun EqualizerScreen(
                         }
                     }
                 }
-                Text(
-                    text = "拖动滑块调节各频段增益，提升的频段会自动预留余量以避免削波。",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
-                )
+                SettingsSection(title = "更多选项") {
+                    ArrowPreference(
+                        title = "外部均衡器",
+                        onClick = { pickerVisible = true },
+                    )
+                }
             }
         }
     }
+
+    EqualizerPickerSheet(
+        visible = pickerVisible,
+        onDismiss = { pickerVisible = false },
+    )
 }
 
 @Composable
