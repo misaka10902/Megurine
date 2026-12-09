@@ -1,16 +1,24 @@
 package moe.megurine.music.ui.screens
 import androidx.compose.runtime.getValue
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
@@ -59,7 +67,46 @@ fun PlaybackSettingsScreen(
                     )
                 }
 
-                SettingsSection(title = "播放") {
+                SettingsSection(title = "音频输出") {
+                    ArrowPreference(
+                        title = "均衡器",
+                        onClick = onOpenEqualizer,
+                    )
+                    SwitchPreference(
+                        title = "高精度输出",
+                        checked = musicSettings.highPrecisionOutput,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setHighPrecisionOutput(it)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "K歌模式",
+                        summary = "消除歌曲中的人声，保留伴奏",
+                        checked = musicSettings.karaokeEnabled,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setKaraokeEnabled(it)
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = musicSettings.karaokeEnabled,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    ) {
+                        SliderPreference(
+                            title = "人声消除强度",
+                            value = musicSettings.karaokeStrength,
+                            onValueChange = { MusicLibrary.setKaraokeStrength(it) },
+                            valueText = "${(musicSettings.karaokeStrength * 100).roundToInt()}%",
+                            valueRange = 0f..1f,
+                            steps = 0,
+                        )
+                    }
+                }
+
+                SettingsSection(title = "播放行为") {
                     val speedOptions = MusicSettings.PLAYBACK_SPEEDS
                     SliderPreference(
                         title = "倍速播放",
@@ -110,21 +157,6 @@ fun PlaybackSettingsScreen(
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setAudioFade(it)
-                        },
-                    )
-                }
-
-                SettingsSection(title = "音频输出") {
-                    ArrowPreference(
-                        title = "均衡器",
-                        onClick = onOpenEqualizer,
-                    )
-                    SwitchPreference(
-                        title = "高精度输出",
-                        checked = musicSettings.highPrecisionOutput,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setHighPrecisionOutput(it)
                         },
                     )
                     SwitchPreference(
