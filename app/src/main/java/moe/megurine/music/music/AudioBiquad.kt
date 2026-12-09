@@ -91,17 +91,20 @@ internal class AudioBiquad private constructor(
             val amplitude = 10.0.pow(gainDb / 40.0)
             val omega = 2 * PI * frequency / sampleRate
             val cosine = cos(omega)
-            val k = 2 * sqrt(amplitude) * (sin(omega) / 2 * sqrt(2.0))
-            val plus = (amplitude + 1)
-            val minus = (amplitude - 1)
+            // Shelf slope S = 1 时的 alpha，即 sin(w0)/2 * sqrt(2)。
+            val alpha = sin(omega) / 2 * sqrt(2.0)
+            val edge = 2 * sqrt(amplitude) * alpha
+            val plus = amplitude + 1
+            val minus = amplitude - 1
+            val a0 = plus + minus * cosine + edge
             return AudioBiquad(
-                b0 = amplitude * (plus - minus * cosine + k),
-                b1 = 2 * amplitude * (minus - plus * cosine),
-                b2 = amplitude * (plus - minus * cosine - k),
-                a1 = -2 * (minus + plus * cosine),
-                a2 = plus + minus * cosine - k,
+                b0 = amplitude * (plus - minus * cosine + edge) / a0,
+                b1 = 2 * amplitude * (minus - plus * cosine) / a0,
+                b2 = amplitude * (plus - minus * cosine - edge) / a0,
+                a1 = -2 * (minus + plus * cosine) / a0,
+                a2 = (plus + minus * cosine - edge) / a0,
                 channelCount = channels,
-            ).normalisedBy(plus - minus * cosine + k)
+            )
         }
 
         fun highShelf(
@@ -113,27 +116,19 @@ internal class AudioBiquad private constructor(
             val amplitude = 10.0.pow(gainDb / 40.0)
             val omega = 2 * PI * frequency / sampleRate
             val cosine = cos(omega)
-            val k = 2 * sqrt(amplitude) * (sin(omega) / 2 * sqrt(2.0))
-            val plus = (amplitude + 1)
-            val minus = (amplitude - 1)
+            val alpha = sin(omega) / 2 * sqrt(2.0)
+            val edge = 2 * sqrt(amplitude) * alpha
+            val plus = amplitude + 1
+            val minus = amplitude - 1
+            val a0 = plus - minus * cosine + edge
             return AudioBiquad(
-                b0 = amplitude * (plus + minus * cosine + k),
-                b1 = -2 * amplitude * (minus + plus * cosine),
-                b2 = amplitude * (plus + minus * cosine - k),
-                a1 = 2 * (minus - plus * cosine),
-                a2 = plus - minus * cosine - k,
+                b0 = amplitude * (plus + minus * cosine + edge) / a0,
+                b1 = -2 * amplitude * (minus + plus * cosine) / a0,
+                b2 = amplitude * (plus + minus * cosine - edge) / a0,
+                a1 = 2 * (minus - plus * cosine) / a0,
+                a2 = (plus - minus * cosine - edge) / a0,
                 channelCount = channels,
-            ).normalisedBy(plus - minus * cosine + k)
+            )
         }
     }
-
-    /** Divides every coefficient by the shelf a0 that was folded into the calls above. */
-    private fun normalisedBy(a0: Double): AudioBiquad = AudioBiquad(
-        b0 = b0 / a0,
-        b1 = b1 / a0,
-        b2 = b2 / a0,
-        a1 = a1 / a0,
-        a2 = a2 / a0,
-        channelCount = z1.size,
-    )
 }
