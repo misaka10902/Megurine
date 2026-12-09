@@ -206,6 +206,7 @@ app/build/outputs/apk/release/app-release.apk
 - [MusicFree](https://github.com/maotoumao/MusicFree) - 音源服务提供
 - [Melox](https://github.com/Inefy-03/Melox) - 部分UI/UX细节方案提供
 - [LISTEN.moe](https://listen.moe/) - 电台模式服务提供
+- [LyricProvider](https://github.com/tomakino/LyricProvider) - 歌词优化服务提供
 
 ### 历史版本
 - [GD Studio](https://music.gdstudio.org/) - 音源服务提供（欢迎前往B站关注 [GD Studio](https://space.bilibili.com/13715770)）
