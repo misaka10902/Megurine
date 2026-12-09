@@ -73,7 +73,7 @@ class PlaybackService : MediaSessionService() {
         instance = this
         setMediaNotificationProvider(IslandShareNotificationProvider(this))
 
-        val exo = createExo(MusicLibrary.settings.value.highPrecisionOutput)
+        val exo = createExo()
         player = exo
 
         val openApp = PendingIntent.getActivity(
@@ -106,10 +106,13 @@ class PlaybackService : MediaSessionService() {
         serviceScope.launch {
             val initial = MusicLibrary.settings.value
             var lastPrecision = initial.highPrecisionOutput
+            var lastFloatOutput = floatOutputFor(initial)
             MusicLibrary.settings.collect { settings ->
-                if (settings.highPrecisionOutput != lastPrecision) {
+                val floatOutput = floatOutputFor(settings)
+                if (settings.highPrecisionOutput != lastPrecision || floatOutput != lastFloatOutput) {
                     lastPrecision = settings.highPrecisionOutput
-                    rebuildPlayer(settings.highPrecisionOutput)
+                    lastFloatOutput = floatOutput
+                    rebuildPlayer()
                 }
             }
         }
@@ -135,7 +138,24 @@ class PlaybackService : MediaSessionService() {
         PlaybackController.attach(exo)
     }
 
-    private fun createExo(highPrecision: Boolean): ExoPlayer {
+    /**
+     * Float output is only safe while no DSP stage is engaged.
+     *
+     * The sink builds its processor pipeline in two variants: with float output active for high
+     * resolution PCM it inserts a float converter and **drops the custom chain entirely**, which
+     * silently disabled the vocal remover, the equalizer and the effects on lossless files.
+     * Whenever one of those stages can actually change the signal the chain has to stay attached,
+     * so float output is switched off for that session and restored once they are all idle.
+     */
+    private fun floatOutputFor(settings: MusicSettings): Boolean =
+        settings.highPrecisionOutput &&
+            !settings.karaokeEnabled &&
+            !settings.advancedEffectsEnabled &&
+            settings.equalizerGains.all { it == 0f }
+
+    private fun createExo(): ExoPlayer {
+        val settings = MusicLibrary.settings.value
+        val highPrecision = settings.highPrecisionOutput
         val mediaSourceFactory = ProgressiveMediaSource.Factory(
             MediaCache.dataSourceFactory(this),
             ExtractorsFactory {
@@ -163,7 +183,11 @@ class PlaybackService : MediaSessionService() {
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
-        return ExoPlayer.Builder(this, AudioOnlyRenderersFactory(this, highPrecision), mediaSourceFactory)
+        return ExoPlayer.Builder(
+            this,
+            AudioOnlyRenderersFactory(this, highPrecision, floatOutputFor(settings)),
+            mediaSourceFactory,
+        )
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -178,7 +202,7 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
-    private fun rebuildPlayer(highPrecision: Boolean) {
+    private fun rebuildPlayer() {
         val oldExo = player ?: return
 
         val radioStation = ListenMoeController.state.value.takeIf { it.active }?.station
@@ -193,7 +217,7 @@ class PlaybackService : MediaSessionService() {
 
         PlaybackController.detach(keepRadio = radioStation != null)
 
-        val newExo = createExo(highPrecision)
+        val newExo = createExo()
         if (items.isNotEmpty()) {
             newExo.setMediaItems(items, index.coerceAtMost(items.lastIndex), position)
             newExo.prepare()
@@ -424,6 +448,7 @@ class PlaybackService : MediaSessionService() {
 private class AudioOnlyRenderersFactory(
     private val context: Context,
     private val highPrecision: Boolean,
+    private val floatOutput: Boolean,
 ) : RenderersFactory {
     override fun createRenderers(
         eventHandler: Handler,
@@ -444,15 +469,16 @@ private class AudioOnlyRenderersFactory(
                     advancedEffect = { MusicLibrary.settings.value.advancedEffect },
                 ),
             )
+        if (floatOutput) sinkBuilder.setEnableFloatOutput(true)
         if (highPrecision) {
-            sinkBuilder
-                .setEnableFloatOutput(true)
-                .setEnableAudioOutputPlaybackParameters(false)
-                .setAudioOutputProvider(
-                    HighPrecisionAudioOutputProvider(
-                        AudioTrackAudioOutputProvider.Builder(context).build(),
-                    ),
-                )
+            sinkBuilder.setAudioOutputProvider(
+                HighPrecisionAudioOutputProvider(
+                    AudioTrackAudioOutputProvider.Builder(context).build(),
+                ),
+            )
+            // The chain carries the resampler whenever it is attached, so the output keeps the
+            // rate change to itself in that case. Without the chain the output handles it.
+            if (!floatOutput) sinkBuilder.setEnableAudioOutputPlaybackParameters(false)
         }
         return arrayOf(
             MediaCodecAudioRenderer(
