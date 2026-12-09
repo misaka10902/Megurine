@@ -49,6 +49,8 @@ object MusicLibrary {
     private const val KEY_VOLUME_BALANCE = "volume_balance"
     private const val KEY_EQUALIZER_BAND_PREFIX = "equalizer_band_"
     private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
+    private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
+    private const val KEY_KARAOKE_STRENGTH = "karaoke_strength"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
@@ -214,6 +216,9 @@ object MusicLibrary {
         },
         equalizerPreset = prefs.getInt(KEY_EQUALIZER_PRESET, MusicSettings.EQUALIZER_PRESET_CUSTOM)
             .coerceIn(0, MusicSettings.EQUALIZER_PRESET_TABS.lastIndex),
+        karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, false),
+        karaokeStrength = prefs.getFloat(KEY_KARAOKE_STRENGTH, MusicSettings.KARAOKE_STRENGTH_DEFAULT)
+            .coerceIn(0f, 1f),
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
@@ -413,6 +418,19 @@ object MusicLibrary {
         }
         editor.putInt(KEY_EQUALIZER_PRESET, MusicSettings.EQUALIZER_PRESET_CUSTOM)
         editor.apply()
+    }
+
+    fun setKaraokeEnabled(enabled: Boolean) {
+        if (_settings.value.karaokeEnabled == enabled) return
+        _settings.value = _settings.value.copy(karaokeEnabled = enabled)
+        prefs.edit().putBoolean(KEY_KARAOKE_ENABLED, enabled).apply()
+    }
+
+    fun setKaraokeStrength(strength: Float) {
+        val value = strength.coerceIn(0f, 1f)
+        if (_settings.value.karaokeStrength == value) return
+        _settings.value = _settings.value.copy(karaokeStrength = value)
+        prefs.edit().putFloat(KEY_KARAOKE_STRENGTH, value).apply()
     }
 
     fun setHighPrecisionOutput(enabled: Boolean) {

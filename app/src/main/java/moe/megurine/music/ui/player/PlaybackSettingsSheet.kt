@@ -9,26 +9,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
-import moe.megurine.music.ui.components.EqualizerPickerSheet
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.screens.qualityDropdownEntry
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
@@ -47,11 +39,7 @@ internal fun PlaybackSettingsSheet(
 ) {
     val settings by MusicLibrary.settings.collectAsState()
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
 
-    var showEqualizer by remember { mutableStateOf(false) }
-
-    
     val showQuality = song != null && !song.isLocal && !song.isCloud
 
     HyperSheet(
@@ -121,16 +109,6 @@ internal fun PlaybackSettingsSheet(
                 contentPadding = PaddingValues(0.dp),
                 clipContent = true,
             ) {
-                ArrowPreference(
-                    title = "均衡器",
-                    onClick = {
-                        onDismiss()
-                        scope.launch {
-                            delay(120)
-                            showEqualizer = true
-                        }
-                    },
-                )
                 SwitchPreference(
                     title = "高精度输出",
                     checked = settings.highPrecisionOutput,
@@ -151,9 +129,4 @@ internal fun PlaybackSettingsSheet(
             }
         }
     }
-
-    EqualizerPickerSheet(
-        visible = showEqualizer,
-        onDismiss = { showEqualizer = false },
-    )
 }

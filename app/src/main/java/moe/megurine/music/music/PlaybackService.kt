@@ -444,6 +444,8 @@ private class AudioOnlyRenderersFactory(
                     gain = {
                         if (MusicLibrary.settings.value.volumeBalance) ReplayGainState.multiplier else 1f
                     },
+                    karaokeEnabled = { MusicLibrary.settings.value.karaokeEnabled },
+                    karaokeStrength = { MusicLibrary.settings.value.karaokeStrength },
                     equalizerGains = { MusicLibrary.settings.value.equalizerGains },
                 ),
             )
