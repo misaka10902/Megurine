@@ -710,10 +710,6 @@ object PlaybackController {
     private val fadeSteps = 15
     private val fadeStepMs = 20L
     private var fadeJob: Job? = null
-    private var duckJob: Job? = null
-    private var duckActive = false
-
-    private const val DUCK_VOLUME_FACTOR = 0.2f
 
     private fun audioAttributes(): AudioAttributes = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
@@ -726,9 +722,6 @@ object PlaybackController {
 
     fun play() {
         val p = player ?: return
-        duckJob?.cancel()
-        duckJob = null
-        duckActive = false
         if (p.playbackState == Player.STATE_IDLE) p.prepare()
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
@@ -752,9 +745,6 @@ object PlaybackController {
 
     fun pause() {
         val p = player ?: return
-        duckJob?.cancel()
-        duckJob = null
-        duckActive = false
         val target = MusicLibrary.settings.value.volume
         fadeJob?.cancel()
 
@@ -775,39 +765,6 @@ object PlaybackController {
             p.volume = target
             uiPausePending = false
             sync()
-        }
-    }
-
-    fun duckVolume() {
-        val p = player ?: return
-        if (duckActive) return
-        duckActive = true
-        fadeJob?.cancel()
-        duckJob?.cancel()
-        val start = p.volume
-        val end = MusicLibrary.settings.value.volume * DUCK_VOLUME_FACTOR
-        duckJob = scope.launch {
-            for (i in 1..fadeSteps) {
-                delay(fadeStepMs)
-                p.volume = start + (end - start) * i / fadeSteps
-            }
-            p.volume = end
-        }
-    }
-
-    fun unduckVolume() {
-        if (!duckActive) return
-        duckActive = false
-        val p = player ?: return
-        duckJob?.cancel()
-        val start = p.volume
-        val target = MusicLibrary.settings.value.volume
-        duckJob = scope.launch {
-            for (i in 1..fadeSteps) {
-                delay(fadeStepMs)
-                p.volume = start + (target - start) * i / fadeSteps
-            }
-            p.volume = target
         }
     }
 
