@@ -1,11 +1,5 @@
 package moe.megurine.music.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +47,6 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
@@ -226,35 +219,11 @@ fun EqualizerScreen(
                         }
                     }
                 }
-                SettingsSection(title = "更多选项") {
+                SettingsSection {
                     ArrowPreference(
                         title = "外部均衡器",
                         onClick = { pickerVisible = true },
                     )
-                    SwitchPreference(
-                        title = "K歌模式",
-                        summary = "消除歌曲中的人声，保留伴奏",
-                        checked = settings.karaokeEnabled,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setKaraokeEnabled(it)
-                        },
-                    )
-                    AnimatedVisibility(
-                        visible = settings.karaokeEnabled,
-                        modifier = Modifier.fillMaxWidth(),
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
-                    ) {
-                        SliderPreference(
-                            title = "人声消除强度",
-                            value = settings.karaokeStrength,
-                            onValueChange = { MusicLibrary.setKaraokeStrength(it) },
-                            valueText = "${(settings.karaokeStrength * 100).roundToInt()}%",
-                            valueRange = 0f..1f,
-                            steps = 0,
-                        )
-                    }
                 }
             }
         }
