@@ -48,6 +48,7 @@ object MusicLibrary {
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_VOLUME_BALANCE = "volume_balance"
     private const val KEY_EQUALIZER_BAND_PREFIX = "equalizer_band_"
+    private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
@@ -211,6 +212,8 @@ object MusicLibrary {
             prefs.getFloat(keyEqualizerBand(band), 0f)
                 .coerceIn(-MusicSettings.EQUALIZER_GAIN_LIMIT, MusicSettings.EQUALIZER_GAIN_LIMIT)
         },
+        equalizerPreset = prefs.getInt(KEY_EQUALIZER_PRESET, MusicSettings.EQUALIZER_PRESET_CUSTOM)
+            .coerceIn(0, MusicSettings.EQUALIZER_PRESET_TABS.lastIndex),
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
@@ -372,18 +375,43 @@ object MusicLibrary {
         if (current.getOrNull(band) == snapped) return
         val updated = current.toMutableList()
         updated[band] = snapped
-        _settings.value = _settings.value.copy(equalizerGains = updated)
-        prefs.edit().putFloat(keyEqualizerBand(band), snapped).apply()
+        _settings.value = _settings.value.copy(
+            equalizerGains = updated,
+            equalizerPreset = MusicSettings.EQUALIZER_PRESET_CUSTOM,
+        )
+        prefs.edit()
+            .putFloat(keyEqualizerBand(band), snapped)
+            .putInt(KEY_EQUALIZER_PRESET, MusicSettings.EQUALIZER_PRESET_CUSTOM)
+            .apply()
+    }
+
+    fun selectEqualizerPreset(index: Int) {
+        val preset = MusicSettings.EQUALIZER_PRESET_TABS.getOrNull(index) ?: return
+        val gains = MusicSettings.EQUALIZER_PRESETS[preset]
+        val editor = prefs.edit()
+        if (gains == null) {
+            _settings.value = _settings.value.copy(
+                equalizerPreset = MusicSettings.EQUALIZER_PRESET_CUSTOM,
+            )
+            editor.putInt(KEY_EQUALIZER_PRESET, MusicSettings.EQUALIZER_PRESET_CUSTOM)
+        } else {
+            _settings.value = _settings.value.copy(equalizerGains = gains, equalizerPreset = index)
+            gains.forEachIndexed { band, gain -> editor.putFloat(keyEqualizerBand(band), gain) }
+            editor.putInt(KEY_EQUALIZER_PRESET, index)
+        }
+        editor.apply()
     }
 
     fun resetEqualizer() {
         _settings.value = _settings.value.copy(
             equalizerGains = List(MusicSettings.EQUALIZER_BAND_COUNT) { 0f },
+            equalizerPreset = MusicSettings.EQUALIZER_PRESET_CUSTOM,
         )
         val editor = prefs.edit()
         repeat(MusicSettings.EQUALIZER_BAND_COUNT) { band ->
             editor.remove(keyEqualizerBand(band))
         }
+        editor.putInt(KEY_EQUALIZER_PRESET, MusicSettings.EQUALIZER_PRESET_CUSTOM)
         editor.apply()
     }
 
