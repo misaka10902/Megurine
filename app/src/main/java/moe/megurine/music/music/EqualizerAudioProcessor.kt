@@ -25,6 +25,7 @@ internal val EqualizerFrequencies = listOf(141, 234, 469, 844, 1300, 2200, 3700,
 @UnstableApi
 internal class EqualizerAudioProcessor(
     private val gains: () -> List<Float>,
+    private val enabled: () -> Boolean = { true },
 ) : BaseAudioProcessor() {
 
     private var applied: List<Float>? = null
@@ -50,6 +51,7 @@ internal class EqualizerAudioProcessor(
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
         val current = gains()
+        val active = enabled()
         if (current != applied) {
             val sampleRate = inputAudioFormat.sampleRate
             val channels = inputAudioFormat.channelCount
@@ -85,6 +87,11 @@ internal class EqualizerAudioProcessor(
         }
 
         val output = replaceOutputBuffer(inputBuffer.remaining())
+        if (!active) {
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
         if (filters.isEmpty() && preampFramesRemaining == 0 && preamp == 1.0) {
             output.put(inputBuffer)
         } else {

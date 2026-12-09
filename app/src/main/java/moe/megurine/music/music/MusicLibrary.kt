@@ -51,6 +51,8 @@ object MusicLibrary {
     private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
     private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
     private const val KEY_KARAOKE_STRENGTH = "karaoke_strength"
+    private const val KEY_ADVANCED_EFFECTS_ENABLED = "advanced_effects_enabled"
+    private const val KEY_ADVANCED_EFFECT = "advanced_effect"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
@@ -219,6 +221,9 @@ object MusicLibrary {
         karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, false),
         karaokeStrength = prefs.getFloat(KEY_KARAOKE_STRENGTH, MusicSettings.KARAOKE_STRENGTH_DEFAULT)
             .coerceIn(0f, 1f),
+        advancedEffectsEnabled = prefs.getBoolean(KEY_ADVANCED_EFFECTS_ENABLED, false),
+        advancedEffect = prefs.getInt(KEY_ADVANCED_EFFECT, 0)
+            .coerceIn(0, MusicSettings.ADVANCED_EFFECT_TITLES.lastIndex),
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
@@ -431,6 +436,19 @@ object MusicLibrary {
         if (_settings.value.karaokeStrength == value) return
         _settings.value = _settings.value.copy(karaokeStrength = value)
         prefs.edit().putFloat(KEY_KARAOKE_STRENGTH, value).apply()
+    }
+
+    fun setAdvancedEffectsEnabled(enabled: Boolean) {
+        if (_settings.value.advancedEffectsEnabled == enabled) return
+        _settings.value = _settings.value.copy(advancedEffectsEnabled = enabled)
+        prefs.edit().putBoolean(KEY_ADVANCED_EFFECTS_ENABLED, enabled).apply()
+    }
+
+    fun setAdvancedEffect(index: Int) {
+        val value = index.coerceIn(0, MusicSettings.ADVANCED_EFFECT_TITLES.lastIndex)
+        if (_settings.value.advancedEffect == value) return
+        _settings.value = _settings.value.copy(advancedEffect = value)
+        prefs.edit().putInt(KEY_ADVANCED_EFFECT, value).apply()
     }
 
     fun setHighPrecisionOutput(enabled: Boolean) {

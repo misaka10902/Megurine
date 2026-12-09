@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -42,6 +45,7 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.components.EqualizerPickerSheet
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalSlider
@@ -60,6 +64,12 @@ private val BandLabels = listOf("141", "234", "469", "844", "1.3k", "2.2k", "3.7
 private val BandSliderHeight = 224.dp
 private val BandRailWidth = 18.dp
 
+/** Alpha used for the section that is currently not in control of the sound. */
+private val DisabledAlpha = 0.35f
+
+/** Two rows of three tiles, in the order the profiles are listed in settings. */
+private val EffectTileRows = listOf(listOf(0, 1, 2), listOf(3, 4, 5))
+
 @Composable
 fun EqualizerScreen(
     onBack: () -> Unit,
@@ -71,6 +81,7 @@ fun EqualizerScreen(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
     var pickerVisible by remember { mutableStateOf(false) }
+    val equalizerInteractive = !settings.advancedEffectsEnabled
 
     DetailPage(
         title = "均衡器",
@@ -85,31 +96,35 @@ fun EqualizerScreen(
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsSection(
-                    title = "均衡器调节",
-                    titleTrailing = {
-                        Text(
-                            text = "重置",
-                            style = MiuixTheme.textStyles.subtitle,
-                            color = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable(
-                                    interactionSource = resetInteraction,
-                                    indication = null,
-                                ) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    MusicLibrary.resetEqualizer()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    },
+                Box(
+                    modifier = Modifier.alpha(if (equalizerInteractive) 1f else DisabledAlpha),
                 ) {
+                    SettingsSection(
+                        title = "均衡器调节",
+                        titleTrailing = {
+                            Text(
+                                text = "重置",
+                                style = MiuixTheme.textStyles.subtitle,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(
+                                        enabled = equalizerInteractive,
+                                        interactionSource = resetInteraction,
+                                        indication = null,
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        MusicLibrary.resetEqualizer()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        },
+                    ) {
                     GlassScrollableTabRow(
                         tabs = MusicSettings.EQUALIZER_PRESET_TABS,
                         selectedIndex = settings.equalizerPreset,
                         onSelect = { index ->
-                            if (index != settings.equalizerPreset) {
+                            if (equalizerInteractive && index != settings.equalizerPreset) {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 MusicLibrary.selectEqualizerPreset(index)
                             }
@@ -135,6 +150,7 @@ fun EqualizerScreen(
                             ) {
                                 EqualizerBandSlider(
                                     gain = gain,
+                                    enabled = equalizerInteractive,
                                     onGainChange = { MusicLibrary.setEqualizerGain(band, it) },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -155,6 +171,49 @@ fun EqualizerScreen(
                                     style = MiuixTheme.textStyles.footnote2,
                                     maxLines = 1,
                                 )
+                            }
+                        }
+                    }
+                    }
+                }
+                SettingsSection(title = "高级音效") {
+                    SwitchPreference(
+                        title = "启用高级音效",
+                        checked = settings.advancedEffectsEnabled,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setAdvancedEffectsEnabled(it)
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (settings.advancedEffectsEnabled) 1f else DisabledAlpha),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            EffectTileRows.forEachIndexed { row, indices ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    indices.forEach { index ->
+                                        EffectTile(
+                                            title = MusicSettings.ADVANCED_EFFECT_TITLES[index],
+                                            selected = settings.advancedEffect == index,
+                                            enabled = settings.advancedEffectsEnabled,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                MusicLibrary.setAdvancedEffect(index)
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -202,6 +261,7 @@ fun EqualizerScreen(
 @Composable
 private fun EqualizerBandSlider(
     gain: Float,
+    enabled: Boolean,
     onGainChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -239,6 +299,7 @@ private fun EqualizerBandSlider(
             value = gain,
             onValueChange = onGainChange,
             modifier = Modifier.fillMaxSize(),
+            enabled = enabled,
             valueRange = -MusicSettings.EQUALIZER_GAIN_LIMIT..MusicSettings.EQUALIZER_GAIN_LIMIT,
             width = BandRailWidth,
             steps = 23,
@@ -260,4 +321,39 @@ private fun gainLabel(gain: Float): String {
         (halfSteps / 2f).toString()
     }
     return if (halfSteps > 0) "+$decibels" else decibels
+}
+
+@Composable
+private fun EffectTile(
+    title: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier.aspectRatio(1f),
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) colors.primaryContainer else colors.secondaryContainer,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSecondaryContainer,
+        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.subtitle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
+    }
 }

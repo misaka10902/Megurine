@@ -447,6 +447,9 @@ private class AudioOnlyRenderersFactory(
                     karaokeEnabled = { MusicLibrary.settings.value.karaokeEnabled },
                     karaokeStrength = { MusicLibrary.settings.value.karaokeStrength },
                     equalizerGains = { MusicLibrary.settings.value.equalizerGains },
+                    equalizerEnabled = { !MusicLibrary.settings.value.advancedEffectsEnabled },
+                    advancedEffectsEnabled = { MusicLibrary.settings.value.advancedEffectsEnabled },
+                    advancedEffect = { MusicLibrary.settings.value.advancedEffect },
                 ),
             )
         if (highPrecision) {
