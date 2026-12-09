@@ -50,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
@@ -563,20 +562,13 @@ private fun RadioModeCard(
             .padding(start = startPadding, end = endPadding)
             .chipBounce(bounce)
             .clip(shape)
-            .background(Color(0xFF0B0908))
+            .background(Color(0xFF1F222B))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onOpen,
             ),
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_radio_card_bg),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-        )
         Box(
             modifier = Modifier
                 .matchParentSize()
