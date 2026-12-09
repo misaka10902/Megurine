@@ -142,6 +142,8 @@ data class MusicSettings(
 
     val equalizerGains: List<Float> = List(EQUALIZER_BAND_COUNT) { 0f },
 
+    val equalizerPreset: Int = 0,
+
     
     val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
@@ -191,6 +193,28 @@ data class MusicSettings(
         const val EQUALIZER_BAND_COUNT = 10
         const val EQUALIZER_GAIN_LIMIT = 6f
         const val EQUALIZER_GAIN_STEP = 0.5f
+        const val EQUALIZER_PRESET_CUSTOM = 0
+        val EQUALIZER_PRESET_TABS = listOf(
+            "自定义",
+            "摇滚",
+            "爵士",
+            "流行",
+            "古典",
+            "嘻哈",
+            "布鲁斯",
+            "电子音乐",
+            "金属",
+        )
+        val EQUALIZER_PRESETS: Map<String, List<Float>> = mapOf(
+            "摇滚" to listOf(4f, 1f, -2f, 0f, 0f, -2f, 0f, -2f, 1f, 4f),
+            "爵士" to listOf(0f, 0f, 0f, -1f, -1f, -3f, 0f, 0f, 0f, 0f),
+            "流行" to listOf(-2f, 0f, -5f, -1f, 0f, 0f, 0f, -3f, 0f, 0f),
+            "古典" to listOf(0f, 0f, 0f, 0f, 1f, 3f, 1f, 6f, 2f, 6f),
+            "嘻哈" to listOf(3f, 0f, -3f, 0f, 0f, -3f, 0f, 0f, 0f, 2f),
+            "布鲁斯" to listOf(2f, 2f, -6f, -2f, 3f, 1f, 0f, 1f, 0f, 2f),
+            "电子音乐" to listOf(3f, 1f, -1f, 0f, 0f, -3f, 0f, 0f, 0f, 0f),
+            "金属" to listOf(2f, 0f, 0f, -1f, -1f, -4f, 0f, 0f, 0f, 0f),
+        )
 
         val BUFFER_WAIT_OPTIONS = listOf(5, 10, 15, 20, 25, 30)
         val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.5f, 2f)
