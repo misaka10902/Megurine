@@ -6,11 +6,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -67,8 +68,9 @@ private val BandRailWidth = 18.dp
 /** Alpha used for the section that is currently not in control of the sound. */
 private val DisabledAlpha = 0.35f
 
-/** Two rows of three tiles, in the order the profiles are listed in settings. */
-private val EffectTileRows = listOf(listOf(0, 1, 2), listOf(3, 4, 5))
+/** 方块宽高比固定 2:1；容器够宽时一行摆满 6 个，否则回落两行各 3 个。 */
+private val EffectTileGap = 8.dp
+private val EffectTileMinWidth = 92.dp
 
 @Composable
 fun EqualizerScreen(
@@ -104,6 +106,7 @@ fun EqualizerScreen(
                             style = MiuixTheme.textStyles.subtitle,
                             color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier
+                                .offset(x = 12.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable(
                                     enabled = equalizerInteractive,
@@ -188,30 +191,37 @@ fun EqualizerScreen(
                             .fillMaxWidth()
                             .alpha(if (settings.advancedEffectsEnabled) 1f else DisabledAlpha),
                     ) {
-                        Column(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            EffectTileRows.forEachIndexed { row, indices ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    indices.forEach { index ->
-                                        EffectTile(
-                                            title = MusicSettings.ADVANCED_EFFECT_TITLES[index],
-                                            selected = settings.advancedEffect == index,
-                                            enabled = settings.advancedEffectsEnabled,
-                                            modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                MusicLibrary.setAdvancedEffect(index)
-                                            },
-                                        )
+                            val columns = if (maxWidth >= EffectTileMinWidth * 6 + EffectTileGap * 5) 6 else 3
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(EffectTileGap),
+                            ) {
+                                MusicSettings.ADVANCED_EFFECT_TITLES.indices
+                                    .chunked(columns)
+                                    .forEach { indices ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(EffectTileGap),
+                                        ) {
+                                            indices.forEach { index ->
+                                                EffectTile(
+                                                    title = MusicSettings.ADVANCED_EFFECT_TITLES[index],
+                                                    selected = settings.advancedEffect == index,
+                                                    enabled = settings.advancedEffectsEnabled,
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                        MusicLibrary.setAdvancedEffect(index)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
-                                }
                             }
                         }
                     }
@@ -332,12 +342,11 @@ private fun EffectTile(
     val colors = MiuixTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = modifier.aspectRatio(1f),
+        modifier = modifier.aspectRatio(2f),
         enabled = enabled,
         shape = RoundedCornerShape(16.dp),
         color = if (selected) colors.primaryContainer else colors.secondaryContainer,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSecondaryContainer,
-        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null,
         shadowElevation = 0.dp,
     ) {
         Box(
