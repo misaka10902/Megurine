@@ -75,7 +75,8 @@ internal fun BoxScope.SearchSourceMenu(
 ) {
     val plugins by MusicFreePluginStore.plugins.collectAsState()
     val settings by MusicLibrary.settings.collectAsState()
-    val enabled = remember(plugins) { plugins.filter { it.enabled } }
+    // 顺序以「在线音源」设置里拖动后的顺序为准，搜索源默认取第一个
+    val enabled = remember(plugins) { MusicFreePluginStore.enabledPlugins() }
     if (enabled.isEmpty()) return
     val currentId = settings.searchPluginId.takeIf { id -> enabled.any { it.id == id } }
         ?: enabled.first().id
@@ -96,7 +97,7 @@ internal fun BoxScope.SearchSourceMenu(
     ) {
         enabled.forEach { plugin ->
             GlassPopupItem(
-                text = plugin.name,
+                text = plugin.displayName,
                 selected = plugin.id == currentId,
                 onClick = {
                     MusicLibrary.setSearchPluginId(plugin.id)

@@ -1564,23 +1564,22 @@ private object SourceApi {
     ): CommentPage? = withContext(Dispatchers.IO) {
         val obj = asObject(MusicFreeRuntime.call(plugin.id, "getMusicComments", item, page))
             ?: return@withContext null
-        val arr = obj.optJSONArray("data")
-            ?: obj.optJSONArray("comments")
-            ?: obj.optJSONArray("list")
-            ?: return@withContext CommentPage(endReached = true)
+        val arr = commentArray(obj) ?: return@withContext CommentPage(endReached = true)
         val comments = ArrayList<SongComment>(arr.length())
         for (i in 0 until arr.length()) {
             val c = arr.optJSONObject(i) ?: continue
-            val content = textOf(c, "comment", "content", "text", "message")
+            val content = textOf(c, "comment", "content", "text", "message", "body", "reply")
             if (content.isBlank()) continue
-            val user = c.optJSONObject("user")
-            val nick = textOf(c, "nickName", "nickname", "userName", "user_name")
+            val user = c.optJSONObject("user") ?: c.optJSONObject("userInfo")
+            val nick = textOf(c, "nickName", "nickname", "userName", "user_name", "nick")
                 .ifBlank {
                     user?.let { textOf(it, "nickname", "nickName", "name", "userName") }.orEmpty()
                 }
-            val rawTime = c.optLong("createAt", 0L).takeIf { it > 0L }
-                ?: c.optLong("time", 0L).takeIf { it > 0L }
-                ?: c.optLong("timestamp", 0L)
+            val rawTime = longOf(
+                c,
+                "createAt", "createdAt", "create_at", "createTime", "create_time",
+                "time", "timestamp", "date",
+            )
             // 有的插件给秒级时间戳，统一成毫秒再格式化
             val time = if (rawTime in 1..9_999_999_999L) rawTime * 1000L else rawTime
             comments += SongComment(
@@ -1588,17 +1587,101 @@ private object SourceApi {
                 content = content,
                 timeMs = time,
                 dateText = formatDate(time),
-                likedCount = c.optInt("like", c.optInt("likedCount", c.optInt("liked", 0))),
-                commentId = textOf(c, "id", "commentId", "comment_id").toLongOrNull() ?: 0L,
-                isHot = false,
-                location = textOf(c, "location", "ipLocation", "ip_location"),
+                likedCount = longOf(c, "like", "likedCount", "liked", "likeCount", "praise").toInt(),
+                commentId = commentIdOf(c),
+                isHot = jsonBoolean(c, "isHot", "is_hot", "hot") == true,
+                location = textOf(c, "location", "ipLocation", "ip_location", "ip"),
             )
         }
-        // 只有插件明确 isEnd、或整页没有任何条目才算到底。
-        // 各插件每页条数不统一（10/20/30），按固定 pageSize 推断会让第一页就直接判「到底」。
-        val endReached = obj.optBoolean("isEnd", false) || comments.isEmpty()
+        // 只有插件明确到底、或整页没有任何条目才算到底。
+        // 各插件每页条数不统一（20/40 都用），按固定 pageSize 推断会让第一页就直接判「到底」。
+        val endReached = comments.isEmpty() || explicitEnd(obj) == true
         CommentPage(comments = comments, cursor = page.toLong(), endReached = endReached)
     }
+
+    /**
+     * 评论数组：各插件的外壳并不统一——`{data:[...]}`、`{data:{comments:[...]}}`、
+     * `{result:{list:[...]}}` 都存在。只认顶层三个键会让后面那种整页丢光，
+     * 所以按广度优先往里找两层，遇到空数组就当作「这一页确实没有」直接收工。
+     */
+    private fun commentArray(root: JSONObject): JSONArray? {
+        val queue = ArrayDeque<JSONObject>()
+        queue.add(root)
+        var emptyHit = false
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 8) {
+            val node = queue.removeFirst()
+            visited++
+            for (key in COMMENT_KEYS) {
+                val arr = node.optJSONArray(key) ?: continue
+                if (arr.length() > 0) return arr
+                emptyHit = true
+            }
+            for (key in COMMENT_KEYS) {
+                node.optJSONObject(key)?.let { queue.add(it) }
+            }
+        }
+        return if (emptyHit) JSONArray() else null
+    }
+
+    /** 插件是否明确表示没有下一页：`isEnd` 反向为 `hasMore`，两者都会被部分插件漏给。 */
+    private fun explicitEnd(obj: JSONObject): Boolean? {
+        jsonBoolean(obj, "isEnd", "is_end", "end", "isLast", "is_last")?.let { return it }
+        jsonBoolean(obj, "hasMore", "has_more", "hasNext", "has_next", "hasnext")?.let { return !it }
+        // 有些插件把状态塞进 data/result 里
+        for (key in COMMENT_KEYS) {
+            val inner = obj.optJSONObject(key) ?: continue
+            jsonBoolean(inner, "isEnd", "is_end", "end", "isLast", "is_last")?.let { return it }
+            jsonBoolean(inner, "hasMore", "has_more", "hasNext", "has_next")?.let { return !it }
+        }
+        return null
+    }
+
+    private fun jsonBoolean(obj: JSONObject, vararg keys: String): Boolean? {
+        for (key in keys) {
+            if (!obj.has(key)) continue
+            when (val value = obj.opt(key)) {
+                is Boolean -> return value
+                is Number -> return value.toInt() != 0
+                is String -> when (value.trim().lowercase()) {
+                    "true", "1", "yes", "y" -> return true
+                    "false", "0", "no", "n" -> return false
+                }
+            }
+        }
+        return null
+    }
+
+    private fun longOf(obj: JSONObject, vararg keys: String): Long {
+        for (key in keys) {
+            if (!obj.has(key)) continue
+            when (val value = obj.opt(key)) {
+                is Number -> return value.toLong()
+                is String -> value.trim().toLongOrNull()?.let { return it }
+            }
+        }
+        return 0L
+    }
+
+    /**
+     * 评论 id：QQ / 汽水给的是长字符串，`toLongOrNull()` 会把它变成 0，
+     * 之后所有评论都挤在同一个 key 上（分页去重会把整页判成"重复"）。
+     * 数字 id 原样用，字符串 id 走 64 位多项式散列，同曲内足够区分。
+     */
+    private fun commentIdOf(c: JSONObject): Long {
+        val raw = textOf(c, "id", "commentId", "comment_id", "cmtid", "commentid")
+        raw.toLongOrNull()?.let { return it }
+        if (raw.isBlank()) return 0L
+        var hash = 1125899906842597L
+        for (ch in raw) hash = 31L * hash + ch.code
+        return hash
+    }
+
+    /** 评论数组可能落在这些键上（第一层是外壳，第二层是 data 里的明细）。 */
+    private val COMMENT_KEYS = arrayOf(
+        "data", "comments", "list", "records", "items", "rows", "result",
+        "hotComments", "hot_comments", "commentList", "comment_list",
+    )
 
     private fun formatDate(timeMs: Long): String =
         if (timeMs <= 0L) "" else SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(timeMs))
@@ -2119,6 +2202,9 @@ object StreamApi {
     /** 歌曲 → 已确认有评论的插件，保证翻页落在同一个音源上。 */
     private val commentPlugins = ConcurrentHashMap<String, String>()
 
+    /** 歌曲 → 已经取到过的评论 id：用来识别「插件忽略 page、反复返回同一页」。 */
+    private val commentSeen = ConcurrentHashMap<String, MutableSet<Long>>()
+
     suspend fun comments(song: Song, page: Int): CommentPage =
         withContext(Dispatchers.IO) {
             if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) {
@@ -2126,16 +2212,45 @@ object StreamApi {
             }
             SourceApi.ensureLoaded()
             val safePage = page.coerceAtLeast(1)
-            val plugin = currentSourcePlugin(song) ?: return@withContext CommentPage(endReached = true)
+            // 评论只认这首歌自己的音源，解析不出来就当没有评论，不跨源兜底。
+            val plugin = commentPlugin(song) ?: return@withContext CommentPage(endReached = true)
             val item = sourceItem(plugin, song) ?: return@withContext CommentPage(endReached = true)
             val result = SourceApi.comments(plugin, item, safePage)
                 ?: return@withContext CommentPage(endReached = true)
-            if (safePage <= 1 && result.comments.isEmpty()) {
-                return@withContext CommentPage(endReached = true)
+            if (safePage <= 1) {
+                // 只留最近几十首的"已见集合"，别让它随播放历史无限长
+                if (commentSeen.size > 64) commentSeen.clear()
+                commentSeen[song.id] = HashSet()
+                if (result.comments.isEmpty()) return@withContext CommentPage(endReached = true)
+                commentPlugins[song.id] = plugin.id
+                result.comments.forEach { commentSeen[song.id]?.add(it.commentId) }
+                return@withContext result
             }
-            commentPlugins[song.id] = plugin.id
-            result
+            // 咪咕这类插件把 page 写死成首页：每页都返回同一批评论，去重后一条新内容都没有。
+            // 此时继续翻页只会转圈，必须当作到底。
+            val seen = commentSeen.getOrPut(song.id) { HashSet() }
+            val fresh = result.comments.count { seen.add(it.commentId) }
+            val endReached = result.endReached || fresh == 0
+            if (!endReached) commentPlugins[song.id] = plugin.id
+            result.copy(endReached = endReached)
         }
+
+    /**
+     * 评论所属音源：只认这首歌自己的归属（手动换源 → 取链实际命中 → 直接来源），
+     * 解析不出来就没有评论，不再拿"智能选源顺序里的第一个"顶替。
+     */
+    private fun commentPlugin(song: Song): MusicFreePlugin? {
+        sourceOverrides[song.id]?.pluginId
+            ?.let { MusicFreePluginStore.pluginById(it) }
+            ?.let { return it }
+        MusicFreeRuntime.parseSource(song.source)?.second
+            ?.let { SourceApi.enabledPlugin(it) }
+            ?.let { return it }
+        streamPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
+        preferredPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
+        commentPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
+        return null
+    }
 
     /**
      * 歌曲当前的音源，只取一个：
@@ -2432,8 +2547,9 @@ object StreamApi {
         }
         autoStates.keys.removeIf { it.startsWith("$songId@") }
         matchMisses.keys.removeIf { it.endsWith("@$songId") }
-        // 换了音源，上一家音源「有评论」的判定作废
+        // 换了音源，上一家音源「有评论」的判定与已见集合一并作废
         commentPlugins.remove(songId)
+        commentSeen.remove(songId)
         invalidateSongStream(songId)
     }
 
@@ -2460,7 +2576,7 @@ object StreamApi {
     }
 
     /**
-     * 歌手页/专辑页/在线歌单页点击歌曲：把内置五家（网易优先）顶到最前。
+     * 歌手页/专辑页/在线歌单页点击歌曲：从「在线音源」设置里的首个音源开始轮询。
      * 只重置轮询位置与平台归属，不改歌曲本身的元数据。
      */
     fun preferFirstAutoSource(songId: String, br: Int) {
@@ -2804,6 +2920,7 @@ object StreamApi {
         neteaseMatchMisses.clear()
         shareUrlCache.clear()
         commentPlugins.clear()
+        commentSeen.clear()
         clearLyricCache()
         clearStreamCache()
     }
