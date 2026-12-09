@@ -75,6 +75,7 @@ internal class AdvancedEffectsAudioProcessor(
             }
             val frameBytes = (if (floatingPoint) 4 else 2) * channelCount
             val frames = input.remaining() / frameBytes.coerceAtLeast(1)
+            var unstable = false
             for (frame in 0 until frames) {
                 val left = if (floatingPoint) {
                     input.getFloat().toDouble()
@@ -98,6 +99,13 @@ internal class AdvancedEffectsAudioProcessor(
                     outRight = previous.outRight * (1.0 - weight) + outRight * weight
                     if (blend >= 1.0) retiring = null
                 }
+                if (!outLeft.isFinite() || !outRight.isFinite()) {
+                    // 滤波器一旦失稳（溢出成 inf 或 NaN）就丢掉整条链，这个缓冲先静音，
+                    // 下个缓冲重建。绝不能让 NaN 传到 roundToInt 把播放线程抛死。
+                    unstable = true
+                    outLeft = 0.0
+                    outRight = 0.0
+                }
                 if (floatingPoint) {
                     output.putFloat(outLeft.toFloat())
                     if (channelCount > 1) output.putFloat(outRight.toFloat())
@@ -109,6 +117,11 @@ internal class AdvancedEffectsAudioProcessor(
                         )
                     }
                 }
+            }
+            if (unstable) {
+                active = null
+                activeIndex = Int.MIN_VALUE
+                retiring = null
             }
             while (input.hasRemaining() && output.hasRemaining()) output.put(input.get())
         }

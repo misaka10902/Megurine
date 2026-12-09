@@ -96,30 +96,27 @@ fun EqualizerScreen(
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier.alpha(if (equalizerInteractive) 1f else DisabledAlpha),
+                SettingsSection(
+                    title = "均衡器调节",
+                    titleTrailing = {
+                        Text(
+                            text = "重置",
+                            style = MiuixTheme.textStyles.subtitle,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(
+                                    enabled = equalizerInteractive,
+                                    interactionSource = resetInteraction,
+                                    indication = null,
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    MusicLibrary.resetEqualizer()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    },
                 ) {
-                    SettingsSection(
-                        title = "均衡器调节",
-                        titleTrailing = {
-                            Text(
-                                text = "重置",
-                                style = MiuixTheme.textStyles.subtitle,
-                                color = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable(
-                                        enabled = equalizerInteractive,
-                                        interactionSource = resetInteraction,
-                                        indication = null,
-                                    ) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        MusicLibrary.resetEqualizer()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        },
-                    ) {
                     GlassScrollableTabRow(
                         tabs = MusicSettings.EQUALIZER_PRESET_TABS,
                         selectedIndex = settings.equalizerPreset,
@@ -133,7 +130,8 @@ fun EqualizerScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp),
+                            .padding(top = 12.dp)
+                            .alpha(if (equalizerInteractive) 1f else DisabledAlpha),
                         colors = GlassTabRowDefaults.primaryColors(),
                     )
                     Row(
@@ -154,7 +152,8 @@ fun EqualizerScreen(
                                     onGainChange = { MusicLibrary.setEqualizerGain(band, it) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(BandSliderHeight),
+                                        .height(BandSliderHeight)
+                                        .alpha(if (equalizerInteractive) 1f else DisabledAlpha),
                                 )
                                 Text(
                                     text = BandLabels[band],
@@ -173,7 +172,6 @@ fun EqualizerScreen(
                                 )
                             }
                         }
-                    }
                     }
                 }
                 SettingsSection(title = "高级音效") {
