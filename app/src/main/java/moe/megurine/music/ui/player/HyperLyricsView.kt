@@ -636,14 +636,21 @@ private fun LyricRow(
     onDismiss: (() -> Unit)?,
 ) {
     val weightSettings by MusicLibrary.settings.collectAsState()
-    val secondary = if (weightSettings.showLyricRoman && line.roman.isNotBlank()) {
+    val hasRoman = weightSettings.showLyricRoman && line.roman.isNotBlank()
+    val romanParallel = hasRoman && weightSettings.lyricRomanMode == "parallel"
+    // replace：罗马音替代翻译行；parallel：翻译仍在下方，罗马音另起一行显示在原文上方。
+    val secondary = if (hasRoman && !romanParallel) {
         line.roman
     } else {
         line.translation
     }
+    val romanAbove = if (romanParallel) line.roman else ""
+    val hasRomanAbove = romanAbove.isNotBlank() && line.text.isNotBlank()
     val hasSecondary = secondary.isNotBlank() && line.text.isNotBlank()
     val secondaryExpansion = if (hasSecondary) translationMotion.expansion.value else 0f
     val secondaryOpacity = if (hasSecondary) translationMotion.opacity.value else 0f
+    val romanExpansion = if (hasRomanAbove) translationMotion.expansion.value else 0f
+    val romanOpacity = if (hasRomanAbove) translationMotion.opacity.value else 0f
     val lyricFontScale = baseFontSize / LYRIC_PRIMARY_FONT_SIZE_SP
 
     val targetAlpha = if (isCurrent) 1f else when (distance) {
@@ -686,6 +693,7 @@ private fun LyricRow(
     )
     var mainLayout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
     var secondaryLayout by remember(secondary) { mutableStateOf<TextLayoutResult?>(null) }
+    var romanLayout by remember(romanAbove) { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
     val secondaryGapPx = with(density) { LYRIC_TRANSLATION_GAP_DP.dp.roundToPx() }
     val blurRadiusPx = with(density) { blurDp.toPx() }
@@ -696,10 +704,16 @@ private fun LyricRow(
         secondaryLayout?.size?.height?.toFloat()
             ?: with(density) { translationLineHeight.toPx() }
         ) + secondaryGapPx
-    
+    // 并行模式下原文上方多一行罗马音，top outset 需要把它算进去，避免渐隐/模糊时被裁。
+    val romanAboveFullPx = if (hasRomanAbove) {
+        with(density) { translationLineHeight.toPx() } + secondaryGapPx
+    } else {
+        0f
+    }
+
     val rowLayerOutsets = LayerOutsets(
         left = glyphOutset + blurOutset,
-        top = glyphOutset + blurOutset,
+        top = with(density) { (glyphOutsetPx + romanAboveFullPx).toDp() } + blurOutset,
         right = glyphOutset + blurOutset,
         bottom = with(density) { (glyphOutsetPx + secondaryFullPx).toDp() } + blurOutset,
     )
@@ -737,6 +751,47 @@ private fun LyricRow(
             }
             .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp),
     ) {
+        if (hasRomanAbove) {
+            Text(
+                text = romanAbove,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                        val height = ((placeable.height + secondaryGapPx) * romanExpansion)
+                            .roundToInt()
+                        layout(placeable.width, height.coerceIn(0, constraints.maxHeight)) {
+                            placeable.place(0, 0)
+                        }
+                    }
+                    .animatedTextAlignment(romanLayout, alignFraction)
+                    .graphicsLayer {
+                        this.alpha = romanOpacity
+                        outsets = LayerOutsets(
+                            left = 0.dp,
+                            top = with(density) {
+                                (translationLineHeight.toPx() + secondaryGapPx) *
+                                    (1f - romanExpansion.coerceIn(0f, 1f))
+                            }.toDp(),
+                            right = 0.dp,
+                            bottom = 0.dp,
+                        )
+                    }
+                    .then(
+                        if (romanOpacity == 0f) {
+                            Modifier.clearAndSetSemantics { }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                fontSize = translationSize,
+                fontWeight = translationWeight,
+                textAlign = TextAlign.Start,
+                lineHeight = translationLineHeight,
+                onTextLayout = { romanLayout = it },
+            )
+        }
         if (line.text.isNotBlank()) {
             if (drawsWords) {
                 Box(modifier = Modifier.fillMaxWidth()) {

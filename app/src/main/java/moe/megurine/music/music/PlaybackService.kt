@@ -444,6 +444,7 @@ private class AudioOnlyRenderersFactory(
                     gain = {
                         if (MusicLibrary.settings.value.volumeBalance) ReplayGainState.multiplier else 1f
                     },
+                    equalizerGains = { MusicLibrary.settings.value.equalizerGains },
                 ),
             )
         if (highPrecision) {

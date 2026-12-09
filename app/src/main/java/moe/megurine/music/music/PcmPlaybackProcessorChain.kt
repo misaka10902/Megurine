@@ -9,11 +9,13 @@ import androidx.media3.common.util.UnstableApi
 @UnstableApi
 internal class PcmPlaybackProcessorChain(
     gain: (() -> Float)? = null,
+    equalizerGains: (() -> List<Float>)? = null,
     private val useSonic: Boolean = true,
 ) : AudioProcessorChain {
     private val sonic = if (useSonic) SonicAudioProcessor() else null
     private val processors = listOfNotNull(
         gain?.let(::ReplayGainAudioProcessor),
+        equalizerGains?.let(::EqualizerAudioProcessor),
         sonic,
     ).toTypedArray<AudioProcessor>()
 

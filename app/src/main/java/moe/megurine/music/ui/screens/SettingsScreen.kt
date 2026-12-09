@@ -293,11 +293,23 @@ private val SettingsBadgeTextGap = 16.dp
 internal fun SettingsSection(
     title: String? = null,
     footnote: String? = null,
+    titleTrailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (title != null) {
-            SmallTitle(text = title, modifier = Modifier.offset(x = (-12).dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SmallTitle(
+                    text = title,
+                    modifier = Modifier
+                        .weight(1f)
+                        .offset(x = (-12).dp),
+                )
+                titleTrailing?.invoke()
+            }
         }
         Card(
             cornerRadius = 20.dp,

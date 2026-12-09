@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import moe.megurine.music.ui.utils.ThemePrefsFile
+import kotlin.math.roundToInt
 
 object MusicLibrary {
 
@@ -46,6 +47,7 @@ object MusicLibrary {
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_VOLUME_BALANCE = "volume_balance"
+    private const val KEY_EQUALIZER_BAND_PREFIX = "equalizer_band_"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
@@ -54,6 +56,7 @@ object MusicLibrary {
     private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_NATIVE_PREVIOUS = "native_previous_switch"
     private const val KEY_SHOW_LYRIC_ROMAN = "show_lyric_roman"
+    private const val KEY_LYRIC_ROMAN_MODE = "lyric_roman_mode"
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
@@ -204,6 +207,10 @@ object MusicLibrary {
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
         predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
         volumeBalance = prefs.getBoolean(KEY_VOLUME_BALANCE, false),
+        equalizerGains = List(MusicSettings.EQUALIZER_BAND_COUNT) { band ->
+            prefs.getFloat(keyEqualizerBand(band), 0f)
+                .coerceIn(-MusicSettings.EQUALIZER_GAIN_LIMIT, MusicSettings.EQUALIZER_GAIN_LIMIT)
+        },
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
@@ -211,6 +218,7 @@ object MusicLibrary {
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         nativePreviousSwitch = prefs.getBoolean(KEY_NATIVE_PREVIOUS, false),
         showLyricRoman = prefs.getBoolean(KEY_SHOW_LYRIC_ROMAN, false),
+        lyricRomanMode = prefs.getString(KEY_LYRIC_ROMAN_MODE, "replace") ?: "replace",
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
@@ -353,6 +361,32 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_VOLUME_BALANCE, enabled).apply()
     }
 
+    private fun keyEqualizerBand(band: Int): String = "$KEY_EQUALIZER_BAND_PREFIX$band"
+
+    fun setEqualizerGain(band: Int, gain: Float) {
+        if (band !in 0 until MusicSettings.EQUALIZER_BAND_COUNT) return
+        val snapped = ((gain / MusicSettings.EQUALIZER_GAIN_STEP).roundToInt() *
+            MusicSettings.EQUALIZER_GAIN_STEP)
+            .coerceIn(-MusicSettings.EQUALIZER_GAIN_LIMIT, MusicSettings.EQUALIZER_GAIN_LIMIT)
+        val current = _settings.value.equalizerGains
+        if (current.getOrNull(band) == snapped) return
+        val updated = current.toMutableList()
+        updated[band] = snapped
+        _settings.value = _settings.value.copy(equalizerGains = updated)
+        prefs.edit().putFloat(keyEqualizerBand(band), snapped).apply()
+    }
+
+    fun resetEqualizer() {
+        _settings.value = _settings.value.copy(
+            equalizerGains = List(MusicSettings.EQUALIZER_BAND_COUNT) { 0f },
+        )
+        val editor = prefs.edit()
+        repeat(MusicSettings.EQUALIZER_BAND_COUNT) { band ->
+            editor.remove(keyEqualizerBand(band))
+        }
+        editor.apply()
+    }
+
     fun setHighPrecisionOutput(enabled: Boolean) {
         _settings.value = _settings.value.copy(highPrecisionOutput = enabled)
         prefs.edit().putBoolean(KEY_HIGH_PRECISION_OUTPUT, enabled).apply()
@@ -476,6 +510,12 @@ object MusicLibrary {
     fun setShowLyricRoman(enabled: Boolean) {
         _settings.value = _settings.value.copy(showLyricRoman = enabled)
         prefs.edit().putBoolean(KEY_SHOW_LYRIC_ROMAN, enabled).apply()
+    }
+
+    fun setLyricRomanMode(mode: String) {
+        val normalized = if (mode == "parallel") "parallel" else "replace"
+        _settings.value = _settings.value.copy(lyricRomanMode = normalized)
+        prefs.edit().putString(KEY_LYRIC_ROMAN_MODE, normalized).apply()
     }
 
     fun setSearchPluginId(id: String) {
