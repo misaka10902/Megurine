@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.megurine.music.ui.utils.rememberSetting
@@ -58,6 +59,20 @@ object CoverLoader {
     private val resolved = ConcurrentHashMap<String, String>()
 
     private val locks = ConcurrentHashMap<String, Mutex>()
+
+    // 解码是纯 CPU 活：不留并发上限时，滚动一屏十几张封面会同时开解，
+    // CPU 被吃满的同时还会顶出一波内存尖峰，表现就是列表一滚就掉帧。
+    // 三条通道够填满一屏，又不会压垮主线程所在的核。
+    private val decodeSlots = Semaphore(3)
+
+    private suspend fun decodeLimited(bytes: ByteArray, maxSize: Int): ImageBitmap? {
+        decodeSlots.acquire()
+        return try {
+            withContext(Dispatchers.Default) { decodeBytes(bytes, maxSize) }
+        } finally {
+            decodeSlots.release()
+        }
+    }
 
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
         if (pinned) pinnedCache.get(key(url, maxSize)) else memory.get(key(url, maxSize))
@@ -143,23 +158,23 @@ object CoverLoader {
         return real
     }
 
-    private fun readDisk(cacheKey: String, maxSize: Int): ImageBitmap? {
+    private suspend fun readDisk(cacheKey: String, maxSize: Int): ImageBitmap? {
         val file = diskFile(cacheKey)
         if (!file.isFile || file.length() <= 0L) return null
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
 
         val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
-        return decodeBytes(bytes, maxSize)
+        return decodeLimited(bytes, maxSize)
     }
 
-    private fun download(url: String, cacheKey: String, maxSize: Int): ImageBitmap? {
+    private suspend fun download(url: String, cacheKey: String, maxSize: Int): ImageBitmap? {
 
         if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
             return decodeLocal(url, maxSize)
         }
         val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
         var bytes = HttpClient.imageBytes(url, headers)
-        var image = bytes?.let { decodeBytes(it, maxSize) }
+        var image = bytes?.let { decodeLimited(it, maxSize) }
 
         if (image == null) {
             // 音源封面带的是脚本自己的 imageView/thumbnail 参数，个别 CDN 节点会返回空图；
@@ -167,7 +182,7 @@ object CoverLoader {
             val fallback = StreamApi.plainCoverFallback(url, maxSize)
             if (fallback.isNotBlank() && fallback != url) {
                 bytes = HttpClient.imageBytes(fallback, headers)
-                image = bytes?.let { decodeBytes(it, maxSize) }
+                image = bytes?.let { decodeLimited(it, maxSize) }
             }
         }
         if (image == null || bytes == null) return null
@@ -202,7 +217,15 @@ object CoverLoader {
         java.io.File(moe.megurine.music.HyperApp.instance.cacheDir, AppCache.COVER_DIR)
             .apply { if (!exists()) mkdirs() }
 
+    // 每次下载完都扫一遍缓存目录（listFiles + 排序 + 求和）会把 IO 线程占死，
+    // 滚动时连续取图会被自己拖慢；半分钟内做一次就够。
+    private val lastPruneAt = java.util.concurrent.atomic.AtomicLong(0L)
+
     private fun pruneDisk() {
+        val now = System.currentTimeMillis()
+        val last = lastPruneAt.get()
+        if (now - last < 30_000L) return
+        if (!lastPruneAt.compareAndSet(last, now)) return
         val _ = runCatching {
             val files = diskDir().listFiles()?.sortedBy { it.lastModified() } ?: return
             var total = files.sumOf { it.length() }
@@ -216,7 +239,7 @@ object CoverLoader {
         }
     }
 
-    private fun decodeLocal(url: String, maxSize: Int): ImageBitmap? {
+    private suspend fun decodeLocal(url: String, maxSize: Int): ImageBitmap? {
         val bytes = runCatching {
             val app = moe.megurine.music.HyperApp.instance
             when {
@@ -227,7 +250,7 @@ object CoverLoader {
                 else -> java.io.File(url).readBytes()
             }
         }.getOrNull() ?: return null
-        return decodeBytes(bytes, maxSize)
+        return decodeLimited(bytes, maxSize)
     }
 
     private fun decodeBytes(bytes: ByteArray, maxSize: Int): ImageBitmap? {
