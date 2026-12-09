@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -154,7 +155,6 @@ import moe.megurine.music.ui.components.CommentsSheet
 import moe.megurine.music.ui.components.AppTooltip
 import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.ConfirmDialog
-import moe.megurine.music.ui.components.edgeFadeMask
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.GlassMenuOption
@@ -1423,19 +1423,14 @@ fun HyperApp() {
                                 }
                             },
                             backdrop = if (advancedMaterial) glassBackdrop else null,
-                            
+                            contentPadding = PaddingValues(horizontal = 20.dp),
                             modifier = Modifier
                                 .padding(
-                                    start = 20.dp,
-                                    end = 20.dp,
                                     top = trendTabTopPadding,
                                     bottom = trendTabBottomPadding,
                                 )
-                                .fillMaxWidth()
-                                .edgeFadeMask({ 1f }, width = 8.dp),
+                                .fillMaxWidth(),
                             colors = GlassTabRowDefaults.primaryColors(),
-                            
-                            shadow = null,
                         )
                     }
                 } else if (tab == 2) {
