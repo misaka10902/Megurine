@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -28,7 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -66,6 +67,32 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
+/**
+ * 发现页分类：顺序固定，标签即歌单广场的分类名（cat 直接取标签原文）。
+ */
+val TrendCategories: List<String> = listOf(
+    "全部",
+    "华语",
+    "欧美",
+    "日语",
+    "韩语",
+    "粤语",
+    "流行",
+    "摇滚",
+    "民谣",
+    "电子",
+    "说唱",
+    "古典",
+    "ACG",
+    "游戏",
+    "影视原声",
+    "综艺",
+    "校园",
+    "轻音乐",
+    "怀旧",
+    "治愈",
+)
+
 @Composable
 fun TrendScreen(
     modifier: Modifier = Modifier,
@@ -77,59 +104,68 @@ fun TrendScreen(
     scrollBehavior: ScrollBehavior? = null,
     onOpenBoard: (StreamApi.TrendItem) -> Unit,
 ) {
-    var chartItems by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    var rankingItems by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-
-    var loadingMore by remember { mutableStateOf(false) }
-    var chartNoMore by remember { mutableStateOf(false) }
-
-    var chartOffset by remember { mutableStateOf(0) }
+    val categories = TrendCategories
     val scope = rememberCoroutineScope()
     val columns = artistAlbumColumns()
 
     val cardStart = 20.dp + contentStartInset
     val cardEnd = 20.dp + contentEndInset
 
-    fun loadMoreChart() {
-        if (loading || loadingMore || chartNoMore) return
-        loadingMore = true
+    // 每个分类各存一份列表与分页游标：滑回已看过的分类直接命中，不会互相覆盖。
+    val itemsByCat = remember { mutableStateMapOf<String, List<StreamApi.TrendItem>>() }
+    val offsetByCat = remember { mutableStateMapOf<String, Int>() }
+    val noMoreByCat = remember { mutableStateMapOf<String, Boolean>() }
+    val loadingByCat = remember { mutableStateMapOf<String, Boolean>() }
+    val loadingMoreByCat = remember { mutableStateMapOf<String, Boolean>() }
+
+    fun loadFirst(cat: String) {
+        if (loadingByCat[cat] == true || itemsByCat.containsKey(cat)) return
+        loadingByCat[cat] = true
         scope.launch {
-            val next = runCatching { StreamApi.chartBoards(offset = chartOffset, limit = 30) }
+            val first = runCatching { StreamApi.chartBoards(offset = 0, limit = 30, cat = cat) }
                 .getOrDefault(emptyList())
-            chartOffset += next.size
-            val fresh = next.filter { n -> chartItems.none { it.id == n.id } }
-            if (fresh.isEmpty()) {
-                chartNoMore = true
-            } else {
-                chartItems = chartItems + fresh
-            }
-            if (next.size < 30) chartNoMore = true
-            loadingMore = false
+            itemsByCat[cat] = first
+            offsetByCat[cat] = first.size
+            noMoreByCat[cat] = first.size < 30
+            loadingByCat[cat] = false
         }
     }
 
-    LaunchedEffect(Unit) {
-        loading = true
-        val first = runCatching { StreamApi.chartBoards(offset = 0) }.getOrDefault(emptyList())
-        chartItems = first
-        chartOffset = first.size
-        chartNoMore = first.size < 30
-        rankingItems = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
-        loading = false
+    fun loadMore(cat: String) {
+        if (loadingByCat[cat] == true) return
+        if (loadingMoreByCat[cat] == true) return
+        if (noMoreByCat[cat] == true) return
+        if (!itemsByCat.containsKey(cat)) return
+        loadingMoreByCat[cat] = true
+        scope.launch {
+            val offset = offsetByCat[cat] ?: 0
+            val next = runCatching { StreamApi.chartBoards(offset = offset, limit = 30, cat = cat) }
+                .getOrDefault(emptyList())
+            offsetByCat[cat] = offset + next.size
+            val current = itemsByCat[cat].orEmpty()
+            val fresh = next.filter { n -> current.none { it.id == n.id } }
+            if (fresh.isEmpty()) {
+                noMoreByCat[cat] = true
+            } else {
+                itemsByCat[cat] = current + fresh
+            }
+            if (next.size < 30) noMoreByCat[cat] = true
+            loadingMoreByCat[cat] = false
+        }
     }
 
-    var tab by remember { mutableIntStateOf(selectedTab) }
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    var tab by remember { mutableIntStateOf(selectedTab.coerceIn(categories.indices)) }
+    val pagerState = rememberPagerState(pageCount = { categories.size })
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }.collect { page ->
             if (tab != page) tab = page
         }
     }
     LaunchedEffect(selectedTab) {
-        if (tab != selectedTab) {
-            tab = selectedTab
-            pagerState.animateScrollToPage(selectedTab)
+        val target = selectedTab.coerceIn(categories.indices)
+        if (tab != target) {
+            tab = target
+            pagerState.animateScrollToPage(target)
         }
     }
 
@@ -148,11 +184,19 @@ fun TrendScreen(
 
         userScrollEnabled = false,
     ) { page ->
-        val items = if (page == 0) chartItems else rankingItems
+        val cat = categories[page]
+        val items = itemsByCat[cat].orEmpty()
+        // 还没拿到首屏结果（含请求进行中）都算首次加载，避免先闪一下空态。
+        val loading = !itemsByCat.containsKey(cat) || loadingByCat[cat] == true
+        val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
 
-        LaunchedEffect(page, items.size) {
-            if (page != 0) return@LaunchedEffect
+        LaunchedEffect(cat) {
+            loadFirst(cat)
+        }
+
+        LaunchedEffect(page, cat, items.size, tab) {
+            if (page != tab) return@LaunchedEffect
             snapshotFlow { tabGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
                 .collect { lastIndex ->
                     if (lastIndex < 0 || items.isEmpty()) return@collect
@@ -160,7 +204,7 @@ fun TrendScreen(
                     val rows = (items.size + columns - 1) / columns
                     val lastRow = lastIndex.coerceAtMost(items.size - 1) / columns
 
-                    if (lastRow >= rows - 2) loadMoreChart()
+                    if (lastRow >= rows - 2) loadMore(cat)
                 }
         }
         Box(modifier = Modifier.fillMaxSize()) {
@@ -213,14 +257,14 @@ fun TrendScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(items, key = { "$page#${it.id}" }) { item ->
+                    items(items, key = { "$cat#${it.id}" }) { item ->
                         TrendCard(
                             item = item,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
                         )
                     }
-                    if (page == 0 && loadingMore) {
+                    if (loadingMore) {
 
                         item(key = "loadingMore", span = { GridItemSpan(maxLineSpan) }) {
                             Box(
