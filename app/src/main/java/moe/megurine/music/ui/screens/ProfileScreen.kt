@@ -165,7 +165,7 @@ fun ProfileScreen(
                     CardInfoSection(
                         icon = MiuixIcons.Symbol.Item.toImageVector(),
                         title = "还没有歌单",
-                        subtitle = "可导入从QQ音乐/网易云音乐/酷狗音乐分享的歌单，也可以手动创建",
+                        subtitle = "可导入从QQ音乐/网易云音乐/酷狗音乐等平台分享的歌单，也可以手动创建",
                         actions = listOf(
                             CardInfoAction(label = "导入歌单", onClick = onImportPlaylist),
                             CardInfoAction(label = "手动创建", onClick = onCreatePlaylist),
