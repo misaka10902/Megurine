@@ -8,7 +8,6 @@ import androidx.media3.common.util.UnstableApi
 
 @UnstableApi
 internal class PcmPlaybackProcessorChain(
-    gain: (() -> Float)? = null,
     karaokeEnabled: (() -> Boolean)? = null,
     karaokeStrength: (() -> Float)? = null,
     equalizerGains: (() -> List<Float>)? = null,
@@ -19,7 +18,6 @@ internal class PcmPlaybackProcessorChain(
 ) : AudioProcessorChain {
     private val sonic = if (useSonic) SonicAudioProcessor() else null
     private val processors = listOfNotNull(
-        gain?.let(::ReplayGainAudioProcessor),
         // Vocal removal runs before the equalizer so the bands shape the backing track.
         if (karaokeEnabled != null && karaokeStrength != null) {
             KaraokeAudioProcessor(karaokeEnabled, karaokeStrength)

@@ -46,7 +46,6 @@ object MusicLibrary {
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
-    private const val KEY_VOLUME_BALANCE = "volume_balance"
     private const val KEY_EQUALIZER_BAND_PREFIX = "equalizer_band_"
     private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
     private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
@@ -211,7 +210,6 @@ object MusicLibrary {
             ?.takeIf { it in MusicSettings.DYNAMIC_COLOR_SOURCES }
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
         predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
-        volumeBalance = prefs.getBoolean(KEY_VOLUME_BALANCE, false),
         equalizerGains = List(MusicSettings.EQUALIZER_BAND_COUNT) { band ->
             prefs.getFloat(keyEqualizerBand(band), 0f)
                 .coerceIn(-MusicSettings.EQUALIZER_GAIN_LIMIT, MusicSettings.EQUALIZER_GAIN_LIMIT)
@@ -367,11 +365,6 @@ object MusicLibrary {
     fun setCoverRotate(enabled: Boolean) {
         _settings.value = _settings.value.copy(coverRotate = enabled)
         prefs.edit().putBoolean(KEY_COVER_ROTATE, enabled).apply()
-    }
-
-    fun setVolumeBalance(enabled: Boolean) {
-        _settings.value = _settings.value.copy(volumeBalance = enabled)
-        prefs.edit().putBoolean(KEY_VOLUME_BALANCE, enabled).apply()
     }
 
     private fun keyEqualizerBand(band: Int): String = "$KEY_EQUALIZER_BAND_PREFIX$band"
