@@ -44,7 +44,6 @@ object AppCache {
     internal const val COVER_DIR = "cover_cache"
     internal const val LYRIC_DIR = "lyric_cache"
     internal const val ARTWORK_DIR = "hyper_artwork"
-    internal const val LOCAL_COVER_DIR = "local_covers"
 
     fun usageBytes(context: Context): Long = dirSize(context.applicationContext.cacheDir)
 

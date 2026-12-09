@@ -95,9 +95,6 @@ object WallpaperManager {
     private val _state = MutableStateFlow(WallpaperState())
     val state: StateFlow<WallpaperState> = _state
 
-    val cardOpacityFlow = state.map { it.cardOpacity }.distinctUntilChanged()
-    val cardBlurFlow = state.map { it.cardBlur }.distinctUntilChanged()
-    val hasImageFlow = state.map { it.showing }.distinctUntilChanged()
     val displayFlow = state
         .map { WallpaperDisplay(it.showing, it.version, it.dim) }
         .distinctUntilChanged()

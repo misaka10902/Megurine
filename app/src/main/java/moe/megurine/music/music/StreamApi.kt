@@ -1506,9 +1506,6 @@ private object SourceApi {
     // 取链 / 歌词 / 评论
     // ------------------------------------------------------------------
 
-    /** 四档音质与 MusicFree 插件的 supportedQualities 对应。 */
-    private val QUALITY_ORDER = listOf("low", "standard", "high", "super")
-
     fun qualityOf(br: Int): String = when {
         br <= 0 -> "high"
         br <= 128 -> "low"
@@ -1712,7 +1709,6 @@ object StreamApi {
     /** 智能选源标记：元数据来自网易云，播放时按音源顺序匹配取链。 */
     const val AUTO_SOURCE = "mfauto"
 
-    private const val SOURCE_ENDPOINT = "https://musicfree.local/api.php"
     private const val NETEASE_SONG_URL = "https://music.163.com/song?id="
 
     data class SearchArtist(
