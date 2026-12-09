@@ -144,6 +144,10 @@ data class MusicSettings(
 
     val equalizerPreset: Int = 0,
 
+    val karaokeEnabled: Boolean = false,
+    // 人声消除强度：0 = 原唱，1 = 深度纯伴奏
+    val karaokeStrength: Float = KARAOKE_STRENGTH_DEFAULT,
+
     
     val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
@@ -194,6 +198,7 @@ data class MusicSettings(
         const val EQUALIZER_GAIN_LIMIT = 6f
         const val EQUALIZER_GAIN_STEP = 0.5f
         const val EQUALIZER_PRESET_CUSTOM = 0
+        const val KARAOKE_STRENGTH_DEFAULT = 0.85f
         val EQUALIZER_PRESET_TABS = listOf(
             "自定义",
             "摇滚",
