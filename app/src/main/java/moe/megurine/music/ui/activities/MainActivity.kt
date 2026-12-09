@@ -294,6 +294,7 @@ import moe.megurine.music.ui.components.SheetCard
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
 private val TAB_TITLES = listOf("首页", "发现", "曲库", "我的")
+private val LIBRARY_TAB_TITLES = listOf("本地", "云端", "文件夹")
 
 private sealed interface MusicRoute : NavKey {
     val navId: Long
@@ -1440,7 +1441,7 @@ fun HyperApp() {
                             as ProvidableCompositionLocal<Any?>
                     CompositionLocalProvider(barContext provides null) {
                         GlassSegmentedTabRow(
-                            tabs = listOf("本地", "云端", "文件夹"),
+                            tabs = LIBRARY_TAB_TITLES,
                             selectedIndex = libraryTab,
                             onSelect = { index ->
                                 if (index != libraryTab) {
