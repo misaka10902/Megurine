@@ -6,44 +6,28 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
-import java.util.concurrent.Executor
 
 object AudioFocusMonitor {
 
     private var audioManager: AudioManager? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val mainExecutor = Executor { command -> handler.post(command) }
 
     private var enabled = false
     private var playbackRequested = false
     private var focusPausePending = false
     private var resumeOnGain = false
-    private var ducked = false
-    private var modeListenerRegistered = false
     private var focusRequest: AudioFocusRequest? = null
     private var generation = 0L
 
-    private fun isCallMode(mode: Int): Boolean =
-        mode == AudioManager.MODE_RINGTONE ||
-            mode == AudioManager.MODE_IN_CALL ||
-            mode == AudioManager.MODE_IN_COMMUNICATION
-
-    private val modeListener = AudioManager.OnModeChangedListener { mode ->
-        if (enabled || !playbackRequested) return@OnModeChangedListener
-        if (!isCallMode(mode)) return@OnModeChangedListener
-        resumeOnGain = false
-        PlaybackController.pause()
-    }
+    private fun isFocusLoss(change: Int): Boolean =
+        change == AudioManager.AUDIOFOCUS_LOSS ||
+            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
 
     fun init(context: Context) {
-        val manager = context.applicationContext
+        audioManager = context.applicationContext
             .getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        audioManager = manager
         enabled = !MusicLibrary.settings.value.allowPlayWithOthers
-        if (manager != null && !modeListenerRegistered) {
-            manager.addOnModeChangedListener(mainExecutor, modeListener)
-            modeListenerRegistered = true
-        }
     }
 
     fun setEnabled(value: Boolean) {
@@ -73,38 +57,6 @@ object AudioFocusMonitor {
         if (enabled) clearFocus()
     }
 
-    private fun handleFocusChange(change: Int) {
-        when {
-            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (!playbackRequested || ducked) return
-                ducked = true
-                PlaybackController.duckVolume()
-            }
-            change == AudioManager.AUDIOFOCUS_GAIN -> {
-                if (ducked) {
-                    ducked = false
-                    PlaybackController.unduckVolume()
-                }
-                if (resumeOnGain) {
-                    resumeOnGain = false
-                    if (playbackRequested) PlaybackController.play()
-                }
-            }
-            change == AudioManager.AUDIOFOCUS_LOSS ||
-                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (!playbackRequested) return
-                val inCall = isCallMode(audioManager?.mode ?: AudioManager.MODE_NORMAL)
-                if (change == AudioManager.AUDIOFOCUS_LOSS && !inCall) {
-                    focusPausePending = true
-                    resumeOnGain = true
-                } else {
-                    resumeOnGain = false
-                }
-                PlaybackController.pause()
-            }
-        }
-    }
-
     private fun acquireFocus() {
         val am = audioManager ?: return
         if (focusRequest != null) return
@@ -117,9 +69,20 @@ object AudioFocusMonitor {
                     .build()
             )
             .setAcceptsDelayedFocusGain(true)
-            .setWillPauseWhenDucked(false)
+            .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ change ->
-                if (generation == myGeneration) handleFocusChange(change)
+                if (!enabled || generation != myGeneration) return@setOnAudioFocusChangeListener
+                when {
+                    isFocusLoss(change) && playbackRequested -> {
+                        focusPausePending = true
+                        resumeOnGain = true
+                        PlaybackController.pause()
+                    }
+                    change == AudioManager.AUDIOFOCUS_GAIN && resumeOnGain -> {
+                        resumeOnGain = false
+                        if (playbackRequested) PlaybackController.play()
+                    }
+                }
             }, handler)
             .build()
         focusRequest = request
@@ -130,10 +93,6 @@ object AudioFocusMonitor {
 
     private fun clearFocus() {
         generation++
-        if (ducked) {
-            ducked = false
-            PlaybackController.unduckVolume()
-        }
         focusRequest?.let { req ->
             val _ = runCatching { audioManager?.abandonAudioFocusRequest(req) }
         }
