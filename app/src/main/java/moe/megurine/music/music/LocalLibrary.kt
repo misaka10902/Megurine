@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -293,6 +294,30 @@ object LocalLibrary {
         }
     }
 
+    /**
+     * 从音频文件里抽出内嵌封面落到缓存。CoverLoader 和 MediaItem 都能直接读 file:// URI；
+     * 外部应用分享进来的 content:// 音频不在 MediaStore 曲库里，拿不到 albumart 的 albumId，
+     * 所以只能走这里，不能再把 cover 留空。
+     */
+    private fun embeddedArtUri(
+        app: Context,
+        retriever: MediaMetadataRetriever,
+        key: String,
+    ): String {
+        val bytes = runCatching { retriever.getEmbeddedPicture() }.getOrNull()
+            ?.takeIf { it.size >= 1024 && it.size <= 8 * 1024 * 1024 }
+            ?: return ""
+        return runCatching {
+            val dir = File(app.cacheDir, "embedded_art").apply { if (!exists()) mkdirs() }
+            val name = MessageDigest.getInstance("MD5")
+                .digest(key.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val file = File(dir, "$name.jpg")
+            if (!file.exists() || file.length() != bytes.size.toLong()) file.writeBytes(bytes)
+            Uri.fromFile(file).toString()
+        }.getOrDefault("")
+    }
+
     private fun buildFromDocument(
         app: Context,
         uri: Uri,
@@ -300,6 +325,7 @@ object LocalLibrary {
         size: Long,
         modifiedMs: Long,
         folderPath: String = "",
+        extractArt: Boolean = false,
     ): Song {
         val ext = displayName.substringAfterLast('.', "")
         val tags = runCatching {
@@ -309,12 +335,14 @@ object LocalLibrary {
         }.getOrNull()
 
         var duration = 0L
+        var embeddedCover = ""
         val retriever = MediaMetadataRetriever()
         val _ = runCatching {
             retriever.setDataSource(app, uri)
             duration = retriever
                 .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            embeddedCover = if (extractArt) embeddedArtUri(app, retriever, uri.toString()) else ""
         }
         val _ = runCatching { retriever.release() }
 
@@ -329,7 +357,7 @@ object LocalLibrary {
             lyricId = "",
             durationMs = duration,
             source = "local",
-            cover = "",
+            cover = embeddedCover,
             localUri = uriText,
             folderPath = folderPath,
             fileSizeBytes = size,
@@ -344,9 +372,9 @@ object LocalLibrary {
             ?: "未知歌曲"
         return runCatching {
             if (uri.scheme.equals("content", ignoreCase = true)) {
-                buildFromDocument(app, uri, name, 0L, 0L)
+                buildFromDocument(app, uri, name, 0L, 0L, extractArt = true)
             } else {
-                buildFromFile(File(uri.path ?: name))
+                buildFromFile(app, File(uri.path ?: name), extractArt = true)
             }
         }.getOrNull()
     }
@@ -361,15 +389,17 @@ object LocalLibrary {
         )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()
 
-    private fun buildFromFile(file: File): Song {
+    private fun buildFromFile(app: Context, file: File, extractArt: Boolean = false): Song {
         val tags = runCatching { LocalTagReader.readFile(file) }.getOrNull()
         var duration = 0L
+        var embeddedCover = ""
         val retriever = MediaMetadataRetriever()
         val _ = runCatching {
             retriever.setDataSource(file.absolutePath)
             duration = retriever
                 .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            embeddedCover = if (extractArt) embeddedArtUri(app, retriever, file.absolutePath) else ""
         }
         val _ = runCatching { retriever.release() }
         val uriText = Uri.fromFile(file).toString()
@@ -383,7 +413,7 @@ object LocalLibrary {
             lyricId = "",
             durationMs = duration,
             source = "local",
-            cover = "",
+            cover = embeddedCover,
             localUri = uriText,
             fileSizeBytes = file.length(),
             addedAtMs = file.lastModified(),

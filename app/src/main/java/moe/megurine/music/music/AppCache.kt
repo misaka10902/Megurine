@@ -11,7 +11,7 @@ object AppCache {
 
     const val DEFAULT_MAX_CACHE_MB = 512
 
-    val MAX_CACHE_OPTIONS_MB = listOf(256, 512, 1024, 2048)
+    val MAX_CACHE_OPTIONS_MB = listOf(256, 512, 1024, 2048, 4096)
 
     fun maxCacheMb(context: Context): Int {
         val stored = context.applicationContext

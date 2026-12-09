@@ -800,9 +800,9 @@ object PlaybackController {
         val p = player ?: return
         if (queue.isEmpty()) return
         if (MusicLibrary.settings.value.nativePreviousSwitch) {
-            // 原生切歌语义：本曲还没播满 3 秒时按上一首，重新播放当前这首（含自然播到的下一首），
-            // 播过 3 秒才真正回到上一首；首曲绕回队列末尾。
-            if (p.currentPosition <= 3000L) {
+            // 原生切歌语义（一周前版本原样）：本曲已播放超过 3 秒时按上一首，先回到本曲开头；
+            // 未超过 3 秒才真正切上一首；首曲绕回队列末尾。
+            if (p.currentPosition > 3000L) {
                 markExternalSeek(0L)
                 p.seekTo(0L)
             } else {

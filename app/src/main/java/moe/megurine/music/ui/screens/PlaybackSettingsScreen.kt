@@ -93,8 +93,7 @@ fun PlaybackSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                     SwitchPreference(
-                        title = "自动起播",
-                        summary = "启动应用时自动恢复播放",
+                        title = "启动应用时恢复播放",
                         checked = musicSettings.autoResume,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)

@@ -139,7 +139,6 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = "在线音源",
-                    summary = "支持导入 MusicFree 音源",
                     startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.SoundWave) },
                     onClick = onOpenSourceSettings,
                 )

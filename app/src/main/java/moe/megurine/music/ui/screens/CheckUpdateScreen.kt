@@ -293,11 +293,11 @@ fun CheckUpdateScreen(
                             imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
                             contentDescription = null,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(44.dp)
                                 .offset(y = 2.dp),
                             tint = scheme.onBackground,
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             text = "Megurine",
                             fontSize = 36.sp,
