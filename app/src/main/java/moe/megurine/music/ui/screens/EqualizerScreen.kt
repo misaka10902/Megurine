@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.EqualizerFrequencies
+import moe.megurine.music.music.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.components.EqualizerPickerSheet
@@ -60,6 +61,7 @@ fun EqualizerScreen(
     val haptic = LocalHapticFeedback.current
     val resetInteraction = remember { MutableInteractionSource() }
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
+    val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
     var pickerVisible by remember { mutableStateOf(false) }
 
     DetailPage(
@@ -104,7 +106,7 @@ fun EqualizerScreen(
                                 MusicLibrary.selectEqualizerPreset(index)
                             }
                         },
-                        backdrop = if (advancedMaterial) backdrop else null,
+                        backdrop = if (advancedMaterial) fixedWallpaperBackdrop else null,
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
