@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,6 +70,7 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.Song
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -573,6 +575,16 @@ private fun RadioModeCard(
             modifier = Modifier
                 .matchParentSize()
                 .background(Color.White.copy(alpha = highlightAlpha)),
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_radio_avatar),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 10.dp)
+                .size(52.dp)
+                .clip(CircleShape),
+            contentScale = ContentScale.Crop,
         )
         Column(
             modifier = Modifier
