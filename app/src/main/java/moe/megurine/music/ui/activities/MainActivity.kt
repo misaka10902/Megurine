@@ -94,6 +94,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TransformOrigin
@@ -1290,6 +1291,16 @@ fun HyperApp() {
 
         val selectedHere by remember(tab) { derivedStateOf { selectedTab.intValue == tab } }
         val selectionHere = selectionActive && selectedHere
+        // 这个回调每次重组都会新建实例，而顶栏折叠时 HomeTopBar 每帧重组，
+        // 会让 GlassScrollableTabRow 里的 20 个 tab 每帧全部重组。这里固定一份。
+        val onTrendTabSelect: (Int) -> Unit = remember {
+            { index ->
+                if (index != trendSelectedTab) {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    trendSelectedTab = index
+                }
+            }
+        }
         val title = if (selectionHere) {
             "已选择 ${selectionBar?.count ?: 0} 项"
         } else {
@@ -1328,10 +1339,23 @@ fun HyperApp() {
             }
         }
         val collapsed = bottomContentCollapse.value
-        val trendTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
-        val trendTabBottomPadding = 24.dp * (1f - collapsed) + 12.dp * collapsed
+        // 发现页的分类行有 20 个 tab，跟着折叠进度逐帧改 padding 会让整行每帧重新测量、
+        // 玻璃重新采样，滚动时必然掉帧。这里只在折叠与否之间切一次档，用短 tween 过渡，
+        // 滚动过程中这一行完全不重排。
+        val trendTabSettled = collapsed > 0.55f
+        val trendTabTopPadding by animateDpAsState(
+            targetValue = if (trendTabSettled) 6.dp else 12.dp,
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "trendTabTopPadding",
+        )
+        val trendTabBottomPadding by animateDpAsState(
+            targetValue = if (trendTabSettled) 12.dp else 24.dp,
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "trendTabBottomPadding",
+        )
 
-        val libraryTabTopPadding = trendTabTopPadding
+        // 曲库只有 3 个 tab，保持原来的连续跟随。
+        val libraryTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
         val libraryTabBottomPadding = 12.dp
         val rawBandStrength = rememberGlassTopBarBandStrength(
             scrollBehavior = pageScrollBehavior,
@@ -1409,17 +1433,7 @@ fun HyperApp() {
                     val barContext = GlassContextBridge.localGlassTopAppBarContext()
                             as ProvidableCompositionLocal<Any?>
                     CompositionLocalProvider(barContext provides null) {
-                        GlassScrollableTabRow(
-                            tabs = TrendCategories,
-                            selectedIndex = trendSelectedTab,
-                            onSelect = { index ->
-                                if (index != trendSelectedTab) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    trendSelectedTab = index
-                                }
-                            },
-                            backdrop = if (advancedMaterial) glassBackdrop else null,
-                            // 分类数量远超一屏，必须左右滑；横屏也不再套 2/3 限宽，直接铺满。
+                        Box(
                             modifier = Modifier
                                 .padding(
                                     start = 20.dp,
@@ -1428,8 +1442,43 @@ fun HyperApp() {
                                     bottom = trendTabBottomPadding,
                                 )
                                 .fillMaxWidth(),
-                            colors = GlassTabRowDefaults.primaryColors(),
-                        )
+                        ) {
+                            GlassScrollableTabRow(
+                                tabs = TrendCategories,
+                                selectedIndex = trendSelectedTab,
+                                onSelect = onTrendTabSelect,
+                                backdrop = if (advancedMaterial) glassBackdrop else null,
+                                // 分类数量远超一屏，必须左右滑；横屏也不再套 2/3 限宽，直接铺满。
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = GlassTabRowDefaults.primaryColors(),
+                            )
+                            // 横向滚动的内容在两边界被直接裁断，这里各压一道同色渐变把它淡出去，
+                            // 边缘的 tab 是渐隐而不是硬切口。
+                            val surface = MiuixTheme.colorScheme.surface
+                            val fadeWidth = 24.dp
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .width(fadeWidth)
+                                    .height(GlassTabRowDefaults.Height)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(surface, surface.copy(alpha = 0f)),
+                                        )
+                                    ),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .width(fadeWidth)
+                                    .height(GlassTabRowDefaults.Height)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(surface.copy(alpha = 0f), surface),
+                                        )
+                                    ),
+                            )
+                        }
                     }
                 } else if (tab == 2) {
 

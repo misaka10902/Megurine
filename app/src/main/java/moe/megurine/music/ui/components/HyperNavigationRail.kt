@@ -11,11 +11,11 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
-import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreen
 import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.XiaomiOneFingerLink
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -37,7 +37,7 @@ internal fun HyperNavigationRail(
     val tabs = remember {
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector() to "探索",
-            MiuixIcons.Symbol.InsuranceFinance.toImageVector() to "发现",
+            MiuixIcons.Symbol.XiaomiOneFingerLink.toImageVector() to "发现",
             MiuixIcons.Symbol.MultiSplitScreen.toImageVector() to "曲库",
             MiuixIcons.Symbol.ContactsCircle.toImageVector() to "我的",
             MiuixIcons.Symbol.AppSettings.toImageVector() to "设置",
