@@ -225,6 +225,7 @@ import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.screens.PlaylistScreen
 import moe.megurine.music.ui.screens.PlayInterfaceSettingsScreen
 import moe.megurine.music.ui.screens.LyricsSettingsScreen
+import moe.megurine.music.ui.screens.EqualizerScreen
 import moe.megurine.music.ui.screens.PlayerSettingsScreen
 import moe.megurine.music.ui.screens.SourceSettingsScreen
 import moe.megurine.music.ui.screens.DownloadSettingsScreen
@@ -331,6 +332,7 @@ private sealed interface MusicRoute : NavKey {
     data class PlayInterfaceSettings(override val navId: Long = 0L) : MusicRoute
     data class LyricsSettings(override val navId: Long = 0L) : MusicRoute
     data class PlaybackSettings(override val navId: Long = 0L) : MusicRoute
+    data class Equalizer(override val navId: Long = 0L) : MusicRoute
     data class SourceSettings(override val navId: Long = 0L) : MusicRoute
     data class DownloadSettings(override val navId: Long = 0L) : MusicRoute
     data class DataSettings(override val navId: Long = 0L) : MusicRoute
@@ -535,6 +537,7 @@ fun HyperApp() {
             is MusicRoute.PlayInterfaceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.LyricsSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlaybackSettings -> target.copy(navId = ++routeSeq)
+            is MusicRoute.Equalizer -> target.copy(navId = ++routeSeq)
             is MusicRoute.SourceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)
@@ -1962,6 +1965,15 @@ fun HyperApp() {
             entry<MusicRoute.PlaybackSettings> {
                 NavPage { pageBackdrop ->
                     PlaybackSettingsScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                        onOpenEqualizer = { pushRoute(MusicRoute.Equalizer()) },
+                    )
+                }
+            }
+            entry<MusicRoute.Equalizer> {
+                NavPage { pageBackdrop ->
+                    EqualizerScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )

@@ -539,7 +539,11 @@ fun LyricsSettingsScreen(
                     LyricsFontRows()
                 }
                 SettingsSection(title = "歌词翻译") {
-                    LyricsTranslationRows(translationTitle = "启用歌词翻译")
+                    LyricsTranslationRows(
+                        translationTitle = "启用歌词翻译",
+                        includeRomanMode = true,
+                        backdrop = dropdownBackdrop,
+                    )
                 }
             }
         }

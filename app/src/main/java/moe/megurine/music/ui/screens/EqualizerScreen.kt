@@ -1,0 +1,202 @@
+package moe.megurine.music.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import moe.megurine.music.music.EqualizerFrequencies
+import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.MusicSettings
+import top.yukonga.miuix.kmp.basic.SliderDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.VerticalSlider
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val BandLabels = listOf("141", "234", "469", "844", "1.3k", "2.2k", "3.7k", "5.8k", "9k", "13.8k")
+
+private val BandSliderHeight = 224.dp
+private val BandRailWidth = 18.dp
+
+@Composable
+fun EqualizerScreen(
+    onBack: () -> Unit,
+    backdrop: LayerBackdrop,
+) {
+    val settings by MusicLibrary.settings.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    val resetInteraction = remember { MutableInteractionSource() }
+
+    DetailPage(
+        title = "均衡器",
+        onBack = onBack,
+        backdrop = backdrop,
+        header = {},
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SettingsSection(
+                    title = "均衡调节",
+                    titleTrailing = {
+                        Text(
+                            text = "重置",
+                            style = MiuixTheme.textStyles.subtitle,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(
+                                    interactionSource = resetInteraction,
+                                    indication = null,
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    MusicLibrary.resetEqualizer()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        EqualizerFrequencies.forEachIndexed { band, _ ->
+                            val gain = settings.equalizerGains.getOrElse(band) { 0f }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                EqualizerBandSlider(
+                                    gain = gain,
+                                    onGainChange = { MusicLibrary.setEqualizerGain(band, it) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(BandSliderHeight),
+                                )
+                                Text(
+                                    text = BandLabels[band],
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    textAlign = TextAlign.Center,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = gainLabel(gain),
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "拖动滑块调节各频段增益，提升的频段会自动预留余量以避免削波。",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualizerBandSlider(
+    gain: Float,
+    onGainChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = modifier.drawBehind {
+            val trackWidth = BandRailWidth.toPx().coerceAtMost(size.width)
+            val radius = trackWidth / 2f
+            val limit = MusicSettings.EQUALIZER_GAIN_LIMIT
+            // 手柄圆心只能在轨道两端圆角内移动，可移动的距离是轨道长度的一半。
+            val travel = ((size.height - trackWidth) / 2f).coerceAtLeast(0f)
+            val position = center.y - gain.coerceIn(-limit, limit) / limit * travel
+            val left = center.x - radius
+            val corners = CornerRadius(radius)
+            drawRoundRect(
+                color = colors.sliderBackground,
+                topLeft = Offset(left, 0f),
+                size = Size(trackWidth, size.height),
+                cornerRadius = corners,
+            )
+            drawRoundRect(
+                color = colors.primary,
+                topLeft = Offset(left, minOf(position, center.y) - radius),
+                size = Size(trackWidth, abs(position - center.y) + trackWidth),
+                cornerRadius = corners,
+            )
+            if (gain != 0f) {
+                drawCircle(colors.onPrimary.copy(alpha = 0.45f), 1.5.dp.toPx(), center)
+            }
+            drawCircle(colors.onPrimary, radius * 0.72f, Offset(center.x, position))
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        VerticalSlider(
+            value = gain,
+            onValueChange = onGainChange,
+            modifier = Modifier.fillMaxSize(),
+            valueRange = -MusicSettings.EQUALIZER_GAIN_LIMIT..MusicSettings.EQUALIZER_GAIN_LIMIT,
+            width = BandRailWidth,
+            steps = 23,
+            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+            colors = SliderDefaults.sliderColors(
+                foregroundColor = Color.Transparent,
+                backgroundColor = Color.Transparent,
+                thumbColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+private fun gainLabel(gain: Float): String {
+    val halfSteps = (gain * 2).roundToInt()
+    val decibels = if (halfSteps % 2 == 0) {
+        (halfSteps / 2).toString()
+    } else {
+        (halfSteps / 2f).toString()
+    }
+    return if (halfSteps > 0) "+$decibels" else decibels
+}
