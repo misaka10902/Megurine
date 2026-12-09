@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -263,6 +265,26 @@ fun HyperPlayerLayer(
                         feather = settings.immersiveCover && immersiveCoverAllowed,
 
                         spin = spin,
+                    )
+                }
+
+                // 伸缩过渡期间整窗屏蔽触摸：这段时间播放条和播放页都不在最终位置，
+                // 任何点击/滑动都只会落到"半路"的控件上（点播放条位置会变成暂停、横滑会切歌词页）。
+                // 只有落到最终位置（完全展开或完全收起）之后才重新开放。
+                // 手指自己拖动时 isAnimating 为 false（dragStart 会清掉），所以不会掐断拖拽。
+                if (sheet.isAnimating) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial)
+                                            .changes
+                                            .forEach { it.consume() }
+                                    }
+                                }
+                            },
                     )
                 }
             }
