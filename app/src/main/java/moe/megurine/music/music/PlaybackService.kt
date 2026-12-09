@@ -106,15 +106,10 @@ class PlaybackService : MediaSessionService() {
         serviceScope.launch {
             val initial = MusicLibrary.settings.value
             var lastPrecision = initial.highPrecisionOutput
-            var lastBalance = initial.volumeBalance
             MusicLibrary.settings.collect { settings ->
                 if (settings.highPrecisionOutput != lastPrecision) {
                     lastPrecision = settings.highPrecisionOutput
                     rebuildPlayer(settings.highPrecisionOutput)
-                }
-                if (settings.volumeBalance != lastBalance) {
-                    lastBalance = settings.volumeBalance
-                    PlaybackController.onVolumeBalanceChanged(settings.volumeBalance)
                 }
             }
         }
@@ -441,9 +436,6 @@ private class AudioOnlyRenderersFactory(
         val sinkBuilder = DefaultAudioSink.Builder(context)
             .setAudioProcessorChain(
                 PcmPlaybackProcessorChain(
-                    gain = {
-                        if (MusicLibrary.settings.value.volumeBalance) ReplayGainState.multiplier else 1f
-                    },
                     karaokeEnabled = { MusicLibrary.settings.value.karaokeEnabled },
                     karaokeStrength = { MusicLibrary.settings.value.karaokeStrength },
                     equalizerGains = { MusicLibrary.settings.value.equalizerGains },
