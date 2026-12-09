@@ -12,6 +12,9 @@ internal class PcmPlaybackProcessorChain(
     karaokeEnabled: (() -> Boolean)? = null,
     karaokeStrength: (() -> Float)? = null,
     equalizerGains: (() -> List<Float>)? = null,
+    equalizerEnabled: (() -> Boolean)? = null,
+    advancedEffectsEnabled: (() -> Boolean)? = null,
+    advancedEffect: (() -> Int)? = null,
     private val useSonic: Boolean = true,
 ) : AudioProcessorChain {
     private val sonic = if (useSonic) SonicAudioProcessor() else null
@@ -23,7 +26,12 @@ internal class PcmPlaybackProcessorChain(
         } else {
             null
         },
-        equalizerGains?.let(::EqualizerAudioProcessor),
+        equalizerGains?.let { EqualizerAudioProcessor(it, equalizerEnabled ?: { true }) },
+        if (advancedEffectsEnabled != null && advancedEffect != null) {
+            AdvancedEffectsAudioProcessor(advancedEffectsEnabled, advancedEffect)
+        } else {
+            null
+        },
         sonic,
     ).toTypedArray<AudioProcessor>()
 
