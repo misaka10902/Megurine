@@ -213,6 +213,7 @@ import moe.megurine.music.ui.screens.HiddenSongsScreen
 import moe.megurine.music.ui.screens.HiddenFoldersScreen
 import moe.megurine.music.ui.screens.FolderSongsScreen
 import moe.megurine.music.music.HiddenLibrary
+import moe.megurine.music.ui.screens.TrendCategories
 import moe.megurine.music.ui.screens.TrendScreen
 import moe.megurine.music.ui.screens.HyperSearchScreen
 import moe.megurine.music.ui.screens.PlaylistDetailScreen
@@ -273,9 +274,9 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
-import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -1408,8 +1409,8 @@ fun HyperApp() {
                     val barContext = GlassContextBridge.localGlassTopAppBarContext()
                             as ProvidableCompositionLocal<Any?>
                     CompositionLocalProvider(barContext provides null) {
-                        GlassTabRow(
-                            tabs = listOf("推荐", "排行榜"),
+                        GlassScrollableTabRow(
+                            tabs = TrendCategories,
                             selectedIndex = trendSelectedTab,
                             onSelect = { index ->
                                 if (index != trendSelectedTab) {
@@ -1418,6 +1419,7 @@ fun HyperApp() {
                                 }
                             },
                             backdrop = if (advancedMaterial) glassBackdrop else null,
+                            // 分类数量远超一屏，必须左右滑；横屏也不再套 2/3 限宽，直接铺满。
                             modifier = Modifier
                                 .padding(
                                     start = 20.dp,
@@ -1425,7 +1427,7 @@ fun HyperApp() {
                                     top = trendTabTopPadding,
                                     bottom = trendTabBottomPadding,
                                 )
-                                .globalTabRowWidth(tabRowWidthLimited),
+                                .fillMaxWidth(),
                             colors = GlassTabRowDefaults.primaryColors(),
                         )
                     }
@@ -1592,7 +1594,6 @@ fun HyperApp() {
                                         MusicRoute.OnlinePlaylist(
                                             playlistId = item.id,
                                             playlistName = item.name,
-                                            fromTrendRanking = trendSelectedTab == 1,
                                         )
                                     )
                                 },

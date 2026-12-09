@@ -70,5 +70,5 @@ object TrendStore {
     }
 
     private fun keyOf(kind: String): String =
-        if (kind == "ranking") KEY_RANKING else KEY_CHART
+        if (kind == "ranking") KEY_RANKING else "$KEY_CHART:$kind"
 }
