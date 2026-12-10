@@ -775,6 +775,8 @@ private object NeteaseApi {
     
     
 
+    private const val MAX_ALBUM_PROBES = 4
+
     private val albumIdCache = ConcurrentHashMap<String, String>()
     private val albumInfoCache = ConcurrentHashMap<String, StreamApi.AlbumInfo>()
 
@@ -782,26 +784,99 @@ private object NeteaseApi {
         withContext(Dispatchers.IO) {
             val name = foldNumerals(SongMatch.normalize(albumName))
             if (name.isEmpty()) return@withContext null
-            val cacheKey = name
+            val artists = trackArtists(artistName)
+            val cacheKey = name + "|" + artists.sorted().joinToString("+")
             albumIdCache[cacheKey]?.let { return@withContext it }
+            val ids = albumCandidates(albumName, name)
+            if (ids.isEmpty()) return@withContext null
             
-            
-            val keyword = albumName.trim()
-            val raw = officialSearchRaw(10, keyword, 0, 30) ?: return@withContext null
-            val id = runCatching {
-                val arr = JSONObject(raw).optJSONObject("result")?.optJSONArray("albums")
-                    ?: return@runCatching null
-                for (i in 0 until arr.length()) {
-                    val a = arr.optJSONObject(i) ?: continue
-                    val candidateId = a.optString("id").ifBlank { continue }
-                    val candidate = foldNumerals(SongMatch.normalize(a.optString("name")))
-                    if (candidate != name) continue
-                    return@runCatching candidateId
-                }
-                null
-            }.getOrNull()
-            id.also { if (it != null) albumIdCache[cacheKey] = it }
+            val picked = pickAlbumId(ids, artists) ?: ids.first()
+            if (albumIdCache.size > 64) albumIdCache.clear()
+            albumIdCache[cacheKey] = picked
+            picked
         }
+
+    private fun trackArtists(raw: String): List<String> =
+        SongMatch.splitArtists(raw)
+            .map { SongMatch.normalize(it) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+    
+    private suspend fun albumCandidates(albumName: String, normalized: String): List<String> {
+        val fromWeapi = runCatching { weapiAlbumIds(albumName, normalized) }.getOrNull().orEmpty()
+        if (fromWeapi.isNotEmpty()) return fromWeapi
+        return runCatching { officialAlbumIds(albumName, normalized) }.getOrNull().orEmpty()
+    }
+
+    private fun weapiAlbumIds(albumName: String, normalized: String): List<String> {
+        val root = weapiPost(
+            "/weapi/cloudsearch/get/web",
+            JSONObject()
+                .put("s", albumName.trim())
+                .put("type", 10)
+                .put("limit", 30)
+                .put("offset", 0)
+                .put("total", true)
+                .put("csrf_token", ""),
+            timeoutMs = 15_000,
+        ) ?: return emptyList()
+        val arr = root.optJSONObject("result")?.optJSONArray("albums") ?: return emptyList()
+        return albumIdsOf(arr, normalized)
+    }
+
+    private suspend fun officialAlbumIds(albumName: String, normalized: String): List<String> {
+        val raw = officialSearchRaw(10, albumName.trim(), 0, 30) ?: return emptyList()
+        val arr = runCatching {
+            JSONObject(raw).optJSONObject("result")?.optJSONArray("albums")
+        }.getOrNull() ?: return emptyList()
+        return albumIdsOf(arr, normalized)
+    }
+
+    private fun albumIdsOf(arr: JSONArray, normalized: String): List<String> {
+        val ids = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val a = arr.optJSONObject(i) ?: continue
+            val id = a.optString("id").ifBlank {
+                a.optLong("id", 0L).takeIf { it > 0 }?.toString().orEmpty()
+            }
+            if (id.isEmpty() || id in ids) continue
+            if (foldNumerals(SongMatch.normalize(a.optString("name"))) != normalized) continue
+            ids += id
+        }
+        return ids
+    }
+
+    
+    private suspend fun pickAlbumId(ids: List<String>, artists: List<String>): String? {
+        if (artists.isEmpty()) return null
+        for (id in ids.take(MAX_ALBUM_PROBES)) {
+            val info = albumInfo(id) ?: continue
+            
+            val tracks = info.songs
+                .flatMap { it.artists }
+                .map { SongMatch.normalize(it) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            if (tracks.isEmpty()) continue
+            if (artistHit(artists, tracks)) return id
+        }
+        return null
+    }
+
+    private fun artistHit(targets: List<String>, tracks: List<String>): Boolean {
+        for (target in targets) {
+            for (track in tracks) {
+                if (target == track) return true
+                if (target.length >= 2 && track.length >= 2 &&
+                    (target.contains(track) || track.contains(target))
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     private val cnDigits = listOf("一", "二", "三", "四", "五", "六", "七", "八", "九")
 
@@ -846,40 +921,11 @@ private object NeteaseApi {
         }
     }
 
-    suspend fun albumCoverByWeapi(albumName: String): String? = withContext(Dispatchers.IO) {
-        val name = foldNumerals(SongMatch.normalize(albumName))
-        if (name.isEmpty()) return@withContext null
-        val id = weapiAlbumId(albumName, name)
-            ?: resolveAlbumId(albumName)
-            ?: return@withContext null
-        val root = weapiPost("/weapi/v1/album/$id", JSONObject(), timeoutMs = 18_000)
-            ?: apiGet("/api/v1/album/$id", timeoutMs = 18_000)
-            ?: return@withContext null
-        val album = root.optJSONObject("album") ?: return@withContext null
-        CoverUrls.secure(album.optString("picUrl").orEmpty()).takeIf { it.isNotBlank() }
-    }
-
-    private fun weapiAlbumId(albumName: String, normalized: String): String? {
-        val root = weapiPost(
-            "/weapi/cloudsearch/get/web",
-            JSONObject()
-                .put("s", albumName.trim())
-                .put("type", 10)
-                .put("limit", 30)
-                .put("offset", 0)
-                .put("total", true)
-                .put("csrf_token", ""),
-            timeoutMs = 15_000,
-        ) ?: return null
-        val arr = root.optJSONObject("result")?.optJSONArray("albums") ?: return null
-        for (i in 0 until arr.length()) {
-            val a = arr.optJSONObject(i) ?: continue
-            val candidateId = a.optString("id").ifBlank { continue }
-            if (foldNumerals(SongMatch.normalize(a.optString("name"))) != normalized) continue
-            return candidateId
+    suspend fun albumCoverByWeapi(albumName: String, artistName: String = ""): String? =
+        withContext(Dispatchers.IO) {
+            val id = resolveAlbumId(albumName, artistName) ?: return@withContext null
+            albumInfo(id)?.cover?.takeIf { it.isNotBlank() }
         }
-        return null
-    }
 
     suspend fun songDetail(songId: String): Song? = withContext(Dispatchers.IO) {
         if (songId.isBlank()) return@withContext null
@@ -2125,8 +2171,8 @@ object StreamApi {
 
     suspend fun albumInfo(albumId: String): AlbumInfo? = NeteaseApi.albumInfo(albumId)
 
-    suspend fun albumCoverByWeapi(albumName: String): String? =
-        NeteaseApi.albumCoverByWeapi(albumName)
+    suspend fun albumCoverByWeapi(albumName: String, artistName: String = ""): String? =
+        NeteaseApi.albumCoverByWeapi(albumName, artistName)
 
     suspend fun songDetail(songId: String): Song? = NeteaseApi.songDetail(songId)
 

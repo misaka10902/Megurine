@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets
 object LocalLyrics {
 
     private const val TLYRIC_DELIMITER = "\n[TLYRIC]\n"
+    private const val ROMA_DELIMITER = "\n[ROMA]\n"
     private const val HEAD_LIMIT = 512 * 1024
     private const val MAX_SIDECAR_BYTES = 2L * 1024L * 1024L
     private val SHARED_STORAGE_ROOTS = listOf(
@@ -41,14 +42,27 @@ object LocalLyrics {
     }
 
     private fun split(raw: String): LyricResult? {
-        val (main, translation) = if (raw.contains(TLYRIC_DELIMITER)) {
-            val parts = raw.split(TLYRIC_DELIMITER, limit = 2)
-            parts[0] to parts.getOrElse(1) { "" }
-        } else {
-            raw to ""
+        var body = raw
+        var translation = ""
+        var roman = ""
+        val mainEnd = body.indexOf(TLYRIC_DELIMITER)
+        if (mainEnd >= 0) {
+            translation = body.substring(mainEnd + TLYRIC_DELIMITER.length)
+            body = body.substring(0, mainEnd)
         }
-        if (main.isBlank()) return null
-        return LyricResult(main, translation)
+        val romanStart = translation.indexOf(ROMA_DELIMITER)
+        if (romanStart >= 0) {
+            roman = translation.substring(romanStart + ROMA_DELIMITER.length)
+            translation = translation.substring(0, romanStart)
+        } else {
+            val onlyRoman = body.indexOf(ROMA_DELIMITER)
+            if (onlyRoman >= 0) {
+                roman = body.substring(onlyRoman + ROMA_DELIMITER.length)
+                body = body.substring(0, onlyRoman)
+            }
+        }
+        if (body.isBlank()) return null
+        return LyricResult(body.trim(), translation.trim(), roman.trim())
     }
 
     private fun readRaw(app: Context, uriText: String): String? {
