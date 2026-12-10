@@ -669,7 +669,7 @@ private fun LazyListScope.songsContent(
                 song = song,
                 onClick = { onPlay(songs, index) },
                 onMore = { onMore(song) },
-
+                highlightCurrentSong = true,
                 showSourceTag = false,
                 contentPadding = if (columns == 2) {
                     PaddingValues(vertical = 8.dp)
