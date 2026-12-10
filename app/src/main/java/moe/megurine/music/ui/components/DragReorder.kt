@@ -66,8 +66,16 @@ class DragReorderState internal constructor(
 
     private var snapshotProvider: () -> List<ReorderGeom> = { emptyList() }
     private var geoms: List<ReorderGeom> = emptyList()
+    private var viewportTop = Float.NaN
+    private var viewportBottom = Float.NaN
     private var pendingFrom = -1
     private var pendingTo = -1
+
+    /** The list clips anything drawn outside its viewport, so the lifted row has to stay inside. */
+    fun setViewport(top: Float, bottom: Float) {
+        viewportTop = top
+        viewportBottom = bottom
+    }
 
     private var armedIndex = -1
     fun arm(index: Int) { armedIndex = index }
@@ -130,7 +138,13 @@ class DragReorderState internal constructor(
 
         val origin = geoms.firstOrNull { it.index == draggingIndex }
         if (origin != null) {
-            dragOffset = Offset(pointer.x - origin.centerX, pointer.y - origin.centerY)
+            var dy = pointer.y - origin.centerY
+            if (!viewportTop.isNaN() && !viewportBottom.isNaN() && origin.height > 0f) {
+                val minDy = viewportTop - origin.top
+                val maxDy = viewportBottom - origin.top - origin.height
+                if (maxDy >= minDy) dy = dy.coerceIn(minDy, maxDy)
+            }
+            dragOffset = Offset(pointer.x - origin.centerX, dy)
         }
 
         var best = draggingIndex
@@ -201,6 +215,8 @@ class DragReorderState internal constructor(
             }
         }
     }
+
+    fun geomOf(index: Int): ReorderGeom? = geoms.firstOrNull { it.index == index }
 
     fun offsetFor(index: Int): Offset {
         if (!isDragging || index == draggingIndex) return Offset.Zero
