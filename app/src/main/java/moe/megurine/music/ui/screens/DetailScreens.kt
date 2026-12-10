@@ -1658,7 +1658,9 @@ fun AlbumScreen(
             id = exactSong?.albumId.orEmpty()
         }
         if (id.isBlank()) {
-            id = runCatching { StreamApi.resolveAlbumId(albumName, artistName) }
+            
+            val matchArtist = exactSong?.artistText?.takeIf { it.isNotBlank() } ?: artistName
+            id = runCatching { StreamApi.resolveAlbumId(albumName, matchArtist) }
                 .getOrNull()
                 .orEmpty()
         }

@@ -53,6 +53,7 @@ suspend fun gatherDownloadMeta(song: Song): DownloadMeta {
 }
 
 private const val TLYRIC_DELIMITER = "\n[TLYRIC]\n"
+private const val ROMA_DELIMITER = "\n[ROMA]\n"
 
 private suspend fun fetchEmbedLyric(song: Song): String? = runCatching {
     val target = if (song.lyricId.isBlank()) song.copy(lyricId = song.id) else song
@@ -60,7 +61,12 @@ private suspend fun fetchEmbedLyric(song: Song): String? = runCatching {
     val lyric = result?.lyric.orEmpty()
     if (lyric.isBlank()) return@runCatching null
     val translation = result?.translation.orEmpty()
-    if (translation.isBlank()) lyric else lyric + TLYRIC_DELIMITER + translation
+    val roman = result?.roman.orEmpty()
+    buildString {
+        append(lyric)
+        if (translation.isNotBlank()) append(TLYRIC_DELIMITER).append(translation)
+        if (roman.isNotBlank()) append(ROMA_DELIMITER).append(roman)
+    }
 }.getOrNull()
 
 private fun fetchBytes(url: String): ByteArray? = HttpClient.bytes(
