@@ -159,6 +159,7 @@ data class MusicSettings(
     val showSourceTags: Boolean = true,
     
     val fallbackSourceOnFailure: Boolean = true,
+    val albumOptimize: Boolean = false,
     val lyricOptimize: Boolean = false,
     
     val lyricWordByWord: Boolean = true,

@@ -65,6 +65,7 @@ object MusicLibrary {
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
+    private const val KEY_ALBUM_OPTIMIZE = "album_optimize"
     private const val KEY_LYRIC_OPTIMIZE = "lyric_optimize"
     private const val KEY_LYRIC_WORD_BY_WORD = "lyric_word_by_word"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
@@ -235,6 +236,7 @@ object MusicLibrary {
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
+        albumOptimize = prefs.getBoolean(KEY_ALBUM_OPTIMIZE, false),
         lyricOptimize = prefs.getBoolean(KEY_LYRIC_OPTIMIZE, false),
         lyricWordByWord = prefs.getBoolean(KEY_LYRIC_WORD_BY_WORD, true),
         downloadQuality = AudioQuality.entries.firstOrNull {
@@ -592,6 +594,13 @@ object MusicLibrary {
     fun setFallbackSourceOnFailure(enabled: Boolean) {
         _settings.value = _settings.value.copy(fallbackSourceOnFailure = enabled)
         prefs.edit().putBoolean(KEY_FALLBACK_SOURCE, enabled).apply()
+    }
+
+    fun setAlbumOptimize(enabled: Boolean) {
+        if (_settings.value.albumOptimize == enabled) return
+        _settings.value = _settings.value.copy(albumOptimize = enabled)
+        prefs.edit().putBoolean(KEY_ALBUM_OPTIMIZE, enabled).apply()
+        if (!enabled) AlbumCoverOptimizer.clear()
     }
 
     fun setLyricOptimize(enabled: Boolean) {
