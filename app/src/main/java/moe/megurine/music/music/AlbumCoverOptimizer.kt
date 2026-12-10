@@ -30,7 +30,7 @@ internal object AlbumCoverOptimizer {
         if (album.isEmpty()) return
         if (covers.containsKey(song.id) || misses.contains(song.id)) return
         val cover = withContext(Dispatchers.IO) {
-            runCatching { StreamApi.albumCoverByWeapi(album) }.getOrNull()
+            runCatching { StreamApi.albumCoverByWeapi(album, song.artistText) }.getOrNull()
         }
         if (cover.isNullOrBlank()) {
             if (misses.size >= MAX_MISSES) misses.clear()
