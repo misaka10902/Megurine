@@ -822,6 +822,7 @@ private object NeteaseApi {
             }.orEmpty(),
             publishDate = formatDate(album.optLong("publishTime", 0L)),
             songs = parseSongArray(root.optJSONArray("songs")),
+            description = album.optString("description").ifBlank { album.optString("briefDesc") }.trim(),
         ).also {
             if (albumInfoCache.size > 32) albumInfoCache.clear()
             albumInfoCache[albumId] = it
@@ -1661,6 +1662,7 @@ object StreamApi {
         val artist: String,
         val publishDate: String,
         val songs: List<Song>,
+        val description: String = "",
     )
 
     fun selectedSearchPlugin(): MusicFreePlugin? {
