@@ -920,7 +920,7 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
+internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit, showTrackCount: Boolean = false) {
     val scheme = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
@@ -950,7 +950,11 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = album.artist.ifBlank { "未知艺人" },
+                text = if (showTrackCount && album.size > 0) {
+                    "${album.size}首歌曲"
+                } else {
+                    album.artist.ifBlank { "未知艺人" }
+                },
                 color = scheme.onSurfaceVariantSummary,
                 fontSize = 13.sp,
                 maxLines = 1,
