@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import android.widget.Toast
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.takeOrElse
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -127,7 +126,6 @@ import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.hasAlphabetSections
 import moe.megurine.music.ui.utils.songColumns
-import moe.megurine.music.ui.utils.sortedForLibrary
 import moe.megurine.music.ui.utils.sortedForLibraryIndexed
 import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.Card
