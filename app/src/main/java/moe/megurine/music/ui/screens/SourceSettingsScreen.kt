@@ -386,7 +386,7 @@ fun SourceSettingsScreen(
                     )
                     SwitchPreference(
                         title = "歌词优化",
-                        summary = "为歌曲匹配来自 LyricProvider 的歌词",
+                        summary = "为歌曲匹配更完善的歌词",
                         checked = settings.lyricOptimize,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
