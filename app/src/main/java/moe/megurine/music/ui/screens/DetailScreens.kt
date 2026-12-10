@@ -1899,6 +1899,7 @@ private fun AlbumHeroHeader(
         ) {
             Text(
                 text = title,
+                modifier = Modifier.offset(x = (-2).dp),
                 color = Color.White,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -1933,7 +1934,7 @@ private fun AlbumHeroHeader(
                             indication = null,
                             onClick = onWiki,
                         )
-                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(

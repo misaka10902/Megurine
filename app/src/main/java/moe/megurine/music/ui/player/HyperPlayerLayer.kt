@@ -318,26 +318,26 @@ private fun FlyingArtwork(
 
     fun frame(): FlightFrame? {
         val progress = sheet.progress.coerceIn(0f, 1f)
+        val travel = smoothstep(progress)
         val target = sheet.pageArtworkBounds
 
         val centerX = if (anchored) {
             target.center.x
         } else {
-            lerpF(bar.center.x, target.center.x, easeOutCubic(progress))
+            lerpF(bar.center.x, target.center.x, travel)
         }
-        val vertical = lerpF(easeInCubic(progress), progress, 0.4f)
         val centerY = if (anchored) {
             target.center.y + sheet.contentDriftY(progress)
         } else {
-            lerpF(bar.center.y, target.center.y, vertical)
+            lerpF(bar.center.y, target.center.y, travel)
         }
         val scale = if (target.width > 0f) {
-            if (anchored) target.width / bar.width else lerpF(1f, target.width / bar.width, progress)
+            if (anchored) target.width / bar.width else lerpF(1f, target.width / bar.width, travel)
         } else {
             1f
         }
         val targetCorner = sheet.pageArtworkCorner.takeIf { it > 0f } ?: barCorner
-        val corner = if (anchored) targetCorner else lerpF(barCorner, targetCorner, progress)
+        val corner = if (anchored) targetCorner else lerpF(barCorner, targetCorner, travel)
         val width = bar.width * scale
         val height = bar.height * scale
         if (width <= 0f || height <= 0f) return null
