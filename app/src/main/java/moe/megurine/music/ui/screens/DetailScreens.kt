@@ -778,12 +778,17 @@ fun PlaylistDetailScreen(
     }
 
     val listState = rememberLazyListState()
+    var dragOrder by remember(shownSongs) { mutableStateOf<List<Song>?>(null) }
+    val displaySongs = dragOrder ?: shownSongs
     val reorderState = rememberSongReorderState(listState) { from, to ->
-        MusicLibrary.reorderPlaylistSongs(
-            playlistId,
-            from.index - DetailLeadingItemCount,
-            to.index - DetailLeadingItemCount,
-        )
+        val base = dragOrder ?: songs
+        val fromIndex = from.index - DetailLeadingItemCount
+        val toIndex = to.index - DetailLeadingItemCount
+        if (fromIndex in base.indices && toIndex in base.indices && fromIndex != toIndex) {
+            val next = base.toMutableList()
+            next.add(toIndex, next.removeAt(fromIndex))
+            dragOrder = next
+        }
     }
 
     var confirmRemoveCover by remember { mutableStateOf(false) }
@@ -916,7 +921,7 @@ fun PlaylistDetailScreen(
             }
         } else {
             songRows(
-                songs = shownSongs,
+                songs = displaySongs,
                 columns = columns,
                 multiSelect = multiSelect,
                 selectedIds = selectedIds,
@@ -927,7 +932,7 @@ fun PlaylistDetailScreen(
                         selectedIds + song.id
                     }
                 },
-                onPlayAt = { index -> onPlay(shownSongs, index) },
+                onPlayAt = { index -> onPlay(displaySongs, index) },
                 onMore = { song -> onMore(song, true) },
                 onLongPress = { song ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -935,6 +940,9 @@ fun PlaylistDetailScreen(
                     selectedIds = selectedIds + song.id
                 },
                 reorderState = if (columns == 1) reorderState else null,
+                onReorderSettled = {
+                    dragOrder?.let { MusicLibrary.applyPlaylistOrder(playlistId, it) }
+                },
             )
         }
     }
@@ -1414,11 +1422,17 @@ fun FavoritesScreen(
     }
 
     val listState = rememberLazyListState()
+    var dragOrder by remember(shownSongs) { mutableStateOf<List<Song>?>(null) }
+    val displaySongs = dragOrder ?: shownSongs
     val reorderState = rememberSongReorderState(listState) { from, to ->
-        MusicLibrary.reorderFavorites(
-            from.index - DetailLeadingItemCount,
-            to.index - DetailLeadingItemCount,
-        )
+        val base = dragOrder ?: songs
+        val fromIndex = from.index - DetailLeadingItemCount
+        val toIndex = to.index - DetailLeadingItemCount
+        if (fromIndex in base.indices && toIndex in base.indices && fromIndex != toIndex) {
+            val next = base.toMutableList()
+            next.add(toIndex, next.removeAt(fromIndex))
+            dragOrder = next
+        }
     }
 
     DetailPage(
@@ -1508,7 +1522,7 @@ fun FavoritesScreen(
             }
         } else {
             songRows(
-                songs = shownSongs,
+                songs = displaySongs,
                 columns = favoriteColumns,
                 multiSelect = multiSelect,
                 selectedIds = selectedIds,
@@ -1519,7 +1533,7 @@ fun FavoritesScreen(
                         selectedIds + song.id
                     }
                 },
-                onPlayAt = { index -> onPlay(shownSongs, index) },
+                onPlayAt = { index -> onPlay(displaySongs, index) },
                 onMore = { song -> onMore(song) },
                 onLongPress = { song ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1527,6 +1541,9 @@ fun FavoritesScreen(
                     selectedIds = selectedIds + song.id
                 },
                 reorderState = if (favoriteColumns == 1) reorderState else null,
+                onReorderSettled = {
+                    dragOrder?.let { MusicLibrary.applyFavoriteOrder(it) }
+                },
             )
         }
     }
@@ -1560,6 +1577,7 @@ private fun LazyListScope.songRows(
     onLongPress: (Song) -> Unit,
 
     reorderState: ReorderableLazyListState? = null,
+    onReorderSettled: () -> Unit = {},
 
     showLocalBadge: Boolean = true,
 ) {
@@ -1604,7 +1622,12 @@ private fun LazyListScope.songRows(
             }
             if (reorderState != null) {
                 ReorderableItem(state = reorderState, key = song.id) {
-                    row(Modifier.longPressDraggableHandle(enabled = multiSelect))
+                    row(
+                        Modifier.longPressDraggableHandle(
+                            enabled = multiSelect,
+                            onDragStopped = onReorderSettled,
+                        ),
+                    )
                 }
             } else {
                 row(Modifier)

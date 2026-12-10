@@ -952,6 +952,22 @@ object MusicLibrary {
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
     }
 
+    /**
+     * 把一次拖动结束后的可见顺序写回完整收藏列表；被隐藏的歌曲留在原位上。
+     */
+    fun applyFavoriteOrder(ordered: List<Song>) {
+        if (ordered.isEmpty()) return
+        val current = _favorites.value
+        val visibleIds = ordered.mapTo(HashSet(ordered.size)) { it.id }
+        var cursor = 0
+        val merged = current.map { song ->
+            if (song.id in visibleIds) ordered[cursor++] else song
+        }
+        if (merged.size == current.size && merged.indices.all { merged[it].id == current[it].id }) return
+        setFavorites(merged)
+        prefs.edit().putString(KEY_FAVORITES, encodeSongs(merged)).apply()
+    }
+
     fun createPlaylist(name: String): Playlist {
         val title = name.trim().ifBlank { "新建歌单" }
         val playlist = Playlist(id = UUID.randomUUID().toString(), name = title)
@@ -1053,6 +1069,31 @@ object MusicLibrary {
                 changed = true
                 p.copy(songs = songs)
             } else p
+        }
+        if (!changed) return
+        setPlaylists(list)
+        persistPlaylists(list)
+    }
+
+    /**
+     * 把一次拖动结束后的可见顺序写回歌单；被隐藏的歌曲留在原位上。
+     */
+    fun applyPlaylistOrder(playlistId: String, ordered: List<Song>) {
+        if (ordered.isEmpty()) return
+        val visibleIds = ordered.mapTo(HashSet(ordered.size)) { it.id }
+        var changed = false
+        val list = _playlists.value.map { p ->
+            if (p.id != playlistId) return@map p
+            var cursor = 0
+            val merged = p.songs.map { song ->
+                if (song.id in visibleIds) ordered[cursor++] else song
+            }
+            if (merged.size == p.songs.size && merged.indices.all { merged[it].id == p.songs[it].id }) {
+                p
+            } else {
+                changed = true
+                p.copy(songs = merged)
+            }
         }
         if (!changed) return
         setPlaylists(list)
