@@ -624,8 +624,9 @@ fun HyperApp() {
         }
     }
 
+    val dockTarget = if (homeDockCollapsed) 1f else 0f
     val dockProgress by animateFloatAsState(
-        targetValue = if (homeDockCollapsed) 1f else 0f,
+        targetValue = dockTarget,
 
         animationSpec = tween(
             durationMillis = if (homeDockCollapsed) 440 else 340,
@@ -648,6 +649,8 @@ fun HyperApp() {
     val dockBarShrink = dockCollapseShrink(progress = dockBarProgress)
 
     val dockDrop = dockProgress * dockProgress
+
+    val dockTransitioning = dockProgress != dockTarget || dockBarProgress != dockBarTarget
 
     val dockPresence by animateFloatAsState(
         targetValue = if (homeDockActive) 1f else 0f,
@@ -2216,6 +2219,7 @@ fun HyperApp() {
                     HyperMiniPlayer(
                         state = playerState,
                         backdrop = activeBackdrop,
+                        touchEnabled = !dockTransitioning,
                         onExpand = {
                             if (playerState.track.hasSong) {
                                 playerState.expand()
