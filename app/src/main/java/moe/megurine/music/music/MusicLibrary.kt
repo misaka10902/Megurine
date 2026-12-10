@@ -141,6 +141,7 @@ object MusicLibrary {
     val defaultHomeTab: StateFlow<Int> = _defaultHomeTab
 
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     @Volatile private var dataGeneration = 0
 
     fun init(context: Context) {
@@ -944,12 +945,22 @@ object MusicLibrary {
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
     }
 
-    fun reorderFavorites(from: Int, to: Int) {
-        val list = _favorites.value.toMutableList()
-        if (from == to || from !in list.indices || to !in list.indices) return
+    fun reorderFavorites(fromId: String, toId: String, persist: Boolean = true) {
+        val current = _favorites.value
+        val from = current.indexOfFirst { it.id == fromId }
+        val to = current.indexOfFirst { it.id == toId }
+        if (from < 0 || to < 0 || from == to) return
+        val list = current.toMutableList()
         list.add(to, list.removeAt(from))
         setFavorites(list)
-        prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
+        if (persist) prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
+    }
+
+    fun flushFavorites() {
+        val snapshot = _favorites.value
+        persistScope.launch {
+            prefs.edit().putString(KEY_FAVORITES, encodeSongs(snapshot)).apply()
+        }
     }
 
     fun createPlaylist(name: String): Playlist {
@@ -1043,20 +1054,30 @@ object MusicLibrary {
         persistPlaylists(list)
     }
 
-    fun reorderPlaylistSongs(playlistId: String, from: Int, to: Int) {
-        if (from == to) return
+    fun reorderPlaylistSongs(playlistId: String, fromId: String, toId: String, persist: Boolean = true) {
+        if (fromId == toId) return
         var changed = false
         val list = _playlists.value.map { p ->
+            if (p.id != playlistId) return@map p
             val songs = p.songs.toMutableList()
-            if (p.id == playlistId && from in songs.indices && to in songs.indices) {
+            val from = songs.indexOfFirst { it.id == fromId }
+            val to = songs.indexOfFirst { it.id == toId }
+            if (from < 0 || to < 0 || from == to) {
+                p
+            } else {
                 songs.add(to, songs.removeAt(from))
                 changed = true
                 p.copy(songs = songs)
-            } else p
+            }
         }
         if (!changed) return
         setPlaylists(list)
-        persistPlaylists(list)
+        if (persist) persistPlaylists(list)
+    }
+
+    fun flushPlaylists() {
+        val snapshot = _playlists.value
+        persistScope.launch { persistPlaylists(snapshot) }
     }
 
     fun playlist(id: String): Playlist? = _playlists.value.firstOrNull { it.id == id }
