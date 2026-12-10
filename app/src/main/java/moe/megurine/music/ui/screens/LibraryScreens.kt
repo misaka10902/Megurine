@@ -181,7 +181,15 @@ fun PlaylistScreen(
 
     var dragOrder by remember(shownPlaylists) { mutableStateOf<List<Playlist>?>(null) }
     val displayPlaylists = dragOrder ?: shownPlaylists
-    val reorderState = rememberReorderableLazyGridState(lazyGridState = gridState) { from, to ->
+    val reorderBottomInset = secondaryBottomInset()
+    val reorderThresholdPadding = remember(topInset, reorderBottomInset) {
+        PaddingValues(top = topInset, bottom = reorderBottomInset)
+    }
+    val reorderState = rememberReorderableLazyGridState(
+        lazyGridState = gridState,
+        scrollThresholdPadding = reorderThresholdPadding,
+        scrollThreshold = ReorderScrollThreshold,
+    ) { from, to ->
         val base = dragOrder ?: shownPlaylists
         if (from.index in base.indices && to.index in base.indices && from.index != to.index) {
             val next = base.toMutableList()
@@ -293,6 +301,8 @@ internal fun LibraryEmptyState(
 }
 
 private val PlaylistCoverCorner = 12.dp
+
+private val ReorderScrollThreshold = 64.dp
 
 @Composable
 internal fun PlaylistCard(
