@@ -19,6 +19,7 @@ data class LyricLine(
     val translation: String = "",
     val roman: String = "",
     val words: List<LyricWord> = emptyList(),
+    val romanWords: List<LyricWord> = emptyList(),
 )
 
 data class LyricResult(
@@ -80,12 +81,12 @@ private fun parseLrc(raw: String?): Map<Long, String> {
 
 
 
-private class LyricIndex(map: Map<Long, String>) {
+private class TimeIndex<T>(map: Map<Long, T>) {
     private val times = map.keys.toLongArray().also { it.sort() }
     private val values = map
 
-    fun at(time: Long, window: Long = 300L): String {
-        if (times.isEmpty()) return ""
+    fun at(time: Long, window: Long = 300L): T? {
+        if (times.isEmpty()) return null
         values[time]?.let { return it }
         var low = 0
         var high = times.lastIndex
@@ -100,8 +101,8 @@ private class LyricIndex(map: Map<Long, String>) {
             before == null -> after
             time - before <= after - time -> before
             else -> after
-        } ?: return ""
-        return if (kotlin.math.abs(nearest - time) <= window) values[nearest].orEmpty() else ""
+        } ?: return null
+        return if (kotlin.math.abs(nearest - time) <= window) values[nearest] else null
     }
 }
 
@@ -187,6 +188,27 @@ private fun parseLrcLines(raw: String?): List<RawLrcLine> {
     return result
 }
 
+private fun wordsOf(time: Long, marks: List<WordMark>, lineEnd: Long): List<LyricWord> =
+    marks.mapIndexed { index, mark ->
+        val start = mark.start.coerceAtLeast(time)
+        val next = marks.getOrNull(index + 1)?.start
+        val end = if (index == marks.lastIndex) lineEnd else (next ?: lineEnd)
+        LyricWord(start, end.coerceAtLeast(start + 1L), mark.text, mark.trailing)
+    }
+
+private fun wordIndex(lines: List<RawLrcLine>): Map<Long, List<LyricWord>> {
+    if (lines.isEmpty()) return emptyMap()
+    val sorted = lines.sortedBy { it.time }
+    val result = LinkedHashMap<Long, List<LyricWord>>()
+    sorted.forEachIndexed { index, line ->
+        if (line.marks.isEmpty()) return@forEachIndexed
+        val nextTime = sorted.getOrNull(index + 1)?.time
+        val lineEnd = nextTime?.takeIf { it > line.time } ?: (line.time + LRC_FALLBACK_LINE_MS)
+        result[line.time] = wordsOf(line.time, line.marks, lineEnd)
+    }
+    return result
+}
+
 fun buildLyrics(
     raw: String?,
     translationRaw: String?,
@@ -205,8 +227,9 @@ fun buildLyrics(
     }
     val main = parseLrcLines(raw)
     if (main.isEmpty()) return emptyList()
-    val trans = LyricIndex(parseLrc(translationRaw))
-    val roman = LyricIndex(parseLrc(romanRaw))
+    val trans = TimeIndex(parseLrc(translationRaw))
+    val roman = TimeIndex(parseLrc(romanRaw))
+    val romanWordIndex = TimeIndex(wordIndex(parseLrcLines(romanRaw)))
 
     val byTime = LinkedHashMap<Long, MutableList<RawLrcLine>>()
     main.forEach { line -> byTime.getOrPut(line.time) { ArrayList() } += line }
@@ -219,17 +242,19 @@ fun buildLyrics(
             .filter { it.isNotBlank() && it != original }
             .distinct()
             .joinToString(" ")
-        val text = trans.at(time).takeIf { it.isNotBlank() } ?: inline
+        val text = trans.at(time)?.takeIf { it.isNotBlank() } ?: inline
         val nextTime = sorted.getOrNull(index + 1)?.key
         val lineEnd = nextTime?.takeIf { it > time } ?: (time + LRC_FALLBACK_LINE_MS)
         val marks = list.firstOrNull { it.marks.isNotEmpty() }?.marks.orEmpty()
-        val words = marks.mapIndexed { wordIndex, mark ->
-            val start = mark.start.coerceAtLeast(time)
-            val next = marks.getOrNull(wordIndex + 1)?.start
-            val end = if (wordIndex == marks.lastIndex) lineEnd else (next ?: lineEnd)
-            LyricWord(start, end.coerceAtLeast(start + 1L), mark.text, mark.trailing)
+        val words = wordsOf(time, marks, lineEnd)
+        val romanWords = romanWordIndex.at(time).orEmpty()
+        // 音译按词的时序拼回整行，保证行内文字与其词的切分完全一致。
+        val romanText = if (romanWords.isEmpty()) {
+            roman.at(time).orEmpty()
+        } else {
+            romanWords.joinToString("") { it.text + if (it.hasTrailingSpace) " " else "" }.trimEnd()
         }
-        LyricLine(time, original, text, roman.at(time), words)
+        LyricLine(time, original, text, romanText, words, romanWords)
     }
     return if (dropEmptyLines) {
         lines.filter { it.text.isNotBlank() || it.translation.isNotBlank() }

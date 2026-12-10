@@ -725,6 +725,9 @@ private fun LyricRow(
     }
     val drawsWords = wordByWord && line.words.isNotEmpty() && mainLayout != null &&
         (isCurrent || alpha > LyricRowRestingAlpha + 0.002f)
+    // 并行音译沿用同一套逐字扫描：音译词的时序与原文词一致，扫到原位时同步点亮。
+    val drawsRomanWords = drawsWords && hasRomanAbove && line.romanWords.isNotEmpty() &&
+        romanLayout != null
 
     Column(
         modifier = Modifier
@@ -752,8 +755,9 @@ private fun LyricRow(
             .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp),
     ) {
         if (hasRomanAbove) {
-            Text(
-                text = romanAbove,
+            // 音译行与原文共用一套逐字几何：文字节点只负责占位与测量，
+            // 逐字扫描由覆盖层按音译词自身的时序绘制。
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
@@ -764,7 +768,7 @@ private fun LyricRow(
                             placeable.place(0, 0)
                         }
                     }
-                    .animatedTextAlignment(romanLayout, alignFraction)
+                    .clipToBounds()
                     .graphicsLayer {
                         this.alpha = romanOpacity
                         outsets = LayerOutsets(
@@ -776,21 +780,43 @@ private fun LyricRow(
                             right = 0.dp,
                             bottom = 0.dp,
                         )
-                    }
-                    .then(
-                        if (romanOpacity == 0f) {
-                            Modifier.clearAndSetSemantics { }
-                        } else {
-                            Modifier
-                        },
-                    ),
-                color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
-                fontSize = translationSize,
-                fontWeight = translationWeight,
-                textAlign = TextAlign.Start,
-                lineHeight = translationLineHeight,
-                onTextLayout = { romanLayout = it },
-            )
+                    },
+            ) {
+                Text(
+                    text = romanAbove,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animatedTextAlignment(romanLayout, alignFraction)
+                        .graphicsLayer { this.alpha = if (drawsRomanWords) 0f else 1f }
+                        .then(
+                            if (romanOpacity == 0f) {
+                                Modifier.clearAndSetSemantics { }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                    fontSize = translationSize,
+                    fontWeight = translationWeight,
+                    textAlign = TextAlign.Start,
+                    lineHeight = translationLineHeight,
+                    onTextLayout = { romanLayout = it },
+                )
+                if (drawsRomanWords && romanLayout != null) {
+                    WordRevealCanvas(
+                        layout = romanLayout,
+                        words = line.romanWords,
+                        position = wordPosition,
+                        color = PlayerPagePalette.primary,
+                        rowAlpha = alpha * 0.78f,
+                        focused = isCurrent,
+                        liftStrength = liftStrength,
+                        alignFraction = alignFraction,
+                        fontSizePx = with(density) { translationSize.toPx() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
         if (line.text.isNotBlank()) {
             if (drawsWords) {
