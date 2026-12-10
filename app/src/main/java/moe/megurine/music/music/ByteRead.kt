@@ -1,7 +1,6 @@
 package moe.megurine.music.music
 
 internal object ByteRead {
-
     fun beInt(b: ByteArray, off: Int, len: Int): Int {
         var v = 0
         for (i in 0 until len) v = (v shl 8) or (b[off + i].toInt() and 0xFF)

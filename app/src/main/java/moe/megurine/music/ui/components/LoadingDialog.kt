@@ -22,7 +22,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun LoadingDialog(show: Boolean, text: String) {
-
     var label by remember { mutableStateOf(text) }
     if (text.isNotBlank() && text != label) label = text
 
@@ -42,7 +41,6 @@ fun LoadingDialog(show: Boolean, text: String) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-
                 InfiniteProgressIndicator(
                     color = MiuixTheme.colorScheme.onSurface,
                     size = 23.dp,

@@ -191,7 +191,6 @@ fun OnlinePlaylistScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-
                 NetCover(
                     url = coverUrl,
                     modifier = Modifier.size(96.dp),
@@ -219,7 +218,6 @@ fun OnlinePlaylistScreen(
             }
         },
         overlay = {
-            
             val loadingAlpha by animateFloatAsState(
                 targetValue = if (loading) 1f else 0f,
                 animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),

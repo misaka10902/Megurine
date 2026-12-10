@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object PlaylistCoverStore {
-
     private fun dir(): File =
         File(HyperApp.instance.filesDir, "playlist_covers").apply { mkdirs() }
 

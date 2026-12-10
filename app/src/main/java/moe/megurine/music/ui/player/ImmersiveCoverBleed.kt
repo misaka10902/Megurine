@@ -66,7 +66,6 @@ internal fun ImmersiveCoverBleed(
                 }
             }
             .drawBehind {
-
                 if (alpha() * contentFade.value <= 0.002f) return@drawBehind
                 val rect = bounds()
                 val featherStart = rect.height * ImmersiveCoverFeather

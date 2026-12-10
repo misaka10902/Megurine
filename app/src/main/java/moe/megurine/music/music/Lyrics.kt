@@ -30,9 +30,7 @@ data class LyricResult(
 
 private val TIME_TAG = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
 
-
 private val WORD_TAG = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
-
 
 private val INLINE_TAG = Regex(
     """\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]|<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""",
@@ -74,13 +72,6 @@ private fun parseLrc(raw: String?): Map<Long, String> {
     return result
 }
 
-
-
-
-
-
-
-
 private class TimeIndex<T>(map: Map<Long, T>) {
     private val times = map.keys.toLongArray().also { it.sort() }
     private val values = map
@@ -106,7 +97,6 @@ private class TimeIndex<T>(map: Map<Long, T>) {
     }
 }
 
-
 private data class WordMark(val start: Long, val text: String, val trailing: Boolean)
 
 private data class RawLrcLine(
@@ -115,10 +105,6 @@ private data class RawLrcLine(
     val source: Int,
     val marks: List<WordMark> = emptyList(),
 )
-
-
-
-
 
 private fun wordMarks(payload: String, lineStart: Long): List<WordMark> {
     val tags = INLINE_TAG.findAll(payload).toList()
@@ -167,7 +153,7 @@ private fun parseLrcLines(raw: String?): List<RawLrcLine> {
         val tags = TIME_TAG.findAll(line).toList()
         if (tags.isEmpty()) return@forEach
         if (line.substring(0, tags.first().range.first).isNotBlank()) return@forEach
-        
+
         var leading = 1
         while (leading < tags.size && line.substring(
                 tags[leading - 1].range.last + 1,
@@ -248,7 +234,6 @@ fun buildLyrics(
         val marks = list.firstOrNull { it.marks.isNotEmpty() }?.marks.orEmpty()
         val words = wordsOf(time, marks, lineEnd)
         val romanWords = romanWordIndex.at(time).orEmpty()
-        // 音译按词的时序拼回整行，保证行内文字与其词的切分完全一致。
         val romanText = if (romanWords.isEmpty()) {
             roman.at(time).orEmpty()
         } else {
@@ -272,11 +257,6 @@ fun currentLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
     }
     return if (index < 0) 0 else index
 }
-
-
-
-
-
 
 private const val TTML_DEFAULT_FRAME_RATE = 30.0
 private const val TTML_DEFAULT_TICK_RATE = 10_000_000.0

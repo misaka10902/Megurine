@@ -7,9 +7,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-
-
-
 data class MusicFreePlugin(
     val id: String,
     val name: String,
@@ -21,24 +18,18 @@ data class MusicFreePlugin(
     val addedAt: Long,
     val updatedAt: Long,
     val searchTypes: List<String> = emptyList(),
-    
+
     val order: Int = 0,
-    
-
-
-
 
     val customName: String = "",
 ) {
-    
     val displayName: String get() = customName.ifBlank { name }
 }
 
 object MusicFreePluginStore {
-
     private const val DIR = "mf_plugins"
     private const val INDEX = "index.json"
-    
+
     const val DEFAULT_CUSTOM_NAME = "自定义音源"
     private val SAFE_PLUGIN_ID = Regex("[A-Za-z0-9_-]+")
 
@@ -82,7 +73,7 @@ object MusicFreePluginStore {
                 searchTypes = o.optJSONArray("searchTypes")?.let { types ->
                     (0 until types.length()).mapNotNull { types.optString(it).ifBlank { null } }
                 }.orEmpty(),
-                
+
                 order = if (o.has("order")) o.optInt("order") else i,
                 customName = o.optString("customName"),
             )
@@ -90,20 +81,13 @@ object MusicFreePluginStore {
         _plugins.value = list
     }
 
-    
     fun enabledPlugins(): List<MusicFreePlugin> {
         load()
         return _plugins.value.filter { it.enabled }.sortedBy { it.order }
     }
 
-    
-
-
-
-
     fun primaryPlugins(): List<MusicFreePlugin> = enabledPlugins()
 
-    
     fun reorder(from: Int, to: Int) {
         load()
         val ordered = _plugins.value.sortedBy { it.order }
@@ -125,7 +109,6 @@ object MusicFreePluginStore {
         load()
     }
 
-    
     fun exportJson(): JSONArray {
         load()
         val arr = JSONArray()
@@ -135,7 +118,6 @@ object MusicFreePluginStore {
         return arr
     }
 
-    
     fun importJson(arr: JSONArray?) {
         if (arr == null) return
         load()
@@ -177,12 +159,6 @@ object MusicFreePluginStore {
         reload()
     }
 
-    
-
-
-
-
-
     fun install(
         id: String,
         code: String,
@@ -195,7 +171,7 @@ object MusicFreePluginStore {
         val head = code.trimStart().removePrefix("\uFEFF").trimStart()
         if (head.isEmpty() || head.startsWith("<")) return null
         val parsed = meta ?: MusicFreeRuntime.parseMeta(code)
-        
+
         val stableSeed = srcUrl.ifBlank { id }
         val pluginId = "mf_" + Integer.toHexString(stableSeed.hashCode())
         val now = System.currentTimeMillis()
@@ -212,7 +188,7 @@ object MusicFreePluginStore {
             updatedAt = now,
             searchTypes = parsed.searchTypes,
             order = old?.order ?: (_plugins.value.maxOfOrNull { it.order } ?: -1) + 1,
-            
+
             customName = old?.customName.orEmpty(),
         )
         if (!persist(pluginId, code, _plugins.value.filter { it.id != pluginId } + plugin)) return null
@@ -235,10 +211,6 @@ object MusicFreePluginStore {
         _plugins.value = _plugins.value.map { if (it.id == id) updated else it }
     }
 
-    
-
-
-
     fun rename(id: String, name: String) {
         load()
         val target = _plugins.value.firstOrNull { it.id == id } ?: return
@@ -250,7 +222,6 @@ object MusicFreePluginStore {
         _plugins.value = _plugins.value.map { if (it.id == id) updated else it }
     }
 
-    
     fun refreshMeta(id: String, meta: MusicFreePluginStore.Meta) {
         load()
         val target = _plugins.value.firstOrNull { it.id == id } ?: return
@@ -311,11 +282,7 @@ object MusicFreePluginStore {
     )
 }
 
-
-
-
 object MusicFreePlatforms {
-
     const val NETEASE = "netease"
     const val QQ = "qq"
     const val KUGOU = "kugou"
@@ -365,7 +332,6 @@ object MusicFreePlatforms {
 
     fun label(raw: String?): String = LABELS[normalize(raw)] ?: "在线"
 
-    
     private val PRIMARY_BRANDS = setOf(NETEASE, QQ, KUGOU, KUWO, MIGU)
 
     fun isPrimary(raw: String?): Boolean = normalize(raw) in PRIMARY_BRANDS

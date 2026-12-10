@@ -48,21 +48,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val BottomNavIconScale = 27f / 25f
 
-
 private val NavContentPadding = 8.dp
-
 
 private const val NavContentFadeEnd = 0.5f
 
-
 private const val CollapsedIconFadeStart = 0.46f
 
-
 private val CollapsedIconSize = 30.dp
-
-
-
-
 
 private fun String.unbreakableLabel(): String =
     if (length <= 1) this else chunked(1).joinToString("\u2060")
@@ -118,13 +110,6 @@ private fun ImageVector.scaledBottomBarIcon(): ImageVector {
     return builder.build()
 }
 
-
-
-
-
-
-
-
 @Composable
 private fun CollapsedTabIcon(
     icons: List<ImageVector>,
@@ -145,8 +130,7 @@ private fun CollapsedTabIcon(
         stretch.snapTo(0f)
         stretch.animateTo(
             targetValue = 1f,
-            
-            
+
             animationSpec = spring(
                 dampingRatio = 0.72f,
                 stiffness = 324f,
@@ -178,7 +162,6 @@ private fun CollapsedTabIcon(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        
                         val k = (p / 0.6f).coerceIn(0f, 1f)
                         scaleX = 1f - k
                         scaleY = 1f - 0.12f * k
@@ -194,7 +177,6 @@ private fun CollapsedTabIcon(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    
                     val grow = (p / 0.7f).coerceIn(0f, 1f)
                     scaleX = 0.06f + 0.94f * grow
                     scaleY = 0.9f + 0.1f * grow
@@ -227,7 +209,6 @@ internal fun HyperBottomBar(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val barBackdrop = if (advancedMaterial) hyperBackdrop else null
 
-    
     val tabIcons = remember {
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(),
@@ -246,33 +227,26 @@ internal fun HyperBottomBar(
     }
     val currentIndex = selectedTab.coerceIn(allItems.indices)
     val p = collapse.coerceIn(0f, 1f)
-    
+
     val slotWidth = if (expandedWidth != null) {
         ((expandedWidth - NavContentPadding * 2) / allItems.size).coerceAtLeast(0.dp)
     } else {
         0.dp
     }
 
-    
-    
-    
-    
     val contentAlpha = (1f - p / NavContentFadeEnd).coerceIn(0f, 1f)
     val shapeAlpha = (p / NavContentFadeEnd).coerceIn(0f, 1f)
     val iconAlpha = ((p - CollapsedIconFadeStart) / (1f - CollapsedIconFadeStart)).coerceIn(0f, 1f)
-    
-    
-    
-    
+
     val collapsing = p > 0.001f
-    
+
     val navShift: Dp = if (width != null && expandedWidth != null && expandedWidth > 0.dp) {
         val slotCenter = NavContentPadding + slotWidth * (currentIndex + 0.5f)
         (width / 2f - slotCenter) * p
     } else {
         0.dp
     }
-    
+
     val collapseShadow = if (shapeAlpha > 0.002f) Modifier.floatingBarShadow() else Modifier
 
     Box(
@@ -286,11 +260,6 @@ internal fun HyperBottomBar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        
-            
-            
-            
-            
             Box(
                 modifier = Modifier
                     .then(
@@ -313,10 +282,6 @@ internal fun HyperBottomBar(
                     }
                     .then(collapseShadow),
             ) {
-                
-                
-                
-                
                 if (shapeAlpha > 0.002f) {
                     Box(
                         modifier = Modifier
@@ -330,9 +295,7 @@ internal fun HyperBottomBar(
                             .clip(GlassCapsule()),
                     )
                 }
-                
-                
-                
+
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -360,7 +323,6 @@ internal fun HyperBottomBar(
                         )
                     }
 
-                    
                     if (iconAlpha > 0.002f) {
                         CollapsedTabIcon(
                             icons = tabIcons,
@@ -371,7 +333,6 @@ internal fun HyperBottomBar(
                         )
                     }
 
-                    
                     if (contentAlpha <= 0.002f) {
                         Box(
                             modifier = Modifier

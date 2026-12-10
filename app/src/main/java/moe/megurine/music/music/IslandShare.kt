@@ -14,7 +14,6 @@ import org.json.JSONObject
 
 @OptIn(UnstableApi::class)
 class IslandShareNotificationProvider(context: Context) : MediaNotification.Provider {
-
     private val delegate = DefaultMediaNotificationProvider(context)
 
     override fun createNotification(
@@ -44,7 +43,6 @@ class IslandShareNotificationProvider(context: Context) : MediaNotification.Prov
 }
 
 object IslandShare {
-
     const val EXTRA_ISLAND_MEDIA = "miui.focus.param.media"
 
     private const val NETEASE_URL = "https://music.163.com/song?id="
@@ -59,8 +57,7 @@ object IslandShare {
         val link = shareLink(song)
         if (link == null) {
             extras.remove(EXTRA_ISLAND_MEDIA)
-            
-            
+
             PlaybackController.ensureIslandShare(song)
             return
         }
@@ -75,9 +72,9 @@ object IslandShare {
 
     private fun shareLink(song: Song): String? {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
-        
+
         StreamApi.cachedShareUrl(song.id)?.let { return it }
-        
+
         return StreamApi.neteaseSongId(song)?.let { NETEASE_URL + it }
     }
 }

@@ -46,7 +46,6 @@ enum class ListenMoeStation(
         streamUrl = "https://listen.moe/kpop/fallback",
         gatewayUrl = "wss://listen.moe/kpop/gateway_v2",
     );
-
 }
 
 private const val STREAM_LATENCY_MS = 2250L
@@ -63,8 +62,7 @@ data class ListenMoeSong(
     fun toSong(): Song = Song(
         id = "listenmoe:$id",
         name = title,
-        
-        
+
         artists = SongMatch.splitArtists(artist),
         album = album,
         picId = "",
@@ -92,7 +90,6 @@ data class ListenMoeState(
 }
 
 object ListenMoeController {
-
     private val _state = MutableStateFlow(ListenMoeState())
     val state: StateFlow<ListenMoeState> = _state
 
@@ -273,7 +270,6 @@ object ListenMoeController {
 
     suspend fun findSourceMatch(): Song? = _state.value.song?.let { findSourceMatch(it) }
 
-    
     suspend fun findSourceMatch(target: ListenMoeSong): Song? {
         sourceCache?.let { (id, song) -> if (id == target.id) return song }
         if (target.title.isBlank()) return null
@@ -340,7 +336,6 @@ internal class ListenMoeGateway(
     private val onSong: (ListenMoeSong, List<ListenMoeSong>) -> Unit,
     private val onFailed: () -> Unit,
 ) {
-
     @Volatile private var running = false
     @Volatile private var socket: Socket? = null
     @Volatile private var output: OutputStream? = null

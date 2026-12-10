@@ -31,7 +31,6 @@ internal fun CoverSpinDriver(
     playing: Boolean,
     frozen: () -> Boolean,
 ) {
-
     LaunchedEffect(enabled, playing) {
         if (!enabled || !playing) return@LaunchedEffect
         var last = withFrameNanos { it }

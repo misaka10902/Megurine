@@ -15,7 +15,6 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
 object LocalLyrics {
-
     private const val TLYRIC_DELIMITER = "\n[TLYRIC]\n"
     private const val ROMA_DELIMITER = "\n[ROMA]\n"
     private const val HEAD_LIMIT = 512 * 1024

@@ -138,7 +138,6 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
-
 private const val BoardCardCount = 15
 
 private val GenreKeywords = listOf(
@@ -202,8 +201,7 @@ fun ExploreScreen(
         }
         val seeds = localPool.take(12)
         val extra = LinkedHashMap<String, Song>()
-        
-        
+
         seeds.mapNotNull { it.artists.firstOrNull()?.trim()?.takeIf { n -> n.isNotBlank() } }
             .distinct()
             .take(3)
@@ -238,12 +236,10 @@ fun ExploreScreen(
 
     val recommendRowState = rememberLazyListState()
 
-    
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var rankingBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     LaunchedEffect(Unit) {
-        
         launch {
             val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
                 .getOrDefault(emptyList())
@@ -266,12 +262,11 @@ fun ExploreScreen(
         val boards = boardPool
         refreshing = true
         refreshScope.launch {
-
             delay(420)
             if (snapshot.isNotEmpty()) {
                 RecommendStore.ids.value = snapshot.shuffled().take(10).map { it.id }
             }
-            
+
             if (boards.isNotEmpty()) {
                 recommendBoards = boards.shuffled().take(BoardCardCount)
             }
@@ -321,7 +316,6 @@ fun ExploreScreen(
             pageScrollState.firstVisibleItemIndex > 0 || pageScrollState.firstVisibleItemScrollOffset > 0
             )
 
-        
         val landscape = LocalConfiguration.current.let {
             it.screenWidthDp > it.screenHeightDp
         }
@@ -352,8 +346,6 @@ fun ExploreScreen(
                 fontWeight = FontWeight.Medium,
             ),
         ) {
-            
-            
             LazyColumn(
                 state = pageScrollState,
                 modifier = Modifier
@@ -577,7 +569,6 @@ private fun RadioModeCard(
                 .fillMaxWidth()
                 .padding(16.dp),
         ) {
-
             Spacer(Modifier.height(42.dp))
             Image(
                 painter = painterResource(R.drawable.ic_listen_moe_wordmark),
@@ -622,11 +613,6 @@ private fun PlaylistBoardRow(
     }
 }
 
-
-
-
-
-
 @Composable
 private fun RankingRow(
     row: List<StreamApi.TrendItem>,
@@ -651,7 +637,7 @@ private fun RankingRow(
                     .aspectRatio(1f),
             ) { onOpen(item) }
         }
-        
+
         repeat(columns - row.size) {
             Spacer(Modifier.weight(1f))
         }
@@ -681,7 +667,6 @@ internal fun SearchResults(
     loadingMorePlaylists: Boolean,
 ) {
     val contentPadding = PaddingValues(
-
         top = topPadding,
         bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
             .asPaddingValues().calculateBottomPadding() + PlayBarTopReserve + SectionGap + SearchSourceFabReserve,
@@ -890,7 +875,6 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(
-            
             url = StreamApi.sizedCover(album.cover, CoverSize.SMALL.request).ifBlank { null },
             modifier = Modifier.size(48.dp),
             corner = 12.dp,
@@ -1111,10 +1095,6 @@ private fun RecommendCard(
     }
 }
 
-
-
-
-
 @Composable
 private fun PlaylistCard(
     item: StreamApi.TrendItem,
@@ -1227,7 +1207,6 @@ internal fun SearchHistorySection(
     clearing: Boolean = false,
     onClearFinished: () -> Unit = {},
 ) {
-
     val headerAlpha = remember { Animatable(1f) }
     val clearAlpha = remember { Animatable(1f) }
     var present by remember { mutableStateOf(history.isNotEmpty() || clearing) }
@@ -1372,12 +1351,10 @@ internal fun HistoryChip(
 
     Box {
         Row(
-
             modifier = Modifier.graphicsLayer { alpha = 1f - p },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-
                 modifier = Modifier
                     .height(40.dp)
                     .graphicsLayer {

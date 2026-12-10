@@ -352,7 +352,6 @@ internal fun MiniPlayerBarContent(
                     .onGloballyPositioned { coords -> textWpx = coords.size.width.toFloat() }
                     .graphicsLayer { translationX = offsetX.value },
             ) {
-
                 AnimatedContent(
                     targetState = if (showBarLyric) barLyric else track.title,
                     transitionSpec = {

@@ -10,7 +10,6 @@ import android.provider.MediaStore
 import java.io.File
 
 object MeloxBridge {
-
     const val PACKAGE = "com.melox.player"
     const val SALT_PACKAGE = "com.salt.music"
     const val HALCYON_PACKAGE = "com.ella.music"
@@ -37,7 +36,6 @@ object MeloxBridge {
             context.grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return runCatching {
-
             StrictMode.setVmPolicy(
                 StrictMode.VmPolicy.Builder().detectFileUriExposure().penaltyLog().build(),
             )

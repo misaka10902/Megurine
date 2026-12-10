@@ -151,12 +151,6 @@ private fun Modifier.searchTopSpacing(searchTopPadding: () -> Dp): Modifier {
     }
 }
 
-
-
-
-
-
-
 @Composable
 private fun Modifier.searchSourceFabImeShift(bottomBar: Dp): Modifier {
     val imeInsets = WindowInsets.ime
@@ -212,7 +206,6 @@ internal fun GlassSearchOverlay(
     val stillFading by remember(progress) { derivedStateOf { progress.value > 1f / 255f } }
     val active = expanded || stillFading
     LaunchedEffect(expanded) {
-
         if (expanded) {
             onQueryChange("")
 

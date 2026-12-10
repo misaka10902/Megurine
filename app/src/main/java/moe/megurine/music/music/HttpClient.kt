@@ -44,10 +44,6 @@ internal object HttpClient {
                 .build()
         }
 
-    
-
-
-
     private val imageClient: OkHttpClient by lazy {
         client.newBuilder()
             .dispatcher(
@@ -138,7 +134,6 @@ internal object HttpClient {
         response.body()?.bytes()
     }
 
-    
     fun imageBytes(
         url: String,
         headers: Map<String, String> = emptyMap(),

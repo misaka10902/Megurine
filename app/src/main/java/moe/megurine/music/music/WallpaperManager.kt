@@ -61,7 +61,6 @@ data class WallpaperState(
     val cardBlur: Float = 0f,
     val version: Int = 0,
 ) {
-
     val showing: Boolean get() = hasImage && enabled
 }
 
@@ -330,7 +329,6 @@ object WallpaperManager {
         val div = 2 * ri + 1 + 2 * frac
 
         repeat(passes) {
-
             for (y in 0 until h) {
                 val o = y * w
                 var a = 0; var r = 0; var g = 0; var b = 0
@@ -417,13 +415,11 @@ fun WallpaperBackground() {
 
     LaunchedEffect(display.hasImage, display.version, ready) {
         if (!display.hasImage) {
-
             back = null
             backAlpha.snapTo(0f)
             return@LaunchedEffect
         }
         if (ready == null) {
-
             if (front == null) {
                 val fallback = kotlinx.coroutines.withContext(Dispatchers.IO) { WallpaperManager.loadBitmap() }
                 if (fallback != null && front == null) front = fallback
@@ -431,14 +427,12 @@ fun WallpaperBackground() {
             return@LaunchedEffect
         }
         if (front == null) {
-
             front = ready
             frontVersion = display.version
             WallpaperManager.markShown(display.version, ready)
             return@LaunchedEffect
         }
         if (display.version == frontVersion) {
-
             front = ready
             return@LaunchedEffect
         }
@@ -461,7 +455,6 @@ fun WallpaperBackground() {
             if (front != null) {
                 layerAlpha.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
             } else {
-
                 layerAlpha.snapTo(0f)
             }
         } else {
@@ -531,7 +524,6 @@ fun Modifier.fixedWallpaperRegion(
         if (c.isAttached) positionInRoot = c.positionInRoot()
     }.drawWithCache {
         onDrawBehind {
-
             val motion = positionInRoot.x + positionInRoot.y + (currentRefresh?.invoke() ?: 0f)
             if (!motion.isFinite()) return@onDrawBehind
             val current = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind

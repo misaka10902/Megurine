@@ -22,7 +22,6 @@ data class CloudTagInfo(
 }
 
 object CloudTags {
-
     private const val HEAD_LIMIT = 512 * 1024
     internal const val DIR = "cloud_tag"
 

@@ -69,9 +69,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-
-
-
 val TrendCategories: List<String> = listOf(
     "全部",
     "华语",
@@ -113,8 +110,6 @@ fun TrendScreen(
     val cardStart = 20.dp + contentStartInset
     val cardEnd = 20.dp + contentEndInset
 
-    
-    
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val coverPx = remember(columns, density, screenWidthDp, cardStart, cardEnd) {
@@ -123,7 +118,6 @@ fun TrendScreen(
         with(density) { cell.toPx().roundToInt() }.coerceIn(260, 620)
     }
 
-    
     val itemsByCat = remember { mutableStateMapOf<String, List<StreamApi.TrendItem>>() }
     val offsetByCat = remember { mutableStateMapOf<String, Int>() }
     val noMoreByCat = remember { mutableStateMapOf<String, Boolean>() }
@@ -198,7 +192,7 @@ fun TrendScreen(
     ) { page ->
         val cat = categories[page]
         val items = itemsByCat[cat].orEmpty()
-        
+
         val loading = !itemsByCat.containsKey(cat) || loadingByCat[cat] == true
         val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
@@ -275,13 +269,11 @@ fun TrendScreen(
                             coverPx = coverPx,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
-                            
-                            
+
                             active = page == tab,
                         )
                     }
                     if (loadingMore) {
-
                         item(key = "loadingMore", span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier

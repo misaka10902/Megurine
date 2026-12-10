@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 class ChipBounce internal constructor(
     private val anim: Animatable<Float, AnimationVector1D>,
 ) {
-
     val scale: State<Float> = derivedStateOf { anim.value }
 }
 

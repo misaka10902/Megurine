@@ -21,18 +21,10 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-
-
-
-
-
-
 object MusicFreeRuntime {
-
     private const val CALL_TIMEOUT_MS = 25_000L
     private const val SOURCE_PREFIX = "mf@"
 
-    
     private const val RELOAD_BATCH_CHARS = 400_000
 
     private const val RELOAD_BATCH_TIMEOUT_MS = 8_000L
@@ -41,13 +33,7 @@ object MusicFreeRuntime {
 
     private const val PROBE_TIMEOUT_MS = 8_000L
 
-    
     private const val BOOTSTRAP_ASSET = "mf-bootstrap.js"
-
-    
-
-
-
 
     private const val UNWRAP_DEFAULT_JS =
         "if(m&&m.default&&typeof m.search!=='function'&&" +
@@ -60,14 +46,12 @@ object MusicFreeRuntime {
     @Volatile
     private var webView: WebView? = null
 
-    
     private var pageReady = CompletableDeferred<Unit>()
 
     private val httpScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val JS_BRIDGE = "MusicFreeHost"
 
-    
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun ensureWebView(): WebView? = withContext(Dispatchers.Main) {
         webView ?: runCatching {
@@ -115,7 +99,6 @@ object MusicFreeRuntime {
             }
         }
 
-        
         @JavascriptInterface
         fun httpRequest(callId: String, url: String, method: String, headersJson: String, body: String?) {
             val _ = httpScope.launch {
@@ -181,7 +164,6 @@ object MusicFreeRuntime {
         }
     }
 
-    
     fun sourceOf(pluginId: String, platform: String): String =
         "$SOURCE_PREFIX${MusicFreePlatforms.normalize(platform)}@$pluginId"
 
@@ -192,15 +174,6 @@ object MusicFreeRuntime {
         if (parts.size != 2 || parts[1].isBlank()) return null
         return parts[0] to parts[1]
     }
-
-    
-
-
-    
-
-
-
-
 
     fun parseMeta(code: String): MusicFreePluginStore.Meta {
         fun unescape(raw: String): String {
@@ -281,10 +254,6 @@ object MusicFreeRuntime {
         )
     }
 
-    
-
-
-
     suspend fun probeMeta(code: String): MusicFreePluginStore.Meta? {
         if (code.isBlank()) return null
         val script = buildString {
@@ -345,7 +314,6 @@ object MusicFreeRuntime {
         return result
     }
 
-    
     suspend fun loadPlugin(plugin: MusicFreePlugin): Boolean {
         val script = buildString {
             append("(function(){")
@@ -406,12 +374,6 @@ object MusicFreeRuntime {
         return ok.size
     }
 
-    
-
-
-
-
-
     private fun bootstrapJs(): String = bootstrapScript
 
     private val bootstrapScript: String by lazy {
@@ -419,9 +381,6 @@ object MusicFreeRuntime {
             HyperApp.instance.assets.open(BOOTSTRAP_ASSET).bufferedReader().use { it.readText() }
         }.getOrDefault("")
     }
-
-    
-
 
     suspend fun call(
         pluginId: String,
@@ -456,9 +415,6 @@ object MusicFreeRuntime {
         is Map<*, *> -> "JSON.parse(${jsString(JSONObject(value.mapKeys { it.key.toString() }).toString())})"
         else -> jsString(value.toString())
     }
-
-    
-
 
     suspend fun fetchScript(url: String): String? = withContext(Dispatchers.IO) {
         HttpClient.sourceText(

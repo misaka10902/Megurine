@@ -350,13 +350,11 @@ internal fun DetailPage(
         prevSelecting = multiSelect
         if (shownTitle == barTitle && !selectionChanged) return@LaunchedEffect
         if (selectionChanged && multiSelect) {
-
             selectionTitleAlpha.snapTo(0f)
             titleSwap.snapTo(1f)
             shownTitle = barTitle
             selectionTitleAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
         } else if (selectionChanged) {
-
             val titleVisible = collapsedTitleAlpha.value > 0f || glassTabBar
             if (titleVisible) {
                 titleSwap.animateTo(0f, tween(120, easing = FastOutSlowInEasing))
@@ -375,7 +373,6 @@ internal fun DetailPage(
     }
 
     val navIcon: @Composable () -> Unit = {
-
         TopBarSlotSwap(
             selecting = multiSelect,
             align = Alignment.CenterStart,
@@ -400,7 +397,6 @@ internal fun DetailPage(
         )
     }
     val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-
         if (endAction != null || endActionSelecting != null) {
             TopBarSlotSwap(
                 selecting = multiSelect,
@@ -433,7 +429,6 @@ internal fun DetailPage(
     }
 
     Scaffold(
-
         modifier = modifier.fillMaxSize(),
         containerColor = if (WallpaperManager.state.collectAsState().value.showing) {
             Color.Transparent
@@ -461,7 +456,6 @@ internal fun DetailPage(
             ) {
                 CompositionLocalProvider(LocalTabRowCollapse provides tabCollapsed) {
             if (glassTabBar) {
-
                 GlassTopAppBar(
                     title = shownTitle,
                     largeTitle = shownTitle,
@@ -526,9 +520,7 @@ internal fun DetailPage(
 
                         .layerBackdrop(backdrop),
                 ) {
-
                     if (!hideWallpaper && fixedWallpaperBackdrop != null) {
-
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -556,7 +548,6 @@ internal fun DetailPage(
                     val pg = pagerState
                     val pages = pagerList
                     if (pg != null && pages != null) {
-
                         Box(modifier = Modifier.fillMaxSize()) {
                             HorizontalPager(
                                 state = pg,
@@ -579,7 +570,6 @@ internal fun DetailPage(
                                             bottom = secondaryBottomInset(),
                                         ),
                                     ) {
-
                                         item(key = "detail-header-space") {
                                             Spacer(Modifier.height(topBarHeightDp + headerHeightDp))
                                         }
@@ -652,7 +642,6 @@ internal fun DetailPage(
                         bodyContent(topBarHeightDp + 12.dp, scrollBehavior)
                     }
                 } else if (refresh != null) {
-
                     PullToRefresh(
                         isRefreshing = refresh.isRefreshing,
                         onRefresh = refresh.onRefresh,
@@ -1592,7 +1581,6 @@ private fun LazyListScope.songRows(
                 highlightCurrentSong = true,
                 modifier = Modifier
                     .animateItem(
-
                         fadeInSpec = null,
                         placementSpec = dragState?.placementSpec(),
                         fadeOutSpec = null,
@@ -1643,7 +1631,6 @@ fun AlbumScreen(
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
-    
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
@@ -1656,7 +1643,6 @@ fun AlbumScreen(
             id = exactSong?.albumId.orEmpty()
         }
         if (id.isBlank()) {
-            
             val matchArtist = exactSong?.artistText?.takeIf { it.isNotBlank() } ?: artistName
             id = runCatching { StreamApi.resolveAlbumId(albumName, matchArtist) }
                 .getOrNull()
@@ -1674,7 +1660,6 @@ fun AlbumScreen(
             albumArtist = info.artist
             publishDate = info.publishDate
         } else if (exactSong != null && exactSong.album.isNotBlank()) {
-            
             songs = emptyList()
             albumTitle = exactSong.album
             cover = exactSong.cover.ifBlank { null }
@@ -1766,7 +1751,6 @@ fun AlbumScreen(
             }
         },
         overlay = {
-            
             val loadingAlpha by animateFloatAsState(
                 targetValue = if (loading) 1f else 0f,
                 animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),

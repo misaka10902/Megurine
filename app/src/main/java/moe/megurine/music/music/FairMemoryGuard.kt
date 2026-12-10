@@ -12,7 +12,6 @@ import android.os.Parcel
 import android.util.Log
 
 object FairMemoryGuard {
-
     private const val TAG = "FairMemoryGuard"
     private const val ACTION_TRIM = "itgsa.intent.action.TRIM"
     private const val ACTION_KILL = "itgsa.intent.action.KILL"

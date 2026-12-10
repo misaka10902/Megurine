@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object LocalSongs {
-
     private val _revision = MutableStateFlow(0)
 
     val revision: StateFlow<Int> = _revision.asStateFlow()

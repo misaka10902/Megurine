@@ -32,7 +32,6 @@ internal fun Modifier.floatingBarGlass(
     shape: GlassShape,
     enabled: Boolean,
 ): Modifier {
-
     val material: GlassMaterial = GlassNavigationBarDefaults.material()
     return this.glassPanel(
         backdrop = if (enabled) backdrop else null,
@@ -48,7 +47,6 @@ internal fun Modifier.floatingBarGlass(
 
 @Composable
 internal fun Modifier.floatingBarShadow(alphaScale: Float = 1f): Modifier {
-
     val shadowAlpha = (if (isAppDarkTheme()) 0.2f else 0.1f) * alphaScale
     return this.dropShadow(
         shape = RoundedCornerShape(percent = 50),

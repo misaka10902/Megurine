@@ -26,7 +26,6 @@ fun <T> SongPairRow(
     edgeInsetEnabled: Boolean = true,
     content: @Composable (index: Int, item: T) -> Unit,
 ) {
-
     val edgeInset = if (edgeInsetEnabled && columns >= 2) {
         Modifier
             .padding(

@@ -12,9 +12,7 @@ import kotlinx.coroutines.runBlocking
 import java.security.MessageDigest
 
 class ArtworkProvider : ContentProvider() {
-
     internal companion object {
-
         private const val AUTHORITY = "moe.megurine.music.artwork"
         private const val DIR = AppCache.ARTWORK_DIR
         private const val UA =
@@ -79,7 +77,7 @@ class ArtworkProvider : ContentProvider() {
 
         private fun withSize(url: String, size: Int, source: String): String {
             if (!url.startsWith("http", ignoreCase = true)) return url
-            
+
             if (source.startsWith("mf@")) return url
             if (StreamApi.coverHasOwnSizing(url)) return url
             val sep = if (url.contains("?")) "&" else "?"

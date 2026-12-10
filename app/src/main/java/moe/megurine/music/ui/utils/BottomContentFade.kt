@@ -48,7 +48,6 @@ fun Modifier.bottomContentFade(
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-
                     0.00f to Color.Black,
                     0.25f to Color.Black.copy(alpha = 0.88f),
                     0.50f to Color.Black.copy(alpha = 0.62f),

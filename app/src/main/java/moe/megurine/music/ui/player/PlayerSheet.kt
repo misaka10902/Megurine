@@ -62,7 +62,6 @@ internal val LocalSharedArtwork = compositionLocalOf { false }
 
 @Stable
 internal class PlayerSheetState(private val scope: CoroutineScope) {
-
     private val animation = Animatable(0f)
     private var animationJob: Job? = null
 
