@@ -2165,11 +2165,34 @@ object StreamApi {
     }
 
     suspend fun fullLyric(song: Song): LyricResult? = withContext(Dispatchers.IO) {
-        if (song.isLocal || song.isCloud) return@withContext null
-        cachedLyric(song)?.let { return@withContext it }
+        val loaded = loadLyric(song) ?: return@withContext null
+        val unified = unifyTimeline(loaded)
+        if (unified !== loaded) {
+            putLyricMemory(song, unified)
+            writeLyricDisk(song, unified)
+        }
+        unified
+    }
+
+    
+    private fun unifyTimeline(result: LyricResult): LyricResult {
+        if (result.lyric.isBlank()) return result
+        val lyric = QrcLyric.normalizeLrc(result.lyric)
+        if (lyric.isBlank() || !lyric.startsWith("[")) return result
+        val translation = QrcLyric.alignTranslation(lyric, result.translation)
+        val roman = if (result.roman.isBlank()) "" else QrcLyric.normalizeLrc(result.roman)
+        if (lyric == result.lyric && translation == result.translation && roman == result.roman) {
+            return result
+        }
+        return LyricResult(lyric, translation, roman)
+    }
+
+    private suspend fun loadLyric(song: Song): LyricResult? {
+        if (song.isLocal || song.isCloud) return null
+        cachedLyric(song)?.let { return it }
         readLyricDisk(song)?.let {
             putLyricMemory(song, it)
-            return@withContext it
+            return it
         }
         
         
@@ -2182,12 +2205,12 @@ object StreamApi {
         if (optimized != null && optimized.lyric.isNotBlank()) {
             putLyricMemory(song, optimized)
             writeLyricDisk(song, optimized)
-            return@withContext optimized
+            return optimized
         }
-        val fetched = sourceLyric(song) ?: return@withContext null
+        val fetched = sourceLyric(song) ?: return null
         putLyricMemory(song, fetched)
         writeLyricDisk(song, fetched)
-        fetched
+        return fetched
     }
 
     private suspend fun sourceLyric(song: Song): LyricResult? {
