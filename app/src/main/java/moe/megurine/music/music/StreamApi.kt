@@ -1250,7 +1250,7 @@ private object LyricProviderApi {
             
             val lyric = when {
                 lines.isNotEmpty() -> if (wordByWord) QrcLyric.enhancedLrc(lines) else QrcLyric.plainLrc(lines)
-                else -> content.takeIf { it.contains('[') }
+                else -> content.takeIf { it.contains('[') }?.let(QrcLyric::normalizeLrc)
             } ?: return@withContext null
 
             LyricResult(
@@ -1258,7 +1258,7 @@ private object LyricProviderApi {
                 translation = decryptBlock(xml, "contentts")?.let(QrcLyric::toLrc).orEmpty(),
                 roman = decryptBlock(xml, "contentroma")?.let { block ->
                     val romaLines = QrcLyric.parse(block)
-                    if (romaLines.isNotEmpty()) QrcLyric.enhancedLrc(romaLines) else block.trim()
+                    if (romaLines.isNotEmpty()) QrcLyric.enhancedLrc(romaLines) else QrcLyric.normalizeLrc(block)
                 }.orEmpty(),
             )
         }
