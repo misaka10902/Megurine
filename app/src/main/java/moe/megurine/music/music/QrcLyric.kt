@@ -27,6 +27,9 @@ internal object QrcLyric {
     
     private val LRC_STAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
 
+    
+    private val WORD_CLOCK = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
+
     fun parse(raw: String): List<Line> {
         if (raw.isBlank()) return emptyList()
         val headers = LINE_TAG.findAll(raw).toList()
@@ -139,16 +142,24 @@ internal object QrcLyric {
     }
 
     
-    fun alignTranslation(lyric: String, translation: String): String {
-        val source = translation.trim()
+    fun alignTranslation(lyric: String, translation: String): String = alignBlock(lyric, translation, mapWords = false)
+
+    
+    fun alignRoman(lyric: String, roman: String): String = alignBlock(lyric, roman, mapWords = true)
+
+    private fun alignBlock(lyric: String, block: String, mapWords: Boolean): String {
+        val source = block.trim()
         if (source.isEmpty()) return ""
         val times = lineTimes(lyric)
         val rows = stampRows(source)
         if (times.isEmpty() || rows.isEmpty()) return normalizeLrc(source)
+        val clocks = if (mapWords) wordClocks(lyric) else emptyList()
         val out = StringBuilder(source.length + 64)
         if (rows.size == times.size) {
             
-            rows.forEachIndexed { index, row -> appendRow(out, times[index], row.second) }
+            rows.forEachIndexed { index, row ->
+                appendRow(out, times[index], remapWords(row.second, clocks.getOrNull(index)))
+            }
             return out.toString()
         }
         
@@ -156,10 +167,48 @@ internal object QrcLyric {
         rows.forEach { row ->
             if (cursor >= times.size) return@forEach
             val index = nearestFrom(times, cursor, row.first)
-            appendRow(out, times[index], row.second)
+            appendRow(out, times[index], remapWords(row.second, clocks.getOrNull(index)))
             cursor = index + 1
         }
         return out.toString()
+    }
+
+    
+    private fun remapWords(body: String, clocks: LongArray?): String {
+        if (clocks == null || clocks.isEmpty()) return body
+        val tags = WORD_CLOCK.findAll(body).toList()
+        if (tags.isEmpty()) return body
+        val out = StringBuilder(body.length + 8)
+        var cursor = 0
+        tags.forEachIndexed { index, tag ->
+            out.append(body, cursor, tag.range.first)
+            out.append('<')
+            appendStamp(out, clocks[wordSlot(index, tags.size, clocks.size)])
+            out.append('>')
+            cursor = tag.range.last + 1
+        }
+        return out.append(body, cursor, body.length).toString()
+    }
+
+    
+    private fun wordSlot(index: Int, count: Int, slots: Int): Int {
+        if (count <= 1 || slots <= 1) return 0
+        val denominator = (count - 1) * 2L
+        val numerator = index.toLong() * (slots - 1) * 2L + (count - 1)
+        return (numerator / denominator).toInt().coerceIn(0, slots - 1)
+    }
+
+    
+    private fun wordClocks(lyric: String): List<LongArray> {
+        val clocks = ArrayList<LongArray>()
+        lyric.lineSequence().forEach { line ->
+            val text = line.trim()
+            if (text.isEmpty()) return@forEach
+            if (LRC_STAMP.matchAt(text, 0) == null) return@forEach
+            val tags = WORD_CLOCK.findAll(text).toList()
+            clocks += LongArray(tags.size) { index -> millisOf(tags[index]) }
+        }
+        return clocks
     }
 
     private fun appendRow(out: StringBuilder, ms: Long, text: String) {
