@@ -13,9 +13,9 @@ internal object AlbumCoverOptimizer {
     private val covers = mutableStateMapOf<String, String>()
     private val misses = ConcurrentHashMap.newKeySet<String>()
 
-    fun coverFor(songId: String): String? {
-        if (songId.isBlank()) return null
-        return covers[songId]
+    fun coverFor(song: Song): String? {
+        if (!song.isMusicFree || song.id.isBlank()) return null
+        return covers[song.id]
     }
 
     fun clear() {
@@ -24,6 +24,8 @@ internal object AlbumCoverOptimizer {
     }
 
     suspend fun ensure(song: Song) {
+        // 仅对 MusicFree 在线音源生效；本地、云端、电台保持原有封面。
+        if (!song.isMusicFree) return
         val album = song.album.trim()
         if (album.isEmpty()) return
         if (covers.containsKey(song.id) || misses.contains(song.id)) return
