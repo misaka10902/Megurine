@@ -42,19 +42,26 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 object CoverLoader {
 
     private const val DISK_MAX_BYTES = 128L * 1024 * 1024
+    private const val MIN_BUDGET_BYTES = 48L * 1024 * 1024
+    private const val MAX_BUDGET_BYTES = 160L * 1024 * 1024
 
     
     
     
-    private val memory = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
+    private val budgetBytes: Int = (Runtime.getRuntime().maxMemory() / 4L)
+        .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
+        .toInt()
+
+    private val memory = object : LruCache<String, ImageBitmap>(budgetBytes / 2) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             value.width * value.height * 4
     }
 
-    private val pinnedCache = object : LruCache<String, ImageBitmap>(40 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int =
-            value.width * value.height * 4
-    }
+    private val pinnedCache =
+        object : LruCache<String, ImageBitmap>(budgetBytes - budgetBytes / 2) {
+            override fun sizeOf(key: String, value: ImageBitmap): Int =
+                value.width * value.height * 4
+        }
 
     private val resolved = ConcurrentHashMap<String, String>()
 
@@ -86,20 +93,23 @@ object CoverLoader {
         if (pinned) pinnedCache.get(k)?.let { return it }
         memory.get(k)?.let { return it }
         return withContext(Dispatchers.IO) {
-            if (locks.size > 1024) locks.clear()
             val mutex = locks.computeIfAbsent(k) { Mutex() }
-            mutex.withLock {
+            try {
+                mutex.withLock {
 
-                if (pinned) pinnedCache.get(k)?.let { return@withLock it }
-                memory.get(k)?.let { return@withLock it }
+                    if (pinned) pinnedCache.get(k)?.let { return@withLock it }
+                    memory.get(k)?.let { return@withLock it }
 
-                val image = readDisk(canonical(url), maxSize) ?: run {
-                    val target = resolveApiPic(url) ?: url
-                    download(target, canonical(url), maxSize)
+                    val image = readDisk(canonical(url), maxSize) ?: run {
+                        val target = resolveApiPic(url) ?: url
+                        download(target, canonical(url), maxSize)
+                    }
+                    image?.also {
+                        if (pinned) pinnedCache.put(k, it) else memory.put(k, it)
+                    }
                 }
-                image?.also {
-                    if (pinned) pinnedCache.put(k, it) else memory.put(k, it)
-                }
+            } finally {
+                locks.remove(k, mutex)
             }
         }
     }
@@ -154,7 +164,10 @@ object CoverLoader {
         resolved[key]?.let { return it }
 
         val real = runCatching { StreamApi.nativePic(picId, size, source) }.getOrNull()
-        if (!real.isNullOrBlank()) resolved[key] = real
+        if (!real.isNullOrBlank()) {
+            if (resolved.size > 512) resolved.clear()
+            resolved[key] = real
+        }
         return real
     }
 
