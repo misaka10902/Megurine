@@ -33,6 +33,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.platform.LocalConfiguration
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.SheetCardAlpha
+import moe.megurine.music.ui.components.LocalSheetContentBottomInset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
@@ -111,16 +130,16 @@ import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
-import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
-import moe.megurine.music.ui.components.DragReorderState
-import moe.megurine.music.ui.components.dragReorderItem
-import moe.megurine.music.ui.components.dragReorderSurface
-import moe.megurine.music.ui.components.rememberDragReorderState
+import moe.megurine.music.ui.components.ImmediateDragGestureDetector
+import moe.megurine.music.ui.components.SongDragHandle
+import moe.megurine.music.ui.components.rememberSongReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
@@ -168,6 +187,7 @@ import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
 import moe.megurine.music.ui.player.BottomBarAreaHeight
+import moe.megurine.music.ui.player.smoothstep
 import moe.megurine.music.ui.effects.ContentFadeState
 import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.rememberContentFade
@@ -186,15 +206,7 @@ internal class PullRefreshSpec(
     val topInset: Dp = 0.dp,
 )
 
-private fun DragReorderState.placementSpec() =
-    if (isDragging || settling || suppressPlacement) {
-        null
-    } else {
-        spring<IntOffset>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        )
-    }
+private const val DetailLeadingItemCount = 1
 
 private inline fun interpolateOverPages(
     pagerState: PagerState,
@@ -220,6 +232,7 @@ internal fun DetailPage(
     background: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
     compactTitle: Boolean = false,
+    bleedHeader: Boolean = false,
 
     autoHideTitle: Boolean = false,
     autoHideTitleInWideScreen: Boolean = false,
@@ -616,7 +629,7 @@ internal fun DetailPage(
                                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                                 .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                             contentPadding = PaddingValues(
-                                top = topBarHeightDp,
+                                top = if (bleedHeader) 0.dp else topBarHeightDp,
                                 bottom = secondaryBottomInset(),
                             ),
                         ) {
@@ -664,7 +677,10 @@ internal fun DetailPage(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = contentStartInset, end = cutoutEnd)
-                        .padding(top = topBarHeightDp + headerHeightDp, bottom = 96.dp),
+                        .padding(
+                            top = if (bleedHeader) headerHeightDp else topBarHeightDp + headerHeightDp,
+                            bottom = 96.dp,
+                        ),
                 ) {
                     overlay()
                 }
@@ -764,11 +780,13 @@ fun PlaylistDetailScreen(
     }
 
     val listState = rememberLazyListState()
-    val dragState = rememberDragReorderState { from, to ->
-        MusicLibrary.reorderPlaylistSongs(playlistId, from, to)
+    val reorderState = rememberSongReorderState(listState) { from, to ->
+        MusicLibrary.reorderPlaylistSongs(
+            playlistId,
+            from.index - DetailLeadingItemCount,
+            to.index - DetailLeadingItemCount,
+        )
     }
-
-    val songGeoms = rememberSongDragGeometry(dragState, listState)
 
     var confirmRemoveCover by remember { mutableStateOf(false) }
     val hasCustomCover = !playlist?.cover.isNullOrBlank()
@@ -824,8 +842,7 @@ fun PlaylistDetailScreen(
         autoHideTitleInWideScreen = true,
         listState = listState,
 
-        listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() }
-            .contentFade(listFade),
+        listModifier = Modifier.contentFade(listFade),
         endAction = topEndAction,
         endActionSelecting = topSelectAllAction,
         endActionWidth = endActionWidth,
@@ -919,8 +936,7 @@ fun PlaylistDetailScreen(
                     selecting = true
                     selectedIds = selectedIds + song.id
                 },
-                dragState = dragState,
-                songGeoms = { songGeoms() },
+                reorderState = if (columns == 1) reorderState else null,
             )
         }
     }
@@ -1400,11 +1416,12 @@ fun FavoritesScreen(
     }
 
     val listState = rememberLazyListState()
-    val dragState = rememberDragReorderState { from, to ->
-        MusicLibrary.reorderFavorites(from, to)
+    val reorderState = rememberSongReorderState(listState) { from, to ->
+        MusicLibrary.reorderFavorites(
+            from.index - DetailLeadingItemCount,
+            to.index - DetailLeadingItemCount,
+        )
     }
-
-    val songGeoms = rememberSongDragGeometry(dragState, listState)
 
     DetailPage(
         title = "我喜欢的歌曲",
@@ -1418,8 +1435,7 @@ fun FavoritesScreen(
         onExitMultiSelect = { exitSelect() },
         listState = listState,
 
-        listModifier = Modifier.dragReorderSurface(dragState, multiSelect) { songGeoms() }
-            .contentFade(listFade),
+        listModifier = Modifier.contentFade(listFade),
         endAction = {
             TopBarSlotGlassButton(
                 onClick = {
@@ -1512,8 +1528,7 @@ fun FavoritesScreen(
                     selecting = true
                     selectedIds = selectedIds + song.id
                 },
-                dragState = dragState,
-                songGeoms = { songGeoms() },
+                reorderState = if (favoriteColumns == 1) reorderState else null,
             )
         }
     }
@@ -1546,8 +1561,7 @@ private fun LazyListScope.songRows(
     onMore: (Song) -> Unit,
     onLongPress: (Song) -> Unit,
 
-    dragState: DragReorderState? = null,
-    songGeoms: () -> List<ReorderGeom> = { emptyList() },
+    reorderState: ReorderableLazyListState? = null,
 
     showLocalBadge: Boolean = true,
 ) {
@@ -1576,36 +1590,38 @@ private fun LazyListScope.songRows(
         }
     } else {
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            TrackRow(
-                song = song,
-                highlightCurrentSong = true,
-                modifier = Modifier
-                    .animateItem(
-                        fadeInSpec = null,
-                        placementSpec = dragState?.placementSpec(),
-                        fadeOutSpec = null,
-                    )
-                    .then(
-                        if (dragState != null) {
-                            Modifier.dragReorderItem(
-                                id = song.id,
-                                index = index,
-                                state = dragState,
-                                enabled = multiSelect,
-                                snapshot = songGeoms,
+            val row: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { rowModifier, handle ->
+                TrackRow(
+                    song = song,
+                    modifier = rowModifier,
+                    dragHandle = handle,
+                    highlightCurrentSong = true,
+                    onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
+                    onMore = { onMore(song) },
+                    selectionMode = multiSelect,
+                    selected = song.id in selectedIds,
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = endInset, bottom = 8.dp),
+                    onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
+                    showLocalBadge = showLocalBadge,
+                )
+            }
+            if (reorderState != null) {
+                ReorderableItem(state = reorderState, key = song.id) { isDragging ->
+                    row(
+                        Modifier,
+                        {
+                            SongDragHandle(
+                                isDragging = isDragging,
+                                modifier = Modifier.draggableHandle(
+                                    dragGestureDetector = ImmediateDragGestureDetector,
+                                ),
                             )
-                        } else {
-                            Modifier
                         },
-                    ),
-                onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
-                onMore = { onMore(song) },
-                selectionMode = multiSelect,
-                selected = song.id in selectedIds,
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = endInset, bottom = 8.dp),
-                onLongPress = if (multiSelect) null else ({ onLongPress(song) }),
-                showLocalBadge = showLocalBadge,
-            )
+                    )
+                }
+            } else {
+                row(Modifier, null)
+            }
         }
     }
 }
@@ -1628,7 +1644,8 @@ fun AlbumScreen(
     var albumTitle by remember { mutableStateOf(albumName) }
     var albumArtist by remember { mutableStateOf(artistName) }
     var publishDate by remember { mutableStateOf("") }
-    val scheme = MiuixTheme.colorScheme
+    var albumWiki by remember { mutableStateOf("") }
+    var showWiki by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
@@ -1656,15 +1673,17 @@ fun AlbumScreen(
         if (info != null) {
             songs = info.songs.map { StreamApi.asAuto(it) }
             albumTitle = info.name.ifBlank { albumName }
-            cover = StreamApi.sizedCover(info.cover, CoverSize.MEDIUM.request).ifBlank { null }
+            cover = StreamApi.sizedCover(info.cover, CoverSize.LARGE.request).ifBlank { null }
             albumArtist = info.artist
             publishDate = info.publishDate
+            albumWiki = info.description
         } else if (exactSong != null && exactSong.album.isNotBlank()) {
             songs = emptyList()
             albumTitle = exactSong.album
             cover = exactSong.cover.ifBlank { null }
             publishDate = ""
             albumArtist = exactSong.artistText
+            albumWiki = ""
         }
         loading = false
     }
@@ -1685,114 +1704,293 @@ fun AlbumScreen(
         }
     }
 
-    DetailPage(
-        title = albumTitle,
-        onBack = onBack,
-        backdrop = backdrop,
-        compactTitle = true,
-        autoHideTitle = true,
-        autoHideTitleInWideScreen = true,
-        endAction = {
-            GlassIconButton(
-                onClick = {
-                    if (songs.isEmpty()) return@GlassIconButton
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onPlay(songs, 0)
-                },
-            ) {
-                TopBarIcon(
-                    symbol = MiuixIcons.Symbol.Play,
-                    contentDescription = "播放全部",
-                    tint = scheme.onSurface,
+    Box(modifier = Modifier.fillMaxSize()) {
+        DetailPage(
+            title = albumTitle,
+            onBack = onBack,
+            backdrop = backdrop,
+            compactTitle = true,
+            bleedHeader = true,
+            autoHideTitle = true,
+            autoHideTitleInWideScreen = true,
+            listModifier = Modifier.contentFade(contentFade),
+            header = {
+                AlbumHeroHeader(
+                    cover = cover,
+                    title = albumTitle,
+                    artist = albumArtistLabel,
+                    summary = "${songs.size} 首歌曲" + if (publishDate.isNotBlank()) " · $publishDate" else "",
+                    hasWiki = albumWiki.isNotBlank(),
+                    onWiki = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        showWiki = true
+                    },
+                    onPlayAll = {
+                        if (songs.isEmpty()) return@AlbumHeroHeader
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onPlay(songs, 0)
+                    },
                 )
-            }
-        },
-        listModifier = Modifier.contentFade(contentFade),
-        header = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                NetCover(
-                    url = cover,
-                    modifier = Modifier.size(96.dp),
-                    corner = 18.dp,
-                    maxSize = CoverSize.MEDIUM.decode,
+            },
+            overlay = {
+                val loadingAlpha by animateFloatAsState(
+                    targetValue = if (loading) 1f else 0f,
+                    animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
+                    label = "albumLoadingAlpha",
                 )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = albumTitle,
-                    color = scheme.onSurface,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = albumArtistLabel,
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${songs.size} 首歌曲" + if (publishDate.isNotBlank()) " · $publishDate" else "",
-                    color = scheme.onSurfaceVariantSummary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(16.dp))
-            }
-        },
-        overlay = {
-            val loadingAlpha by animateFloatAsState(
-                targetValue = if (loading) 1f else 0f,
-                animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
-                label = "albumLoadingAlpha",
-            )
-            if (loadingAlpha > 0.001f) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .graphicsLayer { alpha = loadingAlpha },
-                ) {
-                    RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
+                if (loadingAlpha > 0.001f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer { alpha = loadingAlpha },
+                    ) {
+                        RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
+                    }
+                }
+            },
+        ) {
+            if (!loading) when {
+                songs.isEmpty() -> item { EmptyHint("暂无歌曲") }
+                else -> itemsIndexed(songs.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
+                    SongPairRow(
+                        pair = group,
+                        startIndex = groupIndex * columns,
+                        columns = columns,
+                    ) { index, song ->
+                        TrackRow(
+                            song = song,
+                            onClick = { onPlay(songs, index) },
+                            onMore = { onMore(song) },
+                            highlightCurrentSong = true,
+                            showCover = false,
+                            showAlbum = false,
+                            showSourceTag = false,
+                            trackNumber = index + 1,
+                            contentPadding = if (columns == 2) {
+                                PaddingValues(vertical = 8.dp)
+                            } else {
+                                PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                            },
+                        )
+                    }
                 }
             }
-        },
-    ) {
-        if (!loading) when {
-            songs.isEmpty() -> item { EmptyHint("暂无歌曲") }
-            else -> itemsIndexed(songs.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
-                SongPairRow(
-                    pair = group,
-                    startIndex = groupIndex * columns,
-                    columns = columns,
-                ) { index, song ->
-                    TrackRow(
-                        song = song,
-                        onClick = { onPlay(songs, index) },
-                        onMore = { onMore(song) },
-                        highlightCurrentSong = true,
-                        showCover = false,
-                        showAlbum = false,
-                        showSourceTag = false,
-                        trackNumber = index + 1,
-                        contentPadding = if (columns == 2) {
-                            PaddingValues(vertical = 8.dp)
-                        } else {
-                            PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
-                        },
+        }
+        AlbumWikiSheet(
+            visible = showWiki,
+            onDismiss = { showWiki = false },
+            text = albumWiki,
+        )
+    }
+}
+
+@Composable
+private fun AlbumWikiSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    text: String,
+) {
+    val scheme = MiuixTheme.colorScheme
+    HyperSheet(visible = visible, onDismiss = onDismiss, innerScroll = true) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val bottomInset = LocalSheetContentBottomInset.current
+            val sheetMaxHeight = (maxHeight - 58.dp - bottomInset).coerceAtLeast(180.dp)
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = bottomInset)) {
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp)) {
+                    Text(
+                        text = "专辑百科",
+                        modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
+                        color = scheme.onSurface,
+                        fontSize = MiuixTheme.textStyles.title4.fontSize,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
+                        .heightIn(max = sheetMaxHeight)
+                        .overScrollVertical()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                ) {
+                    Text(
+                        text = text,
+                        color = scheme.onSurfaceSecondary,
+                        fontSize = 15.sp,
+                        lineHeight = 24.sp,
                     )
                 }
             }
         }
+    }
+}
+
+private const val HeroFeatherStops = 13
+private const val HeroFeatherStart = 0.55f
+
+@Composable
+private fun AlbumHeroHeader(
+    cover: String?,
+    title: String,
+    artist: String,
+    summary: String,
+    hasWiki: Boolean,
+    onWiki: () -> Unit,
+    onPlayAll: () -> Unit,
+) {
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val heroHeight = (screenHeight * 0.5f).coerceIn(340f, 560f).dp
+    Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colorStops = Array(HeroFeatherStops) { index ->
+                                val t = index / (HeroFeatherStops - 1f)
+                                val fall = smoothstep(
+                                    ((t - HeroFeatherStart) / (1f - HeroFeatherStart)).coerceIn(0f, 1f),
+                                )
+                                t to Color.White.copy(alpha = 1f - fall)
+                            },
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            if (cover != null) {
+                NetCover(
+                    url = cover,
+                    modifier = Modifier.fillMaxSize(),
+                    corner = 0.dp,
+                    maxSize = CoverSize.LARGE.decode,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MiuixTheme.colorScheme.secondaryContainer),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Black.copy(alpha = 0.14f),
+                            0.36f to Color.Black.copy(alpha = 0.06f),
+                            0.60f to Color.Black.copy(alpha = 0.22f),
+                            0.82f to Color.Black.copy(alpha = 0.32f),
+                            1.00f to Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (artist.isNotBlank()) {
+                Text(
+                    text = artist,
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = summary,
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (hasWiki) {
+                val interaction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = onWiki,
+                        )
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "百科",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            AlbumPlayAllPill(onClick = onPlayAll, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun AlbumPlayAllPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.9f))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.78f),
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = "播放全部",
+            color = Color.Black.copy(alpha = 0.8f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
     }
 }
 
@@ -1824,45 +2022,3 @@ internal fun EmptyCoverCard(
     }
 }
 
-@Composable
-private fun rememberSongDragGeometry(
-    dragState: DragReorderState,
-    listState: LazyListState,
-): () -> List<ReorderGeom> {
-    val density = LocalDensity.current
-    LaunchedEffect(dragState.isDragging) {
-        if (!dragState.isDragging) return@LaunchedEffect
-        val edge = with(density) { 96.dp.toPx() }
-        val maxStep = with(density) { 16.dp.toPx() }
-        while (isActive) {
-            withFrameNanos { }
-            val info = listState.layoutInfo
-            val top = info.viewportStartOffset.toFloat()
-            val bottom = info.viewportEndOffset.toFloat()
-            val p = dragState.pointer.y
-            val step = when {
-                p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
-                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                listState.scrollBy(step)
-                dragState.onViewportScrolled()
-            }
-        }
-    }
-    return remember(listState) {
-        {
-            listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-                val dataIndex = info.index - 1
-                if (dataIndex < 0) null else ReorderGeom(
-                    dataIndex,
-                    0f,
-                    info.offset.toFloat(),
-                    0f,
-                    info.size.toFloat(),
-                )
-            }
-        }
-    }
-}

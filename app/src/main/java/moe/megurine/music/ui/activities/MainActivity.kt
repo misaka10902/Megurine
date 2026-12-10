@@ -415,11 +415,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HyperApp() {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { AnimationBooster.initialize(context) }
+    val screenView = LocalView.current
+    LaunchedEffect(Unit) {
+        val window = (screenView.context as? android.app.Activity)?.window
+        AnimationBooster.initialize(context, window)
+    }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-
-    val screenView = LocalView.current
     val keepScreenOn = MusicLibrary.settings.collectAsState().value.keepScreenOn &&
         PlaybackController.state.collectAsState().value.isPlaying
     DisposableEffect(screenView, keepScreenOn) {
@@ -902,21 +904,12 @@ fun HyperApp() {
     )
 
     val wallpaperBackdrop = key(wideScreen) {
-        rememberLayerBackdrop {
-            drawRect(backgroundColor)
-            drawContent()
-        }
+        rememberLayerBackdrop(backgroundColor = backgroundColor)
     }
 
-    val backdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
-    val navDisplayBackdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
+    val navDisplayBackdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
     val searchPageBackdrop = rememberLayerBackdrop(
         backgroundColor = backgroundColor,
@@ -1043,7 +1036,7 @@ fun HyperApp() {
 
     val activePageLayer = remember { mutableStateOf<Backdrop?>(navDisplayBackdrop) }
 
-    val playerPageLayer = rememberLayerBackdrop { drawContent() }
+    val playerPageLayer = rememberLayerBackdrop()
     var pageLayerBeforePlayer by remember { mutableStateOf<Backdrop?>(null) }
     LaunchedEffect(playerState.isExpanded) {
         AnimationBooster.critical()
@@ -1083,10 +1076,7 @@ fun HyperApp() {
     @Composable
     fun NavPage(content: @Composable (LayerBackdrop) -> Unit) {
         val pageSurface = MiuixTheme.colorScheme.surface
-        val pageLayer = rememberLayerBackdrop {
-            drawRect(pageSurface)
-            drawContent()
-        }
+        val pageLayer = rememberLayerBackdrop(backgroundColor = pageSurface)
         content(pageLayer)
     }
 
