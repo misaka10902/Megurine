@@ -787,9 +787,8 @@ private object NeteaseApi {
             val artists = trackArtists(artistName)
             val cacheKey = name + "|" + artists.sorted().joinToString("+")
             albumIdCache[cacheKey]?.let { return@withContext it }
-            val candidates = albumCandidates(albumName, name)
-            if (candidates.isEmpty()) return@withContext null
-            val picked = pickAlbum(candidates, artists).id
+            val candidates = albumCandidates(albumName, name, artistName)
+            val picked = pickAlbum(candidates, artists)?.id ?: return@withContext null
             if (albumIdCache.size > 64) albumIdCache.clear()
             albumIdCache[cacheKey] = picked
             picked
@@ -803,17 +802,22 @@ private object NeteaseApi {
 
     
 
-    private fun pickAlbum(candidates: List<AlbumCandidate>, targets: List<String>): AlbumCandidate {
-        val first = candidates.first()
-        if (targets.isEmpty() || targets.all(::isVariousArtists)) return first
+    // 同名专辑通常有多个歌手版本：「Believe」既有玉置成実的也有 Justin Bieber 的。
+    // 只认专辑信息里歌手命中的那一条；群星 / 合辑本来就无从判断歌手，退让给它们。
+    // 两者都不成立时当没匹配上——宁可不出图，也不给别的歌手的同名专辑封面。
+    private fun pickAlbum(candidates: List<AlbumCandidate>, targets: List<String>): AlbumCandidate? {
+        if (candidates.isEmpty()) return null
+        if (targets.isEmpty() || targets.all(::isVariousArtists)) return candidates.first()
+        val compilations = ArrayList<AlbumCandidate>()
         for (candidate in candidates) {
-            val albumArtists = trackArtists(candidate.artist)
-            if (albumArtists.isEmpty()) continue
-            
-            if (albumArtists.all(::isVariousArtists)) continue
+            val albumArtists = trackArtists(candidate.artist).filterNot(::isVariousArtists)
+            if (albumArtists.isEmpty()) {
+                compilations += candidate
+                continue
+            }
             if (artistHit(targets, albumArtists)) return candidate
         }
-        return first
+        return compilations.firstOrNull()
     }
 
     
@@ -836,17 +840,34 @@ private object NeteaseApi {
     }
 
     
-    private suspend fun albumCandidates(albumName: String, normalized: String): List<AlbumCandidate> {
-        val fromWeapi = runCatching { weapiAlbums(albumName, normalized) }.getOrNull().orEmpty()
-        if (fromWeapi.isNotEmpty()) return fromWeapi
-        return runCatching { officialAlbums(albumName, normalized) }.getOrNull().orEmpty()
+    private suspend fun albumCandidates(
+        albumName: String,
+        normalized: String,
+        artistName: String,
+    ): List<AlbumCandidate> {
+        val name = albumName.trim()
+        if (name.isEmpty()) return emptyList()
+        val lead = SongMatch.splitArtists(artistName).firstOrNull()?.trim().orEmpty()
+        if (lead.isNotEmpty()) {
+            // 只用专辑名搜，同名热门专辑会把前几页挤满（搜「Believe」前 30 条没有玉置成実），
+            // 正确专辑根本进不了候选；带上歌手再搜一次，它通常直接排第一。
+            val scoped = searchAlbums("$name $lead", normalized)
+            if (scoped.isNotEmpty()) return scoped
+        }
+        return searchAlbums(name, normalized)
     }
 
-    private fun weapiAlbums(albumName: String, normalized: String): List<AlbumCandidate> {
+    private suspend fun searchAlbums(keyword: String, normalized: String): List<AlbumCandidate> {
+        val fromWeapi = runCatching { weapiAlbums(keyword, normalized) }.getOrNull().orEmpty()
+        if (fromWeapi.isNotEmpty()) return fromWeapi
+        return runCatching { officialAlbums(keyword, normalized) }.getOrNull().orEmpty()
+    }
+
+    private fun weapiAlbums(keyword: String, normalized: String): List<AlbumCandidate> {
         val root = weapiPost(
             "/weapi/cloudsearch/get/web",
             JSONObject()
-                .put("s", albumName.trim())
+                .put("s", keyword.trim())
                 .put("type", 10)
                 .put("limit", 30)
                 .put("offset", 0)
@@ -858,8 +879,8 @@ private object NeteaseApi {
         return albumCandidatesOf(arr, normalized)
     }
 
-    private suspend fun officialAlbums(albumName: String, normalized: String): List<AlbumCandidate> {
-        val raw = officialSearchRaw(10, albumName.trim(), 0, 30) ?: return emptyList()
+    private suspend fun officialAlbums(keyword: String, normalized: String): List<AlbumCandidate> {
+        val raw = officialSearchRaw(10, keyword.trim(), 0, 30) ?: return emptyList()
         val arr = runCatching {
             JSONObject(raw).optJSONObject("result")?.optJSONArray("albums")
         }.getOrNull() ?: return emptyList()
