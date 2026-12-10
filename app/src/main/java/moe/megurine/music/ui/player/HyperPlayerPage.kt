@@ -207,19 +207,27 @@ private const val LandscapeCoverFraction = 0.92f
 
 private const val ChromeFadeMs = 220
 
-// 系统栏一旦隐藏，对应 inset 会立刻返回 0。冻结最后一次可见值，
-// 让播放页在沉浸切换的整段时间里保持同一套内边距，不触发重新测量。
+// 系统栏隐藏时 inset 会跟着 SystemUI 的退场动画逐帧变小，播放页不跟随这些中间值，
+// 只记最后一次可见的最大值，整段动画期间布局都不再重新测量。
 @Composable
 private fun rememberStableBarInsets(): Pair<Dp, Dp> {
-    val rawTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val rawBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var top by remember { mutableStateOf(rawTop) }
-    var bottom by remember { mutableStateOf(rawBottom) }
-    SideEffect {
-        if (rawTop > 0.dp) top = rawTop
-        if (rawBottom > 0.dp) bottom = rawBottom
+    val stable = remember { mutableStateOf(0.dp to 0.dp) }
+    BarInsetsProbe { top, bottom ->
+        val (knownTop, knownBottom) = stable.value
+        if (top > knownTop || bottom > knownBottom) {
+            stable.value = maxOf(top, knownTop) to maxOf(bottom, knownBottom)
+        }
     }
-    return top to bottom
+    return stable.value
+}
+
+// inset 的读取放在这个叶子 composable 里，逐帧失效只重算它自己，
+// 不会把整页（封面 / 歌词 / 控件）一起拖入重组。
+@Composable
+private fun BarInsetsProbe(onSample: (Dp, Dp) -> Unit) {
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    SideEffect { onSample(top, bottom) }
 }
 
 private const val FlingVelocityThreshold = 240f
@@ -567,6 +575,7 @@ fun HyperPlayerPageContent(
                 haptic = haptic,
                 scale = scale,
                 navBarPadding = navBarPadding,
+                statusTop = statusBarPadding,
                 radioMode = radioActive,
                 onFetchOnline = onFetchOnline,
                 fetchingOnline = fetchingOnline,
@@ -799,6 +808,7 @@ private fun ImmersivePortraitPlayerUi(
     haptic: HapticFeedback,
     scale: Float,
     navBarPadding: Dp,
+    statusTop: Dp,
     radioMode: Boolean,
     onFetchOnline: () -> Unit,
     fetchingOnline: Boolean,
@@ -907,7 +917,6 @@ private fun ImmersivePortraitPlayerUi(
         val screenWidthPx = constraints.maxWidth.toFloat()
 
         val screenHeight = maxHeight
-        val statusTop = rememberStableBarInsets().first.coerceAtLeast(26.dp)
         val coverSide = maxOf(maxWidth, screenHeight * 0.5f)
         val coverSidePx = with(density) { coverSide.toPx() }
 
