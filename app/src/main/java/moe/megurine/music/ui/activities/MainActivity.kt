@@ -84,7 +84,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1061,7 +1060,6 @@ fun HyperApp() {
     val advancedMaterial = rememberAdvancedMaterialEnabled()
 
     val activePageLayer = remember { mutableStateOf<Backdrop?>(navDisplayBackdrop) }
-    val pageLayerStack = remember { mutableStateListOf<Backdrop>() }
 
     val playerPageLayer = rememberLayerBackdrop { drawContent() }
     var pageLayerBeforePlayer by remember { mutableStateOf<Backdrop?>(null) }
@@ -1103,21 +1101,11 @@ fun HyperApp() {
     fun NavPage(content: @Composable (LayerBackdrop) -> Unit) {
 
         val pageSurface = MiuixTheme.colorScheme.surface
+        // 只供本页顶栏玻璃使用：页面自己的采样层会跟着转场一起缩放、位移，
+        // 弹层若拿它当底，就会采到某一帧中间态（右侧露出未采样的空档）。
         val pageLayer = rememberLayerBackdrop {
             drawRect(pageSurface)
             drawContent()
-        }
-        DisposableEffect(pageLayer) {
-            pageLayerStack.remove(pageLayer)
-            pageLayerStack.add(pageLayer)
-            activePageLayer.value = pageLayer
-            onDispose {
-
-                pageLayerStack.remove(pageLayer)
-                if (activePageLayer.value === pageLayer) {
-                    activePageLayer.value = pageLayerStack.lastOrNull() ?: navDisplayBackdrop
-                }
-            }
         }
         content(pageLayer)
     }
