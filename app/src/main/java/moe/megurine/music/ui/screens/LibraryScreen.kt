@@ -556,6 +556,7 @@ private fun LazyListScope.libraryPage(
             ) { index, song ->
                 TrackRow(
                     song = song,
+                    highlightCurrentSong = true,
                     onClick = {
                         if (multiSelect) {
                             onToggleSelect(song)

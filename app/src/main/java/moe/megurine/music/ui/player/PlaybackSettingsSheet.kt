@@ -23,6 +23,7 @@ import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.screens.qualityDropdownEntry
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import kotlin.math.roundToInt
 
 
 
@@ -116,6 +117,24 @@ internal fun PlaybackSettingsSheet(
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         MusicLibrary.setHighPrecisionOutput(it)
                     },
+                )
+                SwitchPreference(
+                    title = "K歌模式",
+                    summary = "消除歌曲中的人声，保留伴奏",
+                    checked = settings.karaokeEnabled,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        MusicLibrary.setKaraokeEnabled(it)
+                    },
+                )
+                SliderPreference(
+                    title = "人声消除强度",
+                    value = settings.karaokeStrength,
+                    onValueChange = { MusicLibrary.setKaraokeStrength(it) },
+                    valueText = "${(settings.karaokeStrength * 100).roundToInt()}%",
+                    valueRange = 0f..1f,
+                    steps = 0,
+                    enabled = settings.karaokeEnabled,
                 )
             }
         }

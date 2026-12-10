@@ -391,18 +391,32 @@ fun HyperPlayerPageContent(
         val isLandscape = maxWidth > maxHeight
 
         val systemView = LocalView.current
-        DisposableEffect(isLandscape) {
+        val hideStatusBar = state.immersiveMode
+        DisposableEffect(isLandscape, hideStatusBar) {
             val window = (systemView.context as? Activity)?.window
             val controller = window?.let { WindowCompat.getInsetsController(it, systemView) }
-            if (isLandscape) {
-                controller?.hide(WindowInsetsCompat.Type.navigationBars())
+            val hidden = if (hideStatusBar) {
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars()
+            } else {
+                WindowInsetsCompat.Type.navigationBars()
+            }
+            val hideSystemBars = isLandscape || hideStatusBar
+            if (hideSystemBars) {
+                controller?.hide(hidden)
                 controller?.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             } else {
-                controller?.show(WindowInsetsCompat.Type.navigationBars())
+                controller?.show(
+                    WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars(),
+                )
             }
             onDispose {
-                if (isLandscape) controller?.show(WindowInsetsCompat.Type.navigationBars())
+                if (hideSystemBars) {
+                    controller?.show(
+                        WindowInsetsCompat.Type.navigationBars() or
+                            WindowInsetsCompat.Type.statusBars(),
+                    )
+                }
             }
         }
 

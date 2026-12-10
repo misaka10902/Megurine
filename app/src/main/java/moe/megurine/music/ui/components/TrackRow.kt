@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,7 @@ import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicFreePlatforms
+import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.music.StreamApi
@@ -89,6 +92,7 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     showCover: Boolean = true,
     highlight: Boolean = false,
+    highlightCurrentSong: Boolean = false,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onLongPress: (() -> Unit)? = null,
@@ -108,6 +112,11 @@ fun TrackRow(
 
     val hideSongDuration = rememberSetting { it.hideSongDuration }
     val showSourceTags = rememberSetting { it.showSourceTags }
+
+    // Only the resolved id is read downstream, so position ticks do not re-render the row.
+    val playbackState = PlaybackController.state.collectAsState()
+    val playingSongId by remember { derivedStateOf { playbackState.value.song?.id } }
+    val isCurrentSong = highlightCurrentSong && playingSongId != null && playingSongId == song.id
 
     val coverUrl = remember(song) {
         StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
@@ -164,7 +173,7 @@ fun TrackRow(
             ) {
                 Text(
                     text = song.name,
-                    color = if (highlight) scheme.primary else scheme.onSurface,
+                    color = if (highlight || isCurrentSong) scheme.primary else scheme.onSurface,
                     style = MiuixTheme.textStyles.headline2,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
