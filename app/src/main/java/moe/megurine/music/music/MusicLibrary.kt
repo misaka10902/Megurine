@@ -1051,12 +1051,17 @@ object MusicLibrary {
         persistPlaylists(list)
     }
 
-    fun reorderPlaylists(from: Int, to: Int) {
-        val list = _playlists.value.toMutableList()
-        if (from == to || from !in list.indices || to !in list.indices) return
-        list.add(to, list.removeAt(from))
-        setPlaylists(list)
-        persistPlaylists(list)
+    fun applyPlaylistCardsOrder(ordered: List<Playlist>) {
+        if (ordered.isEmpty()) return
+        val visibleIds = ordered.mapTo(HashSet(ordered.size)) { it.id }
+        var cursor = 0
+        val merged = _playlists.value.map { playlist ->
+            if (playlist.id in visibleIds) ordered[cursor++] else playlist
+        }
+        val current = _playlists.value
+        if (merged.size == current.size && merged.indices.all { merged[it].id == current[it].id }) return
+        setPlaylists(merged)
+        persistPlaylists(merged)
     }
 
     fun reorderPlaylistSongs(playlistId: String, from: Int, to: Int) {

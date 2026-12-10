@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,7 +35,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,7 +45,6 @@ import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.rememberContentFade
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +54,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.MusicLibrary
@@ -64,20 +61,14 @@ import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.StreamApi
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.toTopBarVector
-import moe.megurine.music.ui.components.dragReorderItem
-import moe.megurine.music.ui.components.dragReorderSurface
-import moe.megurine.music.ui.components.rememberDragReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.utils.isAppDarkTheme
-import moe.megurine.music.ui.utils.isLargeScreen
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import moe.megurine.music.ui.utils.playlistColumns
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
@@ -188,45 +179,19 @@ fun PlaylistScreen(
 
     val gridState = rememberLazyGridState()
 
-    val wideScreen = isLargeScreen(rememberWindowSizeDp())
-    val dragState = rememberDragReorderState { from, to ->
-        MusicLibrary.reorderPlaylists(from, to)
-    }
-    fun gridGeoms(): List<ReorderGeom> = gridState.layoutInfo.visibleItemsInfo.map { info ->
-        ReorderGeom(
-            info.index,
-            info.offset.x.toFloat(),
-            info.offset.y.toFloat(),
-            info.size.width.toFloat(),
-            info.size.height.toFloat(),
-        )
-    }
-
-    val density = LocalDensity.current
-    LaunchedEffect(dragState.isDragging) {
-        if (!dragState.isDragging) return@LaunchedEffect
-        val edge = with(density) { 96.dp.toPx() }
-        val maxStep = with(density) { 16.dp.toPx() }
-        val topBound = with(density) { topInset.toPx() }
-        while (isActive) {
-            withFrameNanos { }
-            val info = gridState.layoutInfo
-            val bottom = info.viewportEndOffset.toFloat()
-            val p = dragState.pointer.y
-            val step = when {
-                p < topBound + edge -> -maxStep * ((topBound + edge - p) / edge).coerceIn(0.15f, 1.6f)
-                p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                gridState.scrollBy(step)
-                dragState.onViewportScrolled()
-            }
+    var dragOrder by remember(shownPlaylists) { mutableStateOf<List<Playlist>?>(null) }
+    val displayPlaylists = dragOrder ?: shownPlaylists
+    val reorderState = rememberReorderableLazyGridState(lazyGridState = gridState) { from, to ->
+        val base = dragOrder ?: shownPlaylists
+        if (from.index in base.indices && to.index in base.indices && from.index != to.index) {
+            val next = base.toMutableList()
+            next.add(to.index, next.removeAt(from.index))
+            dragOrder = next
         }
     }
     val insetModifier = modifier
 
-    if (shownPlaylists.isEmpty()) {
+    if (displayPlaylists.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxSize(),
@@ -240,12 +205,7 @@ fun PlaylistScreen(
         return
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-
-            .dragReorderSurface(dragState, multiSelect) { gridGeoms() },
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(playlistCols),
@@ -267,58 +227,57 @@ fun PlaylistScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        itemsIndexed(shownPlaylists, key = { _, p -> p.id }) { index, playlist ->
-            PlaylistCard(
-                playlist = playlist,
-                selected = playlist.id in selectedIds,
-                selectionMode = multiSelect,
-                dragModifier = Modifier
-
-                    .animateItem(
-                        fadeInSpec = tween(200),
-
-                        placementSpec = if (dragState.isDragging || dragState.settling || dragState.suppressPlacement) {
-                            null
-                        } else if (deleteAnchor >= 0) {
-                            tween<IntOffset>(
-                                durationMillis = 260,
-                                delayMillis = (kotlin.math.abs(index - deleteAnchor) * 20).coerceAtMost(100),
-                                easing = FastOutSlowInEasing,
-                            )
-                        } else {
-                            spring<IntOffset>(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            )
-                        },
-                        fadeOutSpec = tween(260),
-                    )
-                    .dragReorderItem(
-                        id = playlist.id,
-                        index = index,
-                        state = dragState,
-                        enabled = multiSelect,
-                        snapshot = { gridGeoms() },
-                    ),
-                onClick = {
-                    if (multiSelect) {
-                        selectedIds = if (playlist.id in selectedIds) {
-                            selectedIds - playlist.id
-                        } else {
-                            selectedIds + playlist.id
-                        }
+        itemsIndexed(displayPlaylists, key = { _, p -> p.id }) { index, playlist ->
+            ReorderableItem(
+                state = reorderState,
+                key = playlist.id,
+                animateItemModifier = Modifier.animateItem(
+                    fadeInSpec = tween(200),
+                    placementSpec = if (deleteAnchor >= 0) {
+                        tween<IntOffset>(
+                            durationMillis = 260,
+                            delayMillis = (kotlin.math.abs(index - deleteAnchor) * 20).coerceAtMost(100),
+                            easing = FastOutSlowInEasing,
+                        )
                     } else {
-                        onOpen(playlist)
-                    }
-                },
-                onLongPress = if (multiSelect) null else {
-                    {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        selectedIds = setOf(playlist.id)
-                        editing = true
-                    }
-                },
-            )
+                        spring<IntOffset>(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        )
+                    },
+                    fadeOutSpec = tween(260),
+                ),
+            ) {
+                PlaylistCard(
+                    playlist = playlist,
+                    selected = playlist.id in selectedIds,
+                    selectionMode = multiSelect,
+                    dragModifier = Modifier.longPressDraggableHandle(
+                        enabled = multiSelect,
+                        onDragStopped = {
+                            dragOrder?.let { MusicLibrary.applyPlaylistCardsOrder(it) }
+                        },
+                    ),
+                    onClick = {
+                        if (multiSelect) {
+                            selectedIds = if (playlist.id in selectedIds) {
+                                selectedIds - playlist.id
+                            } else {
+                                selectedIds + playlist.id
+                            }
+                        } else {
+                            onOpen(playlist)
+                        }
+                    },
+                    onLongPress = if (multiSelect) null else {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedIds = setOf(playlist.id)
+                            editing = true
+                        }
+                    },
+                )
+            }
         }
     }
     }
