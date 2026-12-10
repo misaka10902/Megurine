@@ -376,8 +376,8 @@ fun SourceSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "专辑优化",
-                        summary = "为歌曲匹配来自网易的高质量封面",
+                        title = "专辑封面优化",
+                        summary = "为歌曲匹配高质量封面",
                         checked = settings.albumOptimize,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
