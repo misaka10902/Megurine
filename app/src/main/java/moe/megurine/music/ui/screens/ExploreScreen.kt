@@ -86,6 +86,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -603,7 +605,8 @@ private fun PlaylistBoardRow(
         items(boards, key = { it.id }) { item ->
             PlaylistCard(
                 item = item,
-                titleSize = 18.sp,
+                titleSize = 12.sp,
+                titleWeight = FontWeight.SemiBold,
                 titleLines = 2,
                 modifier = Modifier
                     .width(200.dp)
@@ -629,17 +632,72 @@ private fun RankingRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         row.forEach { item ->
-            PlaylistCard(
+            RankingCard(
                 item = item,
-                titleSize = 18.sp,
-                modifier = Modifier
-                    .weight(1f)
-                    .aspectRatio(1f),
+                modifier = Modifier.weight(1f),
             ) { onOpen(item) }
         }
 
         repeat(columns - row.size) {
             Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun RankingCard(
+    item: StreamApi.TrendItem,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interactionSource)
+    val coverUrl = remember(item.cover) {
+        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
+    }
+    Card(
+        cornerRadius = 16.dp,
+        modifier = modifier
+            .chipBounce(bounce)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        insideMargin = PaddingValues(start = 6.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
+        colors = CardDefaults.defaultColors(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NetCover(
+                url = coverUrl,
+                modifier = Modifier.size(54.dp),
+                corner = 10.dp,
+                maxSize = CoverSize.MEDIUM.decode,
+                pinned = true,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    color = scheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${item.trackCount}首歌曲",
+                    modifier = Modifier.padding(top = 2.dp),
+                    color = scheme.onSurfaceSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1100,6 +1158,7 @@ private fun PlaylistCard(
     item: StreamApi.TrendItem,
     modifier: Modifier = Modifier,
     titleSize: TextUnit = 20.sp,
+    titleWeight: FontWeight = FontWeight.Bold,
     titleLines: Int = 1,
     onClick: () -> Unit,
 ) {
@@ -1189,7 +1248,7 @@ private fun PlaylistCard(
                 text = item.name,
                 color = Color.White,
                 fontSize = titleSize,
-                fontWeight = FontWeight.Bold,
+                fontWeight = titleWeight,
                 maxLines = titleLines,
                 overflow = TextOverflow.Ellipsis,
             )
