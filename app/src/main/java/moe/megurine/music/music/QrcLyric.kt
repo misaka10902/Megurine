@@ -119,11 +119,8 @@ internal object QrcLyric {
         var cursor = 0
         while (true) {
             val tag = LRC_STAMP.matchAt(text, cursor) ?: break
-            val minute = tag.groupValues[1].toLongOrNull() ?: 0L
-            val second = tag.groupValues[2].toLongOrNull() ?: 0L
-            val milli = milliOf(tag.groupValues[3])
             out.append('[')
-            appendStamp(out, minute * 60_000L + second * 1_000L + milli)
+            appendStamp(out, millisOf(tag))
             out.append(']')
             cursor = tag.range.last + 1
         }
@@ -139,6 +136,82 @@ internal object QrcLyric {
             2 -> value * 10L
             else -> value
         }
+    }
+
+    
+    fun alignTranslation(lyric: String, translation: String): String {
+        val source = translation.trim()
+        if (source.isEmpty()) return ""
+        val times = lineTimes(lyric)
+        val rows = stampRows(source)
+        if (times.isEmpty() || rows.isEmpty()) return normalizeLrc(source)
+        val out = StringBuilder(source.length + 64)
+        if (rows.size == times.size) {
+            
+            rows.forEachIndexed { index, row -> appendRow(out, times[index], row.second) }
+            return out.toString()
+        }
+        
+        var cursor = 0
+        rows.forEach { row ->
+            if (cursor >= times.size) return@forEach
+            val index = nearestFrom(times, cursor, row.first)
+            appendRow(out, times[index], row.second)
+            cursor = index + 1
+        }
+        return out.toString()
+    }
+
+    private fun appendRow(out: StringBuilder, ms: Long, text: String) {
+        if (text.isEmpty()) return
+        out.append('[')
+        appendStamp(out, ms)
+        out.append(']').append(text).append('\n')
+    }
+
+    private fun lineTimes(raw: String): LongArray {
+        val times = ArrayList<Long>()
+        raw.lineSequence().forEach { line ->
+            val text = line.trim()
+            if (text.isEmpty()) return@forEach
+            val tag = LRC_STAMP.matchAt(text, 0) ?: return@forEach
+            times += millisOf(tag)
+        }
+        return times.toLongArray()
+    }
+
+    private fun stampRows(raw: String): List<Pair<Long, String>> {
+        val rows = ArrayList<Pair<Long, String>>()
+        raw.lineSequence().forEach { line ->
+            val text = line.trim()
+            if (text.isEmpty()) return@forEach
+            val tag = LRC_STAMP.matchAt(text, 0) ?: return@forEach
+            val body = text.substring(tag.range.last + 1).trim()
+            if (body.isNotEmpty()) rows += millisOf(tag) to body
+        }
+        return rows
+    }
+
+    private fun millisOf(tag: MatchResult): Long {
+        val minute = tag.groupValues[1].toLongOrNull() ?: 0L
+        val second = tag.groupValues[2].toLongOrNull() ?: 0L
+        return minute * 60_000L + second * 1_000L + milliOf(tag.groupValues[3])
+    }
+
+    
+    private fun nearestFrom(times: LongArray, from: Int, target: Long): Int {
+        var low = from
+        var high = times.lastIndex
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (times[mid] < target) low = mid + 1 else high = mid
+        }
+        if (low > from) {
+            val before = kotlin.math.abs(target - times[low - 1])
+            val after = kotlin.math.abs(times[low] - target)
+            if (before <= after) return low - 1
+        }
+        return low
     }
 
     private fun stamp(ms: Long): String {
