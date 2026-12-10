@@ -1256,7 +1256,10 @@ private object LyricProviderApi {
             LyricResult(
                 lyric = lyric,
                 translation = decryptBlock(xml, "contentts")?.let(QrcLyric::toLrc).orEmpty(),
-                roman = decryptBlock(xml, "contentroma")?.let(QrcLyric::toLrc).orEmpty(),
+                roman = decryptBlock(xml, "contentroma")?.let { block ->
+                    val romaLines = QrcLyric.parse(block)
+                    if (romaLines.isNotEmpty()) QrcLyric.enhancedLrc(romaLines) else block.trim()
+                }.orEmpty(),
             )
         }
 
