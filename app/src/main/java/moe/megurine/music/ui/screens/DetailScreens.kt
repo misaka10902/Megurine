@@ -1855,24 +1855,11 @@ private fun rememberSongDragGeometry(
             val info = listState.layoutInfo
             val top = info.viewportStartOffset.toFloat()
             val bottom = info.viewportEndOffset.toFloat()
-            dragState.setViewport(top, bottom)
             val p = dragState.pointer.y
-            val rawStep = when {
+            val step = when {
                 p < top + edge -> -maxStep * ((top + edge - p) / edge).coerceIn(0.15f, 1.6f)
                 p > bottom - edge -> maxStep * ((p - (bottom - edge)) / edge).coerceIn(0.15f, 1.6f)
                 else -> 0f
-            }
-            // Scrolling must leave the lifted row inside the viewport, otherwise the list
-            // recycles its slot and the row disappears while the finger keeps moving.
-            val lifted = dragState.geomOf(dragState.draggingIndex)
-            val step = if (lifted == null) {
-                rawStep
-            } else if (rawStep > 0f) {
-                rawStep.coerceAtMost((lifted.top - top).coerceAtLeast(0f))
-            } else if (rawStep < 0f) {
-                rawStep.coerceAtLeast(-(bottom - lifted.top - lifted.height).coerceAtLeast(0f))
-            } else {
-                0f
             }
             if (step != 0f) {
                 listState.scrollBy(step)
