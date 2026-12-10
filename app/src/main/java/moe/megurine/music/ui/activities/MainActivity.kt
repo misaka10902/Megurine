@@ -90,6 +90,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
+import moe.megurine.music.ui.utils.AnimationBooster
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -414,6 +415,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HyperApp() {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { AnimationBooster.initialize(context) }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
@@ -485,6 +487,7 @@ fun HyperApp() {
 
     val selectTab: (Int) -> Unit = { index ->
         if (index != selectedTab.intValue) {
+            AnimationBooster.standard()
             navJob.value?.cancel()
             selectedTab.intValue = index
             isNavigating.value = true
@@ -551,9 +554,15 @@ fun HyperApp() {
             is MusicRoute.AboutApp -> target.copy(navId = ++routeSeq)
             is MusicRoute.CheckUpdate -> target.copy(navId = ++routeSeq)
         }
+        AnimationBooster.elevated()
         navBackStack.add(stamped)
     }
-    fun popRoute() { if (navBackStack.size > 1) navBackStack.removeLastOrNull() }
+    fun popRoute() {
+        if (navBackStack.size > 1) {
+            AnimationBooster.elevated()
+            navBackStack.removeLastOrNull()
+        }
+    }
 
     var homeDockCollapsed by remember { mutableStateOf(false) }
 
@@ -1037,6 +1046,7 @@ fun HyperApp() {
     val playerPageLayer = rememberLayerBackdrop { drawContent() }
     var pageLayerBeforePlayer by remember { mutableStateOf<Backdrop?>(null) }
     LaunchedEffect(playerState.isExpanded) {
+        AnimationBooster.critical()
         if (playerState.isExpanded) {
             pageLayerBeforePlayer = activePageLayer.value
             activePageLayer.value = playerPageLayer

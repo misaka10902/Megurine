@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
+import moe.megurine.music.ui.utils.AnimationBooster
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -196,6 +197,12 @@ fun TrendScreen(
         val loading = !itemsByCat.containsKey(cat) || loadingByCat[cat] == true
         val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
+
+        LaunchedEffect(page, cat, tab) {
+            if (page != tab) return@LaunchedEffect
+            snapshotFlow { tabGridState.firstVisibleItemIndex * 100_000 + tabGridState.firstVisibleItemScrollOffset }
+                .collect { AnimationBooster.standard() }
+        }
 
         LaunchedEffect(cat) {
             loadFirst(cat)
