@@ -46,6 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -101,6 +104,7 @@ fun HyperMiniPlayer(
     width: Dp? = null,
     barHeight: Dp = MiniPlayerHeight,
     queueExpand: () -> Float = { 1f },
+    touchEnabled: Boolean = true,
 ) {
     val sheet = state.sheet
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
@@ -117,6 +121,22 @@ fun HyperMiniPlayer(
                 },
             )
             .graphicsLayer { alpha = if (sheet.isMounted) 0f else 1f }
+            .then(
+                if (!touchEnabled) {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .floatingBarShadow(),
         contentAlignment = Alignment.Center,
     ) {
@@ -131,6 +151,7 @@ fun HyperMiniPlayer(
                 )
                 .clip(GlassCapsule())
                 .clickable(
+                    enabled = touchEnabled,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onExpand,
@@ -138,7 +159,7 @@ fun HyperMiniPlayer(
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Vertical,
-                    enabled = !state.isExpanded,
+                    enabled = touchEnabled && !state.isExpanded,
                     onDragStarted = { sheet.dragStart() },
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )
@@ -154,6 +175,7 @@ fun HyperMiniPlayer(
                 state = state,
                 barHeight = barHeight,
                 interactive = true,
+                touchEnabled = touchEnabled,
                 onOpenQueue = onOpenQueue,
                 queueExpand = queueExpand,
             )
@@ -168,6 +190,7 @@ internal fun MiniPlayerBarContent(
     modifier: Modifier = Modifier,
     coverAlpha: () -> Float = { 1f },
     interactive: Boolean = true,
+    touchEnabled: Boolean = interactive,
     onOpenQueue: () -> Unit = {},
     queueExpand: () -> Float = { 1f },
 ) {
@@ -226,7 +249,7 @@ internal fun MiniPlayerBarContent(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (interactive) {
+                if (interactive && touchEnabled) {
                     Modifier.pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = {
@@ -408,7 +431,7 @@ internal fun MiniPlayerBarContent(
             tint = MiuixTheme.colorScheme.onSurface,
             boxSize = 36.dp,
             iconSize = 22.dp,
-            onClick = { state.togglePlayPause() },
+            onClick = { if (touchEnabled) state.togglePlayPause() },
         )
         val queueAlpha = queueExpand().coerceIn(0f, 1f)
         Box(
@@ -422,6 +445,7 @@ internal fun MiniPlayerBarContent(
                 description = "播放列表",
 
                 iconSize = 26.dp,
+                enabled = touchEnabled,
                 onClick = { onOpenQueue() },
             )
         }
@@ -434,12 +458,14 @@ private fun MiniPlayerControl(
     imageVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
     description: String,
     iconSize: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .size(36.dp)
             .clickable(
+                enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
