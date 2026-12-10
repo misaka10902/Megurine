@@ -24,6 +24,9 @@ internal object QrcLyric {
     
     private val WORD_TAG = Regex("""\((\d+),(\d+)\)""")
 
+    
+    private val LRC_STAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+
     fun parse(raw: String): List<Line> {
         if (raw.isBlank()) return emptyList()
         val headers = LINE_TAG.findAll(raw).toList()
@@ -98,22 +101,63 @@ internal object QrcLyric {
 
     fun toLrc(raw: String): String {
         val lines = parse(raw)
-        return if (lines.isNotEmpty()) plainLrc(lines) else raw.trim()
+        return if (lines.isNotEmpty()) plainLrc(lines) else normalizeLrc(raw)
+    }
+
+    
+    fun normalizeLrc(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw.lineSequence()
+            .mapNotNull { line -> normalizeLine(line) }
+            .joinToString("\n")
+    }
+
+    private fun normalizeLine(line: String): String? {
+        val text = line.trim()
+        if (text.isEmpty()) return null
+        val out = StringBuilder(text.length + 8)
+        var cursor = 0
+        while (true) {
+            val tag = LRC_STAMP.matchAt(text, cursor) ?: break
+            val minute = tag.groupValues[1].toLongOrNull() ?: 0L
+            val second = tag.groupValues[2].toLongOrNull() ?: 0L
+            val milli = milliOf(tag.groupValues[3])
+            out.append('[')
+            appendStamp(out, minute * 60_000L + second * 1_000L + milli)
+            out.append(']')
+            cursor = tag.range.last + 1
+        }
+        if (out.isEmpty()) return text
+        return out.append(text, cursor, text.length).toString()
+    }
+
+    private fun milliOf(fractionRaw: String): Long {
+        if (fractionRaw.isEmpty()) return 0L
+        val value = fractionRaw.toLongOrNull() ?: 0L
+        return when (fractionRaw.length) {
+            1 -> value * 100L
+            2 -> value * 10L
+            else -> value
+        }
     }
 
     private fun stamp(ms: Long): String {
+        val out = StringBuilder(10)
+        appendStamp(out, ms)
+        return out.toString()
+    }
+
+    private fun appendStamp(out: StringBuilder, ms: Long) {
         val value = ms.coerceAtLeast(0L)
         val minute = value / 60_000L
         val second = value % 60_000L / 1_000L
         val fraction = value % 1_000L
-        return buildString {
-            if (minute < 10) append('0')
-            append(minute).append(':')
-            if (second < 10) append('0')
-            append(second).append('.')
-            if (fraction < 100) append('0')
-            if (fraction < 10) append('0')
-            append(fraction)
-        }
+        if (minute < 10) out.append('0')
+        out.append(minute).append(':')
+        if (second < 10) out.append('0')
+        out.append(second).append('.')
+        if (fraction < 100) out.append('0')
+        if (fraction < 10) out.append('0')
+        out.append(fraction)
     }
 }
