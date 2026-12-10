@@ -93,7 +93,7 @@
 - **网易云歌单搜索与推荐**：首页显示网易云推荐歌单，可快捷搜索网易云歌单并添加到本地
 - **歌手与专辑信息匹配算法**：通过元数据匹配、（日语）汉字繁简转换等算法提升匹配网易云歌手与专辑信息的精确度
 - **基于 MusicFree API 的歌单导入**：支持通过 MusicFree 音源插件的相关API导入主流音乐软件的歌单，自动匹配对应音源的信息
-- **歌词匹配优化**：通过 [LyricProvider](https://github.com/tomakino/LyricProvider) 和匹配算法为歌曲匹配支持翻译、罗马音/粤语拼音、逐字扫描的歌词
+- **歌词、专辑封面匹配优化**：为歌曲匹配支持翻译、罗马音/粤语拼音、逐字扫描的歌词以及高质量封面
 - **智能换源**：支持切换音源，为歌曲在不同音源下尽量匹配和元数据相符的音源，切换音源时播放的音频基本保持一致
 - **猜你想听**：首页推荐算法，可根据历史播放推荐相关歌曲
 - 支持历史记录、歌曲收藏等功能
@@ -129,6 +129,7 @@
 - 播放栏双栏歌词，一行歌词，一行翻译
 - 系统媒体控制器图标自定义
 - 逐字歌词适配
+- 内置均衡器
 
 ### 外部应用接入
 - 支持跳转到 [Melox](https://github.com/Inefy-03/Melox)、[Halycon](https://github.com/Kifranei/Halcyon/)、[椒盐音乐](https://saltplayer.com/)播放本地歌曲
@@ -138,13 +139,15 @@
 **如果您想让开发者在应用内接入您的应用，欢迎提 issue 或 PR**
 
 ## TODO
-- **音乐锁屏功能**<br>待小米官方支持该功能后适配
-- **内置均衡器**<br>不仅支持调节，也内置多款音效
+- **音乐锁屏适配**<br>待小米官方支持该功能后适配
+- **桌面歌词**
 - 适配 HyperLyrics 等模块实现超级岛歌词
 
 ## NOT TODO
 - **账号登录功能**：开发者无此需求，并且开发者不保证AI生成代码在保护隐私上的可靠性。
 - **接入 LX Music 音源**：[洛雪音乐](https://github.com/lyswhut/lx-music-mobile)开发者有言道：“为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标”。如果本项目适配 LX Music 音源功能，就是在和开发者的意志背道而驰，因此不考虑接入 LX Music 自定义音源。
+- **液态玻璃适配**：开发者当下不喜欢任何液态玻璃UI，且液态玻璃会带来大量性能负担，为应用带来一系列优化问题。
+- **更全面的本地歌曲支持**：虽然本项目是基于“用本地音乐的思维做在线音乐”的理念开发的，也对本地歌曲进行了部分支持，但本项目并无意与市面上更多专业的本地音乐播放器进行竞争，并且支持高解析度音频、元数据编辑等功能会带来大量的冗余，这与本项目轻量化的目标冲突。本应用提供了多款专业的本地音乐播放器供您跳转，欢迎使用。
 
 ## 运行要求
 - 基于 `miuix-glass` 的运行要求以及安卓生态现状，本应用支持 Android 13（API 33）或更高版本的设备运行，在此向较低版本设备用户致歉
@@ -187,9 +190,10 @@ app/build/outputs/apk/release/app-release.apk
 ## 致谢
 ### 本项目
 - [MusicFree](https://github.com/maotoumao/MusicFree) - 音源服务提供
-- [Melox](https://github.com/Inefy-03/Melox) - 部分UI/UX细节方案提供
 - [LISTEN.moe](https://listen.moe/) - 电台模式服务提供
-- [LyricProvider](https://github.com/tomakino/LyricProvider) - 歌词优化服务提供
+- [Melox](https://github.com/Inefy-03/Melox) - 部分UI/UX细节方案提供
+- [LyricProvider](https://github.com/tomakino/LyricProvider) - 歌词优化方案参考
+- [山水有清音](https://github.com/gxslcl/Sonance) - 高级音效方案提供
 
 ### 历史版本
 - [GD Studio](https://music.gdstudio.org/) - 音源服务提供（欢迎前往B站关注 [GD Studio](https://space.bilibili.com/13715770)）
