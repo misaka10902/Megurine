@@ -69,7 +69,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class ArtistSearchStage { Idle, Results }
+private enum class ArtistSearchStage { Idle, Loading, Results }
 
 private fun matchesArtist(candidate: String, artist: String): Boolean {
     val target = SongMatch.normalize(artist)
@@ -172,14 +172,24 @@ fun ColumnScope.ArtistSearchScreen(
             loading = false
             return@LaunchedEffect
         }
-        if (kw == searchedKeyword || kw == pendingKeyword) return@LaunchedEffect
+        if (kw == pendingKeyword) return@LaunchedEffect
+        if (kw == searchedKeyword) {
+            searchJob?.cancel()
+            searchSeq.incrementAndGet()
+            pendingKeyword = ""
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         delay(400)
         if (query.trim() != kw) return@LaunchedEffect
-        if (kw == searchedKeyword || kw == pendingKeyword) return@LaunchedEffect
+        if (kw == pendingKeyword) return@LaunchedEffect
+        if (kw == searchedKeyword) {
+            pendingKeyword = ""
+            loading = false
+            return@LaunchedEffect
+        }
         searchJob?.cancel()
-        songs = emptyList()
-        albums = emptyList()
         searchJob = scope.launch { runArtistSearch(kw) }
     }
 
@@ -241,7 +251,12 @@ fun ColumnScope.ArtistSearchScreen(
         snapshotFlow { headerStrengthState.value }.collect(onScrollStrengthChange)
     }
 
-    val stage = if (keyword.isEmpty()) ArtistSearchStage.Idle else ArtistSearchStage.Results
+    val stage = when {
+        keyword.isEmpty() -> ArtistSearchStage.Idle
+        loading -> ArtistSearchStage.Loading
+        searchedKeyword.isNotBlank() -> ArtistSearchStage.Results
+        else -> ArtistSearchStage.Loading
+    }
     AnimatedContent(
         targetState = stage,
         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -253,6 +268,21 @@ fun ColumnScope.ArtistSearchScreen(
         when (current) {
             ArtistSearchStage.Idle -> Box(modifier = Modifier.fillMaxSize()) {
                 LaunchedEffect(Unit) { onScrollStrengthChange(0f) }
+            }
+
+            ArtistSearchStage.Loading -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(start = contentStartPadding, end = contentEndPadding),
+            ) {
+                LaunchedEffect(Unit) { onScrollStrengthChange(0f) }
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RefreshIndicator(text = "正在搜索", size = 22.dp, strokeWidth = 2.dp)
+                }
             }
 
             ArtistSearchStage.Results -> {
@@ -344,17 +374,6 @@ fun ColumnScope.ArtistSearchScreen(
                             modifier = Modifier.globalTabRowWidth(tabRowWidthLimited),
                             colors = GlassTabRowDefaults.primaryColors(),
                         )
-                    }
-
-                    if (loading && songs.isEmpty() && albums.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = listTop + GlassTabRowDefaults.Height + SearchTabRowGap),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RefreshIndicator(text = "正在搜索", size = 22.dp, strokeWidth = 2.dp)
-                        }
                     }
                 }
             }
