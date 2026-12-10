@@ -55,7 +55,7 @@ class HyperPlayerState(
                 album = song?.albumText ?: "",
                 durationMs = if (playback.durationMs > 0) playback.durationMs else (song?.durationMs ?: 0L),
                 coverUrl = song?.let {
-                    val optimized = AlbumCoverOptimizer.coverFor(it.id)
+                    val optimized = AlbumCoverOptimizer.coverFor(it)
                     if (optimized != null) {
                         StreamApi.sizedCover(optimized, CoverSize.LARGE.request).ifBlank { null }
                     } else {
@@ -63,7 +63,7 @@ class HyperPlayerState(
                     }
                 },
                 coverUrlSmall = song?.let {
-                    val optimized = AlbumCoverOptimizer.coverFor(it.id)
+                    val optimized = AlbumCoverOptimizer.coverFor(it)
                     if (optimized != null) {
                         StreamApi.sizedCover(optimized, CoverSize.SMALL.request).ifBlank { null }
                     } else {
