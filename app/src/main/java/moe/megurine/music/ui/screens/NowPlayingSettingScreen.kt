@@ -194,8 +194,6 @@ internal fun LyricsTranslationRows(
             MusicLibrary.setShowLyricRoman(it)
         },
     )
-    // 仅在设置页展示；播放页的“歌词设置” bottomsheet 不加入此项。
-    // 显示/隐藏动画与设置页“流光样式”一致。
     AnimatedVisibility(
         visible = includeRomanMode && settings.showLyricsTranslation && settings.showLyricRoman,
         modifier = Modifier.fillMaxWidth(),

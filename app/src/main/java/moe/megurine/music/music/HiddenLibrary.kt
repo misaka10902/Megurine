@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 object HiddenLibrary {
-
     private const val PREFS = "hidden_library"
     private const val KEY_SONGS = "song_ids"
     private const val KEY_FOLDERS = "folders"

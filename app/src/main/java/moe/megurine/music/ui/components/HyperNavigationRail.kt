@@ -33,7 +33,6 @@ internal fun HyperNavigationRail(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
-
     val tabs = remember {
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector() to "首页",

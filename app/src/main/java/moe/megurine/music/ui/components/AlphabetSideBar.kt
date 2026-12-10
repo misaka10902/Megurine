@@ -149,9 +149,7 @@ internal fun AlphabetSideBar(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: IndexOutOfBoundsException) {
-
             } catch (_: IllegalArgumentException) {
-
             }
         }
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

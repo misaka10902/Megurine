@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class PlaybackService : MediaSessionService() {
-
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
     private var radioPlayer: RadioSessionPlayer? = null
@@ -138,15 +137,6 @@ class PlaybackService : MediaSessionService() {
         PlaybackController.attach(exo)
     }
 
-    /**
-     * Float output is only safe while no DSP stage is engaged.
-     *
-     * The sink builds its processor pipeline in two variants: with float output active for high
-     * resolution PCM it inserts a float converter and **drops the custom chain entirely**, which
-     * silently disabled the vocal remover, the equalizer and the effects on lossless files.
-     * Whenever one of those stages can actually change the signal the chain has to stay attached,
-     * so float output is switched off for that session and restored once they are all idle.
-     */
     private fun floatOutputFor(settings: MusicSettings): Boolean =
         settings.highPrecisionOutput &&
             !settings.karaokeEnabled &&
@@ -293,7 +283,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class HyperMediaSessionCallback : MediaSession.Callback {
-
         @Suppress("DEPRECATION")
         override fun onConnect(
             session: MediaSession,
@@ -400,18 +389,10 @@ class PlaybackService : MediaSessionService() {
     companion object {
         @Volatile private var instance: PlaybackService? = null
 
-        
-
-
-
-
-
         fun refreshNotification() {
             val service = instance ?: return
             val session = service.session ?: return
             service.mainHandler.post {
-                
-                
                 val _ = service.onUpdateNotificationAsync(session, false)
             }
         }
@@ -457,7 +438,6 @@ private class AudioOnlyRenderersFactory(
         textRendererOutput: TextOutput,
         metadataRendererOutput: MetadataOutput,
     ): Array<Renderer> {
-
         val sinkBuilder = DefaultAudioSink.Builder(context)
             .setAudioProcessorChain(
                 PcmPlaybackProcessorChain(
@@ -476,8 +456,6 @@ private class AudioOnlyRenderersFactory(
                     AudioTrackAudioOutputProvider.Builder(context).build(),
                 ),
             )
-            // The chain carries the resampler whenever it is attached, so the output keeps the
-            // rate change to itself in that case. Without the chain the output handles it.
             if (!floatOutput) sinkBuilder.setEnableAudioOutputPlaybackParameters(false)
         }
         return arrayOf(

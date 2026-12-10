@@ -99,7 +99,6 @@ private fun CoverBlurLayer(
     val blurPx = with(LocalDensity.current) { 48.dp.toPx() }
 
     Box(Modifier.fillMaxSize()) {
-
         Box(
             modifier = Modifier
                 .fillMaxSize()

@@ -16,8 +16,6 @@ data class PlaylistImportResult(
 )
 
 object PlaylistImporter {
-
-    
     suspend fun importFromLink(raw: String): PlaylistImportResult {
         val imported = StreamApi.importPlaylistFromLink(raw)
         return PlaylistImportResult(
@@ -120,7 +118,7 @@ object PlaylistImporter {
         val keyword = if (artist.isBlank()) name else "$name $artist"
         val results = runCatching { StreamApi.searchSongs(keyword, 12) }.getOrDefault(emptyList())
         if (results.isEmpty()) return null
-        
+
         return StreamApi.bestMatch(results, name, artist)
     }
 }

@@ -160,7 +160,6 @@ fun ProfileScreen(
                     insideMargin = PaddingValues(0.dp),
                     colors = cardColors,
                 ) {
-
                     CardInfoSection(
                         icon = MiuixIcons.Symbol.Item.toImageVector(),
                         title = "还没有歌单",
@@ -172,7 +171,6 @@ fun ProfileScreen(
                     )
                 }
             } else {
-
                 recentPlaylists.chunked(playlistCols).forEachIndexed { rowIndex, rowItems ->
                     if (rowIndex > 0) Spacer(Modifier.height(16.dp))
                     Row(

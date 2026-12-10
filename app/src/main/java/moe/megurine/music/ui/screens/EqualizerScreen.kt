@@ -57,10 +57,8 @@ private val BandLabels = listOf("141", "234", "469", "844", "1.3k", "2.2k", "3.7
 private val BandSliderHeight = 224.dp
 private val BandRailWidth = 18.dp
 
-/** Alpha used for the section that is currently not in control of the sound. */
 private val DisabledAlpha = 0.35f
 
-/** 方块宽高比固定 2:1；容器够宽时一行摆满 6 个，否则回落两行各 3 个。 */
 private val EffectTileGap = 8.dp
 private val EffectTileMinWidth = 92.dp
 
@@ -107,8 +105,6 @@ fun EqualizerScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     MusicLibrary.resetEqualizer()
                                 }
-                                // 小标题内部左右各留 28dp，叠加外层 12dp 与 SettingsSection 的 -12dp 后，
-                                // 文字左缘距屏幕 28dp；右侧用 12 + 16 镜像到同一距离。
                                 .padding(start = 12.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
                         )
                     },
@@ -248,7 +244,6 @@ private fun EqualizerBandSlider(
             val trackWidth = BandRailWidth.toPx().coerceAtMost(size.width)
             val radius = trackWidth / 2f
             val limit = MusicSettings.EQUALIZER_GAIN_LIMIT
-            // 手柄圆心只能在轨道两端圆角内移动，可移动的距离是轨道长度的一半。
             val travel = ((size.height - trackWidth) / 2f).coerceAtLeast(0f)
             val position = center.y - gain.coerceIn(-limit, limit) / limit * travel
             val left = center.x - radius

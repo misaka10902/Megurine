@@ -35,13 +35,10 @@ fun ConfirmDialog(
 
     backdrop: Backdrop? = rememberPopupBackdrop(),
 
-    
     cancelText: String = "取消",
 
-    
     cancelDestructive: Boolean = false,
 
-    
     onCancel: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme

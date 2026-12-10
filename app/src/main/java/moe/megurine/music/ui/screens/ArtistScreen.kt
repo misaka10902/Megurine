@@ -301,7 +301,6 @@ fun ArtistScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-
             ArtistTopBar(
                 artistName = artistName,
                 songCount = songTotal,
@@ -341,7 +340,6 @@ fun ArtistScreen(
             val infoRevealed = tab == 2 && !infoLoading &&
                 (infoBrief.isNotBlank() || infoSections.isNotEmpty())
             val infoAlpha by animateFloatAsState(
-
                 targetValue = when {
                     tab != 2 -> 1f
                     pagerState.currentPage != 2 -> 0f
@@ -461,7 +459,6 @@ fun ArtistScreen(
                 }
             }
 
-            
             val loadingAlpha by animateFloatAsState(
                 targetValue = if (loading) 1f else 0f,
                 animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
@@ -509,7 +506,6 @@ private fun ArtistTopBar(
             scrollBehavior = scrollBehavior,
             modifier = modifier.padding(start = LocalRailContentInset.current()),
             navigationIcon = {
-
                 val backAlpha by animateFloatAsState(
                     targetValue = if (scrolled) 1f else 0f,
                     animationSpec = tween(durationMillis = 160, easing = LinearEasing),
@@ -517,7 +513,6 @@ private fun ArtistTopBar(
                 )
                 Box(modifier = Modifier.size(GlassTopAppBarDefaults.ButtonSize)) {
                     if (backAlpha > 0.002f) {
-
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
@@ -554,7 +549,6 @@ private fun ArtistTopBar(
                 }
             },
             bottomContent = {
-
                 GlassSegmentedTabRow(
                     tabs = listOf("歌曲", "专辑", "百科"),
                     selectedIndex = selectedTab,
@@ -699,7 +693,6 @@ private fun LazyListScope.infoContent(
     sections: List<StreamApi.ArtistInfoSection>,
     loading: Boolean,
 ) {
-
     if (brief.isBlank() && sections.isEmpty()) {
         if (!loading) {
             item(key = "artist-info-empty") {

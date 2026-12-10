@@ -11,7 +11,6 @@ data class BasicTags(val title: String?, val artist: String?, val album: String?
 }
 
 object LocalTagReader {
-
     private const val HEAD_LIMIT = 512 * 1024
 
     fun read(head: ByteArray, ext: String): BasicTags {

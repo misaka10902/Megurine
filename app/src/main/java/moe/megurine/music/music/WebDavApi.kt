@@ -22,7 +22,6 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
 object WebDavApi {
-
     const val SOURCE = "webdav"
     private const val FOLDER = "Megurine"
     private const val BACKUP_PREFIX = "Megurine-backup"
@@ -32,7 +31,6 @@ object WebDavApi {
     data class CloudBackup(
         val name: String,
     ) {
-
         val isLegacy: Boolean get() = !name.startsWith("Megurine-backup-")
 
         val timeLabel: String

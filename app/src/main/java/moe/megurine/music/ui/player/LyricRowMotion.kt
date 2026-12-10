@@ -105,7 +105,6 @@ internal fun lyricRetentionIsMeasured(
     beforePaddingPx: Int,
     afterPaddingPx: Int,
 ): Boolean {
-
     val expectedPadding = viewportHeightPx / 2 + reservePx
     return abs(measuredHeightPx - (viewportHeightPx + reservePx * 2)) <= 1 &&
         abs(beforePaddingPx - expectedPadding) <= 1 &&
@@ -194,7 +193,6 @@ internal class LyricRowMotion {
 
         fun sample(elapsedNanos: Long): Boolean {
             if (!switched && elapsedNanos >= waitNanos) {
-
                 row.translation.floatValue = animation.getValueFromNanos(waitNanos)
                 row.velocity = animation.getVelocityVectorFromNanos(waitNanos).value
                 row.target = 0f

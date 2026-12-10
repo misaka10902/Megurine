@@ -5,7 +5,6 @@ import java.io.File
 import org.json.JSONObject
 
 object AppCache {
-
     private const val PREFS = "cache_prefs"
     private const val KEY_MAX_CACHE_MB = "max_cache_mb"
 

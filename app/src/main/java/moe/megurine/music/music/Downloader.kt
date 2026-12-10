@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object Downloader {
-
     sealed interface Result {
         data class Success(val path: String) : Result
         data class Failure(val message: String) : Result
@@ -28,7 +27,6 @@ object Downloader {
         val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
         var code = HttpClient.downloadTo(info.url, tempFile, 15_000, 30_000, headers)
         if (code !in 200..299) {
-            
             tempFile.delete()
             val fresh = StreamApi.resolveStream(song, br, force = true)
             if (fresh != null) {

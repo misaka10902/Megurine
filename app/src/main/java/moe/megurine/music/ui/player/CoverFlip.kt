@@ -106,7 +106,6 @@ internal class CoverFlipState(
     suspend fun transitionTo(value: CoverFace, key: String, requestedDirection: Int) {
         if (isRunning) {
             if (key == backKey) {
-
                 back = value
                 finish()
                 return
@@ -153,7 +152,6 @@ internal class CoverFlipState(
                 spring(dampingRatio = 1f, stiffness = 100f, visibilityThreshold = 0.001f),
             )
         } else {
-
             progress.animateTo(
                 1f,
                 spring(dampingRatio = 1f, stiffness = 100f, visibilityThreshold = 0.001f),
@@ -200,7 +198,6 @@ internal fun FlippingCover(
             modifier = modifier,
         )
     } else {
-
         LaunchedEffect(url) {
             if (spin) CoverSpinClock.resetForTrack(url)
         }
@@ -228,7 +225,6 @@ private fun FadingCover(
     placeholderIconFraction: Float,
     modifier: Modifier,
 ) {
-
     Crossfade(
         targetState = url,
         animationSpec = tween(durationMillis = CoverFadeMs, easing = FastOutSlowInEasing),
@@ -286,7 +282,6 @@ private fun FlipCover(
     placeholderIconFraction: Float,
     modifier: Modifier,
 ) {
-
     val key = url ?: PlaceholderCoverKey
     val cached = remember(key, maxSize) {
         url?.let { CoverLoader.cached(it, maxSize) }?.let { CoverFace.Bitmap(it) }
@@ -326,7 +321,6 @@ private fun FlipCover(
                     if (shape != null) {
                         Modifier.clip(shape)
                     } else {
-
                         Modifier.coverFrame(circular, corner)
                     },
                 )

@@ -162,7 +162,6 @@ class DragReorderState internal constructor(
             targetX = dest.centerX - origin.centerX
             targetY = dest.centerY - origin.centerY
         } else {
-
             targetX = 0f
             targetY = 0f
         }
@@ -282,7 +281,6 @@ fun Modifier.dragReorderItem(
         .then(reportIndex)
         .zIndex(if (dragged) 1f else 0f)
         .graphicsLayer {
-
             translationX = when {
                 dragged && state.settling -> state.settleX.value
                 dragged -> state.dragOffset.x

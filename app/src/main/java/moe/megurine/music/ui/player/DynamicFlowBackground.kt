@@ -321,7 +321,6 @@ internal fun DynamicFlowBackground(
             .onSizeChanged { viewportSize = it },
     ) {
         ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-
             state.frameRevision
             state.prepareViewport(
                 IntSize(size.width.roundToInt(), size.height.roundToInt()),

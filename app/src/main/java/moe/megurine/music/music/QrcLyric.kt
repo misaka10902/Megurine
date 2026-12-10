@@ -1,14 +1,6 @@
 package moe.megurine.music.music
 
-
-
-
-
-
-
-
 internal object QrcLyric {
-
     class Word(val begin: Long, val duration: Long, val text: String)
 
     class Line(
@@ -18,16 +10,12 @@ internal object QrcLyric {
         val words: List<Word>,
     )
 
-    
     private val LINE_TAG = Regex("""\[(\d+),(\d+)]""")
 
-    
     private val WORD_TAG = Regex("""\((\d+),(\d+)\)""")
 
-    
     private val LRC_STAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
 
-    
     private val WORD_CLOCK = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
 
     fun parse(raw: String): List<Line> {
@@ -42,7 +30,7 @@ internal object QrcLyric {
             val bodyStart = header.range.last + 1
             val bodyEnd = headers.getOrNull(index + 1)?.range?.first ?: raw.length
             if (bodyStart >= bodyEnd) return@forEachIndexed
-            
+
             val body = raw.substring(bodyStart, bodyEnd).trim('\r', '\n')
             if (body.isEmpty()) return@forEachIndexed
             lines += parseBody(begin, duration, body)
@@ -53,8 +41,7 @@ internal object QrcLyric {
     private fun parseBody(begin: Long, duration: Long, body: String): Line {
         val words = ArrayList<Word>()
         var cursor = 0
-        
-        
+
         WORD_TAG.findAll(body).forEach { match ->
             val text = body.substring(cursor, match.range.first)
             cursor = match.range.last + 1
@@ -62,7 +49,7 @@ internal object QrcLyric {
             val wordDuration = match.groupValues[2].toLongOrNull() ?: 0L
             words += Word(start, wordDuration, text)
         }
-        
+
         if (words.isNotEmpty() && cursor < body.length) {
             val tail = body.substring(cursor)
             if (tail.isNotEmpty()) {
@@ -74,7 +61,6 @@ internal object QrcLyric {
         return Line(begin, duration, text.trim(), words)
     }
 
-    
     fun enhancedLrc(lines: List<Line>): String = buildString {
         lines.forEach { line ->
             if (line.text.isBlank() && line.words.isEmpty()) return@forEach
@@ -90,7 +76,6 @@ internal object QrcLyric {
         }
     }
 
-    
     fun plainLrc(lines: List<Line>): String = buildString {
         lines.forEach { line ->
             if (line.text.isBlank()) return@forEach
@@ -98,16 +83,11 @@ internal object QrcLyric {
         }
     }
 
-    
-
-
-
     fun toLrc(raw: String): String {
         val lines = parse(raw)
         return if (lines.isNotEmpty()) plainLrc(lines) else normalizeLrc(raw)
     }
 
-    
     fun normalizeLrc(raw: String): String {
         if (raw.isBlank()) return ""
         return raw.lineSequence()
@@ -141,10 +121,8 @@ internal object QrcLyric {
         }
     }
 
-    
     fun alignTranslation(lyric: String, translation: String): String = alignBlock(lyric, translation, mapWords = false)
 
-    
     fun alignRoman(lyric: String, roman: String): String = alignBlock(lyric, roman, mapWords = true)
 
     private fun alignBlock(lyric: String, block: String, mapWords: Boolean): String {
@@ -156,13 +134,12 @@ internal object QrcLyric {
         val clocks = if (mapWords) wordClocks(lyric) else emptyList()
         val out = StringBuilder(source.length + 64)
         if (rows.size == times.size) {
-            
             rows.forEachIndexed { index, row ->
                 appendRow(out, times[index], remapWords(row.second, clocks.getOrNull(index)))
             }
             return out.toString()
         }
-        
+
         var cursor = 0
         rows.forEach { row ->
             if (cursor >= times.size) return@forEach
@@ -173,7 +150,6 @@ internal object QrcLyric {
         return out.toString()
     }
 
-    
     private fun remapWords(body: String, clocks: LongArray?): String {
         if (clocks == null || clocks.isEmpty()) return body
         val tags = WORD_CLOCK.findAll(body).toList()
@@ -190,7 +166,6 @@ internal object QrcLyric {
         return out.append(body, cursor, body.length).toString()
     }
 
-    
     private fun wordSlot(index: Int, count: Int, slots: Int): Int {
         if (count <= 1 || slots <= 1) return 0
         val denominator = (count - 1) * 2L
@@ -198,7 +173,6 @@ internal object QrcLyric {
         return (numerator / denominator).toInt().coerceIn(0, slots - 1)
     }
 
-    
     private fun wordClocks(lyric: String): List<LongArray> {
         val clocks = ArrayList<LongArray>()
         lyric.lineSequence().forEach { line ->
@@ -247,7 +221,6 @@ internal object QrcLyric {
         return minute * 60_000L + second * 1_000L + milliOf(tag.groupValues[3])
     }
 
-    
     private fun nearestFrom(times: LongArray, from: Int, target: Long): Int {
         var low = from
         var high = times.lastIndex

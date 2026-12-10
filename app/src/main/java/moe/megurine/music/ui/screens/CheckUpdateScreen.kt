@@ -288,7 +288,6 @@ fun CheckUpdateScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-
                         Icon(
                             imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
                             contentDescription = null,
@@ -473,7 +472,6 @@ private fun UpdateCard(info: UpdateInfo) {
                         .fillMaxSize()
                         .padding(24.dp),
                 ) {
-
                     val iconModifier = Modifier
                         .size(112.dp)
                         .offset(x = -14.dp)

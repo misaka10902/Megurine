@@ -106,12 +106,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
-
-
-
-
-
-
 @Composable
 fun SourceSettingsScreen(
     onBack: () -> Unit,
@@ -134,13 +128,13 @@ fun SourceSettingsScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
-    
+
     val dragState = rememberDragReorderState { from, to ->
         MusicFreePluginStore.reorder(from, to)
         StreamApi.invalidateAutoOrder()
     }
     fun pluginGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-        
+
         val dataIndex = info.index - 2
         if (dataIndex !in plugins.indices) null else ReorderGeom(
             dataIndex,
@@ -173,7 +167,6 @@ fun SourceSettingsScreen(
         }
     }
 
-    
     val dismissDelete: () -> Unit = {
         showDeleteDialog = false
         scope.launch {
@@ -182,7 +175,6 @@ fun SourceSettingsScreen(
         }
     }
 
-    
     val dismissRename: () -> Unit = {
         showRenameDialog = false
         scope.launch {
@@ -193,7 +185,7 @@ fun SourceSettingsScreen(
 
     LaunchedEffect(Unit) {
         MusicFreePluginStore.load()
-        
+
         MusicFreePluginStore.plugins.value
             .filter { it.author.isBlank() || it.version.isBlank() || it.version == "0.0.0" }
             .forEach { plugin ->
@@ -393,7 +385,7 @@ fun SourceSettingsScreen(
                             MusicLibrary.setLyricOptimize(it)
                         },
                     )
-                    
+
                     AnimatedVisibility(
                         visible = settings.lyricOptimize,
                         modifier = Modifier.fillMaxWidth(),
@@ -682,10 +674,6 @@ private fun SourceImportDialog(
         LoadingDialog(show = busy, text = "正在导入音源......")
     }
 }
-
-
-
-
 
 @Composable
 private fun RenameSourceDialog(

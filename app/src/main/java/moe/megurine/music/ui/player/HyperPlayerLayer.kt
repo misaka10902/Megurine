@@ -69,7 +69,7 @@ fun HyperPlayerLayer(
     onOpenQueue: () -> Unit = {},
     onMore: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
-    
+
     queueExpand: () -> Float = { 1f },
 ) {
     BackHandler(enabled = state.isExpanded) {
@@ -131,7 +131,6 @@ fun HyperPlayerLayer(
         val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
         val artworkAreaReady by remember(settings.immersiveCover, settings.lyricSwitchOnTap) {
             derivedStateOf {
-
                 val lyricsPageCollapsing = sheet.isCollapsing &&
                     (sheet.pageArtworkAnchored ||
                         (settings.immersiveCover && settings.lyricSwitchOnTap && sheet.immersiveTapLyrics) ||
@@ -355,7 +354,6 @@ private fun FlyingArtwork(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-
                 if (feather) compositingStrategy = CompositingStrategy.Offscreen
             }
             .drawBehind {
@@ -402,7 +400,6 @@ private fun FlyingArtwork(
                     val amount = ImmersiveCoverFeather * smoothstep(((p - 0.08f) / 0.24f).coerceIn(0f, 1f))
                     if (amount > 0.001f) {
                         drawRect(
-
                             brush = immersiveFeatherBrush(
                                 amount,
                                 startY = f.top,

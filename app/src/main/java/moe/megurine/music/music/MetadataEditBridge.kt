@@ -12,7 +12,6 @@ import androidx.core.content.IntentCompat
 import java.io.File
 
 object MetadataEditBridge {
-
     enum class Target { LYRICO, MUSIC_TAGS, MUSIC_TAGGER, SALT_ANALYSIS }
 
     enum class Result { Launched, NotInstalled, Failed }

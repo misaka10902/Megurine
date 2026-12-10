@@ -117,12 +117,6 @@ private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 private const val LYRIC_RETURN_SCROLL_MS = 640
 private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
-/**
- * 切进度时，把离开焦点的行的逐字时间冻结在跳转前那一刻（Melox 的同名机制）。
- * 否则新进度会让旧行用新时间重新扫描：若新进度落在旧行第一个字之前，
- * [WordLine.distanceAt] 返回行首，逐字高亮瞬间回退到行首，也就是看到的"回缩"。
- * 冻结状态在该行 alpha 结算到静止值后清除。
- */
 private fun lyricLineRenderPositionMs(
     lineIndex: Int,
     displayedPositionMs: Float,
@@ -160,8 +154,6 @@ fun HyperLyricsView(
 
     val hasWordLyrics = remember(lines) { lines.any { it.words.isNotEmpty() } }
     val wordClock = remember(lines) { mutableFloatStateOf(0f) }
-    // Melox lyricSeekRequestPending：点击歌词后、播放器确认 seek 前，显示时间钉在目标进度。
-    // 否则平滑时钟的局部 clock 仍停在旧进度，下一帧重扫会让逐字回退到行首。
     var pendingSeekKey by remember(lines) { mutableIntStateOf(0) }
     var pendingSeekMs by remember(lines) { mutableStateOf(0L) }
     val latestPendingSeekKey = rememberUpdatedState(pendingSeekKey)
@@ -174,7 +166,6 @@ fun HyperLyricsView(
         if (!hasWordLyrics || isPlaying) return@LaunchedEffect
         wordClock.floatValue = pausedPositionMs.toFloat()
     }
-    // Melox lyricSeekRequestIsAcknowledged：播放器已把进度落到 seek 目标后解除钉住。
     LaunchedEffect(pendingSeekKey) {
         if (pendingSeekKey == 0) return@LaunchedEffect
         val target = pendingSeekMs
@@ -194,7 +185,6 @@ fun HyperLyricsView(
                     lastFrame = frame
                     return@withFrameMillis
                 }
-                // Melox seek 待确认：钉在目标进度，绝不让旧进度重扫逐字。
                 if (latestPendingSeekKey.value > 0) {
                     wordClock.floatValue = latestPendingSeekMs.value.toFloat()
                     lastFrame = frame
@@ -204,8 +194,6 @@ fun HyperLyricsView(
                     .takeIf { it.isFinite() && it > 0f } ?: 1f
                 val sampled = snapshot.positionMs + (SystemClock.elapsedRealtime() -
                     snapshot.positionUpdateElapsedRealtimeMs).coerceIn(0L, 1_200L) * speed
-                // Melox stabilizedLyricPlaybackPositionMs：挂起过久重新锚定，
-                // 否则时钟只前进不回退（max），避免逐字进度倒退到行首。
                 val frameAdvance = frame - lastFrame
                 val clock = wordClock.floatValue
                 wordClock.floatValue = if (lastFrame == 0L || frameAdvance > 250L) {
@@ -238,7 +226,6 @@ fun HyperLyricsView(
 
     var lastFocusIndex by remember(lines) { mutableIntStateOf(currentIndex) }
 
-    // 切进度时离开焦点的行 → 冻结的逐字时间；alpha 结算到静止值后移除。
     var outgoingSeekPositions by remember(lines) { mutableStateOf(emptyMap<Int, Float>()) }
 
     var retainedTravelPx by remember(lines) { mutableFloatStateOf(0f) }
@@ -278,7 +265,6 @@ fun HyperLyricsView(
                 if (change.changedToUpIgnoreConsumed()) break
                 movement += change.position - change.previousPosition
                 if (!browsingStarted) {
-
                     if (abs(movement.x) > viewConfiguration.touchSlop &&
                         abs(movement.x) >= abs(movement.y)
                     ) break
@@ -311,7 +297,6 @@ fun HyperLyricsView(
             snapshotFlow { isManualScrolling }.first { !it }
         }
         if (browsingState.value && !instantReanchor) {
-
             val consumed = listState.dispatchRawDelta(-motion.offset(lastFocusIndex))
             motion.absorbScroll(consumed)
             retainedTravelPx = maxOf(
@@ -504,7 +489,6 @@ fun HyperLyricsView(
             .onSizeChanged { viewportHeightPx = it.height }
             .then(browsingModifier),
     ) {
-
         val listContentPadding = remember(density, horizontalInset, centered, maxWidth) {
             val sideInset = horizontalInset
                 ?: if (centered) LyricsInnerPadding else maxWidth * (1f - CoverSizeFraction) / 2f
@@ -588,11 +572,9 @@ fun HyperLyricsView(
                         },
                         onSeek = { time ->
                             val leavingTime = displayedWordPositionMs()
-                            // 记录所有当前活跃行离开时的逐字时间，目标行自己用新进度。
                             outgoingSeekPositions = (outgoingSeekPositions +
                                 (currentIndex to leavingTime)) - i
                             isUserBrowsing = false
-                            // Melox seekRequestKey：钉住目标进度直到播放器确认，避免逐字回退到行首。
                             pendingSeekMs = time
                             pendingSeekKey += 1
                             wordClock.floatValue = time.toFloat()
@@ -638,7 +620,6 @@ private fun LyricRow(
     val weightSettings by MusicLibrary.settings.collectAsState()
     val hasRoman = weightSettings.showLyricRoman && line.roman.isNotBlank()
     val romanParallel = hasRoman && weightSettings.lyricRomanMode == "parallel"
-    // replace：罗马音替代翻译行；parallel：翻译仍在下方，罗马音另起一行显示在原文上方。
     val secondary = if (hasRoman && !romanParallel) {
         line.roman
     } else {
@@ -663,7 +644,6 @@ private fun LyricRow(
         animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing),
         label = "lyricRowAlpha",
     )
-    // alpha 结算后再归还冻结的逐字进度：淡出期间保持跳转前的时间，避免逐字回退到行首。
     LaunchedEffect(targetAlpha) {
         snapshotFlow { alpha }.first { abs(it - targetAlpha) < 0.002f }
         onAlphaSettled(targetAlpha)
@@ -704,7 +684,6 @@ private fun LyricRow(
         secondaryLayout?.size?.height?.toFloat()
             ?: with(density) { translationLineHeight.toPx() }
         ) + secondaryGapPx
-    // 并行模式下原文上方多一行罗马音，top outset 需要把它算进去，避免渐隐/模糊时被裁。
     val romanAboveFullPx = if (hasRomanAbove) {
         with(density) { translationLineHeight.toPx() } + secondaryGapPx
     } else {
@@ -725,7 +704,6 @@ private fun LyricRow(
     }
     val drawsWords = wordByWord && line.words.isNotEmpty() && mainLayout != null &&
         (isCurrent || alpha > LyricRowRestingAlpha + 0.002f)
-    // 并行音译沿用同一套逐字扫描：音译词的时序与原文词一致，扫到原位时同步点亮。
     val drawsRomanWords = drawsWords && hasRomanAbove && line.romanWords.isNotEmpty() &&
         romanLayout != null
 
@@ -755,8 +733,6 @@ private fun LyricRow(
             .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp),
     ) {
         if (hasRomanAbove) {
-            // 音译行与原文共用一套逐字几何：文字节点只负责占位与测量，
-            // 逐字扫描由覆盖层按音译词自身的时序绘制。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -880,7 +856,7 @@ private fun LyricRow(
                         .animatedTextAlignment(secondaryLayout, alignFraction)
                         .graphicsLayer {
                             this.alpha = secondaryOpacity
-                            
+
                             outsets = LayerOutsets(
                                 left = 0.dp,
                                 top = 0.dp,
@@ -910,7 +886,6 @@ private fun LyricRow(
 }
 
 private const val LyricFloatMaxOffsetPx = 4f
-
 
 private fun lyricGlyphOutsetPx(textHeightPx: Float): Float =
     maxOf(
@@ -978,7 +953,6 @@ private class WordLine(
 }
 
 private class WordRaster(val image: ImageBitmap, val padding: Int) {
-
     fun slice(left: Float, top: Float, right: Float, bottom: Float): LyricRasterSlice? {
         val start = (left + padding).roundToInt().coerceIn(0, image.width)
         val end = (right + padding).roundToInt().coerceIn(start, image.width)

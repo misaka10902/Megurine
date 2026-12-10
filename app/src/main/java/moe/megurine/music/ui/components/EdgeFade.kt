@@ -10,10 +10,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * 内容左右两边界的模糊渐隐：用 DstIn 把已绘制内容自身淡出，不叠加任何色块，
- * 因此边缘与背景之间不会出现分界线。强度为 0 时完全不改动内容。
- */
 internal fun Modifier.edgeFadeMask(
     strength: () -> Float,
     width: Dp = 12.dp,

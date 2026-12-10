@@ -25,12 +25,7 @@ import androidx.compose.ui.draw.drawBehind
 import moe.megurine.music.R
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-
-
-
-
 private class PlayerProgressGlow(context: Context) {
-
     private val shader = RuntimeShader(ProgressHeadShader).apply {
         val head = BitmapFactory.decodeResource(context.resources, R.drawable.player_progress_head_glow)
         val texture = BitmapShader(head, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {

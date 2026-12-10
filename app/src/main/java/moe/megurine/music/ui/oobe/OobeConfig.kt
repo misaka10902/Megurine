@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.core.content.pm.PackageInfoCompat
 
 object OobePolicy {
-
     const val ContentRevision = 1
 
     fun requiredKey(context: Context): String {
@@ -20,7 +19,6 @@ enum class OobeStep {
 }
 
 class OobeStore(context: Context) {
-
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

@@ -147,7 +147,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     .onSizeChanged { headerHeightPx = it.height },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-
                 AboutLogoIcon(
                     modifier = Modifier
                         .size(96.dp)
@@ -185,7 +184,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
             }
         },
         list = {
-
             item { Spacer(Modifier.height(collapseSpace)) }
             item {
                 Box(Modifier.padding(horizontal = horizontalPadding)) {
@@ -277,7 +275,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                 }
             }
             item {
-
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

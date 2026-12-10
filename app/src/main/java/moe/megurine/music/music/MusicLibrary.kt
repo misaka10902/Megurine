@@ -15,7 +15,6 @@ import moe.megurine.music.ui.utils.ThemePrefsFile
 import kotlin.math.roundToInt
 
 object MusicLibrary {
-
     private const val PREFS = "music_prefs"
     private const val KEY_HISTORY = "history"
     private const val KEY_PLAYLISTS = "playlists"
@@ -154,7 +153,6 @@ object MusicLibrary {
 
         val generation = ++dataGeneration
         initScope.launch {
-
             val history = decodeSongs(prefs.getString(KEY_HISTORY, null))
             val playlists = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
             val favorites = decodeSongs(prefs.getString(KEY_FAVORITES, null))
@@ -713,10 +711,6 @@ object MusicLibrary {
         prefs.edit().putString(KEY_SCAN_FOLDERS, normalized.joinToString("\n")).apply()
     }
 
-    
-
-
-
     private fun readAllowPlayWithOthers(): Boolean = when {
         prefs.contains(KEY_ALLOW_PLAY_WITH_OTHERS) ->
             prefs.getBoolean(KEY_ALLOW_PLAY_WITH_OTHERS, false)
@@ -738,7 +732,6 @@ object MusicLibrary {
     }
 
     fun addHistory(song: Song) {
-
         val current = _history.value
         if (current.any { it.id == song.id }) return
         val list = current.toMutableList()
@@ -798,7 +791,6 @@ object MusicLibrary {
         }
     }
 
-    
     fun updateSongSource(oldId: String, song: Song) {
         val replace: (Song) -> Song = { old -> if (old.id == oldId) song else old }
 
@@ -1150,12 +1142,12 @@ internal fun songFromJson(o: JSONObject): Song {
     val artistsArr = o.optJSONArray("artists")
     val rawArtists = if (artistsArr == null) emptyList() else
         (0 until artistsArr.length()).mapNotNull { artistsArr.optString(it).ifBlank { null } }
-    
+
     val artists = rawArtists.flatMap { SongMatch.splitArtists(it) }.distinct()
     val artistIdsArr = o.optJSONArray("artistIds")
     val rawIds = if (artistIdsArr == null) emptyList() else
         (0 until artistIdsArr.length()).mapNotNull { artistIdsArr.optString(it).ifBlank { null } }
-    
+
     val artistIds = if (artists.size == rawArtists.size) rawIds else emptyList()
     return Song(
         id = o.optString("id"),

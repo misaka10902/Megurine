@@ -7,7 +7,6 @@ import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
 
 class SystemDirectoryPicker : ActivityResultContract<Unit, Uri?>() {
-
     override fun createIntent(context: Context, input: Unit): Intent {
         val xiaomiPackages = listOf(
             "com.android.fileexplorer",

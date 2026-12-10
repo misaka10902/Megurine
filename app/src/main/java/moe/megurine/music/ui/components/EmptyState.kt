@@ -24,7 +24,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object EmptyStateSpec {
-
     val IconSize = 56.dp
 
     val IconSpacing = 14.dp
@@ -33,11 +32,9 @@ object EmptyStateSpec {
     val TextWeight = FontWeight.Normal
 
     val TextAlpha = 0.7f
-
 }
 
 enum class EmptyStateLayout {
-
     Centered,
 
     Inline,
@@ -87,7 +84,6 @@ fun EmptyState(
         }
     }
     when (layout) {
-
         EmptyStateLayout.Centered -> BoxWithConstraints(
             modifier = modifier,
             contentAlignment = Alignment.Center,

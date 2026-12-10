@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal object AlbumCoverOptimizer {
-
     private const val MAX_ENTRIES = 64
     private const val MAX_MISSES = 128
 
@@ -24,7 +23,6 @@ internal object AlbumCoverOptimizer {
     }
 
     suspend fun ensure(song: Song) {
-        // 仅对 MusicFree 在线音源生效；本地、云端、电台保持原有封面。
         if (!song.isMusicFree) return
         val album = song.album.trim()
         if (album.isEmpty()) return

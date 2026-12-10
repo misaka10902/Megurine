@@ -29,11 +29,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-
 internal val SearchSourceFabReserve: Dp = GlassFloatingActionButtonDefaults.Size + 12.dp
-
-
-
 
 @Composable
 internal fun SearchSourceButton(
@@ -61,10 +57,6 @@ internal fun SearchSourceButton(
     }
 }
 
-
-
-
-
 @Composable
 internal fun BoxScope.SearchSourceMenu(
     show: Boolean,
@@ -74,13 +66,12 @@ internal fun BoxScope.SearchSourceMenu(
 ) {
     val plugins by MusicFreePluginStore.plugins.collectAsState()
     val settings by MusicLibrary.settings.collectAsState()
-    
+
     val enabled = remember(plugins) { MusicFreePluginStore.enabledPlugins() }
     if (enabled.isEmpty()) return
     val currentId = settings.searchPluginId.takeIf { id -> enabled.any { it.id == id } }
         ?: enabled.first().id
-    
-    
+
     val upwardAnchor = anchorBounds.copy(
         top = anchorBounds.bottom + with(LocalDensity.current) { 800.dp.toPx() },
     )

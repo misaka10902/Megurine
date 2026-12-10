@@ -7,21 +7,8 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * Normalises high resolution PCM into a width the rest of the chain understands.
- *
- * Lossless streams (FLAC in particular) can reach the sink as packed 24-bit or 32-bit samples.
- * Every processor behind this one only handles 16-bit and float, and the audio pipeline drops
- * the stage that reports an unsupported format, which silently disabled the whole chain.
- * Resampling to float here keeps the DSP stages alive for those files without losing a single
- * bit of the source: a 24-bit sample is exactly representable in a float mantissa, so the
- * conversion is bit exact rather than a truncation.
- *
- * 16-bit and float input is left untouched, so nothing changes for the common case.
- */
 @UnstableApi
 internal class PcmFormatAdapter : BaseAudioProcessor() {
-
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
         when (inputAudioFormat.encoding) {
             C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT -> AudioProcessor.AudioFormat(
@@ -45,7 +32,6 @@ internal class PcmFormatAdapter : BaseAudioProcessor() {
                 output.putFloat(readSample(inputBuffer, encoding).toFloat())
             }
         }
-        // A trailing partial frame is copied verbatim so no byte is dropped.
         while (inputBuffer.hasRemaining() && output.hasRemaining()) output.put(inputBuffer.get())
         output.flip()
     }

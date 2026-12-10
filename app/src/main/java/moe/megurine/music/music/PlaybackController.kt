@@ -49,14 +49,12 @@ data class PlaybackUiState(
 }
 
 object PlaybackController {
-
     private const val ERROR_RETRY_LIMIT = 3
 
     private const val POSITION_JUMP_TOLERANCE_MS = 15_000L
     private const val POSITION_JUMP_FRESH_MS = 2_500L
     private const val POSITION_JUMP_SUPPRESS_MS = 3_000L
 
-    
     private const val SeekEndGuardMs = 500L
 
     private var player: Player? = null
@@ -149,7 +147,6 @@ object PlaybackController {
             }
             val song = _state.value.song ?: return
             if (!song.isOnline) {
-                
                 scope.launch {
                     delay(1_000)
                     val p = player ?: return@launch
@@ -198,7 +195,6 @@ object PlaybackController {
         watchPosMs = -1L
         watchAtMs = 0L
         if (radioActive) {
-
             startRadio(ListenMoeController.state.value.station)
         } else if (!ListenMoeController.restorePersistedSession()) {
             restoreSession(exo)
@@ -212,7 +208,6 @@ object PlaybackController {
         fadeJob?.cancel()
         uiPausePending = false
         if (!keepRadio) {
-
             ListenMoeController.exit(keepSession = true)
             radioActive = false
         }
@@ -285,7 +280,7 @@ object PlaybackController {
                     radioWasPlaying = playing
                 } else if (p != null && p.isPlaying) {
                     watchPositionJump(p)
-                    
+
                     val duration = p.duration.takeIf { d -> d != C.TIME_UNSET && d > 0L }
                         ?: queue.getOrNull(p.currentMediaItemIndex)?.durationMs
                         ?: 0L
@@ -322,7 +317,6 @@ object PlaybackController {
         val prev = watchPosMs
         val fresh = watchAtMs > 0L && now - watchAtMs <= POSITION_JUMP_FRESH_MS
         if (prev >= 0L && fresh && pos - prev > POSITION_JUMP_TOLERANCE_MS) {
-
             jumpStrikes++
             if (jumpStrikes >= 2) {
                 jumpStrikes = 0
@@ -398,19 +392,14 @@ object PlaybackController {
         val limitMs = MusicLibrary.settings.value.bufferWaitSeconds * 1_000L
         if (now - bufferWatchStartMs >= limitMs) {
             bufferWatchFired = true
-            
+
             skipAfterBufferTimeout()
         }
     }
 
-    
-
-
-
     private suspend fun recoverPlaybackFailure(p: Player, song: Song) {
         val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
         if (MusicLibrary.settings.value.fallbackSourceOnFailure) {
-            
             invalidateCurrentCache(p)
             if (StreamApi.fallbackPlaybackSource(song, currentBr)) {
                 bufferWatchSongId = song.id
@@ -514,10 +503,6 @@ object PlaybackController {
         }
     }
 
-    
-
-
-
     private fun warmShare(song: Song) {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return
         scope.launch {
@@ -527,7 +512,6 @@ object PlaybackController {
         }
     }
 
-    
     fun ensureIslandShare(song: Song) = warmShare(song)
 
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
@@ -746,7 +730,6 @@ object PlaybackController {
         }
     }
 
-    /** 临时焦点（导航/通知）期间降低音量，不暂停播放，对齐 Melox 的 duck。 */
     fun duckVolume() {
         val p = player ?: return
         if (duckActive) return
@@ -764,7 +747,6 @@ object PlaybackController {
         }
     }
 
-    /** 临时焦点退出后恢复音量，对齐 Melox 的 unduck。 */
     fun unduckVolume() {
         if (!duckActive) return
         duckActive = false
@@ -813,8 +795,6 @@ object PlaybackController {
         val p = player ?: return
         if (queue.isEmpty()) return
         if (MusicLibrary.settings.value.nativePreviousSwitch) {
-            
-            
             if (p.currentPosition > 3000L) {
                 markExternalSeek(0L)
                 p.seekTo(0L)
@@ -847,12 +827,12 @@ object PlaybackController {
         val p = player ?: return
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0L }
             ?: _state.value.durationMs.takeIf { it > 0L }
-        
+
         val upper = duration?.let { (it - SeekEndGuardMs).coerceAtLeast(0L) } ?: Long.MAX_VALUE
         val target = positionMs.coerceIn(0L, upper)
         markExternalSeek(target)
         p.seekTo(target)
-        
+
         _state.update {
             it.copy(
                 positionMs = target,
@@ -898,16 +878,12 @@ object PlaybackController {
         sync()
     }
 
-    
-
-
-
     fun applySourceSwitch(songId: String, updated: Song) {
         if (radioActive) return
         val index = queue.indexOfFirst { it.id == songId }
         if (index < 0) return
         val changed = queue[index] != updated
-        
+
         if (changed) StreamApi.dropLyricCache(songId)
         if (changed) {
             queue = queue.toMutableList().also { it[index] = updated }
@@ -1088,7 +1064,6 @@ object PlaybackController {
     fun currentSong(): Song? = _state.value.song
 
     private fun Song.toMediaItem(br: Int): MediaItem {
-
         val song = if (isCloud) {
             CloudTags.read(HyperApp.instance, remotePath)?.let { CloudTags.apply(this, it) } ?: this
         } else {

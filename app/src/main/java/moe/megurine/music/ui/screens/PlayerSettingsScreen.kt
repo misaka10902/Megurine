@@ -325,7 +325,6 @@ private fun ThemeModeIllustration(
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-
     val primary = MiuixTheme.colorScheme.primary
 
     val wide = LocalIsWideScreen.current

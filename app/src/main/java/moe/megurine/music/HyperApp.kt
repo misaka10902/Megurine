@@ -10,13 +10,11 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.TrendStore
 
 class HyperApp : Application() {
-
     override fun onCreate() {
         super.onCreate()
         instance = this
         MusicLibrary.init(this)
-        
-        
+
         MusicFreePluginStore.load()
 
         LocalLibrary.init(this)

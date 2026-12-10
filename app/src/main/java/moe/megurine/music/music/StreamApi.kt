@@ -20,38 +20,13 @@ import moe.megurine.music.HyperApp
 import org.json.JSONArray
 import org.json.JSONObject
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 private object CoverUrls {
-
     fun isHttp(url: String): Boolean =
         url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
 
     fun isLocal(url: String): Boolean =
         url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")
 
-    
     fun secure(url: String): String {
         if (url.startsWith("//")) return "https:$url"
         if (url.startsWith("http://", ignoreCase = true) && isNeteaseImageHost(url)) {
@@ -60,21 +35,10 @@ private object CoverUrls {
         return url
     }
 
-    
-
-
-
-
-
-
     fun hasOwnSizing(url: String): Boolean =
         url.contains("param=", ignoreCase = true) ||
             url.contains("imageView=", ignoreCase = true) ||
             url.contains("thumbnail=", ignoreCase = true)
-
-    
-
-
 
     fun fromSource(raw: String): String = when {
         raw.isBlank() -> ""
@@ -92,7 +56,6 @@ private object CoverUrls {
         return "$secureUrl${separator}param=${size}y$size"
     }
 
-    
     fun plainFallback(url: String): String {
         if (url.isBlank() || !isHttp(url)) return ""
         val secureUrl = secure(url)
@@ -110,17 +73,7 @@ private object CoverUrls {
     }
 }
 
-
-
-
-
-
-
-
-
-
 private object HanFold {
-
     private val cache = ConcurrentHashMap<String, String>()
 
     private val transliterator: android.icu.text.Transliterator? = runCatching {
@@ -164,34 +117,21 @@ private object HanFold {
     }
 }
 
-
-
-
-
-
 internal object SongMatch {
-
     const val THRESHOLD = 0.80f
 
-    
     private const val TITLE_GATE = 0.70f
 
-    
     private const val ARTIST_GATE = 0.55f
 
     private const val DURATION_FAR_MS = 15_000L
 
-    
     private val DERIVATIVE_MARKERS = listOf(
         "翻唱", "翻自", "翻录", "伴奏", "offvocal", "off vocal", "instrumental", "karaoke",
         "ok版", "cover", "covered", "tribute", "remix", "nightcore",
         "女声版", "男声版", "童声版", "抖音", "铃声", "串烧", "降调", "升调",
         "慢摇", "电音", "dj版",
     )
-
-    
-
-
 
     class Target(
         val title: String,
@@ -209,13 +149,6 @@ internal object SongMatch {
         album: String = "",
         durationMs: Long = 0L,
     ): Target = Target(title, splitArtists(artist), album, durationMs)
-
-    
-
-
-
-
-
 
     private val ARTIST_SEPARATORS = Regex("""[/／、,，;；]|[&＆]""")
 
@@ -237,8 +170,7 @@ internal object SongMatch {
     ): Float {
         val titleKey = normalize(target.title)
         if (titleKey.isEmpty()) return 0f
-        
-        
+
         if (isDerivative(target.title, title) || isDerivative(target.album, album)) return 0f
         val titleScore = similarity(titleKey, normalize(title))
         if (titleScore < TITLE_GATE) return 0f
@@ -250,23 +182,19 @@ internal object SongMatch {
         val albumKey = albumKeyOf(target.album)
         val albumScore = if (albumKey.isEmpty()) -1f else albumMatch(albumKey, album)
 
-        
-        
         if (target.durationMs > 0L && durationMs > 0L &&
             kotlin.math.abs(target.durationMs - durationMs) > DURATION_FAR_MS
         ) return 0f
 
         val total = when {
-            
             artistKeys.isEmpty() -> titleScore * 0.9f
-            
+
             albumScore < 0f -> titleScore * 0.55f + artistScore * 0.45f
             else -> titleScore * 0.50f + artistScore * 0.35f + albumScore * 0.15f
         }
         return total.coerceIn(0f, 1f)
     }
 
-    
     fun pick(target: Target, songs: List<Song>, minScore: Float = THRESHOLD): Song? {
         var best: Song? = null
         var bestScore = 0f
@@ -280,10 +208,6 @@ internal object SongMatch {
         return best.takeIf { bestScore >= minScore }
     }
 
-    
-    
-    
-
     private val BRACKETS = Regex("""[（(][^）)]*[）)]|[\[【][^\]】]*[\]】]""")
 
     private val NOISE = listOf(
@@ -292,14 +216,10 @@ internal object SongMatch {
         "纯音乐", "现场版", "版",
     )
 
-    
-
-
-
     fun normalize(raw: String): String {
         if (raw.isEmpty()) return ""
         var text = BRACKETS.replace(raw.lowercase(), "")
-        
+
         text = HanFold.fold(text)
         val sb = StringBuilder(text.length)
         for (ch in text) {
@@ -346,22 +266,16 @@ internal object SongMatch {
         return 0.6f * common / long.length
     }
 
-    
-
-
-
-
-
     private fun artistMatch(targetKeys: List<String>, candidates: List<String>): Float {
         if (targetKeys.isEmpty()) return 1f
         if (candidates.isEmpty()) return 0f
         val keys = candidates.map { normalize(it) }.filter { it.isNotEmpty() }
         if (keys.isEmpty()) return 0f
         val scores = targetKeys.map { targetKey -> keys.maxOf { artistNameScore(it, targetKey) } }
-        
+
         if (scores.first() < 0.88f) return 0f
         if (scores.all { it > 0f }) return scores.average().toFloat()
-        
+
         return 0.70f
     }
 
@@ -372,7 +286,6 @@ internal object SongMatch {
         return 0f
     }
 
-    
     private fun isAliasResidue(longer: String, shorter: String): Boolean {
         val index = longer.indexOf(shorter)
         if (index < 0) return false
@@ -380,10 +293,6 @@ internal object SongMatch {
         if (residue.isEmpty()) return true
         return residue.all { it.code < 128 }
     }
-
-    
-
-
 
     private fun isDerivative(targetText: String, candidateText: String): Boolean {
         if (candidateText.isEmpty()) return false
@@ -402,18 +311,7 @@ internal object SongMatch {
     }
 }
 
-
-
-
-
-
-
-
-
-
-
 private object NeteaseApi {
-
     private const val BASE = "https://music.163.com"
 
     private const val UA =
@@ -427,10 +325,6 @@ private object NeteaseApi {
             "bee255932575cce10b424d813cfe4875d3e82047b97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7"
     private const val IV = "0102030405060708"
     private const val SECRET_ALPHABET = "012345679abcdef"
-
-    
-    
-    
 
     private fun fakeIp(): String = "113.108.${Random.nextInt(256)}.${Random.nextInt(256)}"
 
@@ -523,10 +417,6 @@ private object NeteaseApi {
         return post("$BASE/api/search/pc", query)
     }
 
-    
-    
-    
-
     suspend fun searchArtists(keyword: String, limit: Int = 20): List<StreamApi.SearchArtist> =
         withContext(Dispatchers.IO) {
             val kw = keyword.trim()
@@ -579,10 +469,6 @@ private object NeteaseApi {
             )
         }
     }.getOrDefault(emptyList())
-
-    
-    
-    
 
     private val artistIdCache = ConcurrentHashMap<String, String>()
     private val artistInfoCache = ConcurrentHashMap<String, StreamApi.ArtistInfo>()
@@ -771,10 +657,6 @@ private object NeteaseApi {
         }
     }
 
-    
-    
-    
-
     private val albumIdCache = ConcurrentHashMap<String, String>()
     private val albumInfoCache = ConcurrentHashMap<String, StreamApi.AlbumInfo>()
 
@@ -800,11 +682,6 @@ private object NeteaseApi {
             .filter { it.isNotEmpty() }
             .distinct()
 
-    
-
-    // 同名专辑通常有多个歌手版本：「Believe」既有玉置成実的也有 Justin Bieber 的。
-    // 只认专辑信息里歌手命中的那一条；群星 / 合辑本来就无从判断歌手，退让给它们。
-    // 两者都不成立时当没匹配上——宁可不出图，也不给别的歌手的同名专辑封面。
     private fun pickAlbum(candidates: List<AlbumCandidate>, targets: List<String>): AlbumCandidate? {
         if (candidates.isEmpty()) return null
         if (targets.isEmpty() || targets.all(::isVariousArtists)) return candidates.first()
@@ -820,7 +697,6 @@ private object NeteaseApi {
         return compilations.firstOrNull()
     }
 
-    
     private fun isVariousArtists(value: String): Boolean =
         value == "va" || value == "variousartists" || value.startsWith("群星") ||
             value.contains("variousartist")
@@ -839,7 +715,6 @@ private object NeteaseApi {
         return false
     }
 
-    
     private suspend fun albumCandidates(
         albumName: String,
         normalized: String,
@@ -849,8 +724,6 @@ private object NeteaseApi {
         if (name.isEmpty()) return emptyList()
         val lead = SongMatch.splitArtists(artistName).firstOrNull()?.trim().orEmpty()
         if (lead.isNotEmpty()) {
-            // 只用专辑名搜，同名热门专辑会把前几页挤满（搜「Believe」前 30 条没有玉置成実），
-            // 正确专辑根本进不了候选；带上歌手再搜一次，它通常直接排第一。
             val scoped = searchAlbums("$name $lead", normalized)
             if (scoped.isNotEmpty()) return scoped
         }
@@ -915,7 +788,6 @@ private object NeteaseApi {
 
     private val cnDigits = listOf("一", "二", "三", "四", "五", "六", "七", "八", "九")
 
-    
     private fun foldNumerals(raw: String): String {
         if (raw.isEmpty()) return raw
         var out = raw
@@ -972,10 +844,6 @@ private object NeteaseApi {
             ?: return@withContext null
         parseTrackObject(root.optJSONArray("songs")?.optJSONObject(0))
     }
-
-    
-    
-    
 
     private val playlistTracksCache = ConcurrentHashMap<String, StreamApi.OnlinePlaylistInfo>()
     private val playlistFirstCoverCache = ConcurrentHashMap<String, String>()
@@ -1038,7 +906,6 @@ private object NeteaseApi {
             }.getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
         }
 
-    
     suspend fun playlistName(id: String): String = withContext(Dispatchers.IO) {
         val pid = id.trim()
         if (pid.isBlank()) return@withContext ""
@@ -1049,7 +916,6 @@ private object NeteaseApi {
         }.getOrDefault("")
     }
 
-    
     suspend fun playlistFirstCover(playlistId: String): String {
         val pid = playlistId.trim()
         if (pid.isBlank()) return ""
@@ -1095,7 +961,6 @@ private object NeteaseApi {
         cat: String = "官方",
     ): List<StreamApi.TrendItem> =
         withContext(Dispatchers.IO) {
-            
             val cacheKey = if (cat == "官方") "recommend" else cat
             if (offset == 0) {
                 trendCache[cacheKey]?.let { return@withContext it }
@@ -1141,21 +1006,11 @@ private object NeteaseApi {
         result
     }
 
-    
-    
-    
-
-    
     internal sealed interface ShareMatch {
         data class Found(val id: String) : ShareMatch
         data object Missing : ShareMatch
         data object Failed : ShareMatch
     }
-
-    
-
-
-
 
     internal suspend fun findShareMatch(target: SongMatch.Target): ShareMatch =
         withContext(Dispatchers.IO) {
@@ -1169,15 +1024,11 @@ private object NeteaseApi {
                 val pool = runCatching { parseSearchSongs(raw) }.getOrDefault(emptyList())
                 if (pool.isEmpty()) continue
                 SongMatch.pick(target, pool)?.let { return@withContext ShareMatch.Found(it.id) }
-                
+
                 break
             }
             ShareMatch.Missing
         }
-
-    
-    
-    
 
     private fun albumArtistText(a: JSONObject): String {
         val single = a.optJSONObject("artist")?.optString("name").orEmpty()
@@ -1286,20 +1137,9 @@ private object NeteaseApi {
     }
 }
 
-
-
-
-
 private const val LYRIC_PROVIDER_SOURCE = "lyricprovider"
 
-
-
-
-
-
-
 private object LyricProviderApi {
-
     private const val SEARCH_URL = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
     private const val LYRIC_URL = "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg"
 
@@ -1313,7 +1153,6 @@ private object LyricProviderApi {
         "Accept" to "*/*",
     )
 
-    
     suspend fun lyric(song: Song, wordByWord: Boolean): LyricResult? =
         withContext(Dispatchers.IO) {
             val target = SongMatch.targetOf(song)
@@ -1328,7 +1167,7 @@ private object LyricProviderApi {
             val xml = download(hit.id) ?: return@withContext null
             val content = decryptBlock(xml, "content") ?: return@withContext null
             val lines = QrcLyric.parse(content)
-            
+
             val lyric = when {
                 lines.isNotEmpty() -> if (wordByWord) QrcLyric.enhancedLrc(lines) else QrcLyric.plainLrc(lines)
                 else -> content.takeIf { it.contains('[') }?.let(QrcLyric::normalizeLrc)
@@ -1348,7 +1187,7 @@ private object LyricProviderApi {
         val url = SEARCH_URL + "?format=json&n=10&cr=1&p=1&w=" +
             URLEncoder.encode(keyword, "UTF-8")
             val raw = HttpClient.text(url, headers = headers) ?: return null
-            
+
             val start = raw.indexOf('{')
             if (start < 0) return null
             val root = runCatching { JSONObject(raw.substring(start)) }.getOrNull() ?: return null
@@ -1385,13 +1224,12 @@ private object LyricProviderApi {
         headers = headers + ("Content-Type" to "application/x-www-form-urlencoded"),
     )
 
-    
     private fun decryptBlock(xml: String, tag: String): String? {
         val match = Regex("<$tag[^>]*>.*?<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
             .find(xml) ?: return null
         val body = match.groupValues[1].trim()
         if (body.isEmpty()) return null
-        
+
         if (body.contains('[')) return body
         return runCatching { QrcCodec.decrypt(body) }.getOrNull()
             ?.takeIf { it.isNotBlank() }
@@ -1399,18 +1237,7 @@ private object LyricProviderApi {
     }
 }
 
-
-
-
-
-
-
-
-
-
 private object SourceApi {
-
-    
     private val items = ConcurrentHashMap<String, String>()
 
     private fun keyOf(pluginId: String, songId: String) = "$pluginId\u0001$songId"
@@ -1425,7 +1252,6 @@ private object SourceApi {
     fun cachedItem(pluginId: String, songId: String): JSONObject? =
         items[keyOf(pluginId, songId)]?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-    
     fun itemFor(
         id: String,
         plugin: MusicFreePlugin,
@@ -1448,16 +1274,11 @@ private object SourceApi {
         MusicFreeRuntime.prepare()
     }
 
-    
     fun enabledPlugin(pluginId: String): MusicFreePlugin? =
         MusicFreePluginStore.enabledPlugins().firstOrNull { it.id == pluginId }
 
     fun platformOf(source: String?): String =
         MusicFreeRuntime.parseSource(source.orEmpty())?.first.orEmpty()
-
-    
-    
-    
 
     private fun asObject(raw: String?): JSONObject? =
         raw?.takeIf { it.trimStart().startsWith("{") }
@@ -1473,14 +1294,12 @@ private object SourceApi {
     }
 
     private fun artistsOf(item: JSONObject): Pair<List<String>, List<String>> {
-        
-        
         val slots = LinkedHashMap<String, String>()
         val array = item.optJSONArray("artists")
         if (array != null) {
             for (i in 0 until array.length()) {
                 val artist = array.optJSONObject(i)
-                
+
                 val rawName = if (artist != null) {
                     textOf(artist, "name", "artist", "title")
                 } else {
@@ -1569,12 +1388,6 @@ private object SourceApi {
         }.distinctBy { it.id }
     }
 
-    
-
-
-
-
-
     suspend fun match(plugin: MusicFreePlugin, target: SongMatch.Target): Song? {
         if (target.title.isBlank()) return null
         val queries = LinkedHashSet<String>()
@@ -1599,10 +1412,6 @@ private object SourceApi {
         return best.takeIf { bestScore >= SongMatch.THRESHOLD }
     }
 
-    
-    
-    
-
     fun qualityOf(br: Int): String = when {
         br <= 0 -> "high"
         br <= 128 -> "low"
@@ -1610,10 +1419,6 @@ private object SourceApi {
         br <= 320 -> "high"
         else -> "super"
     }
-
-    
-
-
 
     suspend fun media(plugin: MusicFreePlugin, item: JSONObject, br: Int): Pair<String, Long>? {
         val requested = qualityOf(br)
@@ -1630,7 +1435,7 @@ private object SourceApi {
             if (url.isBlank() || !seen.add(url)) continue
             val lower = url.lowercase()
             if (!lower.startsWith("http://") && !lower.startsWith("https://")) continue
-            
+
             if (lower.endsWith(".html") || lower.contains("/404")) continue
             val size = textOf(obj, "size", "fileSize").toLongOrNull() ?: 0L
             return url to size
@@ -1674,7 +1479,7 @@ private object SourceApi {
                 "createAt", "createdAt", "create_at", "createTime", "create_time",
                 "time", "timestamp", "date",
             )
-            
+
             val time = if (rawTime in 1..9_999_999_999L) rawTime * 1000L else rawTime
             comments += SongComment(
                 userName = nick.ifBlank { "匿名用户" },
@@ -1687,16 +1492,10 @@ private object SourceApi {
                 location = textOf(c, "location", "ipLocation", "ip_location", "ip"),
             )
         }
-        
-        
+
         val endReached = comments.isEmpty() || explicitEnd(obj) == true
         CommentPage(comments = comments, cursor = page.toLong(), endReached = endReached)
     }
-
-    
-
-
-
 
     private fun commentArray(root: JSONObject): JSONArray? {
         val queue = ArrayDeque<JSONObject>()
@@ -1718,11 +1517,10 @@ private object SourceApi {
         return if (emptyHit) JSONArray() else null
     }
 
-    
     private fun explicitEnd(obj: JSONObject): Boolean? {
         jsonBoolean(obj, "isEnd", "is_end", "end", "isLast", "is_last")?.let { return it }
         jsonBoolean(obj, "hasMore", "has_more", "hasNext", "has_next", "hasnext")?.let { return !it }
-        
+
         for (key in COMMENT_KEYS) {
             val inner = obj.optJSONObject(key) ?: continue
             jsonBoolean(inner, "isEnd", "is_end", "end", "isLast", "is_last")?.let { return it }
@@ -1757,11 +1555,6 @@ private object SourceApi {
         return 0L
     }
 
-    
-
-
-
-
     private fun commentIdOf(c: JSONObject): Long {
         val raw = textOf(c, "id", "commentId", "comment_id", "cmtid", "commentid")
         raw.toLongOrNull()?.let { return it }
@@ -1771,7 +1564,6 @@ private object SourceApi {
         return hash
     }
 
-    
     private val COMMENT_KEYS = arrayOf(
         "data", "comments", "list", "records", "items", "rows", "result",
         "hotComments", "hot_comments", "commentList", "comment_list",
@@ -1785,25 +1577,9 @@ private object SourceApi {
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 object StreamApi {
-
-    
     const val NETEASE = "netease"
 
-    
     const val AUTO_SOURCE = "mfauto"
 
     private const val NETEASE_SONG_URL = "https://music.163.com/song?id="
@@ -1887,20 +1663,12 @@ object StreamApi {
         val songs: List<Song>,
     )
 
-    
-    
-    
-
-    
     fun selectedSearchPlugin(): MusicFreePlugin? {
         val enabled = MusicFreePluginStore.enabledPlugins()
         if (enabled.isEmpty()) return null
         val preferred = MusicLibrary.settings.value.searchPluginId
         return enabled.firstOrNull { it.id == preferred } ?: enabled.first()
     }
-
-    
-
 
     suspend fun searchSongs(
         keyword: String,
@@ -1917,7 +1685,6 @@ object StreamApi {
         return result
     }
 
-    
     private fun playlistUrl(raw: String): String =
         Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(raw)?.value ?: raw.trim()
 
@@ -1935,10 +1702,6 @@ object StreamApi {
             else -> null
         }
     }
-
-    
-
-
 
     private suspend fun resolveKugouSpecialId(url: String): String? {
         val gcid = Regex("""gcid_([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1)
@@ -1961,7 +1724,6 @@ object StreamApi {
 
     private suspend fun normalizePlaylistInput(platform: String, url: String): String =
         when (platform) {
-            
             MusicFreePlatforms.QQ -> playlistIdFromUrl(url).ifBlank { url }
             MusicFreePlatforms.KUGOU -> resolveKugouSpecialId(url) ?: url
             MusicFreePlatforms.MIGU ->
@@ -1971,7 +1733,6 @@ object StreamApi {
             else -> url
         }
 
-    
     private fun playlistIdFromUrl(url: String): String =
         Regex("""[?&](?:id|pid|playlistId|specialid)=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
             .find(url)?.groupValues?.getOrNull(1)
@@ -2003,7 +1764,6 @@ object StreamApi {
         return cleanImportedPlaylistTitle(titleOf(obj))
     }
 
-    
     private suspend fun playlistPageTitle(url: String): String = withContext(Dispatchers.IO) {
         val html = HttpClient.text(
             url,
@@ -2033,10 +1793,6 @@ object StreamApi {
         )
     }
 
-    
-
-
-
     private suspend fun importedPlaylistTitle(
         plugin: MusicFreePlugin,
         platform: String,
@@ -2058,10 +1814,6 @@ object StreamApi {
         }
         return playlistPageTitle(url)
     }
-
-    
-
-
 
     private suspend fun playlistSheetInfo(
         plugin: MusicFreePlugin,
@@ -2086,7 +1838,6 @@ object StreamApi {
         return null
     }
 
-    
     private fun coverFromSheetJson(obj: JSONObject): String {
         val keys = arrayOf("artwork", "coverImg", "cover", "pic", "imgurl", "imgUrl")
         SourceApi.textOf(obj, *keys).takeIf { it.isNotBlank() }?.let { return it }
@@ -2096,10 +1847,6 @@ object StreamApi {
         }
         return ""
     }
-
-    
-
-
 
     suspend fun importPlaylistFromLink(raw: String): ImportedPlaylist = withContext(Dispatchers.IO) {
         val url = playlistUrl(raw)
@@ -2128,7 +1875,6 @@ object StreamApi {
         ImportedPlaylist(name = name, songs = songs, cover = cover)
     }
 
-    
     suspend fun searchEnabledSources(
         keyword: String,
         limit: Int = 20,
@@ -2142,17 +1888,11 @@ object StreamApi {
         return emptyList()
     }
 
-    
     suspend fun matchInPlugin(pluginId: String, song: Song): Song? {
         SourceApi.ensureLoaded()
         val plugin = SourceApi.enabledPlugin(pluginId) ?: return null
         return SourceApi.match(plugin, SongMatch.targetOf(song))
     }
-
-    
-
-
-
 
     suspend fun matchInEnabledSources(
         title: String,
@@ -2180,10 +1920,6 @@ object StreamApi {
         limit: Int = 30,
         offset: Int = 0,
     ): List<SearchPlaylist> = NeteaseApi.searchPlaylists(keyword, limit, offset)
-
-    
-    
-    
 
     suspend fun resolveArtistId(name: String): String = NeteaseApi.resolveArtistId(name)
 
@@ -2224,23 +1960,15 @@ object StreamApi {
 
     suspend fun rankingBoards(): List<TrendItem> = NeteaseApi.rankingBoards()
 
-    
-    
-    
-
-    
-    
     private const val LYRIC_CACHE_SCHEMA = 4
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
 
     fun cachedLyric(song: Song): LyricResult? = lyricCache[song.id]
 
-    
     fun dropLyricCache(songId: String) {
         if (songId.isNotBlank()) lyricCache.remove(songId)
     }
 
-    
     fun cacheLyric(song: Song, result: LyricResult) {
         putLyricMemory(song, result)
     }
@@ -2255,7 +1983,6 @@ object StreamApi {
         unified
     }
 
-    
     private fun unifyTimeline(result: LyricResult): LyricResult {
         if (result.lyric.isBlank()) return result
         val lyric = QrcLyric.normalizeLrc(result.lyric)
@@ -2275,8 +2002,7 @@ object StreamApi {
             putLyricMemory(song, it)
             return it
         }
-        
-        
+
         val optimized = if (MusicLibrary.settings.value.lyricOptimize) {
             val wordByWord = MusicLibrary.settings.value.lyricWordByWord
             runCatching { LyricProviderApi.lyric(song, wordByWord) }.getOrNull()
@@ -2295,7 +2021,6 @@ object StreamApi {
     }
 
     private suspend fun sourceLyric(song: Song): LyricResult? {
-        
         val plugin = currentSourcePlugin(song) ?: return null
         val item = sourceItem(plugin, song) ?: return null
         return SourceApi.lyric(plugin, item)
@@ -2356,14 +2081,8 @@ object StreamApi {
         }
     }
 
-    
-    
-    
-
-    
     private val commentPlugins = ConcurrentHashMap<String, String>()
 
-    
     private val commentSeen = ConcurrentHashMap<String, MutableSet<Long>>()
 
     suspend fun comments(song: Song, page: Int): CommentPage =
@@ -2373,13 +2092,12 @@ object StreamApi {
             }
             SourceApi.ensureLoaded()
             val safePage = page.coerceAtLeast(1)
-            
+
             val plugin = commentPlugin(song) ?: return@withContext CommentPage(endReached = true)
             val item = sourceItem(plugin, song) ?: return@withContext CommentPage(endReached = true)
             val result = SourceApi.comments(plugin, item, safePage)
                 ?: return@withContext CommentPage(endReached = true)
             if (safePage <= 1) {
-                
                 if (commentSeen.size > 64) commentSeen.clear()
                 commentSeen[song.id] = HashSet()
                 if (result.comments.isEmpty()) return@withContext CommentPage(endReached = true)
@@ -2387,18 +2105,13 @@ object StreamApi {
                 result.comments.forEach { commentSeen[song.id]?.add(it.commentId) }
                 return@withContext result
             }
-            
-            
+
             val seen = commentSeen.getOrPut(song.id) { HashSet() }
             val fresh = result.comments.count { seen.add(it.commentId) }
             val endReached = result.endReached || fresh == 0
             if (!endReached) commentPlugins[song.id] = plugin.id
             result.copy(endReached = endReached)
         }
-
-    
-
-
 
     private fun commentPlugin(song: Song): MusicFreePlugin? {
         sourceOverrides[song.id]?.pluginId
@@ -2413,13 +2126,7 @@ object StreamApi {
         return null
     }
 
-    
-
-
-
     private fun currentSourcePlugin(song: Song): MusicFreePlugin? {
-        
-        
         sourceOverrides[song.id]?.pluginId
             ?.let { MusicFreePluginStore.pluginById(it) }
             ?.let { return it }
@@ -2431,10 +2138,6 @@ object StreamApi {
         commentPlugins[song.id]?.let { MusicFreePluginStore.pluginById(it) }?.let { return it }
         return autoOrder(song.id).firstOrNull()?.let { MusicFreePluginStore.pluginById(it) }
     }
-
-    
-
-
 
     private suspend fun sourceItem(plugin: MusicFreePlugin, song: Song): JSONObject? {
         val id = streamItemIds[song.id] ?: song.id
@@ -2460,29 +2163,22 @@ object StreamApi {
         )
     }
 
-    
-    
-    
-
     fun picUrl(picId: String, size: Int = 300, source: String = NETEASE): String {
         if (picId.isBlank()) return ""
-        
+
         return if (CoverUrls.isHttp(picId)) CoverUrls.sized(picId, size) else ""
     }
 
     fun coverUrl(song: Song, size: Int = 300): String {
         val cover = song.cover.ifBlank { song.picId }
         if (cover.isBlank()) return ""
-        
-        
+
         if (song.isMusicFree || song.isAutoSource) return CoverUrls.fromSource(cover)
         return CoverUrls.sized(cover, size)
     }
 
-    
     fun coverHasOwnSizing(url: String): Boolean = CoverUrls.hasOwnSizing(url)
 
-    
     fun plainCoverFallback(url: String, size: Int): String {
         val base = CoverUrls.plainFallback(url)
         if (base.isBlank()) return ""
@@ -2491,7 +2187,6 @@ object StreamApi {
 
     fun sizedCover(url: String, size: Int = 300): String = CoverUrls.sized(url, size)
 
-    
     suspend fun nativePic(picId: String, size: Int = 500, source: String = NETEASE): String? =
         withContext(Dispatchers.IO) {
             if (picId.isBlank() || !CoverUrls.isHttp(picId)) return@withContext null
@@ -2514,29 +2209,17 @@ object StreamApi {
         return url
     }
 
-    
-    
-    
-
     private val neteaseMatchIds = ConcurrentHashMap<String, String>()
     private val neteaseMatchMisses = ConcurrentHashMap<String, Long>()
     private val neteaseMatchErrors = ConcurrentHashMap<String, Long>()
     private val neteaseMatchLocks = ConcurrentHashMap<String, Mutex>()
     private val shareUrlCache = ConcurrentHashMap<String, String>()
 
-    
     private const val MATCH_MISS_TTL_MS = 30 * 60 * 1000L
 
-    
     private const val MATCH_ERROR_TTL_MS = 60 * 1000L
 
     fun cachedShareUrl(songId: String): String? = shareUrlCache[songId]?.takeIf { it.isNotBlank() }
-
-    
-
-
-
-
 
     fun neteaseSongId(song: Song): String? {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
@@ -2546,7 +2229,6 @@ object StreamApi {
         return song.id.takeIf { id -> id.all { it.isDigit() } }
     }
 
-    
     private suspend fun neteaseMatchId(song: Song): String? = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return@withContext null
         neteaseSongId(song)?.let { return@withContext it }
@@ -2571,7 +2253,6 @@ object StreamApi {
                     null
                 }
                 NeteaseApi.ShareMatch.Failed -> {
-                    
                     if (neteaseMatchErrors.size > 512) neteaseMatchErrors.clear()
                     neteaseMatchErrors[song.id] = System.currentTimeMillis()
                     null
@@ -2594,10 +2275,6 @@ object StreamApi {
         return false
     }
 
-    
-
-
-
     suspend fun warmShareUrl(song: Song): String? = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return@withContext null
         cachedShareUrl(song.id)?.let { return@withContext it }
@@ -2608,37 +2285,23 @@ object StreamApi {
         link
     }
 
-    
-    
-    
-
     private class AutoState(var order: List<String>, var index: Int)
 
     private val autoStates = ConcurrentHashMap<String, AutoState>()
 
-    
     private val pinnedOrders = ConcurrentHashMap<String, List<String>>()
 
-    
     private val preferredPlugins = ConcurrentHashMap<String, String>()
 
-    
     private val matchMisses = ConcurrentHashMap<String, Long>()
 
     private const val MATCH_MISS_TTL_LOCAL_MS = 20 * 60 * 1000L
 
-    
     private val actualPlatforms = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
-    
     private val streamPlugins = ConcurrentHashMap<String, String>()
 
-    
     private val streamItemIds = ConcurrentHashMap<String, String>()
-
-    
-
-
 
     private class SourceOverride(val pluginId: String, val itemId: String, val platform: String)
 
@@ -2646,10 +2309,8 @@ object StreamApi {
 
     fun actualPlatform(songId: String): String = actualPlatforms[songId].orEmpty()
 
-    
     fun overridePlatform(songId: String): String = sourceOverrides[songId]?.platform.orEmpty()
 
-    
     fun streamPluginId(song: Song): String? {
         sourceOverrides[song.id]?.let { return it.pluginId }
         MusicFreeRuntime.parseSource(song.source)?.second?.takeIf { it.isNotBlank() }
@@ -2661,20 +2322,18 @@ object StreamApi {
     fun asAuto(song: Song): Song =
         if (song.isLocal || song.isCloud || song.id.isBlank()) song else song.copy(source = AUTO_SOURCE)
 
-    
     fun needsSourceRematch(song: Song): Boolean {
         if (!song.isMusicFree) return false
         val pluginId = MusicFreeRuntime.parseSource(song.source)?.second ?: return true
         return SourceApi.enabledPlugin(pluginId) == null
     }
 
-    
     suspend fun rematchSong(song: Song): Song? {
         if (!song.isOnline) return null
         SourceApi.ensureLoaded()
         val target = SongMatch.targetOf(song)
         val plugins = MusicFreePluginStore.enabledPlugins()
-        
+
         val origin = MusicFreeRuntime.parseSource(song.source)?.second
         val ordered = plugins.sortedBy { if (it.id == origin) 0 else 1 }
         for (plugin in ordered) {
@@ -2683,13 +2342,6 @@ object StreamApi {
         }
         return null
     }
-
-    
-
-
-
-
-
 
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) {
         val songId = song.id
@@ -2701,26 +2353,17 @@ object StreamApi {
             streamPlugins[songId] = pluginId
             streamItemIds[songId] = matched.id
         } else {
-            
             streamPlugins.remove(songId)
             streamItemIds.remove(songId)
             actualPlatforms.remove(songId)
         }
         autoStates.keys.removeIf { it.startsWith("$songId@") }
         matchMisses.keys.removeIf { it.endsWith("@$songId") }
-        
+
         commentPlugins.remove(songId)
         commentSeen.remove(songId)
         invalidateSongStream(songId)
     }
-
-    
-
-
-
-
-
-
 
     fun adoptSourceMetadata(song: Song, matched: Song): Song {
         if (!song.isMusicFree) return song
@@ -2729,16 +2372,12 @@ object StreamApi {
             artists = matched.artists.ifEmpty { song.artists },
             album = matched.album.ifBlank { song.album },
             cover = matched.cover.ifBlank { song.cover },
-            
+
             lyricId = matched.lyricId.ifBlank { matched.id },
             artistIds = matched.artistIds,
             albumId = matched.albumId,
         )
     }
-
-    
-
-
 
     fun preferFirstAutoSource(songId: String, br: Int) {
         if (songId.isBlank()) return
@@ -2781,9 +2420,6 @@ object StreamApi {
         matchMisses.remove("$pluginId@$songId")
         return false
     }
-
-    
-
 
     suspend fun resolveAutoStreamUrl(
         id: String,
@@ -2846,18 +2482,10 @@ object StreamApi {
         null
     }
 
-    
     private fun rememberMatchMiss(pluginId: String, songId: String) {
         if (matchMisses.size > 2048) matchMisses.clear()
         matchMisses["$pluginId@$songId"] = System.currentTimeMillis()
     }
-
-    
-
-
-
-
-
 
     suspend fun fallbackPlaybackSource(song: Song, br: Int): Boolean = withContext(Dispatchers.IO) {
         if (!song.isOnline) return@withContext false
@@ -2902,10 +2530,6 @@ object StreamApi {
         false
     }
 
-    
-    
-    
-
     private const val MEM_TTL_DEFAULT_MS = 20 * 60 * 1000L
 
     private class UrlEntry(val url: String, val at: Long)
@@ -2943,7 +2567,7 @@ object StreamApi {
             builder.appendQueryParameter("title", title)
             builder.appendQueryParameter("artist", artist)
             builder.appendQueryParameter("album", album)
-            
+
             preferredPlugins[id]?.let { builder.appendQueryParameter("sp", it) }
         } else {
             sourceOverrides[id]?.let { builder.appendQueryParameter("sp", it.pluginId) }
@@ -2984,14 +2608,12 @@ object StreamApi {
         sourceOverrides.clear()
     }
 
-    
     fun invalidateAutoOrder() {
         autoStates.clear()
         pinnedOrders.clear()
         matchMisses.clear()
     }
 
-    
     suspend fun resolveStreamUrl(
         id: String,
         br: Int,
@@ -3012,7 +2634,7 @@ object StreamApi {
                     return@withContext media.first
                 }
             }
-            
+
         }
         val parsed = MusicFreeRuntime.parseSource(source) ?: return@withContext null
         val plugin = SourceApi.enabledPlugin(parsed.second) ?: return@withContext null
@@ -3025,7 +2647,7 @@ object StreamApi {
 
     suspend fun resolveStream(song: Song, br: Int, force: Boolean = false): StreamInfo? {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return null
-        
+
         if (song.isMusicFree) {
             resolveStreamUrl(song.id, br, song.source, force)?.let { return StreamInfo(it) }
             return null
@@ -3035,10 +2657,6 @@ object StreamApi {
         ) ?: return null
         return StreamInfo(url)
     }
-
-    
-
-
 
     suspend fun prefetch(song: Song?, br: Int) {
         if (song == null || song.isLocal || song.isCloud || song.id.isBlank()) return
@@ -3055,18 +2673,10 @@ object StreamApi {
         }
     }
 
-    
-    
-    
-
     fun bestMatch(candidates: List<Song>, title: String, artist: String, album: String = ""): Song? =
         SongMatch.pick(SongMatch.targetOf(title, artist, album), candidates)
 
     fun similarity(a: String, b: String): Float = SongMatch.similarity(a, b)
-
-    
-    
-    
 
     fun clearLyricCache() {
         lyricCache.clear()

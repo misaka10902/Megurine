@@ -9,9 +9,7 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 
 class LocalAudioProvider : ContentProvider() {
-
     internal companion object {
-
         private const val AUTHORITY = "moe.megurine.music.localaudio"
 
         private val MIME_BY_EXT = mapOf(
@@ -78,7 +76,6 @@ class LocalAudioProvider : ContentProvider() {
     ): Int = 0
 
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
-
         val modeBits = runCatching { ParcelFileDescriptor.parseMode(mode) }.getOrNull() ?: return null
         if (modeBits != ParcelFileDescriptor.MODE_READ_ONLY && !mode.contains("w")) return null
         val path = uri.getQueryParameter("path") ?: return null

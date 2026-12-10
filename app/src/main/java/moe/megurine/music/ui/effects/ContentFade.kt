@@ -21,7 +21,6 @@ const val ContentFadeMillis = 280
 
 @Stable
 class ContentFadeState<T> internal constructor(initial: List<T>, initialAlpha: Float = 1f) {
-
     var shown: List<T> by mutableStateOf(initial)
         private set
 
@@ -34,7 +33,6 @@ class ContentFadeState<T> internal constructor(initial: List<T>, initialAlpha: F
 
     suspend fun accept(next: List<T>) {
         if (clearing) {
-
             if (next.isNotEmpty()) pending = next
             return
         }

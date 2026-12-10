@@ -18,7 +18,6 @@ data class AlbumPalette(
 )
 
 object AlbumPaletteExtractor {
-
     fun paletteOf(bitmap: Bitmap): AlbumPalette? {
         val width = bitmap.width
         val height = bitmap.height

@@ -39,7 +39,6 @@ class NativeTextFieldHandle {
 
     internal var focusedFlag by mutableStateOf(false)
 
-    
     private var imeGeneration = 0
 
     val isFocused: Boolean get() = focusedFlag
