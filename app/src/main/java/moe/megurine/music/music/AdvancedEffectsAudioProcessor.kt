@@ -10,20 +10,11 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.tanh
 
-/**
- * Applies one of the advanced sound profiles to the PCM output.
- *
- * Each profile is a fixed chain: tone shaping, an optional bass or vocal module, optional
- * spaciousness (reverb, crossfeed, stereo width) and a soft limiter. The profile is read on
- * every buffer; switching crossfades between the previous and the new chain so no click and no
- * momentary silence is heard. The ten band equalizer is bypassed while this stage is active.
- */
 @UnstableApi
 internal class AdvancedEffectsAudioProcessor(
     private val enabled: () -> Boolean,
     private val effect: () -> Int,
 ) : BaseAudioProcessor() {
-
     private var engine: Engine? = null
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
@@ -100,8 +91,6 @@ internal class AdvancedEffectsAudioProcessor(
                     if (blend >= 1.0) retiring = null
                 }
                 if (!outLeft.isFinite() || !outRight.isFinite()) {
-                    // 滤波器一旦失稳（溢出成 inf 或 NaN）就丢掉整条链，这个缓冲先静音，
-                    // 下个缓冲重建。绝不能让 NaN 传到 roundToInt 把播放线程抛死。
                     unstable = true
                     outLeft = 0.0
                     outRight = 0.0
@@ -130,10 +119,6 @@ internal class AdvancedEffectsAudioProcessor(
 
 private const val BUTTERWORTH = 0.7071067811865476
 
-/**
- * One fixed profile. Only the modules listed for the chosen profile are allocated, so an idle
- * profile costs nothing beyond its tone filters.
- */
 private class EffectChain(
     private val sampleRate: Int,
     private val channelCount: Int,
@@ -272,7 +257,6 @@ private class EffectChain(
     }
 }
 
-/** Splits the low end off, saturates it and mixes it back with extra weight. */
 private class BassEnhancer(rate: Double, channels: Int) {
     private val lowA = AudioBiquad.lowPass(112.5, rate, BUTTERWORTH, channels)
     private val lowB = AudioBiquad.lowPass(112.5, rate, BUTTERWORTH, channels)
@@ -290,7 +274,6 @@ private class BassEnhancer(rate: Double, channels: Int) {
     }
 }
 
-/** Synthesises harmonics an octave above the bass so small speakers still convey weight. */
 private class VirtualBass(rate: Double, channels: Int, private val amount: Double) {
     private val low = AudioBiquad.lowPass(120.0, rate, BUTTERWORTH, channels)
 
@@ -300,7 +283,6 @@ private class VirtualBass(rate: Double, channels: Int, private val amount: Doubl
     }
 }
 
-/** Push pull tube stage: odd harmonic saturation plus a touch of second harmonic and sag. */
 private class TubeStage(rate: Double, channels: Int) {
     private val envelope = DoubleArray(channels)
     private val attack = 1.0 - exp(-1.0 / (rate * 0.004))
@@ -319,7 +301,6 @@ private class TubeStage(rate: Double, channels: Int) {
     }
 }
 
-/** Small mono Schroeder reverb used for room and hall ambience. */
 private class Reverb(rate: Double, private val wet: Double, feedback: Double) {
     private val preDelay = DoubleArray((rate * 0.022).toInt().coerceAtLeast(1))
     private var preIndex = 0
@@ -371,7 +352,6 @@ private class Reverb(rate: Double, private val wet: Double, feedback: Double) {
     }
 }
 
-/** Blends a low passed copy of the opposite channel in to relax hard stereo separation. */
 private class Crossfeed(rate: Double, private val amount: Double) {
     private val left = AudioBiquad.lowPass(700.0, rate, 0.5, 1)
     private val right = AudioBiquad.lowPass(700.0, rate, 0.5, 1)
@@ -388,7 +368,6 @@ private class Crossfeed(rate: Double, private val amount: Double) {
     }
 }
 
-/** Widens the side channel while keeping everything below 210 Hz anchored to the center. */
 private class StereoWidth(rate: Double, private val factor: Double) {
     private val sideLowPass = AudioBiquad.lowPass(210.0, rate, BUTTERWORTH, 1)
     var outLeft = 0.0

@@ -123,7 +123,6 @@ fun CommentsContent(song: Song) {
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-
     val bottomInset = LocalSheetContentBottomInset.current
     val listMax = if (maxHeight.value.isFinite()) {
         (maxHeight - 58.dp - bottomInset).coerceAtLeast(150.dp)
@@ -173,7 +172,6 @@ fun CommentsContent(song: Song) {
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-
                     EmptyState(
                         icon = MiuixIcons.Symbol.Messages.toImageVector(),
                         text = "没有评论",

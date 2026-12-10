@@ -78,7 +78,6 @@ fun SelectionActionBar(
             .padding(bottom = SelectionBarBottomPadding),
         contentAlignment = Alignment.Center,
     ) {
-
         val portraitWidth = LocalConfiguration.current.smallestScreenWidthDp.dp
         val maxBarWidth = (portraitWidth * widthFraction).coerceAtMost(maxWidth)
         val buttonCount = state.actions.size
@@ -146,7 +145,6 @@ private fun SelectionBarButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-
     val displayTint = if (enabled) {
         tint.copy(alpha = 0.92f)
     } else {

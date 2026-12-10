@@ -100,7 +100,6 @@ internal fun PlayerStage(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-
     Crossfade(
         targetState = lyricSwitchOnTap,
 
@@ -481,19 +480,16 @@ internal fun PlayerLyricLayer(
     onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-
     val hasLyrics = lines.isNotEmpty()
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-
                 val p = state.sheet.progress.coerceIn(0f, 1f)
                 alpha = easeInCubic((p - 0.1f) / 0.5f)
             },
     ) {
         if (hasLyrics) {
-
             AnimatedContent(
                 targetState = lines,
                 modifier = Modifier.fillMaxSize(),
@@ -538,7 +534,6 @@ private fun CoverArt(
     flipDirection: Int,
     onTap: (() -> Unit)?,
 ) {
-
     val spin = circular && rememberSetting { it.coverRotate } && !rememberSetting { it.immersiveCover }
     Box(
         modifier = Modifier

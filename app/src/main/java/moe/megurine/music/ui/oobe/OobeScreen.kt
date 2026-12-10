@@ -118,7 +118,6 @@ fun OobeHost(
     val context = LocalContext.current
     val store = remember(context) { OobeStore(context) }
     var visible by remember { mutableStateOf(store.shouldShow()) }
-    // 通知权限只在引导结束、真正进入应用后申请一次；老用户已完成引导时首帧即进入。
     val enteredCallback = rememberUpdatedState(onEntered)
     var enteredReported by remember { mutableStateOf(false) }
     LaunchedEffect(visible) {
@@ -143,8 +142,6 @@ fun OobeHost(
             Modifier
                 .clearAndSetSemantics { hideFromAccessibility() }
                 .drawWithContent {
-                    
-                    
                     if (captureArmed && preparedFrame == null) {
                         startupFrame.record { this@drawWithContent.drawContent() }
                         if (this.size.toIntSize() == size && size.width > 0 && size.height > 0) {
@@ -192,7 +189,6 @@ private fun WelcomeNavigation(
         onDispose { launchBackOwner.navigationEventDispatcher.dispose() }
     }
 
-    
     LaunchedEffect(preparedFrame, pendingEnter) {
         if (!pendingEnter || preparedFrame == null) return@LaunchedEffect
         if (backStack.lastOrNull() != LaunchRoute.Welcome) return@LaunchedEffect

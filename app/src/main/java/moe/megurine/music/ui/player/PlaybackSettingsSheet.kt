@@ -25,13 +25,6 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import kotlin.math.roundToInt
 
-
-
-
-
-
-
-
 @Composable
 internal fun PlaybackSettingsSheet(
     visible: Boolean,

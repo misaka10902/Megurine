@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal object PlayerArtwork {
-
     private val cache = object : LruCache<String, Pair<ImageBitmap, AlbumPalette?>>(4) {
         override fun sizeOf(key: String, value: Pair<ImageBitmap, AlbumPalette?>): Int = 1
     }

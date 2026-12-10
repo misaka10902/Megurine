@@ -162,7 +162,6 @@ fun ColumnScope.HyperSearchScreen(
         try {
             val sJob = scope.async {
                 runCatching {
-
                     StreamApi.searchSongs(kw, 30, 1) { partial ->
                         if (my == searchSeq.get()) songs = partial
                     }
@@ -196,7 +195,6 @@ fun ColumnScope.HyperSearchScreen(
             loadingMore = false
             loadingMorePlaylists = false
         } finally {
-
             if (my == searchSeq.get()) {
                 loading = false
                 pendingKeyword = ""
@@ -358,7 +356,6 @@ fun ColumnScope.HyperSearchScreen(
         targetState = stage,
         modifier = modifier.fillMaxWidth().weight(1f),
         transitionSpec = {
-
             val unified = targetState != SearchStage.History
             val transform = if (unified) {
                 contentCrossfade()
@@ -436,7 +433,6 @@ fun ColumnScope.HyperSearchScreen(
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
-
                 LaunchedEffect(searchedKeyword) {
                     if (searchedKeyword.isNotBlank()) {
                         if (pagerState.currentPage != 0) pagerState.scrollToPage(0)
@@ -445,7 +441,6 @@ fun ColumnScope.HyperSearchScreen(
                     }
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
-
                     if (!wideScreen) {
                         if (wallpaperState.showing) {
                             WallpaperBackground()

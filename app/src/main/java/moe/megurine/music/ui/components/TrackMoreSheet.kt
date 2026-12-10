@@ -164,7 +164,6 @@ fun HyperSheet(
 
     progressiveBlur: Boolean = false,
 
-    
     onDismissFinished: (() -> Unit)? = null,
 
     scrollOffset: (() -> Float)? = null,
@@ -232,7 +231,6 @@ fun HyperSheet(
                 }
 
                 bodyScroll -> {
-
                     val scrollState = rememberScrollState()
                     Column(
                         modifier = Modifier
@@ -386,7 +384,6 @@ fun TrackMoreSheet(
                 .padding(contentPadding)
                 .padding(bottom = sheetBottomInset),
         ) {
-
             if (!target.isLocal && !target.isCloud) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -404,7 +401,7 @@ fun TrackMoreSheet(
                         label = "专辑",
                         value = target.albumText,
                         modifier = Modifier.weight(1f),
-                        
+
                         enabled = target.album.isNotBlank(),
                         onLongClick = { copyToClipboard("专辑名称", target.albumText) },
                     ) { onDismiss(); onOpenAlbum(target) }
@@ -413,8 +410,6 @@ fun TrackMoreSheet(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            
-            
             val tileHeight = if (LocalIsWideScreen.current) {
                 TrackActionTileHeight
             } else {
@@ -507,7 +502,6 @@ fun TrackMoreSheet(
                 }
 
                 if (target.isCloud) {
-
                 } else if (!target.isLocal) {
                     MenuEntry(MiuixIcons.Symbol.Music1.toImageVector(), "切换音源") {
                         onDismiss()
@@ -567,7 +561,6 @@ private fun TrackSummaryHeader(
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-
             NetCover(
                 url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
                 modifier = Modifier.size(TrackCoverSize),
@@ -595,7 +588,6 @@ private fun TrackSummaryHeader(
                             container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
                         )
                     } else if (target.isAutoSource && showSourceTags) {
-                        
                         SourceBadge(text = "在线", container = SourceColorOnline)
                     } else if (target.isCloud) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
@@ -872,7 +864,6 @@ private fun MenuEntry(
 private val TrackActionTileHeight = 48.dp
 private val TrackActionTileGap = 12.dp
 
-
 private val FavoriteHeartRed = Color(0xFFE74B3C)
 
 @Composable
@@ -903,7 +894,7 @@ private fun TrackActionTileShell(
     val scheme = MiuixTheme.colorScheme
     Box(
         modifier = modifier
-            
+
             .height(height)
             .clip(RoundedCornerShape(20.dp))
             .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
@@ -917,7 +908,6 @@ private fun TrackActionTileShell(
     )
 }
 
-
 private fun <S> AnimatedContentTransitionScope<S>.favoriteIconTransition() =
     (
         fadeIn(tween(180, delayMillis = 130, easing = LinearOutSlowInEasing)) +
@@ -929,7 +919,6 @@ private fun <S> AnimatedContentTransitionScope<S>.favoriteIconTransition() =
         fadeOut(tween(120, delayMillis = 20, easing = LinearEasing)) +
             scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
     )
-
 
 @Composable
 fun SourceSwitchSheet(
@@ -1018,7 +1007,7 @@ fun SourceSwitchSheet(
                                         }
                                         if (matched != null) {
                                             StreamApi.setPreferredSource(current, plugin.id, matched)
-                                            
+
                                             PlaybackController.applySourceSwitch(
                                                 current.id,
                                                 StreamApi.adoptSourceMetadata(current, matched),
@@ -1075,11 +1064,9 @@ fun PlaylistPickerSheet(
             )
         },
     ) {
-
         val target = lastSongs
         Column(modifier = Modifier.fillMaxWidth()) {
             if (list.isEmpty()) {
-
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1180,7 +1167,7 @@ fun ArtistPickerSheet(
         val target = lastSong ?: return@HyperSheet
         val visible = song != null
         val listState = rememberLazyListState()
-        
+
         fun artistIdAt(index: Int): String =
             target.artistIds.getOrNull(index).orEmpty().takeIf { !target.isMusicFree }.orEmpty()
         var avatars by remember(target.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }

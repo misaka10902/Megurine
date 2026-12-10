@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 
 object AudioFocusMonitor {
-
     private var audioManager: AudioManager? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -20,7 +19,6 @@ object AudioFocusMonitor {
     private var focusRequest: AudioFocusRequest? = null
     private var generation = 0L
 
-    // CAN_DUCK 不再当作 loss 暂停，改为降低音量（对齐 Melox）。
     private fun isFocusLoss(change: Int): Boolean =
         change == AudioManager.AUDIOFOCUS_LOSS ||
             change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
@@ -91,7 +89,6 @@ object AudioFocusMonitor {
                         }
                     }
                     isFocusLoss(change) && playbackRequested -> {
-                        // 进入 LOSS 前先恢复可能被 duck 的音量，避免暂停在半音量。
                         if (ducked) {
                             ducked = false
                             PlaybackController.unduckVolume()

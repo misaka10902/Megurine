@@ -6,11 +6,6 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Direct form II transposed biquad with independent state per channel.
- *
- * Coefficients follow the RBJ audio EQ cookbook, normalised by a0 at construction time.
- */
 internal class AudioBiquad private constructor(
     private val b0: Double,
     private val b1: Double,
@@ -91,7 +86,6 @@ internal class AudioBiquad private constructor(
             val amplitude = 10.0.pow(gainDb / 40.0)
             val omega = 2 * PI * frequency / sampleRate
             val cosine = cos(omega)
-            // Shelf slope S = 1 时的 alpha，即 sin(w0)/2 * sqrt(2)。
             val alpha = sin(omega) / 2 * sqrt(2.0)
             val edge = 2 * sqrt(amplitude) * alpha
             val plus = amplitude + 1

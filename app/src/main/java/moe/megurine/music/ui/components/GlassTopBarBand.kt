@@ -34,7 +34,6 @@ import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object GlassTopBarBandDefaults {
-
     const val BlurRadius: Float = 80f
 
     const val Curve: Float = 0.25f
@@ -105,7 +104,6 @@ fun rememberGlassTopBarBandStrength(
     val behavior = scrollBehavior
     if (behavior != null) {
         return remember(behavior, rampPx) {
-
             { ((-behavior.state.contentOffset) / rampPx).coerceIn(0f, 1f) }
         }
     }

@@ -11,7 +11,6 @@ import com.google.common.util.concurrent.ListenableFuture
 
 @OptIn(UnstableApi::class)
 internal class RadioSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
-
     fun refresh() {
         invalidateState()
     }

@@ -30,7 +30,6 @@ data class Song(
     val isMusicFree: Boolean get() = source.startsWith("mf@")
     val isAutoSource: Boolean get() = source == StreamApi.AUTO_SOURCE
 
-    
     val isOnline: Boolean
         get() = !isLocal && !isCloud && !isRadio && id.isNotBlank()
 
@@ -47,7 +46,6 @@ data class Song(
         MusicFreePlatforms.label(platformKey)
     } else ""
 
-    
     val isNonPrimarySource: Boolean
         get() = (isMusicFree || isAutoSource) && !MusicFreePlatforms.isPrimary(platformKey)
     val artistText: String get() = artists.joinToString(" / ").ifBlank { "未知艺术家" }
@@ -85,11 +83,6 @@ data class Playlist(
     val cover: String = "",
 )
 
-
-
-
-
-
 enum class AudioQuality(val br: Int, val label: String, val bitrateText: String) {
     STANDARD(128, "标准", "128Kbps"),
     HIGH(192, "高品", "192Kbps"),
@@ -104,7 +97,7 @@ data class MusicSettings(
     val bufferWaitSeconds: Int = DEFAULT_BUFFER_WAIT_SECONDS,
     val autoResume: Boolean = false,
     val audioFade: Boolean = true,
-    
+
     val nativePreviousSwitch: Boolean = false,
     val coverCornerRadius: Float = 12f,
 
@@ -120,12 +113,11 @@ data class MusicSettings(
     val lyricFontSize: Float = 24f,
 
     val lyricFontWeight: Int = 500,
-    
+
     val dropEmptyLyricLines: Boolean = true,
     val titleCentered: Boolean = true,
     val showLyricsTranslation: Boolean = true,
     val showLyricRoman: Boolean = false,
-    // "replace" = 罗马音/粤语拼音替代翻译行；"parallel" = 并行显示在原文行上方
     val lyricRomanMode: String = "replace",
 
     val playBarLyrics: Boolean = false,
@@ -145,23 +137,21 @@ data class MusicSettings(
     val equalizerPreset: Int = 0,
 
     val karaokeEnabled: Boolean = false,
-    // 人声消除强度：0 = 原唱，1 = 深度纯伴奏
     val karaokeStrength: Float = KARAOKE_STRENGTH_DEFAULT,
 
     val advancedEffectsEnabled: Boolean = false,
     val advancedEffect: Int = 0,
 
-    
     val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
     val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
-    
+
     val fallbackSourceOnFailure: Boolean = true,
     val albumOptimize: Boolean = false,
     val lyricOptimize: Boolean = false,
-    
+
     val lyricWordByWord: Boolean = true,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
     val downloadMetadata: Boolean = true,

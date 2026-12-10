@@ -130,7 +130,6 @@ fun PlaylistScreen(
     BackHandler(enabled = multiSelect) { exitEdit() }
 
     LaunchedEffect(selectedIds, playlists, editing) {
-
         if (!editing) return@LaunchedEffect
         val picked = playlists.filter { it.id in selectedIds }
         val allSelected = playlists.isNotEmpty() && picked.size == playlists.size
@@ -138,7 +137,6 @@ fun PlaylistScreen(
             SelectionBarState(
                 count = picked.size,
                 actions = listOf(
-
                     SelectionAction(
                         label = "设置封面",
                         icon = MiuixIcons.Symbol.Image.toImageVector(),
@@ -178,7 +176,6 @@ fun PlaylistScreen(
                     icon = MiuixIcons.Symbol.SelectAll.toTopBarVector(),
                     tint = if (allSelected) scheme.primary else Color.Unspecified,
                 ) {
-
                     selectedIds = if (allSelected) emptySet() else playlists.map { it.id }.toSet()
                 },
                 onExit = { exitEdit() },
@@ -333,7 +330,6 @@ internal fun LibraryEmptyState(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-
     EmptyState(icon = icon, text = text, modifier = modifier)
 }
 
@@ -423,7 +419,6 @@ internal fun PlaylistCard(
 
 @Composable
 private fun PlaylistCoverPlaceholder(corner: Dp) {
-
     val placeholderGray = if (!isAppDarkTheme()) Color(0xFFE3E3E6) else Color(0xFF33353A)
     Box(
         modifier = Modifier

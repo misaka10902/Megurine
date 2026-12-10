@@ -336,9 +336,7 @@ private sealed interface MusicRoute : NavKey {
 private data object RootRoute : NavKey
 
 class MainActivity : ComponentActivity() {
-
     companion object {
-
         val pendingOpenUris = MutableStateFlow<List<String>>(emptyList())
     }
 
@@ -407,7 +405,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-
         MiPlayAudioManager.releaseShared()
         CoverLoader.clearPinned()
         super.onDestroy()
@@ -560,9 +557,7 @@ fun HyperApp() {
 
     var homeDockCollapsed by remember { mutableStateOf(false) }
 
-    
     val miniPlayerShift by animateDpAsState(
-
         targetValue = if (wideScreen || homeDockCollapsed) {
             0.dp
         } else if (route == null && !searchExpanded) 0.dp else MiniPlayerHeight + MiniPlayerToNavBarSpacing,
@@ -589,10 +584,9 @@ fun HyperApp() {
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
 
-    
     val homeDockActive = route == null && !searchExpanded && !selectionActive && !wideScreen
     val dockTracking = homeDockActive && !playerState.isExpanded
-    
+
     val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
     LaunchedEffect(
         selectedTab.intValue,
@@ -615,7 +609,7 @@ fun HyperApp() {
             val delta = offset - lastOffset
             lastOffset = offset
             if (delta == 0f) return@collect
-            
+
             if ((accumulated > 0f && delta < 0f) || (accumulated < 0f && delta > 0f)) {
                 accumulated = 0f
             }
@@ -629,37 +623,32 @@ fun HyperApp() {
             }
         }
     }
-    
-    
+
     val dockProgress by animateFloatAsState(
         targetValue = if (homeDockCollapsed) 1f else 0f,
-        
-        
+
         animationSpec = tween(
             durationMillis = if (homeDockCollapsed) 440 else 340,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockCollapse",
     )
-    
-    
+
     val dockBarTarget = if (homeDockCollapsed && homeDockActive) 1f else 0f
     val dockBarProgress by animateFloatAsState(
         targetValue = dockBarTarget,
         animationSpec = tween(
-            
-            
             durationMillis = if (homeDockActive && homeDockCollapsed) 440 else 340,
             easing = FastOutSlowInEasing,
         ),
         label = "homeDockBarCollapse",
     )
     val dockShrink = dockCollapseShrink(progress = dockProgress)
-    
+
     val dockBarShrink = dockCollapseShrink(progress = dockBarProgress)
-    
+
     val dockDrop = dockProgress * dockProgress
-    
+
     val dockPresence by animateFloatAsState(
         targetValue = if (homeDockActive) 1f else 0f,
         animationSpec = tween(300, easing = FastOutSlowInEasing),
@@ -705,7 +694,6 @@ fun HyperApp() {
     var pendingDirectDelete by remember { mutableStateOf(emptyList<Song>()) }
     var pendingMediaDelete by remember { mutableStateOf(emptyList<Song>()) }
 
-    
     var rematchRequest by remember { mutableStateOf<SourceRematchRequest?>(null) }
 
     val rootView = LocalView.current
@@ -776,7 +764,6 @@ fun HyperApp() {
 
     fun finishDownloadDelete(mediaSongs: List<Song>, mediaOk: Boolean) {
         scope.launch {
-
             val directDeleted = withContext(Dispatchers.IO) {
                 LocalSongs.deleteDirect(context, pendingDirectDelete)
             }
@@ -784,7 +771,6 @@ fun HyperApp() {
             if (mediaOk) actuallyDeleted.addAll(mediaSongs)
             val uris = actuallyDeleted.mapNotNull { it.localUri.ifBlank { null } }.toSet()
             if (uris.isNotEmpty()) {
-
                 MusicLibrary.removeByLocalUri(uris)
                 PlaybackController.removeByLocalUri(uris)
                 MediaCache.removeByLocalUris(context, uris)
@@ -814,7 +800,6 @@ fun HyperApp() {
     fun startDownloadDelete(targets: List<Song>) {
         val plan = LocalSongs.deletePlan(targets)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && plan.mediaStoreSongs.isNotEmpty()) {
-
             pendingDirectDelete = plan.directSongs
             pendingMediaDelete = plan.mediaStoreSongs
             try {
@@ -824,13 +809,11 @@ fun HyperApp() {
                 )
                 delLauncher.launch(IntentSenderRequest.Builder(req.intentSender).build())
             } catch (_: Throwable) {
-
                 pendingDirectDelete = plan.directSongs + plan.mediaStoreSongs
                 pendingMediaDelete = emptyList()
                 finishDownloadDelete(emptyList(), false)
             }
         } else {
-
             pendingDirectDelete = plan.directSongs + plan.mediaStoreSongs
             pendingMediaDelete = emptyList()
             finishDownloadDelete(emptyList(), false)
@@ -960,7 +943,7 @@ fun HyperApp() {
 
     fun openMatchedArtist(name: String, fallbackId: String = "") {
         if (name.isBlank()) return
-        
+
         playerState.collapse()
         searchExpanded = false
         pushRoute(MusicRoute.Artist(name, fallbackId))
@@ -968,8 +951,7 @@ fun HyperApp() {
 
     fun openMatchedAlbum(name: String, artist: String, fallbackId: String = "", songId: String = "") {
         if (name.isBlank()) return
-        
-        
+
         playerState.collapse()
         searchExpanded = false
         pushRoute(
@@ -987,9 +969,6 @@ fun HyperApp() {
         index: Int,
         hapticFeedback: Boolean = true,
         preferFirstSource: Boolean = false,
-        
-
-
 
         onUnavailableSource: ((Song) -> Unit)? = null,
     ) {
@@ -1000,7 +979,6 @@ fun HyperApp() {
             return
         }
         scope.launch {
-
             val playable = withContext(Dispatchers.IO) {
                 when {
                     target.isLocal -> localSongPlayable(target.localUri)
@@ -1016,7 +994,7 @@ fun HyperApp() {
                             MusicLibrary.settings.value.quality.br,
                         )
                     }
-                    
+
                     val _ = StreamApi.warmShareUrl(target)
                 }
                 PlaybackController.playSongs(songs, index)
@@ -1091,10 +1069,7 @@ fun HyperApp() {
     ) {
     @Composable
     fun NavPage(content: @Composable (LayerBackdrop) -> Unit) {
-
         val pageSurface = MiuixTheme.colorScheme.surface
-        // 只供本页顶栏玻璃使用：页面自己的采样层会跟着转场一起缩放、位移，
-        // 弹层若拿它当底，就会采到某一帧中间态（右侧露出未采样的空档）。
         val pageLayer = rememberLayerBackdrop {
             drawRect(pageSurface)
             drawContent()
@@ -1107,7 +1082,6 @@ fun HyperApp() {
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
     ) { _ ->
     Box(modifier = Modifier.fillMaxSize().background(backgroundColor)) {
-
         val noPredictiveBackOwner = remember {
             object : NavigationEventDispatcherOwner {
                 override val navigationEventDispatcher =
@@ -1126,7 +1100,6 @@ fun HyperApp() {
                 .fillMaxSize()
                 .layerBackdrop(navDisplayBackdrop),
         ) {
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1171,7 +1144,6 @@ fun HyperApp() {
             ),
         ) {
             entry<RootRoute> {
-
     DisposableEffect(Unit) {
         if (!playerState.isExpanded) activePageLayer.value = navDisplayBackdrop
         onDispose { }
@@ -1183,7 +1155,6 @@ fun HyperApp() {
     }
 
     val topActionsContent: (@Composable () -> Unit) = {
-
         TopBarSlotSwap(
             selecting = selectionActive,
             align = Alignment.CenterEnd,
@@ -1291,7 +1262,6 @@ fun HyperApp() {
 
     @Composable
     fun HomeTopBar(tab: Int, glassBackdrop: Backdrop) {
-
         val selectedHere by remember(tab) { derivedStateOf { selectedTab.intValue == tab } }
         val selectionHere = selectionActive && selectedHere
         val title = if (selectionHere) {
@@ -1385,7 +1355,6 @@ fun HyperApp() {
             scrollBehavior = pageScrollBehavior,
             titleAlpha = { (if (wideScreen) railState.progress else 1f) * titleFade.value },
             navigationIcon = {
-
                 TopBarSlotSwap(
                     selecting = selectionHere,
                     align = Alignment.CenterStart,
@@ -1434,7 +1403,6 @@ fun HyperApp() {
                         )
                     }
                 } else if (tab == 2) {
-
                     @Suppress("UNCHECKED_CAST")
                     val barContext = GlassContextBridge.localGlassTopAppBarContext()
                             as ProvidableCompositionLocal<Any?>
@@ -1476,7 +1444,6 @@ fun HyperApp() {
                             .fillMaxSize()
                             .layerBackdrop(backdrop),
                     ) {
-
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
@@ -1524,7 +1491,6 @@ fun HyperApp() {
 
                                     .layerBackdrop(pageGlassBackdrop),
                             ) {
-
                             Box(
                                 modifier = Modifier
                                     .matchParentSize()
@@ -1547,7 +1513,6 @@ fun HyperApp() {
                             when (tab) {
                             0 -> key(wideScreen) {
                                 ExploreScreen(
-
                                     onPlaySongs = { list, index ->
                                         playList(list, index, hapticFeedback = false)
                                     },
@@ -1570,7 +1535,6 @@ fun HyperApp() {
                                         )
                                     },
                                     onOpenRadio = {
-
                                         ListenMoeController.enter()
                                         playerState.expand()
                                     },
@@ -2216,14 +2180,9 @@ fun HyperApp() {
             val dockFraction = BottomFloatingWidthFraction
 
             val dockWidth = (maxWidth * BottomFloatingWidthFraction).coerceAtLeast(0.dp)
-            
-            
+
             val dockNavCollapsedWidth = dockSearchSize
-            
-            
-            
-            
-            
+
             val dockSearchTarget = if (selectedTab.intValue <= 1) 1f else 0f
             val dockSearchSlotFraction by animateFloatAsState(
                 targetValue = dockSearchTarget,
@@ -2245,7 +2204,6 @@ fun HyperApp() {
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),
             ) {
-
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2275,7 +2233,6 @@ fun HyperApp() {
                                 y = miniPlayerShift,
                             )
                             .padding(
-
                                 bottom = if (wideScreen) {
                                     MiniPlayerToNavBarSpacing + 12.dp
                                 } else {
@@ -2294,13 +2251,11 @@ fun HyperApp() {
                 AnimatedVisibility(
                     visible = route == null && !selectionActive && !searchExpanded && !wideScreen,
 
-                    
                     enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeIn(tween(220)),
                     exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeOut(tween(160)),
                 ) {
-
                     DockSlot(
                         selectedTab = selectedTab,
                         onTabSelected = selectTab,
@@ -2430,15 +2385,14 @@ fun HyperApp() {
                     }
                 },
                 onAddToFavorite = { song ->
-                    
+
                     MusicLibrary.toggleFavorite(song)
                 },
                 onOpenAlbum = { song ->
                     openMatchedAlbum(
                         name = song.albumText,
                         artist = song.artists.firstOrNull().orEmpty(),
-                        
-                        
+
                         fallbackId = song.albumId.takeIf { !song.isMusicFree }.orEmpty(),
                         songId = song.id.takeIf { !song.isMusicFree }.orEmpty(),
                     )
@@ -2450,8 +2404,7 @@ fun HyperApp() {
                         song.artists.isEmpty() -> openMatchedArtist(song.artistText)
                         else -> openMatchedArtist(
                             name = song.artists.first(),
-                            
-                            
+
                             fallbackId = song.artistIds.firstOrNull()
                                 ?.takeIf { !song.isMusicFree }.orEmpty(),
                         )
@@ -2634,7 +2587,6 @@ fun HyperApp() {
                 status = linkImportStatus,
                 backdrop = activeBackdrop,
                 onDismiss = {
-
                     linkImportJob?.cancel()
                     linkImportJob = null
                     linkImportBusy = false
@@ -2895,27 +2847,11 @@ private fun RailSlot(
     )
 }
 
-
-
-
-
-
-
 private fun dockCollapseShrink(progress: Float): Float {
     val p = progress.coerceIn(0f, 1f)
     val tail = 1f - p
     return 1f - tail * tail * tail * tail * tail
 }
-
-
-
-
-
-
-
-
-
-
 
 private fun Density.dockShadowOutsets(shadow: GlassShadow): LayerOutsets {
     val sourceScale = density / GlassDefaults.SourceDensity
@@ -2943,13 +2879,7 @@ private fun DockSlot(
     searchBackdrop: Backdrop?,
 ) {
     val tab = selectedTab.intValue
-    
-    
-    
-    
-    
-    
-    
+
     val searchSlot = (searchSize + gap) * searchFraction
     val navExpandedWidth = width?.let { w ->
         (w - searchSlot).coerceAtLeast(navCollapsedWidth)
@@ -2959,7 +2889,7 @@ private fun DockSlot(
     } else {
         null
     }
-    
+
     val navOffsetX = if (width != null && navWidth != null) {
         (navWidth - width) / 2
     } else {
@@ -2984,11 +2914,7 @@ private fun DockSlot(
         if (searchFraction > 0.001f) {
             val searchPresence = searchFraction.coerceIn(0f, 1f)
             val density = LocalDensity.current
-            
-            
-            
-            
-            
+
             val shadowOutsets = remember(density) { density.dockShadowOutsets(GlassShadows.Regular) }
             Box(
                 modifier = Modifier
@@ -3158,9 +3084,6 @@ private fun QualitySheet(
 }
 
 private enum class SearchMode { Online, Library }
-
-
-
 
 private data class SourceRematchRequest(
     val songs: List<Song>,

@@ -152,7 +152,6 @@ fun GlassExpandedTopBar(
         canCenterTitle = centeredStart >= start && centeredStart + heading.width <= end
 
         layout(constraints.maxWidth, contentTop + expanded.height + bottom.height) {
-
             expanded.placeRelative(0, contentTop, zIndex = -1f)
             leading.placeRelative(0, center - leading.height / 2)
             trailing.placeRelative(constraints.maxWidth - trailing.width, center - trailing.height / 2)
@@ -196,7 +195,6 @@ private fun CollapsingExpandedContent(
                     if (size.height <= 0) return@onSizeChanged
                     val limit = -size.height.toFloat()
                     if (state.heightOffsetLimit != limit) {
-
                         val fraction = state.collapsedFraction.coerceIn(0f, 1f)
                         state.heightOffsetLimit = limit
                         state.heightOffset = limit * fraction

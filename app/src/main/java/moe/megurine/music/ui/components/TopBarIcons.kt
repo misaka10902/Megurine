@@ -184,7 +184,6 @@ fun TopBarSlotSwap(
         modifier = modifier,
         content = {
             if (showNormal) {
-
                 Box(
                     modifier = Modifier.graphicsLayer {
                         scaleX = normalScale

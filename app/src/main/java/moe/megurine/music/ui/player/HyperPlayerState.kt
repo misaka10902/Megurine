@@ -24,7 +24,7 @@ data class PlayerTrack(
     val album: String,
     val durationMs: Long,
     val coverUrl: String?,
-    
+
     val coverUrlSmall: String? = coverUrl,
     val lyricId: String = "",
     val hasSong: Boolean,

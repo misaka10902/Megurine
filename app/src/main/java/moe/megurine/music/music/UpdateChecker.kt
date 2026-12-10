@@ -44,7 +44,6 @@ private data class AppVersion(
     val stageIndex: Int = 0,
     val suffix: String = "",
 ) {
-
     val display: String
         get() {
             val base = numbers.joinToString(".")
@@ -57,7 +56,6 @@ private data class AppVersion(
 }
 
 object UpdateChecker {
-
     private const val RELEASES_API =
         "https://api.github.com/repos/misaka10902/Megurine/releases?per_page=10"
     private const val USER_AGENT = "Megurine-Android"
@@ -118,7 +116,6 @@ object UpdateChecker {
         ) ?: return@withContext UpdateCheckResult.Failed("网络连接失败")
 
         try {
-
             val releases = JSONArray(body)
             val entries = mutableListOf<ReleaseEntry>()
             for (i in 0 until releases.length()) {

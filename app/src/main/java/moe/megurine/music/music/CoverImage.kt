@@ -40,14 +40,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object CoverLoader {
-
     private const val DISK_MAX_BYTES = 128L * 1024 * 1024
     private const val MIN_BUDGET_BYTES = 48L * 1024 * 1024
     private const val MAX_BUDGET_BYTES = 160L * 1024 * 1024
 
-    
-    
-    
     private val budgetBytes: Int = (Runtime.getRuntime().maxMemory() / 4L)
         .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
         .toInt()
@@ -67,9 +63,6 @@ object CoverLoader {
 
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    
-    
-    
     private val decodeSlots = Semaphore(3)
 
     private suspend fun decodeLimited(bytes: ByteArray, maxSize: Int): ImageBitmap? {
@@ -96,7 +89,6 @@ object CoverLoader {
             val mutex = locks.computeIfAbsent(k) { Mutex() }
             try {
                 mutex.withLock {
-
                     if (pinned) pinnedCache.get(k)?.let { return@withLock it }
                     memory.get(k)?.let { return@withLock it }
 
@@ -132,8 +124,6 @@ object CoverLoader {
     }
 
     fun trimMemory() {
-        
-        
         memory.evictAll()
         pinnedCache.evictAll()
     }
@@ -181,7 +171,6 @@ object CoverLoader {
     }
 
     private suspend fun download(url: String, cacheKey: String, maxSize: Int): ImageBitmap? {
-
         if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
             return decodeLocal(url, maxSize)
         }
@@ -190,8 +179,6 @@ object CoverLoader {
         var image = bytes?.let { decodeLimited(it, maxSize) }
 
         if (image == null) {
-            
-            
             val fallback = StreamApi.plainCoverFallback(url, maxSize)
             if (fallback.isNotBlank() && fallback != url) {
                 bytes = HttpClient.imageBytes(fallback, headers)
@@ -230,8 +217,6 @@ object CoverLoader {
         java.io.File(moe.megurine.music.HyperApp.instance.cacheDir, AppCache.COVER_DIR)
             .apply { if (!exists()) mkdirs() }
 
-    
-    
     private val lastPruneAt = java.util.concurrent.atomic.AtomicLong(0L)
 
     private fun pruneDisk() {
@@ -296,11 +281,9 @@ fun NetCover(
     contentDescription: String? = null,
     maxSize: Int = CoverSize.MEDIUM.decode,
     pinned: Boolean = false,
-    
-    
+
     active: Boolean = true,
 ) {
-
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
     val cachedInitial = remember(url, maxSize, pinned) {

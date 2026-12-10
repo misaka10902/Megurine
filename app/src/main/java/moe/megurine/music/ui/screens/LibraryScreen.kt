@@ -541,7 +541,6 @@ private fun LazyListScope.libraryPage(
     onLongPress: (Song) -> Unit,
 ) {
     if (songs.isNotEmpty()) {
-
         itemsIndexed(
             songs.chunked(columns),
             key = { _, group -> "$page-${group.first().id}" },

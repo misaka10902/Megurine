@@ -184,7 +184,6 @@ private val PlayerSideMargin = 35.dp
 private val PageSideInset = 18.dp
 
 private object PlayerSpacing {
-
     val ProgressSideInset = PlayerSideMargin - PageSideInset
     val ProgressToTime = 4.dp
     val TimeToControls = 20.dp
@@ -204,8 +203,6 @@ private const val LandscapeCoverFraction = 0.92f
 
 private const val ChromeFadeMs = 220
 
-// 系统栏隐藏时 inset 会跟着 SystemUI 的退场动画逐帧变小，播放页不跟随这些中间值，
-// 只记最后一次可见的最大值，整段动画期间布局都不再重新测量。
 @Composable
 private fun rememberStableBarInsets(): Pair<Dp, Dp> {
     val stable = remember { mutableStateOf(0.dp to 0.dp) }
@@ -218,8 +215,6 @@ private fun rememberStableBarInsets(): Pair<Dp, Dp> {
     return stable.value
 }
 
-// inset 的读取放在这个叶子 composable 里，逐帧失效只重算它自己，
-// 不会把整页（封面 / 歌词 / 控件）一起拖入重组。
 @Composable
 private fun BarInsetsProbe(onSample: (Dp, Dp) -> Unit) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -283,7 +278,7 @@ fun HyperPlayerPageContent(
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
     val lyricOptimize = settings.lyricOptimize
     val lyricWordByWord = settings.lyricWordByWord
-    
+
     val lyricKey = lyricSong?.let { "${it.id}@${it.lyricId}@$lyricOptimize@$lyricWordByWord" }.orEmpty()
     val cachedLyrics = remember(lyricKey, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
@@ -296,7 +291,7 @@ fun HyperPlayerPageContent(
 
     val loadedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     val loadedSongKey = remember { mutableStateOf("") }
-    
+
     val retainedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
 
     val lyricFetching = remember { mutableStateOf(false) }
@@ -450,8 +445,6 @@ fun HyperPlayerPageContent(
         val toggleImmersiveHere: () -> Unit = {
             if (immersiveModeAllowed) {
                 val entering = !state.immersiveMode
-                // 先切系统栏再启动动画：窗口与 inset 的变化落在动画开始之前，
-                // 动画期间乃至结束时都不会再有一次重排，画面不会抖。
                 applySystemBars(entering)
                 if (state.toggleImmersiveMode()) {
                     systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -679,7 +672,6 @@ private fun TabletPlayerUi(
             .padding(start = PlayerSideMargin, end = PlayerSideMargin, top = statusTop, bottom = navBottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -698,7 +690,6 @@ private fun TabletPlayerUi(
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-
                 val titleAlpha by animateFloatAsState(
                     targetValue = if (chromeVisible) 1f else 0f,
                     animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
@@ -850,7 +841,6 @@ private fun ImmersivePortraitPlayerUi(
                 initialValue = lyricProgress,
                 targetValue = target,
                 animationSpec = spring(
-
                     stiffness = PagerNavigationSpringSpec.stiffness,
                     dampingRatio = PagerNavigationSpringSpec.dampingRatio,
                     visibilityThreshold = 0.0005f,
@@ -862,7 +852,6 @@ private fun ImmersivePortraitPlayerUi(
     }
 
     LaunchedEffect(showLyrics) {
-
         if (!tapLyricsMode && !draggingLyrics) {
             val target = if (showLyrics) 1f else 0f
 
@@ -963,7 +952,6 @@ private fun ImmersivePortraitPlayerUi(
         LaunchedEffect(showLyrics, tapLyricsMode, radioMode) {
             sheet.immersiveTapLyrics = tapLyricsMode && showLyrics && !radioMode
             if (tapLyricsMode || radioMode) {
-
                 settleJob?.cancel()
                 sheet.pageArtworkAnchored = false
                 sheet.pageProgress = if (tapLyricsMode && showLyrics && !radioMode) 1f else 0f
@@ -1031,7 +1019,6 @@ private fun ImmersivePortraitPlayerUi(
                 .fillMaxSize()
                 .then(swipe),
         ) {
-
             val trackSwitching = rememberTrackSwitchFreeze(track)
             val glowAnimate by remember {
                 derivedStateOf {
@@ -1064,7 +1051,6 @@ private fun ImmersivePortraitPlayerUi(
                 },
 
                 alpha = {
-
                     val p = sheet.progress.coerceIn(0f, 1f)
                     val visible = if (p < 0.02f) 0f else 1f
 
@@ -1147,7 +1133,6 @@ private fun ImmersivePortraitPlayerUi(
                                 .graphicsLayer { alpha = titleAlpha }
                                 .offset(y = (-6).dp),
                         ) {
-
                             PlayerTitle(
                                 track = track,
                                 revealHeader = reveal.header,
@@ -1166,7 +1151,6 @@ private fun ImmersivePortraitPlayerUi(
                     .align(Alignment.TopCenter)
                     .requiredSize(coverSide)
                     .graphicsLayer {
-
                         val p = lyricProgress.coerceIn(0f, 1f)
                         val s = lerpF(1f, thumbSizePx / coverSidePx, p).coerceAtLeast(0.0001f)
                         scaleX = s
@@ -1284,7 +1268,6 @@ private fun ImmersiveLyricsHeader(
     onOpenLyricsSettings: () -> Unit,
     showActions: Boolean,
 ) {
-
     val titleFontSize = with(LocalDensity.current) { (18.sp.toPx() + 4f).toSp() }
     Row(
         modifier = Modifier
@@ -1293,7 +1276,6 @@ private fun ImmersiveLyricsHeader(
             .height(thumbSize),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-
         Spacer(Modifier.width(thumbSize + 14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1353,7 +1335,6 @@ private fun ImmersiveCoverGlow(
     }
 
     Canvas(modifier = modifier.clipToBounds()) {
-
         drawRect(
             brush = Brush.verticalGradient(
                 0f to base.copy(alpha = 0.50f),
@@ -1444,7 +1425,6 @@ private fun PortraitPlayerUi(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-
             val titleAlpha by animateFloatAsState(
                 targetValue = if (chromeVisible) 1f else 0f,
                 animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
@@ -1662,14 +1642,12 @@ private fun LandscapePlayerUi(
                 .weight(1f - LandscapeArtworkWeight)
                 .fillMaxHeight(),
         ) {
-
             Crossfade(
                 targetState = chromeTarget,
                 animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
                 label = "landscapePlayerChrome",
             ) { revealed ->
                 if (revealed) {
-
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1714,7 +1692,6 @@ private fun LandscapePlayerUi(
                         }
                     }
                 } else {
-
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1837,7 +1814,6 @@ private fun PlayerTransport(
             enter = chromeEnterTop,
             exit = chromeExitTop,
         ) {
-            
             val progressDurationMs = if (radioMode) {
                 radioSong?.durationMs ?: 0L
             } else {
@@ -1848,8 +1824,7 @@ private fun PlayerTransport(
                     if (lyricsActionsInFlow && showLyricsActions) lyricsActions()
                     if (showLyricsActions) Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
                 }
-                
-                
+
                 val progressPosition = remember(radioMode) {
                     { if (radioMode) radioPosition else state.positionMs }
                 }
@@ -2006,7 +1981,6 @@ private fun PlayerTransport(
                             )
                             val playingSong = state.playback.song
                             if (playingSong != null) {
-                                
                                 PageIconButton(
                                     imageVector = MiuixIcons.Symbol.Audio.toImageVector(SymbolWeights.Demibold),
                                     description = "播放设置",
@@ -2142,7 +2116,6 @@ private fun PlayerTitle(
                 translationY = (1f - e) * -14.dp.toPx() + drift
             },
     ) {
-
         val sideInset = PlayerSpacing.ProgressSideInset
         val header = PlayerTitleContent(
             key = track.coverUrl ?: (track.title + "\u0000" + track.artist),
@@ -2155,7 +2128,6 @@ private fun PlayerTitle(
         var maskArmed by remember { mutableStateOf(false) }
         LaunchedEffect(header.key) {
             if (!maskArmed) {
-
                 maskArmed = true
                 return@LaunchedEffect
             }
@@ -2172,7 +2144,6 @@ private fun PlayerTitle(
             targetState = header,
             contentKey = { it.key },
             transitionSpec = {
-
                 slideInHorizontally(tween(PlayerTitleSlideMs)) {
                     it * targetState.direction
                 }.togetherWith(
@@ -2396,10 +2367,6 @@ private fun PageIconButton(
     }
 }
 
-
-
-
-
 private val PlayerProgressIdleHeight = 4.5.dp
 private val PlayerProgressPressedHeight = 9.5.dp
 private val PlayerProgressTouchHeight = 28.dp
@@ -2449,7 +2416,6 @@ private fun HyperProgressBar(
     val trackColor = PageTextPrimary.copy(alpha = 0.19f)
     val fallbackColor = PageTextPrimary.copy(alpha = 0.82f)
 
-    
     val displayedPosition = remember(currentPositionMs, safeDuration) {
         { if (isSeeking) seekPositionMs else currentPositionMs().coerceIn(0L, safeDuration) }
     }

@@ -21,7 +21,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object LocalLibrary {
-
     private const val CACHE_FILE = "local_library.json"
     private const val CACHE_VERSION = 1
     private const val UNKNOWN = "未知"
@@ -292,11 +291,6 @@ object LocalLibrary {
             out.putIfAbsent(identity(song), song)
         }
     }
-
-    
-
-
-
 
     private fun embeddedArtUri(
         app: Context,

@@ -145,7 +145,6 @@ fun DataSettingsScreen(
         header = {},
         endAction = {
             if (cloudOnly) {
-
             val density = LocalDensity.current
             val tooltipProvider = remember(density) {
                 object : PopupPositionProvider {

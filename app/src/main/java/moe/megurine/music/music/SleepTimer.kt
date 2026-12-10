@@ -17,7 +17,6 @@ data class SleepTimerState(
 )
 
 object SleepTimer {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 

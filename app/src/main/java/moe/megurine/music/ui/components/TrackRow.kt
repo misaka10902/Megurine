@@ -110,7 +110,6 @@ fun TrackRow(
     val hideSongDuration = rememberSetting { it.hideSongDuration }
     val showSourceTags = rememberSetting { it.showSourceTags }
 
-    // Only the resolved id is read downstream, so position ticks do not re-render the row.
     val playbackState = PlaybackController.state.collectAsState()
     val playingSongId by remember { derivedStateOf { playbackState.value.song?.id } }
     val isCurrentSong = highlightCurrentSong && playingSongId != null && playingSongId == song.id
@@ -146,7 +145,6 @@ fun TrackRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -187,7 +185,6 @@ fun TrackRow(
                             container = Color(MusicFreePlatforms.brandColorArgb(song.platformKey)),
                         )
                     } else if (song.isAutoSource && showSourceTags && showSourceTag) {
-                        
                         SourceBadge(text = "在线", container = SourceColorOnline)
                     } else if (song.isCloud && showCloudBadge) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
@@ -278,7 +275,6 @@ private fun TrackNumberBadge(number: Int) {
 
 @Composable
 internal fun SourceBadge(text: String, container: Color) {
-
     Box(
         modifier = Modifier
             .wrapContentSize()
@@ -305,7 +301,6 @@ fun EmptyHint(
     centered: Boolean = false,
     icon: ImageVector? = null,
 ) {
-
     EmptyState(
         icon = icon,
         text = text,

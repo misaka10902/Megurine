@@ -6,9 +6,7 @@ import android.media.MediaRouter2
 import android.os.Build
 
 class MiPlayAudioManager private constructor(private val context: Context) {
-
     companion object {
-
         const val RESULT_OK = 0
 
         const val RESULT_UNSUPPORTED = -1
@@ -64,7 +62,6 @@ class MiPlayAudioManager private constructor(private val context: Context) {
 }
 
 private object MiPlaySdkBridge {
-
     private val ManagerClasses = listOf(
         "com.miui.miplay.audio.api.MiPlayAudioManager",
         "com.miui.miplay.audio.api.MiplayAudioManager",

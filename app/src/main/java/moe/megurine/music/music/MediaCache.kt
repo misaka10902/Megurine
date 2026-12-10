@@ -20,7 +20,6 @@ import kotlinx.coroutines.runBlocking
 import moe.megurine.music.HyperApp
 
 object MediaCache {
-
     private const val DIR_NAME = AppCache.MEDIA_DIR
 
     private const val UA =
@@ -122,12 +121,10 @@ object MediaCache {
 
             c.removeResource(key)
             if (key in c.keys) {
-
                 val normalized = cacheKeyOf(key)
                 if (normalized != key) c.removeResource(normalized)
             }
             if (key in c.keys || cacheKeyOf(key) in c.keys) {
-
                 val target = Uri.parse(key)
                 val id = target.getQueryParameter("id") ?: return@runCatching
                 val br = target.getQueryParameter("br")
@@ -209,7 +206,6 @@ object MediaCache {
         private val upstreamFactory: DataSource.Factory,
         private val webdavFactory: DataSource.Factory,
     ) : DataSource {
-
         private var delegate: DataSource? = null
         private var listener: TransferListener? = null
 
@@ -253,7 +249,6 @@ object MediaCache {
                 val headers = ds.responseHeaders
                 for ((k, v) in headers) {
                     if (k.equals("Content-Range", ignoreCase = true)) {
-
                         val total = v.firstOrNull()?.substringAfterLast('/')
                             ?.trim()?.toLongOrNull()
                         if (total != null && total > 0L) return total
@@ -345,7 +340,6 @@ object MediaCache {
                 ?: throw IOException("DataSource 尚未打开")
             if (bytesRemainingCheck != C.LENGTH_UNSET.toLong()) {
                 if (result == C.RESULT_END_OF_INPUT) {
-
                     val id = streamId
                     if (id != null) StreamApi.invalidateStreamUrl(id, streamBr, streamSource)
                     throw IOException("上游提前断流，还差 $bytesRemainingCheck 字节")
@@ -380,7 +374,6 @@ object MediaCache {
         private val cachedFactory: DataSource.Factory,
         private val directFactory: DataSource.Factory,
     ) : DataSource {
-
         private var delegate: DataSource? = null
         private var transferListener: TransferListener? = null
 
@@ -408,8 +401,7 @@ object MediaCache {
             transferListener?.let { ds.addTransferListener(it) }
             delegate = ds
             val opened = ds.open(dataSpec)
-            
-            
+
             if (suspect) MediaCache.clearSuspect(context, dataSpec.uri.toString())
             return opened
         }

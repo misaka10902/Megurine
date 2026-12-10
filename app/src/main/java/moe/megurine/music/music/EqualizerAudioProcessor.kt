@@ -12,22 +12,13 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Center frequencies of the ten adjustment bands, in Hz. */
 internal val EqualizerFrequencies = listOf(141, 234, 469, 844, 1300, 2200, 3700, 5800, 9000, 13800)
 
-/**
- * Applies a cascade of peaking filters to PCM output.
- *
- * Band gains are read through [gains] on every buffer so slider movement takes effect
- * without rebuilding the renderer. Filters are rebuilt lazily whenever the gain list
- * changes, carrying over the previous filter state to avoid clicks at the seam.
- */
 @UnstableApi
 internal class EqualizerAudioProcessor(
     private val gains: () -> List<Float>,
     private val enabled: () -> Boolean = { true },
 ) : BaseAudioProcessor() {
-
     private var applied: List<Float>? = null
     private var filters = emptyList<PeakFilter>()
     private var preamp = 1.0
@@ -67,7 +58,6 @@ internal class EqualizerAudioProcessor(
                 else if (gain == oldGain) oldFilter
                 else PeakFilter(frequency, sampleRate, channels, gain, equalizerBandQ(band), oldFilter)
             }
-            // Reserve headroom for the sum of positive band gains so boosts cannot clip.
             targetPreamp = 10.0.pow(
                 -current.mapIndexed { band, gain ->
                     if (EqualizerFrequencies[band] * 2 < sampleRate) {
@@ -123,7 +113,6 @@ internal class EqualizerAudioProcessor(
     }
 }
 
-/** Derives each band's Q from its geometric neighbours so adjacent bands meet at half gain. */
 internal fun equalizerBandQ(band: Int): Double {
     val frequency = EqualizerFrequencies[band].toDouble()
     val lower = if (band > 0) {
@@ -139,7 +128,6 @@ internal fun equalizerBandQ(band: Int): Double {
     return frequency / (upper - lower)
 }
 
-/** Direct-form II transposed biquad peaking filter with per-channel state. */
 private class PeakFilter(
     frequency: Int,
     sampleRate: Int,
