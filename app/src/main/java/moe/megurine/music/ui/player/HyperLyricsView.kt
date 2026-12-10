@@ -78,6 +78,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.LyricWord
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.PlaybackController
 import kotlinx.coroutines.delay
@@ -691,9 +696,7 @@ private fun LyricRow(
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "lyricAlignFraction",
     )
-    var mainLayout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
     var secondaryLayout by remember(secondary) { mutableStateOf<TextLayoutResult?>(null) }
-    var romanLayout by remember(romanAbove) { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
     val secondaryGapPx = with(density) { LYRIC_TRANSLATION_GAP_DP.dp.roundToPx() }
     val blurRadiusPx = with(density) { blurDp.toPx() }
@@ -723,6 +726,53 @@ private fun LyricRow(
     } else {
         ((alpha - LyricRowRestingAlpha) / (1f - LyricRowRestingAlpha)).coerceIn(0f, 1f)
     }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    val baseStyle = MiuixTheme.textStyles.main
+    val mainStyle = baseStyle.copy(
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        lineHeight = mainLineHeight,
+        textAlign = TextAlign.Start,
+    )
+    val romanStyle = baseStyle.copy(
+        fontSize = translationSize,
+        fontWeight = translationWeight,
+        lineHeight = translationLineHeight,
+        textAlign = TextAlign.Start,
+    )
+    val measurer = rememberTextMeasurer()
+    val rowWidthPx = constraints.maxWidth
+    // 并行音译：原文按音译的词位重新排布，换行点也与音译保持一致。
+    val parallelLine = remember(
+        hasRomanAbove,
+        line.text,
+        romanAbove,
+        line.words,
+        line.romanWords,
+        rowWidthPx,
+        fontSize,
+        translationSize,
+        baseWeight,
+    ) {
+        if (!hasRomanAbove) {
+            null
+        } else {
+            buildParallelRomanLine(
+                measurer = measurer,
+                text = line.text,
+                words = line.words,
+                roman = romanAbove,
+                romanWords = line.romanWords,
+                mainStyle = mainStyle,
+                romanStyle = romanStyle,
+                widthPx = rowWidthPx,
+            )
+        }
+    }
+    val mainText = parallelLine?.text ?: line.text
+    var mainLayout by remember(mainText) { mutableStateOf(parallelLine?.layout) }
+    var romanLayout by remember(romanAbove) { mutableStateOf<TextLayoutResult?>(null) }
     val drawsWords = wordByWord && line.words.isNotEmpty() && mainLayout != null &&
         (isCurrent || alpha > LyricRowRestingAlpha + 0.002f)
     // 并行音译沿用同一套逐字扫描：音译词的时序与原文词一致，扫到原位时同步点亮。
@@ -822,7 +872,7 @@ private fun LyricRow(
             if (drawsWords) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = line.text,
+                        text = mainText,
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer { this.alpha = 0f },
@@ -844,14 +894,20 @@ private fun LyricRow(
                         alignFraction = alignFraction,
                         fontSizePx = with(LocalDensity.current) { fontSize.toPx() },
                         modifier = Modifier.fillMaxWidth(),
+                        pads = parallelLine?.pads,
+                        alignWidths = parallelLine?.lineWidths,
                     )
                 }
             } else {
                 Text(
-                    text = line.text,
+                    text = mainText,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animatedTextAlignment(mainLayout, alignFraction),
+                        .animatedTextAlignment(
+                            mainLayout,
+                            alignFraction,
+                            parallelLine?.lineWidths,
+                        ),
                     color = PlayerPagePalette.primary.copy(alpha = alpha),
                     fontSize = fontSize,
                     fontWeight = fontWeight,
@@ -907,6 +963,7 @@ private fun LyricRow(
             }
         }
     }
+    }
 }
 
 private const val LyricFloatMaxOffsetPx = 4f
@@ -951,6 +1008,7 @@ private data class WordGlyph(
 )
 
 private class WordLine(
+    val lineIndex: Int,
     val left: Float,
     val right: Float,
     val top: Float,
@@ -1026,7 +1084,11 @@ private fun prepareWordRaster(
     return WordRaster(image, padding)
 }
 
-private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): List<WordLine> {
+private fun prepareWordLines(
+    layout: TextLayoutResult,
+    words: List<LyricWord>,
+    pads: IntArray? = null,
+): List<WordLine> {
     if (words.isEmpty() || layout.lineCount == 0) return emptyList()
     val lineCount = layout.lineCount
     val textLength = layout.getLineEnd(lineCount - 1, visibleEnd = true).coerceAtLeast(0)
@@ -1034,6 +1096,7 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
 
     val wordOfChar = IntArray(textLength) { -1 }
     val indexInWord = IntArray(textLength)
+    val padChar = BooleanArray(textLength)
     var cursor = 0
     words.forEachIndexed { index, word ->
         val count = word.text.length + if (word.hasTrailingSpace) 1 else 0
@@ -1045,6 +1108,12 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
             }
         }
         cursor += count
+        val pad = pads?.getOrNull(index) ?: 0
+        for (offset in 0 until pad) {
+            val at = cursor + offset
+            if (at in 0 until textLength) padChar[at] = true
+        }
+        cursor += pad
     }
 
     val scaleByWord = BooleanArray(words.size)
@@ -1063,6 +1132,7 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
     val spansByLine = Array(lineCount) { ArrayList<WordSpan>() }
 
     for (index in 0 until textLength) {
+        if (padChar[index]) continue
         val line = layout.getLineForOffset(index)
         val visibleEnd = layout.getLineEnd(line, visibleEnd = true)
         val left = layout.getHorizontalPosition(index, true)
@@ -1121,6 +1191,7 @@ private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): 
         val spans = spansByLine[line]
         if (glyphs.isEmpty() || spans.isEmpty()) return@mapNotNull null
         WordLine(
+            lineIndex = line,
             left = glyphs.minOf { it.left },
             right = glyphs.maxOf { it.right },
             top = lineTops[line],
@@ -1162,6 +1233,8 @@ private fun WordRevealCanvas(
     alignFraction: androidx.compose.runtime.State<Float>,
     fontSizePx: Float,
     modifier: Modifier = Modifier,
+    pads: IntArray? = null,
+    alignWidths: List<Float>? = null,
 ) {
     if (layout == null || layout.lineCount == 0) return
     val density = LocalDensity.current
@@ -1169,7 +1242,7 @@ private fun WordRevealCanvas(
     val raster = remember(layout, color, density, layoutDirection) {
         prepareWordRaster(layout, color, density, layoutDirection)
     }
-    val lines = remember(layout, words) { prepareWordLines(layout, words) }
+    val lines = remember(layout, words, pads) { prepareWordLines(layout, words, pads) }
     val heightDp = with(density) { layout.size.height.toDp() }
     Canvas(
         modifier = modifier
@@ -1187,6 +1260,7 @@ private fun WordRevealCanvas(
             liftStrength = liftStrength,
             alignFraction = alignFraction.value,
             fontSizePx = fontSizePx,
+            alignWidths = alignWidths,
         )
     }
 }
@@ -1202,6 +1276,7 @@ private fun DrawScope.drawWordReveal(
     liftStrength: Float,
     alignFraction: Float,
     fontSizePx: Float,
+    alignWidths: List<Float>? = null,
 ) {
     if (lines.isEmpty() || size.width <= 0f) return
     val effectScale = (fontSizePx / 72f).coerceAtLeast(0f)
@@ -1213,7 +1288,8 @@ private fun DrawScope.drawWordReveal(
 
     for (line in lines) {
         val lineWidth = (line.right - line.left).coerceAtLeast(1f)
-        val alignOffset = ((canvasWidth - lineWidth) / 2f - line.left) * alignFraction
+        val targetWidth = alignWidths?.getOrNull(line.lineIndex)?.takeIf { it > 0f } ?: lineWidth
+        val alignOffset = ((canvasWidth - targetWidth) / 2f - line.left) * alignFraction
         val distance = line.distanceAt(positionMs)
         val fade = lyricFadeBounds(line.left, line.right, distance, fadeWidthPx)
 
@@ -1376,9 +1452,118 @@ private fun lyricPulseIntensity(durationMs: Long): Float {
     return durationRatio * durationRatio * (3f - 2f * durationRatio)
 }
 
+private const val MaxParallelRomanGap = 40
+
+/**
+ * 并行音译时，原文按音译的词位置重新排布：每一行分组取自音译自身的换行位置，
+ * 行内用空格把每个词推到对应音译词的起点，词之间因此会出现空白。
+ * [pads] 记录每个词之后插入的字符数（空格或换行），逐字画布据此还原字符到词的映射。
+ */
+private class ParallelRomanLine(
+    val text: String,
+    val pads: IntArray,
+    val lineWidths: List<Float>,
+    val layout: TextLayoutResult,
+)
+
+private fun wordCharStarts(source: String, words: List<LyricWord>): IntArray? {
+    if (words.isEmpty()) return null
+    val starts = IntArray(words.size)
+    var cursor = 0
+    words.forEachIndexed { index, word ->
+        if (word.text.isEmpty()) return null
+        starts[index] = cursor
+        cursor += word.text.length + if (word.hasTrailingSpace) 1 else 0
+        if (cursor > source.length + 1) return null
+    }
+    if (abs(cursor - source.length) > 1) return null
+    return starts
+}
+
+private fun spaceAdvance(measurer: TextMeasurer, style: TextStyle): Float {
+    val solo = measurer.measure("a", style, constraints = Constraints()).size.width
+    val padded = measurer.measure(" a", style, constraints = Constraints()).size.width
+    return (padded - solo).toFloat()
+}
+
+private fun buildParallelRomanLine(
+    measurer: TextMeasurer,
+    text: String,
+    words: List<LyricWord>,
+    roman: String,
+    romanWords: List<LyricWord>,
+    mainStyle: TextStyle,
+    romanStyle: TextStyle,
+    widthPx: Int,
+): ParallelRomanLine? {
+    if (text.isBlank() || roman.isBlank() || widthPx <= 0) return null
+    val starts = wordCharStarts(text, words) ?: return null
+    val romanStarts = wordCharStarts(roman, romanWords) ?: return null
+    val romanLayout = measurer.measure(roman, romanStyle, constraints = Constraints(maxWidth = widthPx))
+    if (romanLayout.lineCount == 0) return null
+    val flat = measurer.measure(text, mainStyle, constraints = Constraints())
+    if (flat.lineCount != 1) return null
+    val spaceWidth = spaceAdvance(measurer, mainStyle)
+    if (spaceWidth < 0.5f) return null
+
+    val count = words.size
+    val groupOf = IntArray(count)
+    val targets = FloatArray(count)
+    val naturals = FloatArray(count)
+    for (index in 0 until count) {
+        val at = romanStarts[index]
+        val layoutLine = romanLayout.getLineForOffset(at)
+        if (index > 0 && layoutLine < groupOf[index - 1]) return null
+        groupOf[index] = layoutLine
+        targets[index] = romanLayout.getHorizontalPosition(at, true) -
+            romanLayout.getLineLeft(layoutLine)
+        naturals[index] = flat.getHorizontalPosition(starts[index], true)
+    }
+
+    val pads = IntArray(count)
+    var groupStart = 0
+    var baseX = naturals[0]
+    var shift = 0f
+    for (index in 0 until count) {
+        if (index > 0 && groupOf[index] != groupOf[index - 1]) {
+            pads[index - 1] = 1
+            groupStart = index
+            baseX = naturals[index]
+            shift = 0f
+            continue
+        }
+        if (index == groupStart) continue
+        val need = targets[index] - (naturals[index] - baseX) - shift
+        val spaces = (need / spaceWidth).roundToInt().coerceIn(0, MaxParallelRomanGap)
+        pads[index - 1] = spaces
+        shift += spaces * spaceWidth
+    }
+
+    val builder = StringBuilder(text.length + count * 4)
+    for (index in 0 until count) {
+        builder.append(words[index].text)
+        if (words[index].hasTrailingSpace) builder.append(' ')
+        if (index < count - 1) {
+            if (pads[index] == 1 && groupOf[index] != groupOf[index + 1]) {
+                builder.append('\n')
+            } else {
+                repeat(pads[index]) { builder.append(' ') }
+            }
+        }
+    }
+    val aligned = builder.toString()
+    val alignedLayout = measurer.measure(aligned, mainStyle, constraints = Constraints(maxWidth = widthPx))
+    if (alignedLayout.lineCount != romanLayout.lineCount) return null
+    val widths = (0 until romanLayout.lineCount).map {
+        romanLayout.getLineRight(it) - romanLayout.getLineLeft(it)
+    }
+    return ParallelRomanLine(aligned, pads, widths, alignedLayout)
+}
+
 private fun Modifier.animatedTextAlignment(
     layout: TextLayoutResult?,
     progress: androidx.compose.runtime.State<Float>,
+    widths: List<Float>? = null,
 ): Modifier = drawWithContent {
     if (layout == null || layout.lineCount == 0) {
         drawContent()
@@ -1386,7 +1571,7 @@ private fun Modifier.animatedTextAlignment(
         repeat(layout.lineCount) { lineIndex ->
             val lineLeft = layout.getLineLeft(lineIndex)
             val lineRight = layout.getLineRight(lineIndex)
-            val lineWidth = lineRight - lineLeft
+            val lineWidth = widths?.getOrNull(lineIndex) ?: (lineRight - lineLeft)
             val offset = ((size.width - lineWidth) / 2f - lineLeft) * progress.value
             withTransform({ translate(left = offset) }) {
                 clipRect(
