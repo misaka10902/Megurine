@@ -2118,7 +2118,7 @@ fun HyperApp() {
                     query = q,
                     active = searchExpanded,
                     onPlaySongs = { list, index ->
-                        playList(list, index)
+                        playList(list, index, preferFirstSource = true)
                         searchExpanded = false
                     },
                     onMore = { song -> openMore(song, null, "删除歌曲") },

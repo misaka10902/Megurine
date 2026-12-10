@@ -454,6 +454,18 @@ private object NeteaseApi {
             parseAlbums(raw)
         }
 
+    suspend fun searchSongs(keyword: String, limit: Int = 50): List<Song> =
+        withContext(Dispatchers.IO) {
+            val kw = keyword.trim()
+            if (kw.isBlank()) return@withContext emptyList()
+            val raw = officialSearchRaw(1, kw, 0, limit) ?: return@withContext emptyList()
+            runCatching {
+                val songs = JSONObject(raw).optJSONObject("result")?.optJSONArray("songs")
+                    ?: return@runCatching emptyList()
+                parseSongArray(songs)
+            }.getOrDefault(emptyList())
+        }
+
     private fun parseAlbums(raw: String): List<StreamApi.SearchAlbum> = runCatching {
         val result = JSONObject(raw).optJSONObject("result") ?: return@runCatching emptyList()
         val arr = result.optJSONArray("albums") ?: return@runCatching emptyList()
@@ -466,6 +478,7 @@ private object NeteaseApi {
                 name = name,
                 artist = albumArtistText(a),
                 cover = CoverUrls.secure(a.optString("picUrl").orEmpty()),
+                size = a.optInt("size", 0),
             )
         }
     }.getOrDefault(emptyList())
@@ -1106,7 +1119,10 @@ private object NeteaseApi {
             }
         }
         val al = s.optJSONObject("al") ?: s.optJSONObject("album")
-        val cover = CoverUrls.secure(al?.optString("picUrl").orEmpty())
+        val cover = CoverUrls.secure(al?.optString("picUrl").orEmpty()).ifBlank {
+            val picId = al?.optLong("picId", 0L) ?: 0L
+            if (picId > 0L) StreamApi.picUrl(picId.toString(), CoverSize.SMALL.request) else ""
+        }
         return Song(
             id = id,
             name = s.optString("name").ifBlank { "未知歌曲" },
@@ -1597,6 +1613,7 @@ object StreamApi {
         val name: String,
         val artist: String,
         val cover: String,
+        val size: Int = 0,
     )
 
     data class SearchPlaylist(
@@ -1916,6 +1933,9 @@ object StreamApi {
 
     suspend fun searchAlbums(keyword: String, limit: Int = 20): List<SearchAlbum> =
         NeteaseApi.searchAlbums(keyword, limit)
+
+    suspend fun searchNeteaseSongs(keyword: String, limit: Int = 50): List<Song> =
+        NeteaseApi.searchSongs(keyword, limit)
 
     suspend fun searchPlaylists(
         keyword: String,

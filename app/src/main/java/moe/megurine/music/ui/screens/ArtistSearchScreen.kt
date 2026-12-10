@@ -121,21 +121,36 @@ fun ColumnScope.ArtistSearchScreen(
         pendingKeyword = kw
         loading = true
         try {
-            val combined = if (artist.isBlank()) kw else "$artist $kw"
             val songJob = scope.async {
-                runCatching { StreamApi.searchSongs(combined, 30, 1) }.getOrDefault(emptyList())
+                val first = runCatching { StreamApi.searchNeteaseSongs(kw, 50) }
+                    .getOrDefault(emptyList())
+                val hit = first.filter { it.byArtist(artist) }
+                if (hit.isNotEmpty() || artist.isBlank()) {
+                    hit
+                } else {
+                    runCatching { StreamApi.searchNeteaseSongs("$artist $kw", 50) }
+                        .getOrDefault(emptyList())
+                        .filter { it.byArtist(artist) }
+                }
             }
             val albumJob = scope.async {
-                runCatching { StreamApi.searchAlbums(combined, 30) }.getOrDefault(emptyList())
+                val first = runCatching { StreamApi.searchAlbums(kw, 30) }
+                    .getOrDefault(emptyList())
+                val hit = first.filter { matchesArtist(it.artist, artist) }
+                if (hit.isNotEmpty() || artist.isBlank()) {
+                    hit
+                } else {
+                    runCatching { StreamApi.searchAlbums("$artist $kw", 30) }
+                        .getOrDefault(emptyList())
+                        .filter { matchesArtist(it.artist, artist) }
+                }
             }
-            val rawSongs = songJob.await()
+            val matchedSongs = songJob.await()
             if (my != searchSeq.get()) return
-            val rawAlbums = albumJob.await()
+            val matchedAlbums = albumJob.await()
             if (my != searchSeq.get()) return
-            val matchedSongs = rawSongs.filter { it.byArtist(artist) }
-            val matchedAlbums = rawAlbums.filter { matchesArtist(it.artist, artist) }
-            songs = matchedSongs.ifEmpty { rawSongs }
-            albums = matchedAlbums.ifEmpty { rawAlbums }
+            songs = matchedSongs
+            albums = matchedAlbums
             searchedKeyword = kw
         } finally {
             if (my == searchSeq.get()) {
@@ -295,6 +310,7 @@ fun ColumnScope.ArtistSearchScreen(
                                             items(albums, key = { it.id }) { album ->
                                                 AlbumResultRow(
                                                     album = album,
+                                                    showTrackCount = true,
                                                     onClick = {
                                                         onOpenAlbum(album.name, album.artist, album.id)
                                                     },
