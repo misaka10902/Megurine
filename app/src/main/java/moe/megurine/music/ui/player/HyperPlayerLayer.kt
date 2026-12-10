@@ -212,7 +212,7 @@ fun HyperPlayerLayer(
                             }
                         }
                         .graphicsLayer {
-                            alpha = easeInCubic(sheet.progress / PlayerSheetSpec.HandoffEnd)
+                            alpha = easeOutCubic(sheet.progress / PlayerSheetSpec.HandoffEnd)
                         }
                         .then(
                             if (contentBackdrop != null) {

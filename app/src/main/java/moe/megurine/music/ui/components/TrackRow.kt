@@ -104,6 +104,7 @@ fun TrackRow(
     showMoreButton: Boolean = true,
 
     showTrackDuration: Boolean = true,
+    dragHandle: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
 
@@ -205,7 +206,7 @@ fun TrackRow(
             }
         }
 
-        if (showDuration || selectionMode || showMoreButton) {
+        if (showDuration || selectionMode || showMoreButton || dragHandle != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showDuration) {
                     Text(
@@ -251,6 +252,8 @@ fun TrackRow(
                         )
                     }
                 }
+
+                dragHandle?.invoke()
             }
         }
     }

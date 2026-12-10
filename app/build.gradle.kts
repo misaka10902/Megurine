@@ -143,5 +143,7 @@ dependencies {
 
     implementation(libs.okhttp3)
 
+    implementation(libs.reorderable)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

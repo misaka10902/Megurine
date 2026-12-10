@@ -417,13 +417,13 @@ internal fun PlayerCoverLayer(
                     val p = sheet.progress.coerceIn(0f, 1f)
                     val fadeWeight = pageFadeWeight().coerceIn(0f, 1f)
                     if (fadeWeight > 0f) {
-                        alpha *= lerpF(1f, easeInCubic((p - 0.1f) / 0.5f), fadeWeight)
+                        alpha *= lerpF(1f, easeOutCubic((p - 0.1f) / 0.5f), fadeWeight)
                     }
                     if (flyable) {
                         val yield = pageDriftWeight().coerceIn(0f, 1f)
                         translationY = -sheet.contentDriftY(p) * (1f - yield)
                     } else {
-                        alpha *= easeInCubic((p - 0.1f) / 0.5f)
+                        alpha *= easeOutCubic((p - 0.1f) / 0.5f)
                     }
                 }
 
@@ -486,7 +486,7 @@ internal fun PlayerLyricLayer(
             .fillMaxSize()
             .graphicsLayer {
                 val p = state.sheet.progress.coerceIn(0f, 1f)
-                alpha = easeInCubic((p - 0.1f) / 0.5f)
+                alpha = easeOutCubic((p - 0.1f) / 0.5f)
             },
     ) {
         if (hasLyrics) {

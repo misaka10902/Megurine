@@ -2110,7 +2110,7 @@ private fun PlayerTitle(
                 val e = revealHeader.coerceIn(0f, 1f)
 
                 val p = sheet?.progress?.coerceIn(0f, 1f) ?: 1f
-                val contentAlpha = if (sheet != null) easeInCubic((p - 0.1f) / 0.5f) else 1f
+                val contentAlpha = if (sheet != null) easeOutCubic((p - 0.1f) / 0.5f) else 1f
                 alpha = e * contentAlpha
                 val drift = if (sheet != null) sheet.contentDriftY(p) else 0f
                 translationY = (1f - e) * -14.dp.toPx() + drift
