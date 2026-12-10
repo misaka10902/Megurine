@@ -846,6 +846,41 @@ private object NeteaseApi {
         }
     }
 
+    suspend fun albumCoverByWeapi(albumName: String): String? = withContext(Dispatchers.IO) {
+        val name = foldNumerals(SongMatch.normalize(albumName))
+        if (name.isEmpty()) return@withContext null
+        val id = weapiAlbumId(albumName, name)
+            ?: resolveAlbumId(albumName)
+            ?: return@withContext null
+        val root = weapiPost("/weapi/v1/album/$id", JSONObject(), timeoutMs = 18_000)
+            ?: apiGet("/api/v1/album/$id", timeoutMs = 18_000)
+            ?: return@withContext null
+        val album = root.optJSONObject("album") ?: return@withContext null
+        CoverUrls.secure(album.optString("picUrl").orEmpty()).takeIf { it.isNotBlank() }
+    }
+
+    private fun weapiAlbumId(albumName: String, normalized: String): String? {
+        val root = weapiPost(
+            "/weapi/cloudsearch/get/web",
+            JSONObject()
+                .put("s", albumName.trim())
+                .put("type", 10)
+                .put("limit", 30)
+                .put("offset", 0)
+                .put("total", true)
+                .put("csrf_token", ""),
+            timeoutMs = 15_000,
+        ) ?: return null
+        val arr = root.optJSONObject("result")?.optJSONArray("albums") ?: return null
+        for (i in 0 until arr.length()) {
+            val a = arr.optJSONObject(i) ?: continue
+            val candidateId = a.optString("id").ifBlank { continue }
+            if (foldNumerals(SongMatch.normalize(a.optString("name"))) != normalized) continue
+            return candidateId
+        }
+        return null
+    }
+
     suspend fun songDetail(songId: String): Song? = withContext(Dispatchers.IO) {
         if (songId.isBlank()) return@withContext null
         val single = JSONArray().put(JSONObject().put("id", songId))
@@ -2086,6 +2121,9 @@ object StreamApi {
         NeteaseApi.resolveAlbumId(albumName, artistName)
 
     suspend fun albumInfo(albumId: String): AlbumInfo? = NeteaseApi.albumInfo(albumId)
+
+    suspend fun albumCoverByWeapi(albumName: String): String? =
+        NeteaseApi.albumCoverByWeapi(albumName)
 
     suspend fun songDetail(songId: String): Song? = NeteaseApi.songDetail(songId)
 

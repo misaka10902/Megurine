@@ -231,10 +231,18 @@ fun HyperPlayerPageContent(
     val track = state.track
     val settings by MusicLibrary.settings.collectAsState()
 
-    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        .coerceAtLeast(26.dp)
-    val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        .coerceAtLeast(16.dp)
+    val rawStatusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val rawNavBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 沉浸模式隐藏系统栏后，对应的 inset 会立刻变成 0；冻结最后一次可见值，
+    // 避免控件淡出动画播放期间整页重新测量。
+    var stableStatusBarPadding by remember { mutableStateOf(rawStatusBarPadding) }
+    var stableNavBarPadding by remember { mutableStateOf(rawNavBarPadding) }
+    SideEffect {
+        if (rawStatusBarPadding > 0.dp) stableStatusBarPadding = rawStatusBarPadding
+        if (rawNavBarPadding > 0.dp) stableNavBarPadding = rawNavBarPadding
+    }
+    val statusBarPadding = stableStatusBarPadding.coerceAtLeast(26.dp)
+    val navBarPadding = stableNavBarPadding.coerceAtLeast(16.dp)
     val contentTopPadding = statusBarPadding + 26.dp
 
     val flowMode = settings.playerBackground == "flow"
@@ -392,32 +400,33 @@ fun HyperPlayerPageContent(
 
         val systemView = LocalView.current
         val hideStatusBar = state.immersiveMode
-        DisposableEffect(isLandscape, hideStatusBar) {
-            val window = (systemView.context as? Activity)?.window
-            val controller = window?.let { WindowCompat.getInsetsController(it, systemView) }
-            val hidden = if (hideStatusBar) {
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars()
-            } else {
-                WindowInsetsCompat.Type.navigationBars()
-            }
-            val hideSystemBars = isLandscape || hideStatusBar
-            if (hideSystemBars) {
-                controller?.hide(hidden)
-                controller?.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
+        DisposableEffect(systemView) {
+            onDispose {
+                val window = (systemView.context as? Activity)?.window
+                val controller = window?.let { WindowCompat.getInsetsController(it, systemView) }
                 controller?.show(
                     WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars(),
                 )
             }
-            onDispose {
+        }
+        DisposableEffect(isLandscape, hideStatusBar) {
+            val window = (systemView.context as? Activity)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, systemView) }
+            val hidden = WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars()
+            val hideSystemBars = isLandscape || hideStatusBar
+            // 系统栏的显隐会触发一次窗口级 inset 重排。等控件动画结束再切换，
+            // 否则重排正好落在淡出/收缩的那几帧上，造成掉帧。
+            val job = scope.launch {
+                delay(ChromeFadeMs.toLong() + 80L)
                 if (hideSystemBars) {
-                    controller?.show(
-                        WindowInsetsCompat.Type.navigationBars() or
-                            WindowInsetsCompat.Type.statusBars(),
-                    )
+                    controller?.hide(hidden)
+                    controller?.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else {
+                    controller?.show(hidden)
                 }
             }
+            onDispose { job.cancel() }
         }
 
         val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
