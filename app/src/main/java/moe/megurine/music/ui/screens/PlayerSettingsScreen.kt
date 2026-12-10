@@ -429,6 +429,14 @@ fun PlayInterfaceSettingsScreen(
                             MusicLibrary.setPredictiveBack(it)
                         },
                     )
+                    SwitchPreference(
+                        title = "播放时保持屏幕常亮",
+                        checked = settings.keepScreenOn,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setKeepScreenOn(it)
+                        },
+                    )
                 }
                 SettingsSection(title = "媒体控制器") {
                     SwitchPreference(

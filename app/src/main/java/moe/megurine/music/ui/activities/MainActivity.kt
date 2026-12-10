@@ -429,6 +429,23 @@ fun HyperApp() {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
+    val screenView = LocalView.current
+    val keepScreenOn = MusicLibrary.settings.collectAsState().value.keepScreenOn &&
+        PlaybackController.state.collectAsState().value.isPlaying
+    DisposableEffect(screenView, keepScreenOn) {
+        val window = (screenView.context as? Activity)?.window
+        window?.let {
+            if (keepScreenOn) {
+                it.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 2)) }
 
     val windowSize = rememberWindowSizeDp()

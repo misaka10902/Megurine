@@ -1576,6 +1576,7 @@ private fun LazyListScope.songRows(
             ) { index, song ->
                 TrackRow(
                     song = song,
+                    highlightCurrentSong = true,
                     onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
                     onMore = { onMore(song) },
                     selectionMode = multiSelect,
@@ -1590,6 +1591,7 @@ private fun LazyListScope.songRows(
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             TrackRow(
                 song = song,
+                highlightCurrentSong = true,
                 modifier = Modifier
                     .animateItem(
 
@@ -1793,6 +1795,7 @@ fun AlbumScreen(
                         song = song,
                         onClick = { onPlay(songs, index) },
                         onMore = { onMore(song) },
+                        highlightCurrentSong = true,
                         showCover = false,
                         showAlbum = false,
                         showSourceTag = false,
