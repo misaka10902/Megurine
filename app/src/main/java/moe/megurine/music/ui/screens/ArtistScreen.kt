@@ -104,6 +104,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -122,6 +123,7 @@ fun ArtistScreen(
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onOpenAlbum: (String, String) -> Unit,
+    onSearch: () -> Unit,
 ) {
     val columns = songColumns()
     val albumColumns = artistAlbumColumns()
@@ -311,6 +313,7 @@ fun ArtistScreen(
                     scope.launch { pagerState.animateScrollToPage(index) }
                 },
                 onBack = onBack,
+                onSearch = onSearch,
                 backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
                 bandStrength = bandStrength,
@@ -487,6 +490,7 @@ private fun ArtistTopBar(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     onBack: () -> Unit,
+    onSearch: () -> Unit,
     backdrop: LayerBackdrop,
     scrollBehavior: ScrollBehavior,
     bandStrength: () -> Float,
@@ -543,6 +547,49 @@ private fun ArtistTopBar(
                         TopBarIcon(
                             symbol = MiuixIcons.Symbol.ChevronBackward,
                             contentDescription = "返回",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            },
+            actions = {
+                val searchAlpha by animateFloatAsState(
+                    targetValue = if (scrolled) 1f else 0f,
+                    animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+                    label = "artistSearchGlass",
+                )
+                Box(modifier = Modifier.size(GlassTopAppBarDefaults.ButtonSize)) {
+                    if (searchAlpha > 0.002f) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer { alpha = searchAlpha },
+                        ) {
+                            GlassIconButton(
+                                onClick = onSearch,
+                                inheritTopBarMaterial = false,
+                                backdrop = backdrop,
+                                material = GlassMaterials.puredThinGlass(isAppDarkTheme()),
+                                size = GlassTopAppBarDefaults.ButtonSize,
+                                shadow = GlassShadows.Regular,
+                                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                            ) {}
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onSearch,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TopBarIcon(
+                            symbol = MiuixIcons.Symbol.Search,
+                            contentDescription = "搜索",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }

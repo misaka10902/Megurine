@@ -197,6 +197,7 @@ import moe.megurine.music.ui.screens.AlbumScreen
 import moe.megurine.music.ui.screens.AboutAppScreen
 import moe.megurine.music.ui.screens.CheckUpdateScreen
 import moe.megurine.music.ui.screens.ArtistScreen
+import moe.megurine.music.ui.screens.ArtistSearchScreen
 import moe.megurine.music.ui.screens.DataSettingsScreen
 import moe.megurine.music.ui.screens.ScanMusicScreen
 import moe.megurine.music.ui.screens.DetailPage
@@ -510,6 +511,7 @@ fun HyperApp() {
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(SearchMode.Online) }
+    var searchArtistName by remember { mutableStateOf("") }
 
     val searchScrollStrength = remember { mutableStateOf(0f) }
 
@@ -1790,6 +1792,12 @@ fun HyperApp() {
                         onOpenAlbum = { album, id ->
                             pushRoute(MusicRoute.Album(album, current.name, id))
                         },
+                        onSearch = {
+                            searchQuery = ""
+                            searchArtistName = current.name
+                            searchMode = SearchMode.Artist
+                            searchExpanded = true
+                        },
                     )
                 }
             }
@@ -2074,10 +2082,10 @@ fun HyperApp() {
             backdrop = searchPageBackdrop,
             progressState = searchOverlayProgress,
             scrollStrength = { searchScrollStrength.value },
-            label = if (searchMode == SearchMode.Library) {
-                "搜索本地和云端歌曲..."
-            } else {
-                "搜索歌曲、歌手、专辑和歌单..."
+            label = when (searchMode) {
+                SearchMode.Library -> "搜索本地和云端歌曲..."
+                SearchMode.Artist -> "搜索歌曲和专辑..."
+                else -> "搜索歌曲、歌手、专辑和歌单..."
             },
             query = searchQuery,
             onQueryChange = { searchQuery = it },
@@ -2104,7 +2112,24 @@ fun HyperApp() {
                     bottomAlpha = 0.12f,
                 ),
         ) { q ->
-            if (searchMode == SearchMode.Library) {
+            if (searchMode == SearchMode.Artist) {
+                ArtistSearchScreen(
+                    artistName = searchArtistName,
+                    query = q,
+                    active = searchExpanded,
+                    onPlaySongs = { list, index ->
+                        playList(list, index)
+                        searchExpanded = false
+                    },
+                    onMore = { song -> openMore(song, null, "删除歌曲") },
+                    onOpenAlbum = { name, artist, id ->
+                        searchExpanded = false
+                        playerState.collapse()
+                        pushRoute(MusicRoute.Album(name, artist, id))
+                    },
+                    onScrollStrengthChange = { searchScrollStrength.value = it },
+                )
+            } else if (searchMode == SearchMode.Library) {
                 LibrarySearchScreen(
                     query = q,
                     active = searchExpanded,
@@ -3087,7 +3112,7 @@ private fun QualitySheet(
     }
 }
 
-private enum class SearchMode { Online, Library }
+private enum class SearchMode { Online, Library, Artist }
 
 private data class SourceRematchRequest(
     val songs: List<Song>,
