@@ -322,15 +322,15 @@ fun ExploreScreen(
             it.screenWidthDp > it.screenHeightDp
         }
         val rankingColumns = if (!landscape) {
-            2
+            1
         } else {
             responsiveColumnCount(
                 availableWidth = (maxWidth - cardStart - cardEnd).coerceAtLeast(0.dp),
                 horizontalPadding = 0.dp,
                 minimumCellWidth = 140.dp,
                 spacing = 12.dp,
-                minimumColumns = 3,
-                maximumColumns = 6,
+                minimumColumns = 1,
+                maximumColumns = 3,
             )
         }
         val rankingRows = remember(rankingBoards, rankingColumns) {
@@ -605,7 +605,7 @@ private fun PlaylistBoardRow(
         items(boards, key = { it.id }) { item ->
             PlaylistCard(
                 item = item,
-                titleSize = 12.sp,
+                titleSize = 14.sp,
                 titleWeight = FontWeight.SemiBold,
                 titleLines = 2,
                 modifier = Modifier
