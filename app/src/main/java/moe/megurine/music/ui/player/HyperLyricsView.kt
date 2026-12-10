@@ -758,16 +758,19 @@ private fun LyricRow(
         if (!hasRomanAbove) {
             null
         } else {
-            buildParallelRomanLine(
-                measurer = measurer,
-                text = line.text,
-                words = line.words,
-                roman = romanAbove,
-                romanWords = line.romanWords,
-                mainStyle = mainStyle,
-                romanStyle = romanStyle,
-                widthPx = rowWidthPx,
-            )
+            // 对齐只是排版修饰，任何几何假设不成立都回落到原文排版，不能把播放页带崩。
+            runCatching {
+                buildParallelRomanLine(
+                    measurer = measurer,
+                    text = line.text,
+                    words = line.words,
+                    roman = romanAbove,
+                    romanWords = line.romanWords,
+                    mainStyle = mainStyle,
+                    romanStyle = romanStyle,
+                    widthPx = rowWidthPx,
+                )
+            }.getOrNull()
         }
     }
     val mainText = parallelLine?.text ?: line.text
@@ -1499,6 +1502,9 @@ private fun buildParallelRomanLine(
     if (text.isBlank() || roman.isBlank() || widthPx <= 0) return null
     val starts = wordCharStarts(text, words) ?: return null
     val romanStarts = wordCharStarts(roman, romanWords) ?: return null
+    // 音译词表可能比原文词表短（切词口径不一致），逐词推位时下标就会越界。
+    // 词数不一致即放弃对齐，回落到原文的原始排版。
+    if (romanStarts.size != starts.size) return null
     val romanLayout = measurer.measure(roman, romanStyle, constraints = Constraints(maxWidth = widthPx))
     if (romanLayout.lineCount == 0) return null
     val flat = measurer.measure(text, mainStyle, constraints = Constraints())
