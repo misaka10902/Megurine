@@ -134,8 +134,6 @@ import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
-import moe.megurine.music.ui.components.ImmediateDragGestureDetector
-import moe.megurine.music.ui.components.SongDragHandle
 import moe.megurine.music.ui.components.rememberSongReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
 import sh.calvin.reorderable.ReorderableItem
@@ -1590,11 +1588,10 @@ private fun LazyListScope.songRows(
         }
     } else {
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            val row: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { rowModifier, handle ->
+            val row: @Composable (Modifier) -> Unit = { rowModifier ->
                 TrackRow(
                     song = song,
                     modifier = rowModifier,
-                    dragHandle = handle,
                     highlightCurrentSong = true,
                     onClick = { if (multiSelect) onToggleSelect(song) else onPlayAt(index) },
                     onMore = { onMore(song) },
@@ -1606,21 +1603,11 @@ private fun LazyListScope.songRows(
                 )
             }
             if (reorderState != null) {
-                ReorderableItem(state = reorderState, key = song.id) { isDragging ->
-                    row(
-                        Modifier,
-                        {
-                            SongDragHandle(
-                                isDragging = isDragging,
-                                modifier = Modifier.draggableHandle(
-                                    dragGestureDetector = ImmediateDragGestureDetector,
-                                ),
-                            )
-                        },
-                    )
+                ReorderableItem(state = reorderState, key = song.id) {
+                    row(Modifier.longPressDraggableHandle(enabled = multiSelect))
                 }
             } else {
-                row(Modifier, null)
+                row(Modifier)
             }
         }
     }
@@ -1880,21 +1867,6 @@ private fun AlbumHeroHeader(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color.Black.copy(alpha = 0.14f),
-                            0.36f to Color.Black.copy(alpha = 0.06f),
-                            0.60f to Color.Black.copy(alpha = 0.22f),
-                            0.82f to Color.Black.copy(alpha = 0.32f),
-                            1.00f to Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
