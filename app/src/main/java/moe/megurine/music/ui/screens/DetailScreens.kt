@@ -1656,7 +1656,6 @@ fun AlbumScreen(
     var publishDate by remember { mutableStateOf("") }
     var albumWiki by remember { mutableStateOf("") }
     var showWiki by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
 
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
@@ -1732,12 +1731,10 @@ fun AlbumScreen(
                     summary = "${songs.size} 首歌曲" + if (publishDate.isNotBlank()) " · $publishDate" else "",
                     hasWiki = albumWiki.isNotBlank(),
                     onWiki = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         showWiki = true
                     },
                     onPlayAll = {
                         if (songs.isEmpty()) return@AlbumHeroHeader
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         onPlay(songs, 0)
                     },
                 )
@@ -1853,7 +1850,7 @@ private fun AlbumHeroHeader(
     onPlayAll: () -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp
-    val heroHeight = (screenHeight * 0.5f).coerceIn(340f, 560f).dp
+    val heroHeight = (screenHeight * 0.56f).coerceIn(340f, 620f).dp
     Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
         Box(
             modifier = Modifier
