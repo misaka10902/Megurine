@@ -12,8 +12,8 @@ android {
         applicationId = "moe.megurine.music"
         minSdk = 33
         targetSdk = 37
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 49
-        versionName = (findProperty("appVersionName") as String?) ?: "2.0.4"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 50
+        versionName = (findProperty("appVersionName") as String?) ?: "2.1.0"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -25,7 +25,6 @@ android {
 
     signingConfigs {
         create("release") {
-
             val keyFile = rootProject.file("signing/megurine-release.jks")
             if (!keyFile.exists()) {
                 throw GradleException("缺少签名密钥：${keyFile.absolutePath}")
@@ -102,7 +101,6 @@ composeCompiler {
 }
 
 dependencies {
-
     implementation(platform(libs.androidx.compose.bom))
 
     implementation(libs.androidx.activity.compose)
