@@ -10,9 +10,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -130,7 +128,6 @@ import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.edgeFadeMask
-import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.screens.LyricsSettingsRows

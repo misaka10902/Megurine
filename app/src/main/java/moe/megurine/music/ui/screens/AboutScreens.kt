@@ -246,6 +246,13 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                             },
                         )
                         ArrowPreference(
+                            title = "LISTEN.moe",
+                            summary = "电台模式服务提供",
+                            onClick = {
+                                openUrl(context, "https://listen.moe/")
+                            },
+                        )
+                        ArrowPreference(
                             title = "Melox",
                             summary = "部分 UI/UX 方案参考",
                             onClick = {
@@ -254,16 +261,16 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                         )
                         ArrowPreference(
                             title = "LyricProvider",
-                            summary = "歌词优化服务提供",
+                            summary = "歌词优化获取方案参考",
                             onClick = {
                                 openUrl(context, "https://github.com/tomakino/LyricProvider")
                             },
                         )
                         ArrowPreference(
-                            title = "LISTEN.moe",
-                            summary = "电台模式服务提供",
+                            title = "Sonance",
+                            summary = "高级音效算法提供",
                             onClick = {
-                                openUrl(context, "https://listen.moe/")
+                                openUrl(context, "https://github.com/gxslcl/Sonance")
                             },
                         )
                     }
