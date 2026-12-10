@@ -631,7 +631,7 @@ internal fun DetailPage(
                                 bottom = secondaryBottomInset(),
                             ),
                         ) {
-                            item(key = "detail-header") {
+                            item {
                                 Box(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }) {
                                     header()
                                 }
@@ -779,16 +779,11 @@ fun PlaylistDetailScreen(
 
     val listState = rememberLazyListState()
     val reorderState = rememberSongReorderState(listState) { from, to ->
-        val fromSong = songs.getOrNull(from.index - DetailLeadingItemCount)
-        val toSong = songs.getOrNull(to.index - DetailLeadingItemCount)
-        if (fromSong != null && toSong != null) {
-            MusicLibrary.reorderPlaylistSongs(
-                playlistId,
-                fromSong.id,
-                toSong.id,
-                persist = false,
-            )
-        }
+        MusicLibrary.reorderPlaylistSongs(
+            playlistId,
+            from.index - DetailLeadingItemCount,
+            to.index - DetailLeadingItemCount,
+        )
     }
 
     var confirmRemoveCover by remember { mutableStateOf(false) }
@@ -940,7 +935,6 @@ fun PlaylistDetailScreen(
                     selectedIds = selectedIds + song.id
                 },
                 reorderState = if (columns == 1) reorderState else null,
-                onReorderSettled = { MusicLibrary.flushPlaylists() },
             )
         }
     }
@@ -1421,15 +1415,10 @@ fun FavoritesScreen(
 
     val listState = rememberLazyListState()
     val reorderState = rememberSongReorderState(listState) { from, to ->
-        val fromSong = songs.getOrNull(from.index - DetailLeadingItemCount)
-        val toSong = songs.getOrNull(to.index - DetailLeadingItemCount)
-        if (fromSong != null && toSong != null) {
-            MusicLibrary.reorderFavorites(
-                fromSong.id,
-                toSong.id,
-                persist = false,
-            )
-        }
+        MusicLibrary.reorderFavorites(
+            from.index - DetailLeadingItemCount,
+            to.index - DetailLeadingItemCount,
+        )
     }
 
     DetailPage(
@@ -1538,7 +1527,6 @@ fun FavoritesScreen(
                     selectedIds = selectedIds + song.id
                 },
                 reorderState = if (favoriteColumns == 1) reorderState else null,
-                onReorderSettled = { MusicLibrary.flushFavorites() },
             )
         }
     }
@@ -1572,7 +1560,6 @@ private fun LazyListScope.songRows(
     onLongPress: (Song) -> Unit,
 
     reorderState: ReorderableLazyListState? = null,
-    onReorderSettled: () -> Unit = {},
 
     showLocalBadge: Boolean = true,
 ) {
@@ -1616,29 +1603,8 @@ private fun LazyListScope.songRows(
                 )
             }
             if (reorderState != null) {
-                val dragging = reorderState.isAnyItemDragging
-                ReorderableItem(
-                    state = reorderState,
-                    key = song.id,
-                    animateItemModifier = Modifier.animateItem(
-                        fadeInSpec = null,
-                        placementSpec = if (dragging) {
-                            null
-                        } else {
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            )
-                        },
-                        fadeOutSpec = null,
-                    ),
-                ) {
-                    row(
-                        Modifier.longPressDraggableHandle(
-                            enabled = multiSelect,
-                            onDragStopped = onReorderSettled,
-                        ),
-                    )
+                ReorderableItem(state = reorderState, key = song.id) {
+                    row(Modifier.longPressDraggableHandle(enabled = multiSelect))
                 }
             } else {
                 row(Modifier)
