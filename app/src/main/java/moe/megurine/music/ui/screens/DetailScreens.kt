@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -92,6 +94,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
+import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.HiddenLibrary
 import moe.megurine.music.music.LocalLibrary
@@ -144,7 +147,9 @@ import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.hasAlphabetSections
 import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.utils.sortedForLibraryIndexed
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -1838,6 +1843,7 @@ private fun AlbumWikiSheet(
 
 private const val HeroFeatherStops = 13
 private const val HeroFeatherStart = 0.55f
+private const val HeroTextBrightThreshold = 0.62f
 
 @Composable
 private fun AlbumHeroHeader(
@@ -1851,7 +1857,36 @@ private fun AlbumHeroHeader(
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val heroHeight = (screenHeight * 0.56f).coerceIn(340f, 620f).dp
-    Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+    val density = LocalDensity.current
+    var textBlockHeightPx by remember { mutableIntStateOf(0) }
+    var darkText by remember(cover) { mutableStateOf(false) }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+        val heroWidthPx = constraints.maxWidth
+        val heroHeightPx = constraints.maxHeight
+        val heroEdgePaddingPx = with(density) { 28.dp.toPx() }
+        LaunchedEffect(cover, heroWidthPx, heroHeightPx, textBlockHeightPx) {
+            darkText = if (cover.isNullOrBlank() || textBlockHeightPx <= 0 || heroHeightPx <= 0) {
+                false
+            } else {
+                withContext(Dispatchers.Default) {
+                    runCatching {
+                        heroTextIsBright(
+                            cover = cover,
+                            boxWidth = heroWidthPx,
+                            boxHeight = heroHeightPx,
+                            textTop = heroHeightPx - textBlockHeightPx + heroEdgePaddingPx,
+                            textBottom = heroHeightPx - heroEdgePaddingPx,
+                        )
+                    }.getOrDefault(false)
+                }
+            }
+        }
+        val primaryText = if (darkText) Color.Black.copy(alpha = 0.92f) else Color.White
+        val secondaryText = if (darkText) {
+            Color.Black.copy(alpha = 0.7f)
+        } else {
+            Color.White.copy(alpha = 0.78f)
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1891,13 +1926,14 @@ private fun AlbumHeroHeader(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
+                .onSizeChanged { textBlockHeightPx = it.height }
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = title,
                 modifier = Modifier.offset(x = (-2).dp),
-                color = Color.White,
+                color = primaryText,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
@@ -1906,7 +1942,7 @@ private fun AlbumHeroHeader(
             if (artist.isNotBlank()) {
                 Text(
                     text = artist,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = secondaryText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1915,7 +1951,7 @@ private fun AlbumHeroHeader(
             }
             Text(
                 text = summary,
-                color = Color.White.copy(alpha = 0.78f),
+                color = secondaryText,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1936,14 +1972,14 @@ private fun AlbumHeroHeader(
                 ) {
                     Text(
                         text = "百科",
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = secondaryText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Icon(
                         imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.78f),
+                        tint = secondaryText,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -1951,6 +1987,44 @@ private fun AlbumHeroHeader(
             AlbumPlayAllPill(onClick = onPlayAll, modifier = Modifier.padding(top = 10.dp))
         }
     }
+}
+
+private suspend fun heroTextIsBright(
+    cover: String,
+    boxWidth: Int,
+    boxHeight: Int,
+    textTop: Float,
+    textBottom: Float,
+): Boolean {
+    if (boxWidth <= 0 || boxHeight <= 0 || textBottom <= textTop) return false
+    val image = CoverLoader.load(cover, CoverSize.LARGE.decode, false) ?: return false
+    val bitmap = image.asAndroidBitmap()
+    val bitmapWidth = bitmap.width
+    val bitmapHeight = bitmap.height
+    if (bitmapWidth <= 0 || bitmapHeight <= 0) return false
+    val scale = maxOf(boxWidth.toFloat() / bitmapWidth, boxHeight.toFloat() / bitmapHeight)
+    val offsetX = (boxWidth - bitmapWidth * scale) / 2f
+    val offsetY = (boxHeight - bitmapHeight * scale) / 2f
+    val rows = 9
+    val cols = 7
+    var total = 0f
+    var weight = 0f
+    for (row in 0 until rows) {
+        val y = textTop + (textBottom - textTop) * (row + 0.5f) / rows
+        val feather = 1f - smoothstep(
+            ((y / boxHeight - HeroFeatherStart) / (1f - HeroFeatherStart)).coerceIn(0f, 1f),
+        )
+        if (feather <= 0.05f) continue
+        val py = ((y - offsetY) / scale).toInt().coerceIn(0, bitmapHeight - 1)
+        for (col in 0 until cols) {
+            val x = boxWidth * (0.16f + 0.68f * (col + 0.5f) / cols)
+            val px = ((x - offsetX) / scale).toInt().coerceIn(0, bitmapWidth - 1)
+            total += Color(bitmap.getPixel(px, py)).luminance() * feather
+            weight += feather
+        }
+    }
+    if (weight <= 0f) return false
+    return total / weight > HeroTextBrightThreshold
 }
 
 @Composable
