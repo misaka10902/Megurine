@@ -71,10 +71,7 @@ internal class SuperIslandLyricService : Service() {
                 startForegroundWithType(notification)
                 foregroundStarted = true
             }.isSuccess
-            if (started) {
-                notificationManager.notify(SuperIslandLyricBridge.NOTIFICATION_ID, notification)
-                return
-            }
+            if (started) return
             val _ = runCatching {
                 startForegroundWithType(buildWarmNotification())
                 foregroundStarted = true
