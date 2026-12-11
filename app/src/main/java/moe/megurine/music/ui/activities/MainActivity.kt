@@ -202,6 +202,7 @@ import moe.megurine.music.ui.screens.ArtistSearchScreen
 import moe.megurine.music.ui.screens.DataSettingsScreen
 import moe.megurine.music.ui.screens.ScanMusicScreen
 import moe.megurine.music.ui.screens.DetailPage
+import moe.megurine.music.ui.screens.LabSettingsScreen
 import moe.megurine.music.ui.screens.LibraryScreen
 import moe.megurine.music.ui.screens.LibrarySearchScreen
 import moe.megurine.music.ui.screens.ProfileScreen
@@ -331,6 +332,7 @@ private sealed interface MusicRoute : NavKey {
     data class SourceSettings(override val navId: Long = 0L) : MusicRoute
     data class DownloadSettings(override val navId: Long = 0L) : MusicRoute
     data class DataSettings(override val navId: Long = 0L) : MusicRoute
+    data class LabSettings(override val navId: Long = 0L) : MusicRoute
     data class ScanMusic(override val navId: Long = 0L) : MusicRoute
     data class CloudServerSettings(override val navId: Long = 0L) : MusicRoute
     data class AboutApp(override val navId: Long = 0L) : MusicRoute
@@ -587,6 +589,7 @@ fun HyperApp() {
             is MusicRoute.SourceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)
+            is MusicRoute.LabSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.ScanMusic -> target.copy(navId = ++routeSeq)
             is MusicRoute.CloudServerSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.AboutApp -> target.copy(navId = ++routeSeq)
@@ -1024,31 +1027,18 @@ fun HyperApp() {
             rematchRequest = SourceRematchRequest(songs, index, target, onUnavailableSource)
             return
         }
-        scope.launch {
-            val playable = withContext(Dispatchers.IO) {
-                when {
-                    target.isLocal -> localSongPlayable(target.localUri)
-                    target.isCloud -> WebDavApi.checkPlayable(context, target)
-                    else -> true
-                }
-            }
-            if (playable) {
-                withContext(Dispatchers.IO) {
-                    if (preferFirstSource && target.isAutoSource) {
-                        StreamApi.preferFirstAutoSource(
-                            target.id,
-                            MusicLibrary.settings.value.quality.br,
-                        )
-                    }
-
-                    val _ = StreamApi.warmShareUrl(target)
-                }
-                PlaybackController.playSongs(songs, index)
-                if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            } else {
-                Toast.makeText(context, "无法播放该歌曲", Toast.LENGTH_SHORT).show()
-            }
+        if (preferFirstSource && target.isAutoSource) {
+            StreamApi.preferFirstAutoSource(
+                target.id,
+                MusicLibrary.settings.value.quality.br,
+            )
         }
+        if (target.isLocal && !localSongPlayable(target.localUri)) {
+            Toast.makeText(context, "无法播放该歌曲", Toast.LENGTH_SHORT).show()
+            return
+        }
+        PlaybackController.playSongs(songs, index)
+        if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
     }
 
     val openUris by MainActivity.pendingOpenUris.collectAsState()
@@ -1760,6 +1750,7 @@ fun HyperApp() {
                             onOpenSourceSettings = { navigateFromPlayer(MusicRoute.SourceSettings()) },
                             onOpenDownloadSettings = { navigateFromPlayer(MusicRoute.DownloadSettings()) },
                             onOpenDataSettings = { navigateFromPlayer(MusicRoute.DataSettings()) },
+                            onOpenLabSettings = { navigateFromPlayer(MusicRoute.LabSettings()) },
                             onOpenScanMusic = { navigateFromPlayer(MusicRoute.ScanMusic()) },
                             onOpenCloudServerSettings = { navigateFromPlayer(MusicRoute.CloudServerSettings()) },
                             onOpenAbout = { navigateFromPlayer(MusicRoute.AboutApp()) },
@@ -1952,6 +1943,14 @@ fun HyperApp() {
             entry<MusicRoute.DownloadSettings> {
                 NavPage { pageBackdrop ->
                     DownloadSettingsScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                    )
+                }
+            }
+            entry<MusicRoute.LabSettings> {
+                NavPage { pageBackdrop ->
+                    LabSettingsScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )

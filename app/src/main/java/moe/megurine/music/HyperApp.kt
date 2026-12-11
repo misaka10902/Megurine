@@ -4,6 +4,7 @@ import android.app.Application
 import moe.megurine.music.music.AudioFocusMonitor
 import moe.megurine.music.music.FairMemoryGuard
 import moe.megurine.music.music.HiddenLibrary
+import moe.megurine.music.music.LiveLyricNotifier
 import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicLibrary
@@ -22,6 +23,7 @@ class HyperApp : Application() {
         TrendStore.init(this)
         AudioFocusMonitor.init(this)
         FairMemoryGuard.init(this)
+        LiveLyricNotifier.init(this)
     }
 
     companion object {

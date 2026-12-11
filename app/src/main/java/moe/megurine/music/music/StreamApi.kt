@@ -859,6 +859,28 @@ private object NeteaseApi {
         parseTrackObject(root.optJSONArray("songs")?.optJSONObject(0))
     }
 
+    suspend fun songCovers(ids: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        val valid = ids.filter { it.isNotBlank() }.distinct().take(100)
+        if (valid.isEmpty()) return@withContext emptyMap()
+        val array = JSONArray()
+        valid.forEach { array.put(it) }
+        val root = getJson("$BASE/api/song/detail?ids=" + URLEncoder.encode(array.toString(), "UTF-8"))
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?: return@withContext emptyMap()
+        val songs = root.optJSONArray("songs") ?: return@withContext emptyMap()
+        buildMap {
+            for (i in 0 until songs.length()) {
+                val s = songs.optJSONObject(i) ?: continue
+                val id = s.optString("id").ifBlank {
+                    s.optLong("id", 0L).takeIf { it > 0 }?.toString().orEmpty()
+                }
+                if (id.isBlank()) continue
+                val cover = CoverUrls.secure(s.optJSONObject("album")?.optString("picUrl").orEmpty())
+                if (cover.isNotBlank()) put(id, cover)
+            }
+        }
+    }
+
     private val playlistTracksCache = ConcurrentHashMap<String, StreamApi.OnlinePlaylistInfo>()
     private val playlistFirstCoverCache = ConcurrentHashMap<String, String>()
 
@@ -1968,6 +1990,8 @@ object StreamApi {
         NeteaseApi.albumCoverByWeapi(albumName, artistName)
 
     suspend fun songDetail(songId: String): Song? = NeteaseApi.songDetail(songId)
+
+    suspend fun songCovers(ids: List<String>): Map<String, String> = NeteaseApi.songCovers(ids)
 
     suspend fun playlistTracks(id: String): OnlinePlaylistInfo = NeteaseApi.playlistTracks(id)
 
