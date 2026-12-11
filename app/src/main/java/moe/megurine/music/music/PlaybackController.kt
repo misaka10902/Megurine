@@ -173,7 +173,14 @@ object PlaybackController {
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
             reason: Int,
-        ) = sync()
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK &&
+                oldPosition.positionMs != newPosition.positionMs
+            ) {
+                markExternalSeek(newPosition.positionMs)
+            }
+            sync()
+        }
 
         override fun onVolumeChanged(volume: Float) {
             _state.update { it.copy(volume = volume) }
@@ -350,6 +357,7 @@ object PlaybackController {
     }
 
     private fun markExternalSeek(positionMs: Long) {
+        jumpStrikes = 0
         watchPosMs = positionMs.coerceAtLeast(0L)
         watchAtMs = SystemClock.elapsedRealtime()
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
