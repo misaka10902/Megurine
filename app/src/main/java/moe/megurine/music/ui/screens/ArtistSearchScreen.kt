@@ -149,7 +149,25 @@ fun ColumnScope.ArtistSearchScreen(
             if (my != searchSeq.get()) return
             val matchedAlbums = albumJob.await()
             if (my != searchSeq.get()) return
-            songs = matchedSongs
+            val missingCovers = matchedSongs.filter { it.cover.isBlank() && it.picId.isBlank() }
+            val covers = if (missingCovers.isEmpty()) {
+                emptyMap()
+            } else {
+                runCatching {
+                    StreamApi.songCovers(missingCovers.map { it.id })
+                }.getOrDefault(emptyMap())
+            }
+            val resolvedSongs = if (covers.isEmpty()) {
+                matchedSongs
+            } else {
+                matchedSongs.map { song ->
+                    covers[song.id]?.let { url ->
+                        song.copy(cover = url, picId = url)
+                    } ?: song
+                }
+            }
+            if (my != searchSeq.get()) return
+            songs = resolvedSongs
             albums = matchedAlbums
             searchedKeyword = kw
         } finally {

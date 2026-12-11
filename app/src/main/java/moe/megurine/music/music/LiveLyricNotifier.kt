@@ -1,0 +1,131 @@
+package moe.megurine.music.music
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.megurine.music.R
+import moe.megurine.music.ui.activities.MainActivity
+import androidx.compose.ui.graphics.asAndroidBitmap
+
+object LiveLyricNotifier {
+    private const val CHANNEL_ID = "live_lyric"
+    private const val NOTIFICATION_ID = 20261211
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var started = false
+    private var lastCoverKey = ""
+    private var lastCover: Bitmap? = null
+
+    fun init(context: Context) {
+        if (started) return
+        started = true
+        createChannel(context)
+        scope.launch {
+            combine(
+                MusicLibrary.settings,
+                PlaybackController.state,
+                PlaybackController.playBarLyric,
+            ) { settings, state, lyric -> Triple(settings, state, lyric) }
+                .collectLatest { (settings, state, lyric) ->
+                    if (!settings.liveLyricNotification) {
+                        cancel(context)
+                        return@collectLatest
+                    }
+                    val song = state.song ?: run {
+                        cancel(context)
+                        return@collectLatest
+                    }
+                    if (!canPost(context)) {
+                        cancel(context)
+                        return@collectLatest
+                    }
+                    val cover = coverFor(song)
+                    post(context, song.name, lyric.ifBlank { song.name }, cover)
+                }
+        }
+    }
+
+    fun cancel(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    private fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "实时通知歌词",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun canPost(context: Context): Boolean {
+        if (ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return if (Build.VERSION.SDK_INT >= 36) {
+            NotificationManagerCompat.from(context).canPostPromotedNotifications()
+        } else {
+            true
+        }
+    }
+
+    private suspend fun coverFor(song: Song): Bitmap? {
+        val url = StreamApi.coverUrl(song, CoverSize.MEDIUM.request).ifBlank { return null }
+        if (url == lastCoverKey) return lastCover
+        val image = withContext(Dispatchers.IO) {
+            CoverLoader.load(url, CoverSize.MEDIUM.decode, foreground = true)
+        } ?: return null
+        val bitmap = image.asAndroidBitmap()
+        lastCoverKey = url
+        lastCover = bitmap
+        return bitmap
+    }
+
+    private fun post(context: Context, title: String, lyric: String, cover: Bitmap?) {
+        val openIntent = android.content.Intent(context, MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_recording_monochrome)
+            .setContentTitle(title)
+            .setContentText(lyric)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lyric))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+        if (cover != null) builder.setLargeIcon(cover)
+        if (Build.VERSION.SDK_INT >= 36) {
+            builder.setRequestPromotedOngoing(true)
+        }
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+    }
+}
