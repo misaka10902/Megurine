@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.graphics.toArgb
 import com.xzakota.hyper.notification.focus.FocusNotification
 import com.xzakota.hyper.notification.island.model.TextInfo
@@ -107,7 +108,7 @@ internal class SuperIslandLyricBridge(
     private fun cachedArtworkResources(artwork: Bitmap?): ArtworkResources? {
         if (artwork == null || artwork.isRecycled) return null
         artworkResources?.takeIf { it.source === artwork }?.let { return it }
-        val coverBitmap = roundedArtwork(artwork, 192, 12f)
+        val coverBitmap = roundedArtwork(artwork, 192, 28f)
         val resources = ArtworkResources(
             source = artwork,
             coverBitmap = coverBitmap,

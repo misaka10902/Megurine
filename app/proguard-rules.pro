@@ -15,3 +15,10 @@
     public static int i(...);
     public static int w(...);
 }
+
+# 保留 Shizuku API 与 IShizukuService 的方法名，供反射调用（newProcess 执行 shell 命令）
+-keep class rikka.shizuku.** { *; }
+-keep interface moe.shizuku.server.IShizukuService { *; }
+-keep class moe.shizuku.server.IShizukuService { *; }
+-keep interface moe.shizuku.server.IRemoteProcess { *; }
+-keep class moe.shizuku.server.IShizukuService$Stub { *; }
