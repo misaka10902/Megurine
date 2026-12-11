@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.megurine.music.R
@@ -37,19 +39,15 @@ object LiveLyricNotifier {
         scope.launch {
             combine(
                 MusicLibrary.settings,
-                PlaybackController.state,
+                PlaybackController.state.map { it.song }.distinctUntilChanged(),
                 PlaybackController.playBarLyric,
-            ) { settings, state, lyric -> Triple(settings, state, lyric) }
-                .collectLatest { (settings, state, lyric) ->
+            ) { settings, song, lyric -> Triple(settings, song, lyric) }
+                .collectLatest { (settings, song, lyric) ->
                     if (!settings.liveLyricNotification) {
                         cancel(context)
                         return@collectLatest
                     }
-                    val song = state.song ?: run {
-                        cancel(context)
-                        return@collectLatest
-                    }
-                    if (!canPost(context)) {
+                    if (song == null || !canPost(context)) {
                         cancel(context)
                         return@collectLatest
                     }
@@ -75,20 +73,11 @@ object LiveLyricNotifier {
         manager.createNotificationChannel(channel)
     }
 
-    private fun canPost(context: Context): Boolean {
-        if (ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
-        return if (Build.VERSION.SDK_INT >= 36) {
-            NotificationManagerCompat.from(context).canPostPromotedNotifications()
-        } else {
-            true
-        }
-    }
+    private fun canPost(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
 
     private suspend fun coverFor(song: Song): Bitmap? {
         val url = StreamApi.coverUrl(song, CoverSize.MEDIUM.request).ifBlank { return null }
@@ -124,8 +113,19 @@ object LiveLyricNotifier {
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
         if (cover != null) builder.setLargeIcon(cover)
         if (Build.VERSION.SDK_INT >= 36) {
-            builder.setRequestPromotedOngoing(true)
+            builder.setShortCriticalText(shortLyric(lyric))
+            if (NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
+                builder.setRequestPromotedOngoing(true)
+            }
         }
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+    }
+
+    private fun shortLyric(text: String): String {
+        val chars = text.trim().filterNot { it.isWhitespace() }
+        if (chars.isEmpty()) return ""
+        val limit = 7
+        if (chars.length <= limit) return chars
+        return chars.take(limit - 1) + "…"
     }
 }

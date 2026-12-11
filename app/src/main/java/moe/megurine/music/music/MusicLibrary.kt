@@ -461,6 +461,7 @@ object MusicLibrary {
     fun setLiveLyricNotification(enabled: Boolean) {
         _settings.value = _settings.value.copy(liveLyricNotification = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION, enabled).apply()
+        PlaybackController.refreshLiveLyric()
     }
 
     fun setDownloadQuality(quality: AudioQuality) {
