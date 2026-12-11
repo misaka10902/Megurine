@@ -235,7 +235,7 @@ import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
-import moe.megurine.music.ui.utils.bottomContentFade
+import moe.megurine.music.ui.components.bottomContentFade
 import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.isLargeScreen
@@ -560,6 +560,11 @@ fun HyperApp() {
         }
         AnimationBooster.elevated()
         navBackStack.add(stamped)
+    }
+
+    val navigateFromPlayer: (MusicRoute) -> Unit = { route ->
+        playerState.collapse()
+        pushRoute(route)
     }
     fun popRoute() {
         if (navBackStack.size > 1) {
@@ -1250,8 +1255,7 @@ fun HyperApp() {
                     3 -> TopBarSlotGlassButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            playerState.collapse()
-                            pushRoute(MusicRoute.SettingsHome())
+                            navigateFromPlayer(MusicRoute.SettingsHome())
                         },
                     ) {
                         TopBarIcon(
@@ -1526,13 +1530,9 @@ fun HyperApp() {
                                     onOpenAlbum = { name, artist, id ->
                                         pushRoute(MusicRoute.Album(name, artist, id))
                                     },
-                                    onOpenFavorites = {
-                                        playerState.collapse()
-                                        pushRoute(MusicRoute.Favorites())
-                                    },
+                                    onOpenFavorites = { navigateFromPlayer(MusicRoute.Favorites()) },
                                     onOpenPlaylist = { item ->
-                                        playerState.collapse()
-                                        pushRoute(
+                                        navigateFromPlayer(
                                             MusicRoute.OnlinePlaylist(
                                                 playlistId = item.id,
                                                 playlistName = item.name,
@@ -1569,8 +1569,7 @@ fun HyperApp() {
                                 selectedTab = trendSelectedTab,
                                 scrollBehavior = trendScrollBehavior,
                                 onOpenBoard = { item ->
-                                    playerState.collapse()
-                                    pushRoute(
+                                    navigateFromPlayer(
                                         MusicRoute.OnlinePlaylist(
                                             playlistId = item.id,
                                             playlistName = item.name,
@@ -1616,8 +1615,7 @@ fun HyperApp() {
                                                         }
                                 },
                                 onOpenFolder = { folder ->
-                                    playerState.collapse()
-                                    pushRoute(
+                                    navigateFromPlayer(
                                         MusicRoute.FolderSongs(
                                             path = folder.path,
                                             name = folder.displayName,
@@ -1633,17 +1631,10 @@ fun HyperApp() {
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(start = contentStartInset, end = cutoutEnd),
-                                onOpenFavorites = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.Favorites())
-                                },
-                                onOpenPlaylists = {
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.Playlists())
-                                },
+                                onOpenFavorites = { navigateFromPlayer(MusicRoute.Favorites()) },
+                                onOpenPlaylists = { navigateFromPlayer(MusicRoute.Playlists()) },
                                 onOpenPlaylist = { playlist ->
-                                    playerState.collapse()
-                                    pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id))
+                                    navigateFromPlayer(MusicRoute.PlaylistDetail(playlistId = playlist.id))
                                 },
 
                                 onImportPlaylist = {
@@ -1727,54 +1718,18 @@ fun HyperApp() {
                             modifier = Modifier.fillMaxSize(),
                             topInset = topInset,
                             scrollBehavior = settingsRouteScrollBehavior,
-                            onOpenWallpaper = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.Wallpaper())
-                            },
-                            onOpenPlayerSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.PlayerSettings())
-                            },
-                            onOpenPlayInterfaceSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.PlayInterfaceSettings())
-                            },
-                            onOpenLyricsSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.LyricsSettings())
-                            },
-                            onOpenPlaybackSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.PlaybackSettings())
-                            },
-                            onOpenSourceSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.SourceSettings())
-                            },
-                            onOpenDownloadSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.DownloadSettings())
-                            },
-                            onOpenDataSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.DataSettings())
-                            },
-                            onOpenScanMusic = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.ScanMusic())
-                            },
-                            onOpenCloudServerSettings = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.CloudServerSettings())
-                            },
-                            onOpenAbout = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.AboutApp())
-                            },
-                            onOpenCheckUpdate = {
-                                playerState.collapse()
-                                pushRoute(MusicRoute.CheckUpdate())
-                            },
+                            onOpenWallpaper = { navigateFromPlayer(MusicRoute.Wallpaper()) },
+                            onOpenPlayerSettings = { navigateFromPlayer(MusicRoute.PlayerSettings()) },
+                            onOpenPlayInterfaceSettings = { navigateFromPlayer(MusicRoute.PlayInterfaceSettings()) },
+                            onOpenLyricsSettings = { navigateFromPlayer(MusicRoute.LyricsSettings()) },
+                            onOpenPlaybackSettings = { navigateFromPlayer(MusicRoute.PlaybackSettings()) },
+                            onOpenSourceSettings = { navigateFromPlayer(MusicRoute.SourceSettings()) },
+                            onOpenDownloadSettings = { navigateFromPlayer(MusicRoute.DownloadSettings()) },
+                            onOpenDataSettings = { navigateFromPlayer(MusicRoute.DataSettings()) },
+                            onOpenScanMusic = { navigateFromPlayer(MusicRoute.ScanMusic()) },
+                            onOpenCloudServerSettings = { navigateFromPlayer(MusicRoute.CloudServerSettings()) },
+                            onOpenAbout = { navigateFromPlayer(MusicRoute.AboutApp()) },
+                            onOpenCheckUpdate = { navigateFromPlayer(MusicRoute.CheckUpdate()) },
                         )
                     },
                 )
@@ -2124,8 +2079,7 @@ fun HyperApp() {
                     onMore = { song -> openMore(song, null, "删除歌曲") },
                     onOpenAlbum = { name, artist, id ->
                         searchExpanded = false
-                        playerState.collapse()
-                        pushRoute(MusicRoute.Album(name, artist, id))
+                        navigateFromPlayer(MusicRoute.Album(name, artist, id))
                     },
                     onScrollStrengthChange = { searchScrollStrength.value = it },
                 )
@@ -2159,18 +2113,15 @@ fun HyperApp() {
                 onMore = { song -> openMore(song, null, "删除歌曲") },
                 onOpenArtist = { name, id ->
                     searchExpanded = false
-                    playerState.collapse()
-                    pushRoute(MusicRoute.Artist(name, id))
+                    navigateFromPlayer(MusicRoute.Artist(name, id))
                 },
                 onOpenAlbum = { name, artist, id ->
                     searchExpanded = false
-                    playerState.collapse()
-                    pushRoute(MusicRoute.Album(name, artist, id))
+                    navigateFromPlayer(MusicRoute.Album(name, artist, id))
                 },
                 onOpenPlaylist = { playlist ->
                     searchExpanded = false
-                    playerState.collapse()
-                    pushRoute(
+                    navigateFromPlayer(
                         MusicRoute.OnlinePlaylist(
                             playlistId = playlist.id,
                             playlistName = playlist.name,
