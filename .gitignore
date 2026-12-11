@@ -4,6 +4,7 @@
 /build
 app/build
 app/release
+hidden-api/build
 local.properties
 
 # --- IDE 配置 ---
