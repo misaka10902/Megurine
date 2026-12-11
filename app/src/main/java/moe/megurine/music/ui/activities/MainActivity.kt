@@ -306,6 +306,7 @@ private sealed interface MusicRoute : NavKey {
     data class FolderSongs(
         val path: String,
         val name: String,
+        val isCloud: Boolean = false,
         override val navId: Long = 0L,
     ) : MusicRoute
     data class Playlists(override val navId: Long = 0L) : MusicRoute
@@ -1554,8 +1555,8 @@ fun HyperApp() {
                                     topInset = pagePadding.calculateTopPadding(),
                                     active = !overlayVisible && !playerState.isExpanded,
                                     scrollBehavior = exploreScrollBehavior,
-                                    contentStartInset = 0.dp,
-                                    contentEndInset = 0.dp,
+                                    contentStartInset = contentStartInset,
+                                    contentEndInset = cutoutEnd,
                                 )
                             }
 
@@ -1563,8 +1564,8 @@ fun HyperApp() {
                                 modifier = Modifier
                                     .fillMaxSize(),
                                 topInset = pagePadding.calculateTopPadding(),
-                                contentStartInset = 0.dp,
-                                contentEndInset = 0.dp,
+                                contentStartInset = contentStartInset,
+                                contentEndInset = cutoutEnd,
                                 selectedTab = trendSelectedTab,
                                 scrollBehavior = trendScrollBehavior,
                                 onOpenBoard = { item ->
@@ -1618,12 +1619,13 @@ fun HyperApp() {
                                         MusicRoute.FolderSongs(
                                             path = folder.path,
                                             name = folder.displayName,
+                                            isCloud = folder.isCloud,
                                         )
                                     )
                                 },
                                 bottomInset = pagePadding.calculateBottomPadding(),
-                                contentStartInset = 0.dp,
-                                contentEndInset = 0.dp,
+                                contentStartInset = contentStartInset,
+                                contentEndInset = cutoutEnd,
                             )
 
                             3 -> ProfileScreen(
@@ -1646,8 +1648,8 @@ fun HyperApp() {
                                 },
                                 topInset = pagePadding.calculateTopPadding(),
                                 scrollBehavior = profileScrollBehavior,
-                                contentStartInset = 0.dp,
-                                contentEndInset = 0.dp,
+                                contentStartInset = contentStartInset,
+                                contentEndInset = cutoutEnd,
                             )
 
                             else -> Unit
@@ -1822,6 +1824,7 @@ fun HyperApp() {
                     FolderSongsScreen(
                         folderPath = current.path,
                         folderName = current.name,
+                        isCloud = current.isCloud,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index) },

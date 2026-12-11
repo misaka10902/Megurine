@@ -335,7 +335,7 @@ private fun TrendCard(
                 NetCover(
                     url = cover,
                     modifier = Modifier.fillMaxSize(),
-                    corner = 20.dp,
+                    corner = 18.dp,
                     maxSize = coverPx,
                     contentDescription = item.name,
                     active = active,

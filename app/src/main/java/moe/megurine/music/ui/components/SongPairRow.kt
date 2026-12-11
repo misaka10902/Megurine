@@ -42,8 +42,7 @@ fun <T> SongPairRow(
         repeat(columns) { col ->
             val bleedStart = when {
                 !edgeInsetEnabled || columns < 2 -> 0.dp
-                col == 0 -> (SongListStartInset - cellHorizontalPadding).coerceAtLeast(0.dp)
-
+                col == 0 -> SongListStartInset
                 else -> gap
             }
             androidx.compose.runtime.CompositionLocalProvider(

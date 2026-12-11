@@ -2,11 +2,13 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,9 +70,10 @@ internal fun Modifier.trackRowPressFeedback(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    indication: Indication? = LocalIndication.current,
 ): Modifier = this.combinedClickable(
     interactionSource = interactionSource,
-    indication = LocalIndication.current,
+    indication = indication,
     onClick = onClick,
     onLongClick = onLongClick,
 )
@@ -119,6 +122,8 @@ fun TrackRow(
     }
 
     val selectionBleedStart = LocalSongCellSelectionBleedStart.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
 
     val showDuration = showTrackDuration && !hideSongDuration && !song.isCloud
 
@@ -126,7 +131,7 @@ fun TrackRow(
         modifier = modifier
             .fillMaxWidth()
             .drawWithContent {
-                if (selected) {
+                if (selected || pressed) {
                     val bleed = selectionBleedStart.toPx()
                     drawRect(
                         color = scheme.onSurface.copy(alpha = 0.10f),
@@ -137,9 +142,10 @@ fun TrackRow(
                 drawContent()
             }
             .trackRowPressFeedback(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 onClick = onClick,
                 onLongClick = onLongPress,
+                indication = null,
             )
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
