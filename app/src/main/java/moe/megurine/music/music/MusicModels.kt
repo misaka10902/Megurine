@@ -50,7 +50,7 @@ data class Song(
         get() = (isMusicFree || isAutoSource) && !MusicFreePlatforms.isPrimary(platformKey)
     val artistText: String get() = artists.joinToString(" / ").ifBlank { "未知艺术家" }
     val albumText: String get() = album.ifBlank { "未知专辑" }
-    val subtitle: String get() = "$artistText · $albumText"
+    val subtitle: String get() = "$artistText - $albumText"
 }
 
 data class SongComment(

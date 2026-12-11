@@ -68,6 +68,7 @@ internal class SuperIslandLyricBridge(
         val source: Bitmap,
         val coverBitmap: Bitmap,
         val cover: Icon,
+        val island: Icon,
         val smallIsland: Icon,
     )
 
@@ -113,6 +114,7 @@ internal class SuperIslandLyricBridge(
             source = artwork,
             coverBitmap = coverBitmap,
             cover = Icon.createWithBitmap(coverBitmap),
+            island = Icon.createWithBitmap(roundedArtwork(artwork, 120, 18f)),
             smallIsland = Icon.createWithBitmap(roundedArtwork(artwork, 88, 10f)),
         )
         artworkResources = resources
@@ -330,6 +332,7 @@ internal class SuperIslandLyricBridge(
             aodTitle = request.primary.take(20).ifBlank { "♪" }
 
             val avatarKey = cached?.cover?.let { createPicture("miui.focus.pic_avatar", it) }
+            val islandKey = cached?.island?.let { createPicture("miui.focus.pic_island", it) }
             val smallIslandKey = cached?.smallIsland?.let { createPicture("miui.land.pic_island", it) }
             val appKey = createPicture("miui.focus.pic_app", appIcon)
 
@@ -355,7 +358,10 @@ internal class SuperIslandLyricBridge(
                 islandProperty = 1
                 if (showHighlight) this.highlightColor = hexColor
                 bigIslandArea {
-                    val leftWeight = SuperIslandLyricLayout.weightForCharacters(6)
+                    val showLeftCover = request.config.showCover && islandKey != null
+                    val leftWeight = SuperIslandLyricLayout.weightForCharacters(
+                        if (showLeftCover) 6 else 8,
+                    )
                     val rightWeight = SuperIslandLyricLayout.weightForCharacters(7)
                     val text = if (request.secondary.isNotBlank()) {
                         SuperIslandLyricLayout.Split(
@@ -365,13 +371,19 @@ internal class SuperIslandLyricBridge(
                     } else {
                         SuperIslandLyricLayout.splitFullLyric(
                             text = request.primary,
-                            showLeftCover = false,
+                            showLeftCover = showLeftCover,
                             leftMaxWeight = leftWeight,
                             rightMaxWeight = rightWeight,
                         )
                     }
                     imageTextInfoLeft {
                         type = 1
+                        if (showLeftCover) {
+                            picInfo {
+                                type = 1
+                                pic = islandKey
+                            }
+                        }
                         textInfo {
                             title = text.left.ifBlank { "♪" }
                             this.showHighlightColor = showHighlight
