@@ -1,6 +1,5 @@
 ﻿package moe.megurine.music.ui.screens
 
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -32,7 +31,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,13 +86,13 @@ fun SettingsScreen(
     onOpenSourceSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDataSettings: () -> Unit = {},
+    onOpenLabSettings: () -> Unit = {},
     onOpenScanMusic: () -> Unit = {},
     onOpenCloudServerSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCheckUpdate: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val context = LocalContext.current
     val musicSettings by MusicLibrary.settings.collectAsState()
 
     val dropdownBackdrop = rememberPopupBackdrop().takeIf { LocalAdvancedMaterialEnabled.current }
@@ -209,7 +207,7 @@ fun SettingsScreen(
                 ArrowPreference(
                     title = "实验室",
                     startAction = { SettingsBadge(SettingsBadgeOrange, MiuixIcons.Symbol.Rocket) },
-                    onClick = { Toast.makeText(context, "更多功能，敬请期待", Toast.LENGTH_SHORT).show() },
+                    onClick = onOpenLabSettings,
                 )
             }
         }

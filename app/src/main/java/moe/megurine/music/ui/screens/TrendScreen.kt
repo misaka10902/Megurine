@@ -67,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -235,10 +236,10 @@ fun TrendScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = topInset),
+                        .padding(top = topInset, bottom = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EmptyHint(text = "暂无榜单", icon = MiuixIcons.Symbol.Playlist.toImageVector())
+                    EmptyHint(text = "暂无榜单", icon = MiuixIcons.Symbol.SoundWave.toImageVector())
                 }
             } else {
                 LazyVerticalGrid(

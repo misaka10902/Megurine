@@ -56,6 +56,7 @@ object MusicLibrary {
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
+    private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
     private const val KEY_AUTO_RESUME = "auto_resume"
     private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_NATIVE_PREVIOUS = "native_previous_switch"
@@ -226,6 +227,7 @@ object MusicLibrary {
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
+        liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         nativePreviousSwitch = prefs.getBoolean(KEY_NATIVE_PREVIOUS, false),
@@ -454,6 +456,11 @@ object MusicLibrary {
     fun setLiveLyric(enabled: Boolean) {
         _settings.value = _settings.value.copy(liveLyric = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC, enabled).apply()
+    }
+
+    fun setLiveLyricNotification(enabled: Boolean) {
+        _settings.value = _settings.value.copy(liveLyricNotification = enabled)
+        prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION, enabled).apply()
     }
 
     fun setDownloadQuality(quality: AudioQuality) {

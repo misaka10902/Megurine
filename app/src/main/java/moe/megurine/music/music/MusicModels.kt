@@ -145,6 +145,7 @@ data class MusicSettings(
     val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
+    val liveLyricNotification: Boolean = false,
     val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
 
