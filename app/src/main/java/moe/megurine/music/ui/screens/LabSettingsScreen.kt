@@ -156,7 +156,7 @@ fun LabSettingsScreen(
                                                 },
                                             ),
                                             DropdownItem(
-                                                text = "滚动显示",
+                                                text = "原文与翻译滚动显示",
                                                 selected = settings.xiaomiSuperIslandMode == SuperIslandLyricBridge.MODE_SCROLL,
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
