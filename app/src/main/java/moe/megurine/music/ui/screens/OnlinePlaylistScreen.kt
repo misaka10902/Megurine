@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import moe.megurine.music.ui.effects.ContentFadeMillis
+import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -218,11 +219,7 @@ fun OnlinePlaylistScreen(
             }
         },
         overlay = {
-            val loadingAlpha by animateFloatAsState(
-                targetValue = if (loading) 1f else 0f,
-                animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
-                label = "playlistLoadingAlpha",
-            )
+            val loadingAlpha = rememberLoadingAlpha(loading, label = "playlistLoadingAlpha")
             if (loadingAlpha > 0.001f) {
                 Box(
                     modifier = Modifier

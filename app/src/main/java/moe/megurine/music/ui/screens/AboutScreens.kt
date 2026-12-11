@@ -49,7 +49,7 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
-import moe.megurine.music.ui.utils.bottomContentFade
+import moe.megurine.music.ui.components.bottomContentFade
 import moe.megurine.music.ui.utils.horizontalContentPadding
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults

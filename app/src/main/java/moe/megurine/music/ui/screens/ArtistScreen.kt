@@ -1,5 +1,6 @@
 package moe.megurine.music.ui.screens
 import moe.megurine.music.ui.effects.ContentFadeMillis
+import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -462,11 +463,7 @@ fun ArtistScreen(
                 }
             }
 
-            val loadingAlpha by animateFloatAsState(
-                targetValue = if (loading) 1f else 0f,
-                animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
-                label = "artistLoadingAlpha",
-            )
+            val loadingAlpha = rememberLoadingAlpha(loading, label = "artistLoadingAlpha")
             if (loadingAlpha > 0.001f) {
                 Box(
                     modifier = Modifier
