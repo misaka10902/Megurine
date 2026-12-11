@@ -1,4 +1,4 @@
-package moe.megurine.music.music
+﻿package moe.megurine.music.music
 
 import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface

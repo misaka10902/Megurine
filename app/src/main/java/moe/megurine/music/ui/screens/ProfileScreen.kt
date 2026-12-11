@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.screens
+﻿package moe.megurine.music.ui.screens
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -88,7 +88,7 @@ fun ProfileScreen(
     }
 
     val titlePad = 26.dp
-    val cardPad = 20.dp
+    val cardPad = 16.dp
     val titleStart = titlePad + contentStartInset
     val titleEnd = titlePad + contentEndInset
     val cardStart = cardPad + contentStartInset

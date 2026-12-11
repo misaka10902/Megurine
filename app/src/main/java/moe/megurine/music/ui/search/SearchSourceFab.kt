@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.search
+﻿package moe.megurine.music.ui.search
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
