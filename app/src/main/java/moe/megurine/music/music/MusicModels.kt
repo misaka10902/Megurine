@@ -147,6 +147,10 @@ data class MusicSettings(
     val liveLyric: Boolean = false,
     val liveLyricNotification: Boolean = false,
     val liveLyricNotificationTranslation: Boolean = false,
+    val xiaomiSuperIslandEnabled: Boolean = false,
+    val xiaomiSuperIslandMode: Int = 0,
+    val xiaomiSuperIslandCover: Boolean = false,
+    val xiaomiSuperIslandThemeColor: Boolean = false,
     val searchPluginId: String = "",
     val showSourceTags: Boolean = true,
 

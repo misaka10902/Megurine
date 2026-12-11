@@ -58,6 +58,10 @@ object MusicLibrary {
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
     private const val KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION = "live_lyric_notification_translation"
+    private const val KEY_XIAOMI_SUPER_ISLAND_ENABLED = "xiaomi_super_island_enabled"
+    private const val KEY_XIAOMI_SUPER_ISLAND_MODE = "xiaomi_super_island_mode"
+    private const val KEY_XIAOMI_SUPER_ISLAND_COVER = "xiaomi_super_island_cover"
+    private const val KEY_XIAOMI_SUPER_ISLAND_THEME_COLOR = "xiaomi_super_island_theme_color"
     private const val KEY_AUTO_RESUME = "auto_resume"
     private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_NATIVE_PREVIOUS = "native_previous_switch"
@@ -230,6 +234,10 @@ object MusicLibrary {
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
         liveLyricNotificationTranslation = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, false),
+        xiaomiSuperIslandEnabled = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, false),
+        xiaomiSuperIslandMode = prefs.getInt(KEY_XIAOMI_SUPER_ISLAND_MODE, 0).coerceIn(0, 2),
+        xiaomiSuperIslandCover = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_COVER, false),
+        xiaomiSuperIslandThemeColor = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_THEME_COLOR, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         nativePreviousSwitch = prefs.getBoolean(KEY_NATIVE_PREVIOUS, false),
@@ -469,6 +477,28 @@ object MusicLibrary {
     fun setLiveLyricNotificationTranslation(enabled: Boolean) {
         _settings.value = _settings.value.copy(liveLyricNotificationTranslation = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, enabled).apply()
+    }
+
+    fun setXiaomiSuperIslandEnabled(enabled: Boolean) {
+        _settings.value = _settings.value.copy(xiaomiSuperIslandEnabled = enabled)
+        prefs.edit().putBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, enabled).apply()
+        PlaybackController.refreshLiveLyric()
+    }
+
+    fun setXiaomiSuperIslandMode(mode: Int) {
+        val value = mode.coerceIn(0, 2)
+        _settings.value = _settings.value.copy(xiaomiSuperIslandMode = value)
+        prefs.edit().putInt(KEY_XIAOMI_SUPER_ISLAND_MODE, value).apply()
+    }
+
+    fun setXiaomiSuperIslandCover(enabled: Boolean) {
+        _settings.value = _settings.value.copy(xiaomiSuperIslandCover = enabled)
+        prefs.edit().putBoolean(KEY_XIAOMI_SUPER_ISLAND_COVER, enabled).apply()
+    }
+
+    fun setXiaomiSuperIslandThemeColor(enabled: Boolean) {
+        _settings.value = _settings.value.copy(xiaomiSuperIslandThemeColor = enabled)
+        prefs.edit().putBoolean(KEY_XIAOMI_SUPER_ISLAND_THEME_COLOR, enabled).apply()
     }
 
     fun setDownloadQuality(quality: AudioQuality) {
