@@ -8,6 +8,7 @@ import moe.megurine.music.music.LiveLyricNotifier
 import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.SuperIslandNotifier
 import moe.megurine.music.music.TrendStore
 
 class HyperApp : Application() {
@@ -24,6 +25,7 @@ class HyperApp : Application() {
         AudioFocusMonitor.init(this)
         FairMemoryGuard.init(this)
         LiveLyricNotifier.init(this)
+        SuperIslandNotifier.init(this)
     }
 
     companion object {
