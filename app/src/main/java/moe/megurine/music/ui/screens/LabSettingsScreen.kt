@@ -80,7 +80,6 @@ fun LabSettingsScreen(
                             }
                         },
                     )
-                }
                 AnimatedVisibility(
                     visible = settings.liveLyricNotification,
                     modifier = Modifier.fillMaxWidth(),
@@ -96,6 +95,7 @@ fun LabSettingsScreen(
                             MusicLibrary.setLiveLyricNotificationTranslation(it)
                         },
                     )
+                }
                 }
             }
         }
