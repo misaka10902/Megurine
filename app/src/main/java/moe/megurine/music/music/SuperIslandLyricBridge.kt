@@ -34,7 +34,7 @@ internal class SuperIslandLyricBridge(
     private val scope: CoroutineScope,
 ) {
     companion object {
-        const val CHANNEL_ID = "super_island_lyric"
+        const val CHANNEL_ID = "super_island_lyric_v2"
         const val NOTIFICATION_ID = 0x4D454752
         const val MODE_SPLIT = 0
         const val MODE_BILINGUAL = 1

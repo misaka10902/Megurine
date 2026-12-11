@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,7 +57,7 @@ object SuperIslandNotifier {
                     lyric = lyric,
                     translation = translation,
                 )
-            }.collectLatest { input -> consume(input) }
+            }.conflate().collect { input -> consume(input) }
         }
     }
 
