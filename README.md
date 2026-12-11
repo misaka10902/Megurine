@@ -4,7 +4,7 @@
   <img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150">
 </picture>
 
-![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc05-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
+![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc06-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
@@ -144,11 +144,11 @@
 - 适配 HyperLyrics 等模块实现超级岛歌词
 
 ## NOT TODO
-- **账号登录功能**：开发者无此需求，并且开发者不保证AI生成代码在保护隐私上的可靠性。
-- **接入 LX Music 音源**：[洛雪音乐](https://github.com/lyswhut/lx-music-mobile)开发者有言道：“为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标”。如果本项目适配 LX Music 音源功能，就是在和开发者的意志背道而驰，因此不考虑接入 LX Music 自定义音源。
+- **账号登录功能**：开发者无此需求，并且开发者不保证AI生成代码在保护隐私上的可靠性。基于此功能可实现的一些进阶功能恐无法实现，在此致歉。
+- **接入洛雪（LX Music）音源**：[洛雪音乐](https://github.com/lyswhut/lx-music-mobile)开发者有言道：“为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标”。换言之，私以为洛雪音乐开发者并不愿意看到有应用以降低洛雪音乐的使用门槛为目的而开发，如果本项目适配洛雪音源，就是在和开发者的意志背道而驰，因此本应用目前仅支持 MusicFree 音源，不考虑接入洛雪音源。
 - **液态玻璃适配**：开发者当下不喜欢任何液态玻璃UI，且液态玻璃会带来大量性能负担，为应用带来一系列优化问题。
 - **更全面的本地歌曲支持**：虽然本项目是基于“用本地音乐的思维做在线音乐”的理念开发的，也对本地歌曲进行了部分支持，但本项目并无意与市面上更多专业的本地音乐播放器进行竞争，并且支持高解析度音频、元数据编辑等功能会带来大量的冗余，这与本项目轻量化的目标冲突。本应用提供了多款专业的本地音乐播放器供您跳转，欢迎使用。
-- 注意到市面上现在出现了“舞台歌词”等风格炫酷的歌词界面。在此说一句比较难听的话：开发者对这种比较“另类”的界面风格持**抵制态度**，并将保持项目目前**严格遵循小米澎湃OS设计**的简洁风格不变。本项目谢绝此类 issue，一经发现直接归档，不做回复。
+- **舞台歌词**：本项目谢绝此类 issue，一经发现直接归档，不做回复。
 
 ## 运行要求
 - 基于 `miuix-glass` 的运行要求以及安卓生态现状，本应用支持 Android 13（API 33）或更高版本的设备运行，在此向较低版本设备用户致歉
