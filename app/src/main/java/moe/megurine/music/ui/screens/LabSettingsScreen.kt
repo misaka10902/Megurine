@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +78,22 @@ fun LabSettingsScreen(
                             } else {
                                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
+                        },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = settings.liveLyricNotification,
+                    modifier = Modifier.fillMaxWidth(),
+                    enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                ) {
+                    SwitchPreference(
+                        title = "显示翻译",
+                        checked = settings.liveLyricNotificationTranslation,
+                        enabled = settings.showLyricsTranslation,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setLiveLyricNotificationTranslation(it)
                         },
                     )
                 }

@@ -57,6 +57,7 @@ object MusicLibrary {
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
+    private const val KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION = "live_lyric_notification_translation"
     private const val KEY_AUTO_RESUME = "auto_resume"
     private const val KEY_AUDIO_FADE = "audio_fade"
     private const val KEY_NATIVE_PREVIOUS = "native_previous_switch"
@@ -228,6 +229,7 @@ object MusicLibrary {
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
+        liveLyricNotificationTranslation = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, false),
         autoResume = prefs.getBoolean(KEY_AUTO_RESUME, false),
         audioFade = prefs.getBoolean(KEY_AUDIO_FADE, true),
         nativePreviousSwitch = prefs.getBoolean(KEY_NATIVE_PREVIOUS, false),
@@ -462,6 +464,11 @@ object MusicLibrary {
         _settings.value = _settings.value.copy(liveLyricNotification = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION, enabled).apply()
         PlaybackController.refreshLiveLyric()
+    }
+
+    fun setLiveLyricNotificationTranslation(enabled: Boolean) {
+        _settings.value = _settings.value.copy(liveLyricNotificationTranslation = enabled)
+        prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, enabled).apply()
     }
 
     fun setDownloadQuality(quality: AudioQuality) {
