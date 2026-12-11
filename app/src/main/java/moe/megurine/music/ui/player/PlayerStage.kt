@@ -600,8 +600,8 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false)
     }
 }
 
-internal val CoverRoundedCorner = 6.dp
-internal val PlayPageCoverCorner = 12.dp
+internal val CoverRoundedCorner = 10.dp
+internal val PlayPageCoverCorner = 14.dp
 internal const val CoverSizeFraction = 0.92f
 internal val CoverCircleCorner = 999.dp
 

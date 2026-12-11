@@ -1300,8 +1300,8 @@ internal fun SearchHistorySection(
     val chipBg = scheme.surfaceContainerHigh
 
     val headerColor = scheme.onSurface
-    val hPad = GlassTopAppBarDefaults.HorizontalPadding
-    val headerPad = 26.dp
+    val hPad = 16.dp
+    val headerPad = 16.dp
 
     var removingKeywords by remember { mutableStateOf(setOf<String>()) }
     val clearScope = rememberCoroutineScope()

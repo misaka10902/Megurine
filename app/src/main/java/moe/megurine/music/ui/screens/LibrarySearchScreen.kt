@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.screens
+﻿package moe.megurine.music.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform

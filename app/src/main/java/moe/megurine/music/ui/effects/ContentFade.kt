@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.effects
+﻿package moe.megurine.music.ui.effects
 
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable

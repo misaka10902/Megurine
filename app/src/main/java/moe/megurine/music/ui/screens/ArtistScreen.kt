@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.screens
+﻿package moe.megurine.music.ui.screens
 import moe.megurine.music.ui.effects.ContentFadeMillis
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import androidx.compose.runtime.getValue
@@ -844,7 +844,7 @@ private fun AlbumGridCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            corner = 18.dp,
+            corner = 20.dp,
             maxSize = CoverSize.MEDIUM.decode,
         )
         Spacer(Modifier.height(6.dp))
