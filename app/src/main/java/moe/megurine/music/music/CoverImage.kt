@@ -27,9 +27,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.megurine.music.ui.utils.rememberSetting
@@ -38,6 +38,62 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private class CoverDecodeLimiter {
+    private val lock = Any()
+    private val waiting = ArrayDeque<Request>()
+    private var running = 0
+    private var backgroundRunning = 0
+
+    inner class Request internal constructor(val foreground: Boolean) {
+        val ready = CompletableDeferred<Unit>()
+        var submitted = false
+        var started = false
+        var countsAsBackground = false
+    }
+
+    fun request(foreground: Boolean): Request = Request(foreground)
+
+    suspend fun <T> decode(foreground: Boolean, block: suspend () -> T): T =
+        decode(request(foreground), block)
+
+    suspend fun <T> decode(request: Request, block: suspend () -> T): T {
+        synchronized(lock) {
+            check(!request.submitted)
+            request.submitted = true
+            waiting.addLast(request)
+            startWaitingRequests()
+        }
+        try {
+            request.ready.await()
+            return block()
+        } finally {
+            synchronized(lock) {
+                if (request.started) {
+                    running--
+                    if (request.countsAsBackground) backgroundRunning--
+                } else {
+                    waiting.remove(request)
+                }
+                startWaitingRequests()
+            }
+        }
+    }
+
+    private fun startWaitingRequests() {
+        while (running < 3) {
+            val next = waiting.firstOrNull { it.foreground }
+                ?: waiting.firstOrNull()?.takeIf { backgroundRunning < 2 }
+                ?: return
+            waiting.remove(next)
+            next.started = true
+            next.countsAsBackground = !next.foreground
+            running++
+            if (next.countsAsBackground) backgroundRunning++
+            next.ready.complete(Unit)
+        }
+    }
+}
 
 object CoverLoader {
     private const val DISK_MAX_BYTES = 128L * 1024 * 1024
@@ -63,16 +119,12 @@ object CoverLoader {
 
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    private val decodeSlots = Semaphore(3)
+    private val decodeLimiter = CoverDecodeLimiter()
 
-    private suspend fun decodeLimited(bytes: ByteArray, maxSize: Int): ImageBitmap? {
-        decodeSlots.acquire()
-        return try {
+    private suspend fun decodeLimited(bytes: ByteArray, maxSize: Int, foreground: Boolean): ImageBitmap? =
+        decodeLimiter.decode(foreground) {
             withContext(Dispatchers.Default) { decodeBytes(bytes, maxSize) }
-        } finally {
-            decodeSlots.release()
         }
-    }
 
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
         if (pinned) pinnedCache.get(key(url, maxSize)) else memory.get(key(url, maxSize))
@@ -80,7 +132,12 @@ object CoverLoader {
     fun peekResolved(picId: String, size: Int, source: String = "netease"): String? =
         resolved["$source@$picId@$size"]
 
-    suspend fun load(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? {
+    suspend fun load(
+        url: String,
+        maxSize: Int = 720,
+        pinned: Boolean = false,
+        foreground: Boolean = false,
+    ): ImageBitmap? {
         if (url.isBlank()) return null
         val k = key(url, maxSize)
         if (pinned) pinnedCache.get(k)?.let { return it }
@@ -92,9 +149,9 @@ object CoverLoader {
                     if (pinned) pinnedCache.get(k)?.let { return@withLock it }
                     memory.get(k)?.let { return@withLock it }
 
-                    val image = readDisk(canonical(url), maxSize) ?: run {
+                    val image = readDisk(canonical(url), maxSize, foreground) ?: run {
                         val target = resolveApiPic(url) ?: url
-                        download(target, canonical(url), maxSize)
+                        download(target, canonical(url), maxSize, foreground)
                     }
                     image?.also {
                         if (pinned) pinnedCache.put(k, it) else memory.put(k, it)
@@ -107,7 +164,7 @@ object CoverLoader {
     }
 
     suspend fun pin(url: String, maxSize: Int = CoverSize.MEDIUM.decode): ImageBitmap? =
-        load(url, maxSize, pinned = true)
+        load(url, maxSize, pinned = true, foreground = true)
 
     fun clearPinned() {
         pinnedCache.evictAll()
@@ -161,28 +218,33 @@ object CoverLoader {
         return real
     }
 
-    private suspend fun readDisk(cacheKey: String, maxSize: Int): ImageBitmap? {
+    private suspend fun readDisk(cacheKey: String, maxSize: Int, foreground: Boolean): ImageBitmap? {
         val file = diskFile(cacheKey)
         if (!file.isFile || file.length() <= 0L) return null
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
 
         val _ = runCatching { file.setLastModified(System.currentTimeMillis()) }
-        return decodeLimited(bytes, maxSize)
+        return decodeLimited(bytes, maxSize, foreground)
     }
 
-    private suspend fun download(url: String, cacheKey: String, maxSize: Int): ImageBitmap? {
+    private suspend fun download(
+        url: String,
+        cacheKey: String,
+        maxSize: Int,
+        foreground: Boolean,
+    ): ImageBitmap? {
         if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
-            return decodeLocal(url, maxSize)
+            return decodeLocal(url, maxSize, foreground)
         }
         val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
         var bytes = HttpClient.imageBytes(url, headers)
-        var image = bytes?.let { decodeLimited(it, maxSize) }
+        var image = bytes?.let { decodeLimited(it, maxSize, foreground) }
 
         if (image == null) {
             val fallback = StreamApi.plainCoverFallback(url, maxSize)
             if (fallback.isNotBlank() && fallback != url) {
                 bytes = HttpClient.imageBytes(fallback, headers)
-                image = bytes?.let { decodeLimited(it, maxSize) }
+                image = bytes?.let { decodeLimited(it, maxSize, foreground) }
             }
         }
         if (image == null || bytes == null) return null
@@ -237,7 +299,7 @@ object CoverLoader {
         }
     }
 
-    private suspend fun decodeLocal(url: String, maxSize: Int): ImageBitmap? {
+    private suspend fun decodeLocal(url: String, maxSize: Int, foreground: Boolean): ImageBitmap? {
         val bytes = runCatching {
             val app = moe.megurine.music.HyperApp.instance
             when {
@@ -248,7 +310,7 @@ object CoverLoader {
                 else -> java.io.File(url).readBytes()
             }
         }.getOrNull() ?: return null
-        return decodeLimited(bytes, maxSize)
+        return decodeLimited(bytes, maxSize, foreground)
     }
 
     private fun decodeBytes(bytes: ByteArray, maxSize: Int): ImageBitmap? {

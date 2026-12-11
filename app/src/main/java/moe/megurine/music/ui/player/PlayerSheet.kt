@@ -24,8 +24,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal object PlayerSheetSpec {
-    const val HandoffEnd = 0.5f
-    const val MiniContentEnd = 0.5f
+    const val ContentAppearStart = 0.1f
+    const val ContentAppearEnd = 0.6f
+    const val HandoffEnd = 0.6f
+    const val MiniContentEnd = 0.3f
     const val Settled = 0.9995f
     const val VelocityThresholdDp = 125f
     const val PositionThresholdDp = 56f

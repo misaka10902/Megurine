@@ -296,7 +296,7 @@ private fun FlipCover(
             flip.transitionTo(CoverFace.Placeholder, PlaceholderCoverKey, latestDirection)
             return@LaunchedEffect
         }
-        val target = CoverLoader.cached(url, maxSize) ?: CoverLoader.load(url, maxSize)
+        val target = CoverLoader.cached(url, maxSize) ?: CoverLoader.load(url, maxSize, foreground = true)
         if (target == null) return@LaunchedEffect
         flip.transitionTo(CoverFace.Bitmap(target), url, latestDirection)
     }
