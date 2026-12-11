@@ -112,6 +112,7 @@ import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.PlaylistCoverStore
 import moe.megurine.music.music.TrendStore
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.music.WallpaperManager
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.LocalFixedWallpaperBackdrop
@@ -1017,6 +1018,7 @@ fun PlaylistDetailScreen(
 fun FolderSongsScreen(
     folderPath: String,
     folderName: String,
+    isCloud: Boolean = false,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -1029,12 +1031,20 @@ fun FolderSongsScreen(
     val localSongs by LocalLibrary.songs.collectAsState()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
-    val folderSongs = remember(localSongs, folderPath, hiddenSongIds, hiddenFolderPaths) {
+    var cloudFolderSongs by remember { mutableStateOf(emptyList<Song>()) }
+    val folderSongs = remember(localSongs, cloudFolderSongs, folderPath, isCloud, hiddenSongIds, hiddenFolderPaths) {
         val target = folderPath.trimEnd('/')
-        localSongs.filter {
-            it.folderPath.trimEnd('/').equals(target, ignoreCase = true) &&
-                !HiddenLibrary.isHidden(it, hiddenSongIds, hiddenFolderPaths)
+        if (isCloud) {
+            cloudFolderSongs.filter { it.folderPath.trimEnd('/').equals(target, ignoreCase = true) }
+        } else {
+            localSongs.filter {
+                it.folderPath.trimEnd('/').equals(target, ignoreCase = true) &&
+                    !HiddenLibrary.isHidden(it, hiddenSongIds, hiddenFolderPaths)
+            }
         }
+    }
+    LaunchedEffect(isCloud) {
+        if (isCloud) cloudFolderSongs = WebDavApi.listSongs().getOrNull().orEmpty()
     }
     var sortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
     var sortDescending by rememberSaveable { mutableStateOf(false) }
@@ -1090,22 +1100,30 @@ fun FolderSongsScreen(
                         onBatchAddToQueue(picked)
                         exitSelect()
                     },
-                    SelectionAction(
-                        label = "隐藏",
-                        icon = MiuixIcons.Symbol.Hide.toImageVector(),
-                        enabled = hasPicked,
-                    ) {
-                        confirmHide = true
-                    },
-                    SelectionAction(
-                        label = "删除",
-                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
-                        tint = scheme.error,
-                        enabled = hasPicked,
-                    ) {
-                        onRequestDelete(picked)
-                        exitSelect()
-                    },
+                    *buildList {
+                        if (!isCloud) {
+                            add(
+                                SelectionAction(
+                                    label = "隐藏",
+                                    icon = MiuixIcons.Symbol.Hide.toImageVector(),
+                                    enabled = hasPicked,
+                                ) {
+                                    confirmHide = true
+                                },
+                            )
+                            add(
+                                SelectionAction(
+                                    label = "删除",
+                                    icon = MiuixIcons.Symbol.Delete.toImageVector(),
+                                    tint = scheme.error,
+                                    enabled = hasPicked,
+                                ) {
+                                    onRequestDelete(picked)
+                                    exitSelect()
+                                },
+                            )
+                        }
+                    }.toTypedArray(),
                 ),
                 selectAllAction = SelectionAction(
                     label = if (allSelected) "取消全选" else "全选",

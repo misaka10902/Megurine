@@ -28,7 +28,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -68,7 +70,9 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
@@ -98,12 +102,15 @@ data class LocalFolder(
     val songs: List<Song>,
 
     val isDownload: Boolean = false,
+    val isCloud: Boolean = false,
 ) {
     val name: String
         get() = path.trimEnd('/').substringAfterLast('/').ifBlank { path }
 
     val displayName: String
         get() = if (isDownload) "下载文件夹" else name
+
+    val key: String get() = if (isCloud) "cloud:$path" else path
 }
 
 internal fun localFoldersOf(
@@ -183,13 +190,28 @@ fun LibraryScreen(
                 .takeIf { it.startsWith("/") }
         }
     }
-    val folders = remember(visibleLocalSongs, downloadPath, hiddenFolderPaths, customFolderPaths) {
-        localFoldersOf(visibleLocalSongs, downloadPath, customFolderPaths)
+    val folders = remember(
+        visibleLocalSongs,
+        downloadPath,
+        hiddenFolderPaths,
+        customFolderPaths,
+        cloudSongs,
+    ) {
+        val local = localFoldersOf(visibleLocalSongs, downloadPath, customFolderPaths)
             .filterNot { HiddenLibrary.isFolderHidden(it.path, hiddenFolderPaths) }
+        val cloud = cloudSongs.groupBy { it.folderPath.trimEnd('/') }
+            .filterKeys { it.isNotBlank() }
+            .map { (path, songs) -> LocalFolder(path, songs, isCloud = true) }
+            .sortedBy { it.path }
+        local + cloud
     }
 
     val folderCardShape = rememberSquircleShape(20.dp)
     val folderCardColors = cardGlassColors()
+
+    val pullState = rememberPullToRefreshState()
+    val refreshScope = rememberCoroutineScope()
+    var localRefreshing by remember { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(pageCount = { 3 })
     LaunchedEffect(pagerState) {
@@ -365,6 +387,32 @@ fun LibraryScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefresh(
+            isRefreshing = if (tab == 0) localRefreshing else cloudLoading,
+            onRefresh = {
+                when (tab) {
+                    0 -> {
+                        localRefreshing = true
+                        refreshScope.launch {
+                            val customFolders = (settings.scanFolders + settings.downloadTreeUri)
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                            LocalLibrary.scan(
+                                context = context,
+                                skipShortAudio = settings.skipShortAudio,
+                                customFolders = customFolders,
+                                shortAudioMinSeconds = settings.shortAudioMinSeconds,
+                            )
+                            localRefreshing = false
+                        }
+                    }
+                    1 -> cloudSignal++
+                }
+            },
+            pullToRefreshState = pullState,
+            contentPadding = PaddingValues(top = topInset),
+            refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新", "刷新成功"),
+        ) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -525,6 +573,7 @@ fun LibraryScreen(
             }
         }
     }
+    }
 }
 
 private fun LazyListScope.libraryPage(
@@ -590,7 +639,7 @@ private fun LazyListScope.folderPage(
     onLongPressFolder: (LocalFolder) -> Unit,
 ) {
     if (folders.isEmpty()) return
-    itemsIndexed(folders, key = { _, folder -> folder.path }) { _, folder ->
+    itemsIndexed(folders, key = { _, folder -> folder.key }) { _, folder ->
         val entry = folder
         val haptic = LocalHapticFeedback.current
         Card(
@@ -607,18 +656,19 @@ private fun LazyListScope.folderPage(
                 modifier = Modifier.combinedClickable(
                     onClick = { onOpenFolder(entry) },
                     onLongClick = {
+                        if (entry.isCloud) return@combinedClickable
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onLongPressFolder(entry)
                     },
                 ),
                 title = entry.displayName,
-                summary = entry.path,
+                summary = if (entry.isCloud) "云端 · ${entry.path}" else entry.path,
                 startAction = {
                     Image(
-                        imageVector = if (entry.isDownload) {
-                            MiuixIcons.Symbol.FileDownloads.toImageVector()
-                        } else {
-                            MiuixIcons.Symbol.FolderFill.toImageVector()
+                        imageVector = when {
+                            entry.isCloud -> MiuixIcons.Symbol.CloudFill.toImageVector()
+                            entry.isDownload -> MiuixIcons.Symbol.FileDownloads.toImageVector()
+                            else -> MiuixIcons.Symbol.FolderFill.toImageVector()
                         },
                         contentDescription = null,
                         modifier = Modifier.padding(end = 10.dp).size(24.dp),
