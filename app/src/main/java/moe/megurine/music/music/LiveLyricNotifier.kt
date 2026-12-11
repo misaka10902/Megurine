@@ -24,6 +24,13 @@ import moe.megurine.music.R
 import moe.megurine.music.ui.activities.MainActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 
+private data class LyricNotificationInput(
+    val settings: MusicSettings,
+    val song: Song?,
+    val lyric: String,
+    val translation: String,
+)
+
 object LiveLyricNotifier {
     private const val CHANNEL_ID = "live_lyric"
     private const val NOTIFICATION_ID = 20261211
@@ -41,8 +48,13 @@ object LiveLyricNotifier {
                 MusicLibrary.settings,
                 PlaybackController.state.map { it.song }.distinctUntilChanged(),
                 PlaybackController.playBarLyric,
-            ) { settings, song, lyric -> Triple(settings, song, lyric) }
-                .collectLatest { (settings, song, lyric) ->
+                PlaybackController.playBarLyricTranslation,
+            ) { settings, song, lyric, translation ->
+                LyricNotificationInput(settings, song, lyric, translation)
+            }
+                .collectLatest { input ->
+                    val settings = input.settings
+                    val song = input.song
                     if (!settings.liveLyricNotification) {
                         cancel(context)
                         return@collectLatest
@@ -52,7 +64,9 @@ object LiveLyricNotifier {
                         return@collectLatest
                     }
                     val cover = coverFor(song)
-                    post(context, song.name, lyric.ifBlank { song.name }, cover)
+                    val showTranslation =
+                        settings.liveLyricNotificationTranslation && settings.showLyricsTranslation
+                    post(context, song.name, input.lyric, input.translation, showTranslation, cover)
                 }
         }
     }
@@ -91,7 +105,18 @@ object LiveLyricNotifier {
         return bitmap
     }
 
-    private fun post(context: Context, title: String, lyric: String, cover: Bitmap?) {
+    private fun post(
+        context: Context,
+        title: String,
+        lyric: String,
+        translation: String,
+        showTranslation: Boolean,
+        cover: Bitmap?,
+    ) {
+        val primary = lyric.ifBlank { title }
+        val secondary = translation.takeIf { showTranslation && it.isNotBlank() }
+        val displayTitle = if (secondary == null) title else primary
+        val displayText = secondary ?: primary
         val openIntent = android.content.Intent(context, MainActivity::class.java).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -102,10 +127,10 @@ object LiveLyricNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_recording_monochrome)
-            .setContentTitle(title)
-            .setContentText(lyric)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(lyric))
+            .setSmallIcon(R.drawable.ic_notification_lyric)
+            .setContentTitle(displayTitle)
+            .setContentText(displayText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(displayText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
@@ -113,7 +138,7 @@ object LiveLyricNotifier {
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
         if (cover != null) builder.setLargeIcon(cover)
         if (Build.VERSION.SDK_INT >= 36) {
-            builder.setShortCriticalText(shortLyric(lyric))
+            builder.setShortCriticalText(shortLyric(primary))
             if (NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
                 builder.setRequestPromotedOngoing(true)
             }
