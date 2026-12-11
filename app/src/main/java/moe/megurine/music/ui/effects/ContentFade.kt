@@ -3,6 +3,7 @@ package moe.megurine.music.ui.effects
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -81,3 +82,11 @@ fun Modifier.contentFade(state: ContentFadeState<*>): Modifier =
 fun contentCrossfade(): ContentTransform =
     fadeIn(tween(ContentFadeMillis, easing = FastOutSlowInEasing)) togetherWith
         fadeOut(tween(ContentFadeMillis, easing = FastOutSlowInEasing))
+
+@Composable
+fun rememberLoadingAlpha(loading: Boolean, label: String = "loadingAlpha"): Float =
+    animateFloatAsState(
+        targetValue = if (loading) 1f else 0f,
+        animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
+        label = label,
+    ).value

@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +37,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
@@ -54,6 +56,7 @@ import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -594,5 +597,19 @@ private fun NoLyricsHint(onBack: (() -> Unit)? = null, loading: Boolean = false)
             color = PlayerPagePalette.secondary,
             fontSize = 17.sp,
         )
+    }
+}
+
+internal val CoverRoundedCorner = 6.dp
+internal val PlayPageCoverCorner = 12.dp
+internal const val CoverSizeFraction = 0.92f
+internal val CoverCircleCorner = 999.dp
+
+@Composable
+internal fun Modifier.coverFrame(circular: Boolean, corner: Dp = CoverRoundedCorner): Modifier {
+    return if (circular) {
+        clip(CircleShape)
+    } else {
+        squircleClip(corner)
     }
 }

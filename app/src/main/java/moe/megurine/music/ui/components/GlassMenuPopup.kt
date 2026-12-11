@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -86,13 +88,7 @@ private fun BoxScope.GlassMenuTransformContent(
     items: List<GlassMenuEntry>,
 ) {
     val haptic = LocalHapticFeedback.current
-    val show = remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        show.value = true
-    }
-    LaunchedEffect(expanded) {
-        if (!expanded) show.value = false
-    }
+    val show = rememberMenuShow(expanded)
 
     GlassTransformPopup(
         show = show.value,
@@ -160,13 +156,7 @@ private fun BoxScope.GlassMenuSectionsContent(
     sections: List<GlassMenuSection>,
 ) {
     val haptic = LocalHapticFeedback.current
-    val show = remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        show.value = true
-    }
-    LaunchedEffect(expanded) {
-        if (!expanded) show.value = false
-    }
+    val show = rememberMenuShow(expanded)
 
     GlassTransformPopup(
         show = show.value,
@@ -200,4 +190,29 @@ private fun BoxScope.GlassMenuSectionsContent(
             }
         }
     }
+}
+
+@Composable
+private fun rememberMenuShow(expanded: Boolean): MutableState<Boolean> {
+    val show = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { show.value = true }
+    LaunchedEffect(expanded) { if (!expanded) show.value = false }
+    return show
+}
+
+@Composable
+internal fun rememberPopupMounted(
+    expanded: Boolean,
+    exitMs: Long = 320L,
+): MutableState<Boolean> {
+    val mounted = remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            mounted.value = true
+        } else if (mounted.value) {
+            delay(exitMs)
+            mounted.value = false
+        }
+    }
+    return mounted
 }

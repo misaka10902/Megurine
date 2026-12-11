@@ -1,6 +1,7 @@
 package moe.megurine.music.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import moe.megurine.music.ui.effects.ContentFadeMillis
+import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.widget.Toast
@@ -57,6 +58,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -134,10 +136,10 @@ import moe.megurine.music.ui.components.SelectionAction
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
-import moe.megurine.music.ui.components.rememberSongReorderState
 import moe.megurine.music.ui.components.rememberPlaylistCoverPick
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
@@ -780,7 +782,7 @@ fun PlaylistDetailScreen(
     val listState = rememberLazyListState()
     var dragOrder by remember(shownSongs) { mutableStateOf<List<Song>?>(null) }
     val displaySongs = dragOrder ?: shownSongs
-    val reorderState = rememberSongReorderState(listState) { from, to ->
+    val reorderState = rememberReorderableLazyListState(lazyListState = listState, onMove = { from: LazyListItemInfo, to: LazyListItemInfo ->
         val base = dragOrder ?: songs
         val fromIndex = from.index - DetailLeadingItemCount
         val toIndex = to.index - DetailLeadingItemCount
@@ -789,7 +791,7 @@ fun PlaylistDetailScreen(
             next.add(toIndex, next.removeAt(fromIndex))
             dragOrder = next
         }
-    }
+    })
 
     var confirmRemoveCover by remember { mutableStateOf(false) }
     val hasCustomCover = !playlist?.cover.isNullOrBlank()
@@ -1424,7 +1426,7 @@ fun FavoritesScreen(
     val listState = rememberLazyListState()
     var dragOrder by remember(shownSongs) { mutableStateOf<List<Song>?>(null) }
     val displaySongs = dragOrder ?: shownSongs
-    val reorderState = rememberSongReorderState(listState) { from, to ->
+    val reorderState = rememberReorderableLazyListState(lazyListState = listState, onMove = { from: LazyListItemInfo, to: LazyListItemInfo ->
         val base = dragOrder ?: songs
         val fromIndex = from.index - DetailLeadingItemCount
         val toIndex = to.index - DetailLeadingItemCount
@@ -1433,7 +1435,7 @@ fun FavoritesScreen(
             next.add(toIndex, next.removeAt(fromIndex))
             dragOrder = next
         }
-    }
+    })
 
     DetailPage(
         title = "我喜欢的歌曲",
@@ -1740,11 +1742,7 @@ fun AlbumScreen(
                 )
             },
             overlay = {
-                val loadingAlpha by animateFloatAsState(
-                    targetValue = if (loading) 1f else 0f,
-                    animationSpec = tween(ContentFadeMillis, easing = FastOutSlowInEasing),
-                    label = "albumLoadingAlpha",
-                )
+                val loadingAlpha = rememberLoadingAlpha(loading, label = "albumLoadingAlpha")
                 if (loadingAlpha > 0.001f) {
                     Box(
                         modifier = Modifier
@@ -1858,6 +1856,7 @@ private fun AlbumHeroHeader(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
+                    drawRect(color = Color.Black.copy(alpha = 0.15f))
                     drawRect(
                         brush = Brush.verticalGradient(
                             colorStops = Array(HeroFeatherStops) { index ->

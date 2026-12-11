@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.SongComment
 import moe.megurine.music.music.StreamApi
-import moe.megurine.music.ui.utils.verticalEdgeFade
+import moe.megurine.music.ui.components.verticalEdgeFade
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
