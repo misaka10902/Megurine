@@ -73,6 +73,9 @@ internal class SuperIslandLyricBridge(
     private val appContext = context.applicationContext
     private val notificationManager =
         appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val appIcon by lazy {
+        Icon.createWithResource(appContext, R.mipmap.ic_launcher)
+    }
     private val networkMutex = Mutex()
     private val contentIntent by lazy {
         val intent = Intent(appContext, MainActivity::class.java).apply {
@@ -327,16 +330,18 @@ internal class SuperIslandLyricBridge(
 
             val avatarKey = cached?.cover?.let { createPicture("miui.focus.pic_avatar", it) }
             val smallIslandKey = cached?.smallIsland?.let { createPicture("miui.land.pic_island", it) }
+            val appKey = createPicture("miui.focus.pic_app", appIcon)
 
             ticker = request.primary.ifBlank { request.song.name }
             tickerPic = cached?.cover?.let {
                 createPicture("miui.focus.pic_notification_cover", it)
-            }
+            } ?: appKey
 
             chatInfo {
                 picProfile = avatarKey
                 title = request.primary
                 content = request.subText
+                appIconPkg = appContext.packageName
             }
 
             progressInfo {
