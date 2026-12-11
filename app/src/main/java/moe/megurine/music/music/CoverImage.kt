@@ -1,4 +1,4 @@
-package moe.megurine.music.music
+﻿package moe.megurine.music.music
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 

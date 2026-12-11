@@ -1,4 +1,4 @@
-package moe.megurine.music.music
+﻿package moe.megurine.music.music
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -952,9 +952,7 @@ object MusicLibrary {
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
     }
 
-    /**
-     * 把一次拖动结束后的可见顺序写回完整收藏列表；被隐藏的歌曲留在原位上。
-     */
+
     fun applyFavoriteOrder(ordered: List<Song>) {
         if (ordered.isEmpty()) return
         val current = _favorites.value
@@ -1080,9 +1078,7 @@ object MusicLibrary {
         persistPlaylists(list)
     }
 
-    /**
-     * 把一次拖动结束后的可见顺序写回歌单；被隐藏的歌曲留在原位上。
-     */
+
     fun applyPlaylistOrder(playlistId: String, ordered: List<Song>) {
         if (ordered.isEmpty()) return
         val visibleIds = ordered.mapTo(HashSet(ordered.size)) { it.id }

@@ -1,4 +1,4 @@
-package moe.megurine.music.music
+﻿package moe.megurine.music.music
 
 import android.content.ContentValues
 import android.content.Context

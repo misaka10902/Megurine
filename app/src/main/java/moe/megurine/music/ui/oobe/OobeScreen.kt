@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.oobe
+﻿package moe.megurine.music.ui.oobe
 
 import android.animation.ValueAnimator
 import android.content.Context

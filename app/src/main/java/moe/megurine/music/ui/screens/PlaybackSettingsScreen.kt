@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.screens
+﻿package moe.megurine.music.ui.screens
 import androidx.compose.runtime.getValue
 
 import androidx.compose.animation.AnimatedVisibility

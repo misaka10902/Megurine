@@ -1,8 +1,14 @@
 package moe.megurine.music.ui.screens
+
 import androidx.compose.animation.core.animateFloatAsState
+import kotlinx.coroutines.launch
 import moe.megurine.music.ui.effects.ContentFadeMillis
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
+
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import android.widget.Toast
 import androidx.compose.foundation.layout.offset
@@ -15,6 +21,9 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.platform.LocalConfiguration
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCardAlpha
@@ -100,6 +110,7 @@ import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.PlaylistCoverStore
+import moe.megurine.music.music.TrendStore
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperManager
 import moe.megurine.music.music.WallpaperBackground
@@ -155,6 +166,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -796,9 +808,6 @@ fun PlaylistDetailScreen(
     var confirmRemoveCover by remember { mutableStateOf(false) }
     val hasCustomCover = !playlist?.cover.isNullOrBlank()
 
-    val menuAnchor = rememberGlassPopupAnchor()
-    var menuExpanded by remember { mutableStateOf(false) }
-
     val topSelectAllAction: @Composable () -> Unit = {
         TopBarSlotGlassButton(
             onClick = { toggleSelectAll() },
@@ -809,31 +818,6 @@ fun PlaylistDetailScreen(
                 tint = (if (allSelected) scheme.primary else Color.Unspecified).takeOrElse { MiuixTheme.colorScheme.onSurface },
             )
         }
-    }
-
-    val topEndAction: (@Composable () -> Unit)? = if (songs.isNotEmpty()) {
-        {
-            TopBarSlotGlassButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    menuExpanded = !menuExpanded
-                },
-                modifier = Modifier.glassPopupAnchor(
-                    anchor = menuAnchor,
-                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                    floating = true,
-                ),
-            ) {
-                TopBarIcon(
-                    symbol = MiuixIcons.Symbol.More,
-                    contentDescription = "更多操作",
-                    modifier = Modifier.glassPopupAnchorContent(menuAnchor),
-                    tint = scheme.onSurface,
-                )
-            }
-        }
-    } else {
-        null
     }
 
     val endActionWidth = 44.dp
@@ -848,18 +832,18 @@ fun PlaylistDetailScreen(
         listState = listState,
 
         listModifier = Modifier.contentFade(listFade),
-        endAction = topEndAction,
+        endAction = null,
         endActionSelecting = topSelectAllAction,
         endActionWidth = endActionWidth,
         multiSelect = multiSelect,
         selectionCount = selectedIds.size,
         onExitMultiSelect = { exitSelect() },
         header = {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier.combinedClickable(
@@ -881,29 +865,78 @@ fun PlaylistDetailScreen(
                         NetCover(
                             url = cover,
                             modifier = Modifier.size(96.dp),
-                            corner = 18.dp,
+                            corner = 20.dp,
                             maxSize = CoverSize.SMALL.decode,
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = playlist?.name ?: "歌单",
-                    color = scheme.onSurface,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "${songs.size} 首歌曲",
-                    color = scheme.onSurfaceVariantSummary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = playlist?.name ?: "歌单",
+                        color = scheme.onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${songs.size} 首歌曲",
+                        color = scheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(
+                            onClick = { if (songs.isNotEmpty()) onPlay(songs, 0) },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                                contentDescription = "播放全部",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        if (onExport != null) {
+                            IconButton(
+                                onClick = { onExport() },
+                                minHeight = 35.dp,
+                                minWidth = 35.dp,
+                                backgroundColor = scheme.secondaryContainer,
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(20.dp),
+                                    imageVector = MiuixIcons.Symbol.Forward.toImageVector(),
+                                    contentDescription = "导出歌单",
+                                    tint = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                        if (hasCustomCover) {
+                            IconButton(
+                                onClick = { confirmRemoveCover = true },
+                                minHeight = 35.dp,
+                                minWidth = 35.dp,
+                                backgroundColor = scheme.secondaryContainer,
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(20.dp),
+                                    imageVector = MiuixIcons.Symbol.Cutout.toImageVector(),
+                                    contentDescription = "清除封面",
+                                    tint = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
     ) {
@@ -948,41 +981,6 @@ fun PlaylistDetailScreen(
             )
         }
     }
-
-    GlassMenuPopup(
-        expanded = menuExpanded,
-        anchor = menuAnchor,
-        anchorContent = {
-            TopBarIcon(
-                symbol = MiuixIcons.Symbol.More,
-                contentDescription = null,
-                tint = scheme.onSurface,
-            )
-        },
-        backdrop = backdrop,
-        onDismiss = { menuExpanded = false },
-        items = buildList {
-            add(
-                GlassMenuEntry(label = "播放全部", icon = MiuixIcons.Symbol.Play.toImageVector()) {
-                    if (songs.isNotEmpty()) onPlay(songs, 0)
-                },
-            )
-            if (onExport != null) {
-                add(
-                    GlassMenuEntry(label = "导出歌单", icon = MiuixIcons.Symbol.Forward.toImageVector()) {
-                        onExport()
-                    },
-                )
-            }
-            if (hasCustomCover) {
-                add(
-                    GlassMenuEntry(label = "清除封面", icon = MiuixIcons.Symbol.Cutout.toImageVector()) {
-                        confirmRemoveCover = true
-                    },
-                )
-            }
-        },
-    )
 
     ConfirmDialog(
         show = confirmDelete,
@@ -1450,21 +1448,7 @@ fun FavoritesScreen(
         listState = listState,
 
         listModifier = Modifier.contentFade(listFade),
-        endAction = {
-            TopBarSlotGlassButton(
-                onClick = {
-                    if (songs.isEmpty()) return@TopBarSlotGlassButton
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onPlay(songs, 0)
-                },
-            ) {
-                TopBarIcon(
-                    symbol = MiuixIcons.Symbol.Play,
-                    contentDescription = "播放全部",
-                    tint = scheme.onSurface,
-                )
-            }
-        },
+        endAction = null,
         endActionSelecting = {
             TopBarSlotGlassButton(
                 onClick = { toggleSelectAll() },
@@ -1478,33 +1462,56 @@ fun FavoritesScreen(
             }
         },
         header = {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 EmptyCoverCard(
                     icon = MiuixIcons.Symbol.FavoritesFill.toImageVector(),
                     iconAlpha = 0.55f,
                 )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "我喜欢的歌曲",
-                    color = scheme.onSurface,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "${songs.size} 首歌曲",
-                    color = scheme.onSurfaceVariantSummary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "我喜欢的歌曲",
+                        color = scheme.onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${songs.size} 首歌曲",
+                        color = scheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                if (songs.isNotEmpty()) onPlay(songs, 0)
+                            },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                                contentDescription = "播放全部",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
             }
         },
     ) {
@@ -2011,6 +2018,212 @@ internal fun EmptyCoverCard(
                     MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = iconAlpha)
                 ),
             )
+        }
+    }
+}
+
+internal suspend fun saveOnlinePlaylistToLibrary(
+    name: String,
+    songs: List<Song>,
+    coverUrl: String = "",
+): Boolean {
+    if (songs.isEmpty()) return false
+    val playlist = MusicLibrary.createPlaylist(name.ifBlank { "在线歌单" })
+    MusicLibrary.addSongsToPlaylist(playlist.id, songs)
+    if (coverUrl.isNotBlank()) {
+        PlaylistCoverStore.importFromUrl(playlist.id, coverUrl)?.let { path ->
+            MusicLibrary.setPlaylistCover(playlist.id, path)
+        }
+    }
+    return true
+}
+
+internal suspend fun addOnlinePlaylistToLibrary(
+    playlistId: String,
+    fallbackName: String,
+    fallbackCover: String = "",
+): Boolean {
+    val info = runCatching { StreamApi.playlistTracks(playlistId) }
+        .getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
+    return saveOnlinePlaylistToLibrary(
+        name = info.name.ifBlank { fallbackName },
+        songs = info.songs,
+        coverUrl = info.cover.ifBlank { fallbackCover },
+    )
+}
+
+@Composable
+fun OnlinePlaylistScreen(
+    playlistId: String,
+    playlistName: String,
+    fromTrendRanking: Boolean = false,
+    onBack: () -> Unit,
+    backdrop: LayerBackdrop,
+    onPlay: (List<Song>, Int) -> Unit,
+    onMore: (Song) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+
+    var name by remember(playlistId) { mutableStateOf(playlistName) }
+    var songs by remember(playlistId) { mutableStateOf<List<Song>>(emptyList()) }
+    var cover by remember(playlistId) { mutableStateOf("") }
+    var loading by remember(playlistId) { mutableStateOf(true) }
+    var adding by remember(playlistId) { mutableStateOf(false) }
+    val columns = songColumns()
+
+    LaunchedEffect(playlistId) {
+        loading = true
+        val info = runCatching { StreamApi.playlistTracks(playlistId) }
+            .getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
+        if (info.name.isNotBlank()) name = info.name
+        cover = info.cover
+        songs = info.songs.map { StreamApi.asAuto(it) }
+
+        if (fromTrendRanking && info.songs.isNotEmpty()) {
+            TrendStore.markRankingSongs(info.songs.map { it.id })
+        }
+        loading = false
+    }
+
+    val coverUrl = remember(cover) {
+        StreamApi.sizedCover(cover, CoverSize.SMALL.request).ifBlank { null }
+    }
+
+    fun addToLibrary() {
+        if (adding) return
+        adding = true
+        scope.launch {
+            val ok = if (songs.isNotEmpty()) {
+                saveOnlinePlaylistToLibrary(name, songs, cover)
+            } else {
+                addOnlinePlaylistToLibrary(playlistId, name, cover)
+            }
+            adding = false
+            Toast.makeText(
+                context,
+                if (ok) "已添加该歌单" else "添加失败，请重试",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    DetailPage(
+        title = name,
+        onBack = onBack,
+        backdrop = backdrop,
+        compactTitle = true,
+        autoHideTitle = true,
+        autoHideTitleInWideScreen = true,
+        listState = listState,
+        endAction = null,
+        header = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NetCover(
+                    url = coverUrl,
+                    modifier = Modifier.size(96.dp),
+                    corner = 18.dp,
+                    maxSize = CoverSize.SMALL.decode,
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = name,
+                        color = scheme.onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (loading) "正在加载" else "${songs.size} 首歌曲",
+                        color = scheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(
+                            onClick = { if (songs.isNotEmpty()) onPlay(songs, 0) },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                                contentDescription = "播放全部",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        IconButton(
+                            onClick = { addToLibrary() },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                contentDescription = "添加歌单",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        overlay = {
+            val loadingAlpha = rememberLoadingAlpha(loading, label = "playlistLoadingAlpha")
+            if (loadingAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer { alpha = loadingAlpha },
+                ) {
+                    RefreshIndicator(text = "正在加载")
+                }
+            }
+        },
+    ) {
+        if (songs.isEmpty()) {
+            if (!loading) item { EmptyHint("歌单没有歌曲") }
+        } else {
+            itemsIndexed(
+                songs.chunked(columns),
+                key = { _, group -> group.first().id },
+            ) { groupIndex, group ->
+                SongPairRow(
+                    pair = group,
+                    startIndex = groupIndex * columns,
+                    columns = columns,
+                ) { index, song ->
+                    TrackRow(
+                        song = song,
+                        onClick = { onPlay(songs, index) },
+                        onMore = { onMore(song) },
+                        highlightCurrentSong = true,
+                        showSourceTag = false,
+                        contentPadding = if (columns == 2) {
+                            PaddingValues(vertical = 8.dp)
+                        } else {
+                            PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                        },
+                    )
+                }
+            }
         }
     }
 }

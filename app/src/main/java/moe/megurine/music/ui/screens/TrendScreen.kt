@@ -62,6 +62,7 @@ import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -334,7 +335,7 @@ private fun TrendCard(
                 NetCover(
                     url = cover,
                     modifier = Modifier.fillMaxSize(),
-                    corner = 18.dp,
+                    corner = 20.dp,
                     maxSize = coverPx,
                     contentDescription = item.name,
                     active = active,

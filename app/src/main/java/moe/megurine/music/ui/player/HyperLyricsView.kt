@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.player
+﻿package moe.megurine.music.ui.player
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.Canvas

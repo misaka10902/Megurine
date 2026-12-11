@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.screens
+﻿package moe.megurine.music.ui.screens
 
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -108,8 +108,8 @@ fun SettingsScreen(
                 scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
             ),
         contentPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
+            start = 16.dp,
+            end = 16.dp,
             top = topInset,
             bottom = secondaryBottomInset()
         ),

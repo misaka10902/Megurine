@@ -1,4 +1,4 @@
-package moe.megurine.music.ui.activities
+﻿package moe.megurine.music.ui.activities
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.takeOrElse
@@ -1401,7 +1401,7 @@ fun HyperApp() {
                                 }
                             },
                             backdrop = if (advancedMaterial) glassBackdrop else null,
-                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
                             modifier = Modifier
                                 .padding(
                                     top = trendTabTopPadding,
@@ -1429,7 +1429,7 @@ fun HyperApp() {
                             surfaceAlpha = if (advancedMaterial) 1f else 0f,
                             trackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
                             modifier = Modifier
-                                .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                                .padding(horizontal = 16.dp)
                                 .padding(
                                     top = libraryTabTopPadding,
                                     bottom = libraryTabBottomPadding,
@@ -1554,15 +1554,14 @@ fun HyperApp() {
                                     topInset = pagePadding.calculateTopPadding(),
                                     active = !overlayVisible && !playerState.isExpanded,
                                     scrollBehavior = exploreScrollBehavior,
-                                    contentStartInset = contentStartInset,
-                                    contentEndInset = cutoutEnd,
+                                    contentStartInset = 0.dp,
+                                    contentEndInset = 0.dp,
                                 )
                             }
 
                             1 -> TrendScreen(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = contentStartInset, end = cutoutEnd),
+                                    .fillMaxSize(),
                                 topInset = pagePadding.calculateTopPadding(),
                                 contentStartInset = 0.dp,
                                 contentEndInset = 0.dp,
@@ -1623,14 +1622,13 @@ fun HyperApp() {
                                     )
                                 },
                                 bottomInset = pagePadding.calculateBottomPadding(),
-                                contentStartInset = contentStartInset,
-                                contentEndInset = cutoutEnd,
+                                contentStartInset = 0.dp,
+                                contentEndInset = 0.dp,
                             )
 
                             3 -> ProfileScreen(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = contentStartInset, end = cutoutEnd),
+                                    .fillMaxSize(),
                                 onOpenFavorites = { navigateFromPlayer(MusicRoute.Favorites()) },
                                 onOpenPlaylists = { navigateFromPlayer(MusicRoute.Playlists()) },
                                 onOpenPlaylist = { playlist ->
