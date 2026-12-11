@@ -25,7 +25,7 @@ internal object PlayerArtwork {
         cache.get(url)?.let { return it }
         val bitmap = runCatching {
             withContext(Dispatchers.Default) {
-                CoverLoader.load(url, maxSize = CoverSize.LARGE.decode)
+                CoverLoader.load(url, maxSize = CoverSize.LARGE.decode, foreground = true)
             }
         }.getOrNull() ?: return null
         val palette = withContext(Dispatchers.Default) {

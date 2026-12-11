@@ -212,7 +212,11 @@ fun HyperPlayerLayer(
                             }
                         }
                         .graphicsLayer {
-                            alpha = easeOutCubic(sheet.progress / PlayerSheetSpec.HandoffEnd)
+                            val p = sheet.progress.coerceIn(0f, 1f)
+                            alpha = easeInCubic(
+                                (p - PlayerSheetSpec.ContentAppearStart) /
+                                    (PlayerSheetSpec.ContentAppearEnd - PlayerSheetSpec.ContentAppearStart),
+                            )
                         }
                         .then(
                             if (contentBackdrop != null) {
