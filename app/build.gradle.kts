@@ -145,5 +145,10 @@ dependencies {
 
     implementation(libs.reorderable)
 
+    implementation(libs.focus.api)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+    compileOnly(project(":hidden-api"))
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
