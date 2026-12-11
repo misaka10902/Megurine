@@ -87,7 +87,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -656,17 +655,19 @@ private fun RankingCard(
     val coverUrl = remember(item.cover) {
         StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
+    val shape = rememberSquircleShape(16.dp)
     Card(
         cornerRadius = 16.dp,
         modifier = modifier
             .chipBounce(bounce)
+            .cardGlass(shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             ),
         insideMargin = PaddingValues(start = 6.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
-        colors = CardDefaults.defaultColors(),
+        colors = cardGlassColors(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
