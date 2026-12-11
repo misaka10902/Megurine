@@ -85,7 +85,7 @@ object WebDavApi {
         path.split('/').joinToString("/") { Uri.encode(it, "-_.~") }
 
     private fun remoteUrl(song: Song): String =
-        "${folderUrl()}/${encodePath(song.remotePath.ifBlank { song.id.removePrefix("$SOURCE:") })}"
+        "${baseUrl()}/${encodePath(song.remotePath.ifBlank { song.id.removePrefix("$SOURCE:") })}"
 
     fun streamUrl(song: Song): String {
         if (!song.isCloud) return ""
@@ -155,7 +155,7 @@ object WebDavApi {
     suspend fun listSongs(): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
-            val response = request("PROPFIND", folderUrl(), depth = "1")
+            val response = request("PROPFIND", baseUrl(), depth = "infinity")
             val entries = response.use { resp ->
                 when (resp.code()) {
                     404 -> throw IOException("服务器根目录下没有 $FOLDER 文件夹")
@@ -164,16 +164,17 @@ object WebDavApi {
                 if (!resp.isSuccessful) throw IOException("云端歌曲读取失败（${resp.code()}）")
                 parsePropfind(resp.body()?.string().orEmpty())
             }
-            entries.filter { entry ->
-                !entry.isCollection &&
-                    relativePath(entry.href).isNotBlank() &&
-                    audioExtensions.contains(
-                        relativePath(entry.href).substringAfterLast('.', "").lowercase(Locale.US),
-                    )
-            }.map { entry ->
-                songWithTags(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs)
-            }
+            entries.asSequence()
+                .filterNot { it.isCollection }
+                .map { entry -> Triple(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs) }
+                .filter { (path, _, _) ->
+                    path.isNotBlank() &&
+                        audioExtensions.contains(path.substringAfterLast('.', "").lowercase(Locale.US))
+                }
+                .distinctBy { it.first }
+                .map { (path, size, modified) -> songWithTags(path, size, modified) }
                 .sortedBy { it.name.lowercase(Locale.US) }
+                .toList()
         }
     }
 
@@ -201,7 +202,7 @@ object WebDavApi {
             runCatching {
                 if (!configured()) return@runCatching null
                 val request = Request.Builder()
-                    .url("${folderUrl()}/${encodePath(path)}")
+                    .url("${baseUrl()}/${encodePath(path)}")
                     .authorized()
                     .header("Range", "bytes=0-${limit - 1}")
                     .get()
@@ -253,7 +254,7 @@ object WebDavApi {
             response.use { resp ->
                 if (!resp.isSuccessful) throw IOException("上传失败（${resp.code()}）")
             }
-            songFromPath(path)
+            songFromPath("$FOLDER/$path")
         }
     }
 
@@ -399,11 +400,16 @@ object WebDavApi {
     }
 
     private fun relativePath(href: String): String {
-        val decoded = Uri.decode(href.substringBefore('?')).trim()
-        val marker = "$FOLDER/"
-        val index = decoded.indexOf(marker, ignoreCase = true)
-        if (index < 0) return ""
-        return decoded.substring(index + marker.length).trim('/')
+        val raw = href.substringBefore('?')
+        val decodedPath = runCatching {
+            val uri = java.net.URI(raw)
+            if (uri.isAbsolute) uri.path.orEmpty() else Uri.decode(raw)
+        }.getOrDefault(Uri.decode(raw))
+        val basePath = runCatching { java.net.URI(baseUrl()).path }.getOrDefault("").trimEnd('/')
+        val marker = if (basePath.isBlank()) "/" else "$basePath/"
+        val index = decodedPath.indexOf(marker, ignoreCase = true)
+        if (index >= 0) return decodedPath.substring(index + marker.length).trim('/')
+        return decodedPath.trim('/')
     }
 
     private fun songFromPath(path: String, sizeBytes: Long = 0L, modifiedMs: Long = 0L): Song {
@@ -434,6 +440,7 @@ object WebDavApi {
             lyricId = "",
             source = SOURCE,
             remotePath = path,
+            folderPath = path.substringBeforeLast('/').takeIf { it != path }.orEmpty(),
             fileSizeBytes = sizeBytes,
             addedAtMs = modifiedMs,
         )
