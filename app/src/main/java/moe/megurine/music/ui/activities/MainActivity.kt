@@ -45,6 +45,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.PagerDefaults
@@ -424,6 +425,28 @@ fun HyperApp() {
     }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val libraryPermissionKey = "library_audio_permission_requested"
+    val libraryPermissionPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("library_permission", Context.MODE_PRIVATE)
+    }
+    val libraryPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            scope.launch {
+                val settings = MusicLibrary.settings.value
+                val customFolders = (settings.scanFolders + settings.downloadTreeUri)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                LocalLibrary.scan(
+                    context = context,
+                    skipShortAudio = settings.skipShortAudio,
+                    customFolders = customFolders,
+                    shortAudioMinSeconds = settings.shortAudioMinSeconds,
+                )
+            }
+        }
+    }
     val keepScreenOn = MusicLibrary.settings.collectAsState().value.keepScreenOn &&
         PlaybackController.state.collectAsState().value.isPlaying
     DisposableEffect(screenView, keepScreenOn) {
@@ -490,6 +513,16 @@ fun HyperApp() {
     val isNavigating = remember { mutableStateOf(false) }
 
     val selectTab: (Int) -> Unit = { index ->
+        if (index == 2 && !libraryPermissionPrefs.getBoolean(libraryPermissionKey, false)) {
+            libraryPermissionPrefs.edit().putBoolean(libraryPermissionKey, true).apply()
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_MEDIA_AUDIO,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                libraryPermissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
+            }
+        }
         if (index != selectedTab.intValue) {
             AnimationBooster.standard()
             navJob.value?.cancel()
@@ -1462,6 +1495,7 @@ fun HyperApp() {
                                 ),
                         )
 
+                        CompositionLocalProvider(LocalOverscrollFactory provides null) {
                         HorizontalPager(
                             state = pagerState,
 
@@ -1657,7 +1691,7 @@ fun HyperApp() {
                             }
                             }
                         }
-
+                        }
                     }
                 }
             }
