@@ -42,6 +42,10 @@ import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.CardInfoAction
 import moe.megurine.music.ui.components.CardInfoSection
+import moe.megurine.music.ui.components.SectionHeading
+import moe.megurine.music.ui.components.SectionHeadingBottomPadding
+import moe.megurine.music.ui.components.SectionHeadingTopPadding
+import moe.megurine.music.ui.components.SectionSpacing
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
@@ -119,7 +123,7 @@ fun ProfileScreen(
                     bottom = ProfilePlayBarReserve + 24.dp,
                 ),
         ) {
-            ProfileSectionHeading(
+            SectionHeading(
                 text = "收藏",
                 startPadding = titleStart,
                 endPadding = titleEnd,
@@ -142,7 +146,7 @@ fun ProfileScreen(
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(SectionSpacing))
 
             ProfilePlaylistsHeading(
                 startPadding = titleStart,
@@ -201,21 +205,6 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileSectionHeading(
-    text: String,
-    startPadding: Dp,
-    endPadding: Dp,
-) {
-    Text(
-        text = text,
-        color = MiuixTheme.colorScheme.onSurface,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = startPadding, end = endPadding, top = 4.dp, bottom = 12.dp),
-    )
-}
-
-@Composable
 private fun ProfilePlaylistsHeading(
     startPadding: Dp,
     endPadding: Dp,
@@ -230,7 +219,12 @@ private fun ProfilePlaylistsHeading(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(start = startPadding, end = endPadding, top = 4.dp, bottom = 12.dp),
+            .padding(
+                start = startPadding,
+                end = endPadding,
+                top = SectionHeadingTopPadding,
+                bottom = SectionHeadingBottomPadding,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

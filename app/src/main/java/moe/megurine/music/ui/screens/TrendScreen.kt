@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,21 +35,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
-import moe.megurine.music.ui.utils.AnimationBooster
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -61,16 +57,15 @@ import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
 import moe.megurine.music.ui.utils.artistAlbumColumns
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private const val RankingTab = "排行榜"
 
@@ -115,14 +110,6 @@ fun TrendScreen(
 
     val cardStart = 20.dp + contentStartInset
     val cardEnd = 20.dp + contentEndInset
-
-    val density = LocalDensity.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val coverPx = remember(columns, density, screenWidthDp, cardStart, cardEnd) {
-        val available = screenWidthDp.dp - cardStart - cardEnd
-        val cell = (available - 12.dp * (columns - 1)) / columns
-        with(density) { cell.toPx().roundToInt() }.coerceIn(260, 620)
-    }
 
     val itemsByCat = remember { mutableStateMapOf<String, List<StreamApi.TrendItem>>() }
     val offsetByCat = remember { mutableStateMapOf<String, Int>() }
@@ -207,26 +194,16 @@ fun TrendScreen(
         val loadingMore = loadingMoreByCat[cat] == true
         val tabGridState = rememberLazyGridState()
 
-        LaunchedEffect(page, cat, tab) {
-            if (page != tab) return@LaunchedEffect
-            snapshotFlow { tabGridState.firstVisibleItemIndex * 100_000 + tabGridState.firstVisibleItemScrollOffset }
-                .collect { AnimationBooster.standard() }
-        }
-
         LaunchedEffect(cat) {
             loadFirst(cat)
         }
 
         LaunchedEffect(page, cat, items.size, tab) {
             if (page != tab) return@LaunchedEffect
-            snapshotFlow { tabGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-                .collect { lastIndex ->
-                    if (lastIndex < 0 || items.isEmpty()) return@collect
-
-                    val rows = (items.size + columns - 1) / columns
-                    val lastRow = lastIndex.coerceAtMost(items.size - 1) / columns
-
-                    if (lastRow >= rows - 2) loadMore(cat)
+            snapshotFlow { tabGridState.layoutInfo }
+                .collect { info ->
+                    val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@collect
+                    if (items.isNotEmpty() && last >= info.totalItemsCount - 3) loadMore(cat)
                 }
         }
         Box(modifier = Modifier.fillMaxSize()) {
@@ -266,7 +243,8 @@ fun TrendScreen(
                             } else {
                                 Modifier
                             },
-                        ),
+                        )
+                            .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                     contentPadding = PaddingValues(
                         start = cardStart,
                         end = cardEnd,
@@ -282,7 +260,6 @@ fun TrendScreen(
                     items(items, key = { item -> "$cat#${item.id}" }) { item ->
                         TrendCard(
                             item = item,
-                            coverPx = coverPx,
                             onClick = { onOpenBoard(item) },
                             modifier = Modifier.animateItem(),
 
@@ -310,7 +287,6 @@ fun TrendScreen(
 @Composable
 private fun TrendCard(
     item: StreamApi.TrendItem,
-    coverPx: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = true,
@@ -318,8 +294,8 @@ private fun TrendCard(
     val scheme = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interactionSource)
-    val cover = remember(item.cover, coverPx) {
-        StreamApi.sizedCover(item.cover, coverPx).ifBlank { null }
+    val cover = remember(item.cover) {
+        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
     Column(
         modifier = modifier
@@ -344,33 +320,11 @@ private fun TrendCard(
                     url = cover,
                     modifier = Modifier.fillMaxSize(),
                     corner = 18.dp,
-                    maxSize = coverPx,
+                    maxSize = CoverSize.MEDIUM.decode,
                     contentDescription = item.name,
                     active = active,
+                    placeholder = false,
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .background(scheme.onSurfaceContainer.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(scheme.onSurfaceContainer.copy(alpha = 0.24f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = scheme.onSurfaceContainer.copy(alpha = 0.55f),
-                        )
-                    }
-                }
             }
         }
         Spacer(Modifier.height(6.dp))

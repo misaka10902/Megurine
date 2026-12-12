@@ -55,6 +55,7 @@ Melox-main/
 
 # --- 智能体本地数据 ---
 .workbuddy/
+*.miora
 
 # --- 本地临时产物 ---
 *.log
