@@ -106,8 +106,8 @@ fun SettingsScreen(
                 scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
             ),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
+            start = 12.dp,
+            end = 12.dp,
             top = topInset,
             bottom = secondaryBottomInset()
         ),
