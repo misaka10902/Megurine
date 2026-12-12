@@ -22,3 +22,7 @@
 -keep class moe.shizuku.server.IShizukuService { *; }
 -keep interface moe.shizuku.server.IRemoteProcess { *; }
 -keep class moe.shizuku.server.IShizukuService$Stub { *; }
+
+-keep class moe.megurine.music.music.PrivilegedServiceImpl { *; }
+-keep interface moe.megurine.music.music.IPrivilegedService { *; }
+-keep class moe.megurine.music.music.IPrivilegedService$Stub { *; }
