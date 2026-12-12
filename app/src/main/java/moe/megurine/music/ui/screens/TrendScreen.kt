@@ -72,8 +72,11 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
+private const val RankingTab = "排行榜"
+
 val TrendCategories: List<String> = listOf(
     "全部",
+    RankingTab,
     "华语",
     "欧美",
     "日语",
@@ -131,11 +134,15 @@ fun TrendScreen(
         if (loadingByCat[cat] == true || itemsByCat.containsKey(cat)) return
         loadingByCat[cat] = true
         scope.launch {
-            val first = runCatching { StreamApi.chartBoards(offset = 0, limit = 30, cat = cat) }
-                .getOrDefault(emptyList())
+            val first = if (cat == RankingTab) {
+                runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
+            } else {
+                runCatching { StreamApi.chartBoards(offset = 0, limit = 30, cat = cat) }
+                    .getOrDefault(emptyList())
+            }
             itemsByCat[cat] = first
             offsetByCat[cat] = first.size
-            noMoreByCat[cat] = first.size < 30
+            noMoreByCat[cat] = cat == RankingTab || first.size < 30
             loadingByCat[cat] = false
         }
     }

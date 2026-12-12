@@ -121,7 +121,6 @@ import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.TrendStore
 import moe.megurine.music.ui.utils.contentFraction
-import moe.megurine.music.ui.utils.responsiveColumnCount
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.animation.core.animateFloatAsState
@@ -139,7 +138,7 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
-private const val BoardCardCount = 15
+private const val BoardCardCount = 18
 
 private val GenreKeywords = listOf(
     "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
@@ -239,22 +238,14 @@ fun ExploreScreen(
 
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    var rankingBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     LaunchedEffect(Unit) {
-        launch {
-            val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
-                .getOrDefault(emptyList())
-            if (boards.isNotEmpty()) {
-                boardPool = boards
-                recommendBoards = boards.shuffled().take(BoardCardCount)
-            }
-        }
-        launch {
-            val ranking = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
-            if (ranking.isNotEmpty()) rankingBoards = ranking
+        val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
+            .getOrDefault(emptyList())
+        if (boards.isNotEmpty()) {
+            boardPool = boards
+            recommendBoards = boards.shuffled().take(BoardCardCount)
         }
     }
-    val recommendBoardRowState = rememberLazyListState()
 
     fun refreshRecommend() {
         if (refreshing) return
@@ -317,24 +308,6 @@ fun ExploreScreen(
             pageScrollState.firstVisibleItemIndex > 0 || pageScrollState.firstVisibleItemScrollOffset > 0
             )
 
-        val landscape = LocalConfiguration.current.let {
-            it.screenWidthDp > it.screenHeightDp
-        }
-        val rankingColumns = if (!landscape) {
-            1
-        } else {
-            responsiveColumnCount(
-                availableWidth = (maxWidth - cardStart - cardEnd).coerceAtLeast(0.dp),
-                horizontalPadding = 0.dp,
-                minimumCellWidth = 140.dp,
-                spacing = 12.dp,
-                minimumColumns = 1,
-                maximumColumns = 3,
-            )
-        }
-        val rankingRows = remember(rankingBoards, rankingColumns) {
-            rankingBoards.chunked(rankingColumns)
-        }
         PullToRefresh(
             isRefreshing = refreshing,
             onRefresh = { refreshRecommend() },
@@ -432,27 +405,6 @@ fun ExploreScreen(
                 }
                 }
 
-                if (recommendBoards.isNotEmpty()) {
-                    item(key = "boards") {
-                    Spacer(Modifier.height(20.dp))
-
-                    SectionHeading(
-                        text = "推荐歌单",
-                        horizontalPadding = 0.dp,
-                        startPadding = titleStart,
-                        endPadding = titleEnd,
-                    )
-
-                    PlaylistBoardRow(
-                        boards = recommendBoards,
-                        state = recommendBoardRowState,
-                        startPadding = cardStart,
-                        endPadding = cardEnd,
-                        onOpen = onOpenPlaylist,
-                    )
-                    }
-                }
-
                 item(key = "radio") {
                 Spacer(Modifier.height(20.dp))
 
@@ -470,27 +422,23 @@ fun ExploreScreen(
                 )
                 }
 
-                if (rankingBoards.isNotEmpty()) {
-                    item(key = "ranking") {
+                if (recommendBoards.isNotEmpty()) {
+                    item(key = "boards") {
                     Spacer(Modifier.height(20.dp))
 
                     SectionHeading(
-                        text = "排行榜",
+                        text = "推荐歌单",
                         horizontalPadding = 0.dp,
                         startPadding = titleStart,
                         endPadding = titleEnd,
                     )
 
-                    }
-                    itemsIndexed(rankingRows, key = { index, _ -> "ranking-$index" }) { index, row ->
-                        RankingRow(
-                            row = row,
-                            columns = rankingColumns,
-                            startPadding = cardStart,
-                            endPadding = cardEnd,
-                            bottomPadding = if (index == rankingRows.lastIndex) 0.dp else 12.dp,
-                            onOpen = onOpenPlaylist,
-                        )
+                    PlaylistBoardWaterfall(
+                        boards = recommendBoards,
+                        startPadding = cardStart,
+                        endPadding = cardEnd,
+                        onOpen = onOpenPlaylist,
+                    )
                     }
                 }
 
@@ -587,118 +535,58 @@ private fun RadioModeCard(
 }
 
 @Composable
-private fun PlaylistBoardRow(
+private fun PlaylistBoardWaterfall(
     boards: List<StreamApi.TrendItem>,
-    state: androidx.compose.foundation.lazy.LazyListState,
     startPadding: Dp,
     endPadding: Dp,
     onOpen: (StreamApi.TrendItem) -> Unit,
 ) {
-    LazyRow(
-        state = state,
-
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = startPadding, end = endPadding),
+    val (left, right) = remember(boards) {
+        boards.filterIndexed { index, _ -> index % 2 == 0 } to
+            boards.filterIndexed { index, _ -> index % 2 == 1 }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(boards, key = { it.id }) { item ->
+        PlaylistBoardColumn(
+            boards = left,
+            firstSquare = true,
+            modifier = Modifier.weight(1f),
+            onOpen = onOpen,
+        )
+        PlaylistBoardColumn(
+            boards = right,
+            firstSquare = false,
+            modifier = Modifier.weight(1f),
+            onOpen = onOpen,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistBoardColumn(
+    boards: List<StreamApi.TrendItem>,
+    firstSquare: Boolean,
+    modifier: Modifier = Modifier,
+    onOpen: (StreamApi.TrendItem) -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        boards.forEachIndexed { index, item ->
             PlaylistCard(
                 item = item,
                 titleSize = 14.sp,
                 titleWeight = FontWeight.SemiBold,
                 titleLines = 2,
                 modifier = Modifier
-                    .width(200.dp)
-                    .height(200.dp),
+                    .fillMaxWidth()
+                    .aspectRatio(if (firstSquare && index == 0) 1f else 0.75f),
             ) { onOpen(item) }
-        }
-    }
-}
-
-@Composable
-private fun RankingRow(
-    row: List<StreamApi.TrendItem>,
-    columns: Int,
-    startPadding: Dp,
-    endPadding: Dp,
-    bottomPadding: Dp,
-    onOpen: (StreamApi.TrendItem) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = startPadding, end = endPadding, bottom = bottomPadding),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        row.forEach { item ->
-            RankingCard(
-                item = item,
-                modifier = Modifier.weight(1f),
-            ) { onOpen(item) }
-        }
-
-        repeat(columns - row.size) {
-            Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun RankingCard(
-    item: StreamApi.TrendItem,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val scheme = MiuixTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val bounce = rememberChipBounce(interactionSource)
-    val coverUrl = remember(item.cover) {
-        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
-    }
-    val shape = rememberSquircleShape(16.dp)
-    Card(
-        cornerRadius = 16.dp,
-        modifier = modifier
-            .chipBounce(bounce)
-            .cardGlass(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-        insideMargin = PaddingValues(start = 6.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
-        colors = cardGlassColors(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NetCover(
-                url = coverUrl,
-                modifier = Modifier.size(54.dp),
-                corner = 10.dp,
-                maxSize = CoverSize.MEDIUM.decode,
-                pinned = true,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    color = scheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${item.trackCount}首歌曲",
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = scheme.onSurfaceSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
