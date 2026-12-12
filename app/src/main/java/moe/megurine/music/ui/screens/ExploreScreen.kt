@@ -41,6 +41,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as staggeredItemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -121,6 +126,7 @@ import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.TrendStore
 import moe.megurine.music.ui.utils.contentFraction
+import moe.megurine.music.ui.utils.responsiveColumnCount
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.animation.core.animateFloatAsState
@@ -129,6 +135,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import moe.megurine.music.ui.components.CardInfoAction
 import moe.megurine.music.ui.components.CardInfoSection
+import moe.megurine.music.ui.components.SectionHeading
+import moe.megurine.music.ui.components.SectionSpacing
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
@@ -138,7 +146,7 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
-private const val BoardCardCount = 18
+private const val BoardCardCount = 30
 
 private val GenreKeywords = listOf(
     "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
@@ -283,15 +291,10 @@ fun ExploreScreen(
     val fraction = contentFraction(columns)
 
     val titlePad = 26.dp
-    val cardPad = 20.dp
-    val titleStart = titlePad + contentStartInset
-    val titleEnd = titlePad + contentEndInset
-    val cardStart = cardPad + contentStartInset
-    val cardEnd = cardPad + contentEndInset
-
+    val cardPad = 16.dp
     val cardShape = rememberSquircleShape(20.dp)
     val cardColors = cardGlassColors()
-    val pageScrollState = rememberLazyListState()
+    val pageScrollState = rememberLazyStaggeredGridState()
 
         Box(
         modifier = modifier
@@ -320,23 +323,37 @@ fun ExploreScreen(
                 fontWeight = FontWeight.Medium,
             ),
         ) {
-            LazyColumn(
+            val landscape = maxWidth > maxHeight
+            val boardColumns = responsiveColumnCount(
+                availableWidth = maxWidth,
+                horizontalPadding = cardPad * 2 + contentStartInset + contentEndInset,
+                minimumCellWidth = 150.dp,
+                spacing = 12.dp,
+                minimumColumns = if (landscape) 3 else 2,
+                maximumColumns = if (landscape) 6 else 4,
+            )
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(boardColumns),
                 state = pageScrollState,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (pinContent) Modifier.cancelRefreshPush(fullHeightPx) else Modifier)
                     .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset }),
                 contentPadding = PaddingValues(
+                    start = contentStartInset,
+                    end = contentEndInset,
                     top = topInset + 4.dp,
                     bottom = PlayBarTopReserve + 24.dp,
                 ),
+                horizontalArrangement = Arrangement.spacedBy(-cardPad),
+                verticalItemSpacing = 0.dp,
             ) {
-                item(key = "recommend") {
+                item(key = "recommend", span = StaggeredGridItemSpan.FullLine) {
+                Column(Modifier.fillMaxWidth()) {
                 SectionHeading(
                     text = "猜你想听",
-                    horizontalPadding = 0.dp,
-                    startPadding = titleStart,
-                    endPadding = titleEnd,
+                    startPadding = titlePad,
+                    endPadding = titlePad,
                 )
 
                 AnimatedContent(
@@ -361,7 +378,7 @@ fun ExploreScreen(
                             cornerRadius = 20.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = cardStart, end = cardEnd)
+                                .padding(start = cardPad, end = cardPad)
                                 .cardGlass(cardShape),
 
                             insideMargin = PaddingValues(0.dp),
@@ -386,13 +403,12 @@ fun ExploreScreen(
                             state = recommendRowState,
 
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(start = cardStart, end = cardEnd),
+                            contentPadding = PaddingValues(start = cardPad, end = cardPad),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
                                 RecommendCard(
                                     song = song,
-
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = tween(320, easing = FastOutSlowInEasing),
                                         fadeOutSpec = tween(200, easing = FastOutSlowInEasing),
@@ -404,41 +420,50 @@ fun ExploreScreen(
                     }
                 }
                 }
+                }
 
-                item(key = "radio") {
-                Spacer(Modifier.height(20.dp))
+                item(key = "radio", span = StaggeredGridItemSpan.FullLine) {
+                Column(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(SectionSpacing))
 
                 SectionHeading(
                     text = "电台模式",
-                    horizontalPadding = 0.dp,
-                    startPadding = titleStart,
-                    endPadding = titleEnd,
+                    startPadding = titlePad,
+                    endPadding = titlePad,
                 )
 
                 RadioModeCard(
                     onOpen = onOpenRadio,
-                    startPadding = cardStart,
-                    endPadding = cardEnd,
+                    startPadding = cardPad,
+                    endPadding = cardPad,
                 )
+                }
                 }
 
                 if (recommendBoards.isNotEmpty()) {
-                    item(key = "boards") {
-                    Spacer(Modifier.height(20.dp))
+                    item(key = "boards-heading", span = StaggeredGridItemSpan.FullLine) {
+                    Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(SectionSpacing))
 
                     SectionHeading(
                         text = "推荐歌单",
-                        horizontalPadding = 0.dp,
-                        startPadding = titleStart,
-                        endPadding = titleEnd,
+                        startPadding = titlePad,
+                        endPadding = titlePad,
                     )
-
-                    PlaylistBoardWaterfall(
-                        boards = recommendBoards,
-                        startPadding = cardStart,
-                        endPadding = cardEnd,
-                        onOpen = onOpenPlaylist,
-                    )
+                    }
+                    }
+                    staggeredItemsIndexed(recommendBoards, key = { _, item -> item.id }) { index, item ->
+                        Box(Modifier.animateItem().padding(start = cardPad, end = cardPad, bottom = 12.dp)) {
+                            PlaylistCard(
+                                item = item,
+                                titleSize = 14.sp,
+                                titleWeight = FontWeight.SemiBold,
+                                titleLines = 2,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(if (landscape) 1f else if (index == 0) 1f else 0.75f),
+                            ) { onOpenPlaylist(item) }
+                        }
                     }
                 }
 
@@ -461,22 +486,6 @@ private fun Modifier.cancelRefreshPush(fullHeightPx: Float): Modifier = layout {
     layout(placeable.width, placeable.height) {
         placeable.placeRelative(0, -shift.roundToInt())
     }
-}
-
-@Composable
-private fun SectionHeading(
-    text: String,
-    horizontalPadding: Dp = 0.dp,
-    startPadding: Dp = horizontalPadding,
-    endPadding: Dp = horizontalPadding,
-) {
-    Text(
-        text = text,
-        color = MiuixTheme.colorScheme.onSurface,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = startPadding, end = endPadding, top = 4.dp, bottom = 12.dp),
-    )
 }
 
 @Composable
@@ -530,63 +539,6 @@ private fun RadioModeCard(
                 color = Color(0xFFF6EADA).copy(alpha = 0.8f),
                 fontSize = 13.sp,
             )
-        }
-    }
-}
-
-@Composable
-private fun PlaylistBoardWaterfall(
-    boards: List<StreamApi.TrendItem>,
-    startPadding: Dp,
-    endPadding: Dp,
-    onOpen: (StreamApi.TrendItem) -> Unit,
-) {
-    val (left, right) = remember(boards) {
-        boards.filterIndexed { index, _ -> index % 2 == 0 } to
-            boards.filterIndexed { index, _ -> index % 2 == 1 }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = startPadding, end = endPadding),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        PlaylistBoardColumn(
-            boards = left,
-            firstSquare = true,
-            modifier = Modifier.weight(1f),
-            onOpen = onOpen,
-        )
-        PlaylistBoardColumn(
-            boards = right,
-            firstSquare = false,
-            modifier = Modifier.weight(1f),
-            onOpen = onOpen,
-        )
-    }
-}
-
-@Composable
-private fun PlaylistBoardColumn(
-    boards: List<StreamApi.TrendItem>,
-    firstSquare: Boolean,
-    modifier: Modifier = Modifier,
-    onOpen: (StreamApi.TrendItem) -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        boards.forEachIndexed { index, item ->
-            PlaylistCard(
-                item = item,
-                titleSize = 14.sp,
-                titleWeight = FontWeight.SemiBold,
-                titleLines = 2,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (firstSquare && index == 0) 1f else 0.75f),
-            ) { onOpen(item) }
         }
     }
 }
@@ -1085,6 +1037,7 @@ private fun PlaylistCard(
             corner = 0.dp,
             maxSize = CoverSize.MEDIUM.decode,
             pinned = true,
+            placeholder = false,
         )
         if (advancedMaterial) {
             Box(
@@ -1111,6 +1064,7 @@ private fun PlaylistCard(
                     corner = 0.dp,
                     maxSize = CoverSize.MEDIUM.decode,
                     pinned = true,
+                    placeholder = false,
                 )
             }
         }
