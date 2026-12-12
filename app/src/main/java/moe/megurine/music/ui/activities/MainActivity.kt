@@ -1577,7 +1577,7 @@ fun HyperApp() {
                                     onOpenSettings = { pushRoute(MusicRoute.SettingsHome()) },
                                     onOpenSourceSettings = { pushRoute(MusicRoute.SourceSettings()) },
                                     topInset = pagePadding.calculateTopPadding(),
-                                    active = !overlayVisible && !playerState.isExpanded,
+                                    active = selectedTab.intValue == 0 && !overlayVisible && !playerState.isExpanded,
                                     scrollBehavior = exploreScrollBehavior,
                                     contentStartInset = contentStartInset,
                                     contentEndInset = cutoutEnd,

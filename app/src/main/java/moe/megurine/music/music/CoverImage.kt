@@ -345,6 +345,7 @@ fun NetCover(
     pinned: Boolean = false,
 
     active: Boolean = true,
+    placeholder: Boolean = true,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -376,14 +377,16 @@ fun NetCover(
             .background(MiuixTheme.colorScheme.secondaryContainer),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        Icon(
-            imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxSize(0.46f)
-                .graphicsLayer { alpha = 1f - coverAlpha.value },
-            tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
-        )
+        if (placeholder) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize(0.46f)
+                    .graphicsLayer { alpha = 1f - coverAlpha.value },
+                tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.6f),
+            )
+        }
         image?.let {
             Image(
                 bitmap = it,
