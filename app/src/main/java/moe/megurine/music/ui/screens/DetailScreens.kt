@@ -1668,7 +1668,6 @@ fun AlbumScreen(
     albumName: String,
     artistName: String,
     albumId: String = "",
-    songId: String = "",
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -1687,39 +1686,23 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
-    LaunchedEffect(albumName, artistName, albumId, songId) {
+    LaunchedEffect(albumName, artistName, albumId) {
         loading = true
-        var id = albumId
-        var exactSong: Song? = null
-        if (id.isBlank() && songId.isNotBlank()) {
-            exactSong = runCatching { StreamApi.songDetail(songId) }.getOrNull()
-            id = exactSong?.albumId.orEmpty()
-        }
-        if (id.isBlank()) {
-            val matchArtist = exactSong?.artistText?.takeIf { it.isNotBlank() } ?: artistName
-            id = runCatching { StreamApi.resolveAlbumId(albumName, matchArtist) }
-                .getOrNull()
-                .orEmpty()
+        val id = albumId.ifBlank {
+            runCatching { StreamApi.resolveAlbumId(albumName, artistName) }.getOrNull().orEmpty()
         }
         val info = if (id.isNotBlank()) {
-            runCatching { StreamApi.albumInfo(id) }.getOrNull()
+            runCatching { StreamApi.albumInfo(id, albumName) }.getOrNull()
         } else {
             null
         }
         if (info != null) {
-            songs = info.songs.map { StreamApi.asAuto(it) }
+            songs = info.songs
             albumTitle = info.name.ifBlank { albumName }
             cover = StreamApi.sizedCover(info.cover, CoverSize.LARGE.request).ifBlank { null }
             albumArtist = info.artist
             publishDate = info.publishDate
             albumWiki = info.description
-        } else if (exactSong != null && exactSong.album.isNotBlank()) {
-            songs = emptyList()
-            albumTitle = exactSong.album
-            cover = exactSong.cover.ifBlank { null }
-            publishDate = ""
-            albumArtist = exactSong.artistText
-            albumWiki = ""
         }
         loading = false
     }
@@ -2099,7 +2082,7 @@ fun OnlinePlaylistScreen(
             .getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
-        songs = info.songs.map { StreamApi.asAuto(it) }
+        songs = info.songs
 
         if (fromTrendRanking && info.songs.isNotEmpty()) {
             TrendStore.markRankingSongs(info.songs.map { it.id })

@@ -275,6 +275,7 @@ fun SourceSettingsScreen(
                                 onToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     MusicFreePluginStore.setEnabled(plugin.id, !plugin.enabled)
+                                    StreamApi.invalidateAutoOrder()
                                     scope.launch { MusicFreeRuntime.reloadAll() }
                                 },
                                 onRename = {
@@ -377,30 +378,14 @@ fun SourceSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "歌词优化",
-                        summary = "为歌曲匹配更完善的歌词",
-                        checked = settings.lyricOptimize,
+                        title = "显示逐字歌词",
+                        summary = "带逐字时间轴的歌词按字高亮",
+                        checked = settings.lyricWordByWord,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setLyricOptimize(it)
+                            MusicLibrary.setLyricWordByWord(it)
                         },
                     )
-
-                    AnimatedVisibility(
-                        visible = settings.lyricOptimize,
-                        modifier = Modifier.fillMaxWidth(),
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
-                    ) {
-                        SwitchPreference(
-                            title = "显示逐字歌词",
-                            checked = settings.lyricWordByWord,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.setLyricWordByWord(it)
-                            },
-                        )
-                    }
                 }
             }
         }

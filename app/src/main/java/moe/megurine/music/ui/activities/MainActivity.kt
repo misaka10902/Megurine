@@ -212,8 +212,6 @@ import moe.megurine.music.ui.screens.HiddenSongsScreen
 import moe.megurine.music.ui.screens.HiddenFoldersScreen
 import moe.megurine.music.ui.screens.FolderSongsScreen
 import moe.megurine.music.music.HiddenLibrary
-import moe.megurine.music.ui.screens.TrendCategories
-import moe.megurine.music.ui.screens.TrendScreen
 import moe.megurine.music.ui.screens.HyperSearchScreen
 import moe.megurine.music.ui.screens.PlaylistDetailScreen
 import moe.megurine.music.ui.screens.OnlinePlaylistScreen
@@ -556,8 +554,6 @@ fun HyperApp() {
     val trendScrollBehavior = MiuixScrollBehavior()
     val libraryScrollBehavior = MiuixScrollBehavior()
     val profileScrollBehavior = MiuixScrollBehavior()
-
-    var trendSelectedTab by remember { mutableIntStateOf(0) }
 
     val playerState = rememberHyperPlayerState()
 
@@ -1410,32 +1406,7 @@ fun HyperApp() {
                 if (selectedHere) topActionsContent()
             },
             bottomContent = {
-                if (tab == 1) {
-                    @Suppress("UNCHECKED_CAST")
-                    val barContext = GlassContextBridge.localGlassTopAppBarContext()
-                            as ProvidableCompositionLocal<Any?>
-                    CompositionLocalProvider(barContext provides null) {
-                        GlassScrollableTabRow(
-                            tabs = TrendCategories,
-                            selectedIndex = trendSelectedTab,
-                            onSelect = { index ->
-                                if (index != trendSelectedTab) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    trendSelectedTab = index
-                                }
-                            },
-                            backdrop = if (advancedMaterial) glassBackdrop else null,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            modifier = Modifier
-                                .padding(
-                                    top = trendTabTopPadding,
-                                    bottom = trendTabBottomPadding,
-                                )
-                                .fillMaxWidth(),
-                            colors = GlassTabRowDefaults.primaryColors(),
-                        )
-                    }
-                } else if (tab == 2) {
+                if (tab == 2) {
                     @Suppress("UNCHECKED_CAST")
                     val barContext = GlassContextBridge.localGlassTopAppBarContext()
                             as ProvidableCompositionLocal<Any?>
@@ -1584,23 +1555,7 @@ fun HyperApp() {
                                 )
                             }
 
-                            1 -> TrendScreen(
-                                modifier = Modifier
-                                    .fillMaxSize(),
-                                topInset = pagePadding.calculateTopPadding(),
-                                contentStartInset = contentStartInset,
-                                contentEndInset = cutoutEnd,
-                                selectedTab = trendSelectedTab,
-                                scrollBehavior = trendScrollBehavior,
-                                onOpenBoard = { item ->
-                                    navigateFromPlayer(
-                                        MusicRoute.OnlinePlaylist(
-                                            playlistId = item.id,
-                                            playlistName = item.name,
-                                        )
-                                    )
-                                },
-                            )
+                            1 -> Box(Modifier.fillMaxSize())
 
                             2 -> LibraryScreen(
                                 selectedTab = libraryTab,
@@ -1787,7 +1742,6 @@ fun HyperApp() {
                         albumName = current.name,
                         artistName = current.artist,
                         albumId = current.albumId,
-                        songId = current.songId,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },

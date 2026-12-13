@@ -202,7 +202,8 @@ fun ExploreScreen(
     }
     var expandedPool by remember { mutableStateOf<List<Song>>(emptyList()) }
 
-    LaunchedEffect(localPool, excludedRankingIds) {
+    LaunchedEffect(localPool, excludedRankingIds, active) {
+        if (!active) return@LaunchedEffect
         if (localPool.isEmpty()) {
             expandedPool = emptyList()
             return@LaunchedEffect
@@ -246,7 +247,8 @@ fun ExploreScreen(
 
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
             .getOrDefault(emptyList())
         if (boards.isNotEmpty()) {
@@ -279,7 +281,8 @@ fun ExploreScreen(
         RecommendStore.ids.value = recommendPool.shuffled().take(10).map { it.id }
     }
 
-    LaunchedEffect(recommendSongs) {
+    LaunchedEffect(recommendSongs, active) {
+        if (!active) return@LaunchedEffect
         recommendSongs.forEach { s ->
 
             val c = StreamApi.coverUrl(s, CoverSize.MEDIUM.request)
@@ -409,6 +412,7 @@ fun ExploreScreen(
                             itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
                                 RecommendCard(
                                     song = song,
+                                    active = active,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = tween(320, easing = FastOutSlowInEasing),
                                         fadeOutSpec = tween(200, easing = FastOutSlowInEasing),
@@ -456,6 +460,7 @@ fun ExploreScreen(
                         Box(Modifier.animateItem().padding(start = cardPad, end = cardPad, bottom = 12.dp)) {
                             PlaylistCard(
                                 item = item,
+                                active = active,
                                 titleSize = 14.sp,
                                 titleWeight = FontWeight.SemiBold,
                                 titleLines = 2,
@@ -892,6 +897,7 @@ internal fun PlaylistResultRow(
 private fun RecommendCard(
     song: Song,
     modifier: Modifier = Modifier,
+    active: Boolean = true,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -926,6 +932,7 @@ private fun RecommendCard(
             corner = 0.dp,
             maxSize = CoverSize.MEDIUM.decode,
             pinned = true,
+            active = active,
         )
         if (advancedMaterial) {
             Box(
@@ -952,6 +959,7 @@ private fun RecommendCard(
                     corner = 0.dp,
                     maxSize = CoverSize.MEDIUM.decode,
                     pinned = true,
+                    active = active,
                 )
             }
         }
@@ -1002,6 +1010,7 @@ private fun RecommendCard(
 private fun PlaylistCard(
     item: StreamApi.TrendItem,
     modifier: Modifier = Modifier,
+    active: Boolean = true,
     titleSize: TextUnit = 20.sp,
     titleWeight: FontWeight = FontWeight.Bold,
     titleLines: Int = 1,
@@ -1038,6 +1047,7 @@ private fun PlaylistCard(
             maxSize = CoverSize.MEDIUM.decode,
             pinned = true,
             placeholder = false,
+            active = active,
         )
         if (advancedMaterial) {
             Box(
@@ -1065,6 +1075,7 @@ private fun PlaylistCard(
                     maxSize = CoverSize.MEDIUM.decode,
                     pinned = true,
                     placeholder = false,
+                    active = active,
                 )
             }
         }
