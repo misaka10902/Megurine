@@ -207,6 +207,7 @@ import moe.megurine.music.ui.screens.LibraryScreen
 import moe.megurine.music.ui.screens.LibrarySearchScreen
 import moe.megurine.music.ui.screens.ProfileScreen
 import moe.megurine.music.ui.screens.ExploreScreen
+import moe.megurine.music.ui.screens.RankingScreen
 import moe.megurine.music.ui.screens.FavoritesScreen
 import moe.megurine.music.ui.screens.HiddenSongsScreen
 import moe.megurine.music.ui.screens.HiddenFoldersScreen
@@ -288,7 +289,7 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
 import moe.megurine.music.ui.components.SheetCard
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
-private val TAB_TITLES = listOf("首页", "发现", "曲库", "我的")
+private val TAB_TITLES = listOf("首页", "榜单", "曲库", "我的")
 private val LIBRARY_TAB_TITLES = listOf("本地", "云端", "文件夹")
 
 private sealed interface MusicRoute : NavKey {
@@ -1583,7 +1584,21 @@ fun HyperApp() {
                                 )
                             }
 
-                            1 -> Box(Modifier.fillMaxSize())
+                            1 -> RankingScreen(
+                                onOpenBoard = { item ->
+                                    navigateFromPlayer(
+                                        MusicRoute.OnlinePlaylist(
+                                            playlistId = item.id,
+                                            playlistName = item.name,
+                                        )
+                                    )
+                                },
+                                topInset = pagePadding.calculateTopPadding(),
+                                active = selectedTab.intValue == 1 && !overlayVisible && !playerState.isExpanded,
+                                scrollBehavior = trendScrollBehavior,
+                                contentStartInset = contentStartInset,
+                                contentEndInset = cutoutEnd,
+                            )
 
                             2 -> LibraryScreen(
                                 selectedTab = libraryTab,

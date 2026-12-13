@@ -54,6 +54,13 @@ internal object SourceApi {
     suspend fun call(plugin: MusicFreePlugin, method: String, vararg args: Any?): JSONObject? =
         asObject(MusicFreeRuntime.call(plugin.id, method, *args))
 
+    /** getTopLists 直接返回数组，和返回对象的那些方法分开解析。 */
+    suspend fun callArray(plugin: MusicFreePlugin, method: String, vararg args: Any?): JSONArray? {
+        val raw = MusicFreeRuntime.call(plugin.id, method, *args) ?: return null
+        return raw.takeIf { it.trimStart().startsWith("[") }
+            ?.let { runCatching { JSONArray(it) }.getOrNull() }
+    }
+
     fun rememberItem(plugin: MusicFreePlugin, item: JSONObject) {
         val id = textOf(item, "id")
         if (id.isBlank()) return
@@ -256,6 +263,7 @@ object StreamApi {
         val name: String,
         val cover: String,
         val trackCount: Int = 0,
+        val digest: String = "",
     )
 
     data class DiscoverTab(
@@ -356,11 +364,14 @@ object StreamApi {
         val target = selectedSearchPlugin() ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         if (InfoApi.supports(platform)) {
-            return InfoApi.searchArtists(platform, keyword, limit).map { hit ->
+            // 酷狗/QQ 的搜索结果本身没有作品数，这里按 id 补齐后再映射。
+            val hits = InfoApi.enrichArtists(platform, InfoApi.searchArtists(platform, keyword, limit))
+            return hits.map { hit ->
                 SearchArtist(
                     id = hit.id,
                     name = hit.name,
                     avatar = CoverResolver.forArtist(platform, hit.avatar, CoverResolver.DETAIL),
+                    songCount = hit.songCount,
                     mid = hit.mid,
                 )
             }
@@ -381,17 +392,28 @@ object StreamApi {
 
     suspend fun searchAlbums(keyword: String, limit: Int = 20): List<SearchAlbum> {
         val target = selectedSearchPlugin() ?: return emptyList()
-        return SourceApi.search(target, keyword, "album", 1).take(limit).mapNotNull { item ->
+        val platform = MusicFreePlatforms.normalize(target.name)
+        val items = SourceApi.search(target, keyword, "album", 1).take(limit)
+        // QQ 搜索条目没有 worksNum，官方专辑搜索一次带回全部 song_count，按 albumMID 对回去。
+        val qqCounts = if (platform == MusicFreePlatforms.QQ) {
+            InfoApi.qqAlbumCounts(keyword, limit)
+        } else {
+            emptyMap()
+        }
+        return items.mapNotNull { item ->
             val id = SourceApi.textOf(item, "id")
             val name = SourceApi.textOf(item, "title", "name")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
             SourceAlbum.rememberItem(target.id, id, item)
+            val mid = SourceApi.textOf(item, "albumMID", "albumMid", "albummid")
             SearchAlbum(
                 id = id,
                 name = name,
                 artist = SourceApi.textOf(item, "artist"),
                 cover = CoverUrls.fromSource(SourceApi.textOf(item, "artwork", "coverImg")),
-                size = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: 0,
+                size = SourceApi.textOf(item, "worksNum").toIntOrNull()
+                    ?: qqCounts[mid] ?: 0,
+                mid = mid,
             )
         }
     }
@@ -426,6 +448,14 @@ object StreamApi {
     private val boardDiskLock = Mutex()
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
+
+    /** 榜单页：进程内每个音源只联网一次，重启后首次进页刷新；离线回同源磁盘缓存。 */
+    private val rankingCache = ConcurrentHashMap<String, List<TrendItem>>()
+    private const val RANKING_CACHE_FILE = "ranking_boards.json"
+    private const val RANKING_LIMIT = 50
+
+    /** 榜单条目原样留一份，进详情时交给插件，避免只给 id 导致插件取不到。 */
+    private val topListItems = ConcurrentHashMap<String, JSONObject>()
 
     suspend fun discoverTabs(): List<DiscoverTab> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
@@ -462,7 +492,7 @@ object StreamApi {
     suspend fun recommendBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
         boardPoolCache[target.id]?.let { return@withContext it }
-        readBoardCache()?.let {
+        readBoardCache(target.id)?.let {
             boardPoolCache[target.id] = it
             return@withContext it
         }
@@ -474,13 +504,59 @@ object StreamApi {
         val target = primaryPlugin() ?: return@withContext emptyList()
         val fresh = fetchBoardPool(target)
         if (fresh.isNotEmpty()) return@withContext fresh
-        boardPoolCache[target.id] ?: readBoardCache().orEmpty()
+        boardPoolCache[target.id] ?: readBoardCache(target.id).orEmpty()
+    }
+
+    /**
+     * 榜单页数据源：设置里排第一的启用音源。
+     *
+     * 无手动刷新：本进程内每个音源只联网一次，重启后第一次进页重新拉一遍；
+     * 拉不到才回落到「同一音源」上一次写入的磁盘缓存，不跨源取数。
+     */
+    suspend fun rankingBoards(limit: Int = RANKING_LIMIT): List<TrendItem> = withContext(Dispatchers.IO) {
+        val target = primaryPlugin() ?: return@withContext emptyList()
+        rankingCache[target.id]?.let { return@withContext it.take(limit) }
+        val fresh = fetchRanking(target)
+        if (fresh.isNotEmpty()) {
+            rankingCache[target.id] = fresh
+            writeRankingCache(target.id, fresh)
+            return@withContext fresh.take(limit)
+        }
+        readRankingCache(target.id).orEmpty().take(limit)
+    }
+
+    private suspend fun fetchRanking(target: MusicFreePlugin): List<TrendItem> {
+        val groups = SourceApi.callArray(target, "getTopLists") ?: return emptyList()
+        val out = LinkedHashMap<String, TrendItem>()
+        for (i in 0 until groups.length()) {
+            val group = groups.optJSONObject(i) ?: continue
+            val list = group.optJSONArray("data") ?: continue
+            for (k in 0 until list.length()) {
+                val item = list.optJSONObject(k) ?: continue
+                val rawId = SourceApi.textOf(item, "id")
+                val name = SourceApi.textOf(item, "title", "name")
+                if (rawId.isBlank() || name.isBlank()) continue
+                val id = TOP_PREFIX + rawId
+                if (topListItems.size > 256) topListItems.clear()
+                topListItems[id] = item
+                out[id] = TrendItem(
+                    id = id,
+                    name = name,
+                    cover = CoverUrls.fromSource(SourceApi.textOf(item, "coverImg", "artwork")),
+                    digest = SourceApi.textOf(item, "description"),
+                )
+            }
+        }
+        return out.values.toList()
     }
 
     /** 首次添加音源后调用：丢掉旧缓存，下次进首页只刷一次。 */
     fun invalidateBoards() {
         boardPoolCache.clear()
+        rankingCache.clear()
+        topListItems.clear()
         val _ = runCatching { boardCacheFile().delete() }
+        val _ = runCatching { rankingCacheFile().delete() }
     }
 
     private suspend fun fetchBoardPool(target: MusicFreePlugin): List<TrendItem> {
@@ -515,13 +591,17 @@ object StreamApi {
 
     private fun boardCacheFile(): File = File(HyperApp.instance.filesDir, BOARD_CACHE_FILE)
 
-    private suspend fun readBoardCache(): List<TrendItem>? =
+    private fun rankingCacheFile(): File = File(HyperApp.instance.filesDir, RANKING_CACHE_FILE)
+
+    /** 缓存只认同一个音源：换了音源就是没缓存，必须重新拉。 */
+    private suspend fun readBoardCache(sourceId: String): List<TrendItem>? =
         withContext(Dispatchers.IO) {
             boardDiskLock.withLock {
                 runCatching {
                     val file = boardCacheFile()
                     if (!file.exists()) return@withLock null
                     val root = JSONObject(file.readText())
+                    if (root.optString("sourceId") != sourceId) return@withLock null
                     val arr = root.optJSONArray("items") ?: return@withLock null
                     (0 until arr.length()).mapNotNull { i ->
                         val item = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -557,6 +637,54 @@ object StreamApi {
                         .put("savedAt", System.currentTimeMillis())
                         .put("items", arr)
                     boardCacheFile().writeText(root.toString())
+                }
+            }
+        }
+    }
+
+    private suspend fun readRankingCache(sourceId: String): List<TrendItem>? =
+        withContext(Dispatchers.IO) {
+            boardDiskLock.withLock {
+                runCatching {
+                    val file = rankingCacheFile()
+                    if (!file.exists()) return@withLock null
+                    val root = JSONObject(file.readText())
+                    if (root.optString("sourceId") != sourceId) return@withLock null
+                    val arr = root.optJSONArray("items") ?: return@withLock null
+                    (0 until arr.length()).mapNotNull { i ->
+                        val item = arr.optJSONObject(i) ?: return@mapNotNull null
+                        val id = item.optString("id")
+                        if (id.isBlank()) return@mapNotNull null
+                        TrendItem(
+                            id = id,
+                            name = item.optString("name"),
+                            cover = item.optString("cover"),
+                            digest = item.optString("digest"),
+                        )
+                    }.ifEmpty { null }
+                }.getOrNull()
+            }
+        }
+
+    private suspend fun writeRankingCache(sourceId: String, items: List<TrendItem>) {
+        withContext(Dispatchers.IO) {
+            boardDiskLock.withLock {
+                runCatching {
+                    val arr = JSONArray()
+                    items.forEach {
+                        arr.put(
+                            JSONObject()
+                                .put("id", it.id)
+                                .put("name", it.name)
+                                .put("cover", it.cover)
+                                .put("digest", it.digest)
+                        )
+                    }
+                    val root = JSONObject()
+                        .put("sourceId", sourceId)
+                        .put("savedAt", System.currentTimeMillis())
+                        .put("items", arr)
+                    rankingCacheFile().writeText(root.toString())
                 }
             }
         }
@@ -622,7 +750,9 @@ object StreamApi {
     ): OnlinePlaylistInfo {
         val songs = ArrayList<Song>()
         for (page in 1..pages) {
-            val root = SourceApi.call(plugin, "getTopListDetail", JSONObject().put("id", id), page)
+            val payload = topListItems["$TOP_PREFIX$id"]?.let { runCatching { JSONObject(it.toString()) }.getOrNull() }
+                ?: JSONObject().put("id", id)
+            val root = SourceApi.call(plugin, "getTopListDetail", payload, page)
                 ?: break
             val list = root.optJSONArray("musicList") ?: break
             for (i in 0 until list.length()) {
@@ -1302,6 +1432,8 @@ object StreamApi {
         commentSeen.clear()
         tabCache.clear()
         boardPoolCache.clear()
+        rankingCache.clear()
+        topListItems.clear()
         val _ = runCatching { boardCacheFile().delete() }
         clearLyricCache()
         clearStreamCache()
