@@ -144,7 +144,7 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
-private const val BoardCardCount = 50
+private const val BoardCardCount = 60
 
 private object RecommendStore {
     val ids = MutableStateFlow<List<String>?>(null)

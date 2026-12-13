@@ -1375,6 +1375,7 @@ fun FolderSongsScreen(
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
+    onOpenSearch: (List<Song>) -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
@@ -1469,6 +1470,16 @@ fun FavoritesScreen(
         }
     })
 
+    val endActionWidth = 44.dp
+    val searchAction: @Composable () -> Unit = {
+        TopBarSlotGlassButton(onClick = { onOpenSearch(songs) }) {
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.Search,
+                contentDescription = "搜索收藏歌曲",
+            )
+        }
+    }
+
     DetailPage(
         title = "我喜欢的歌曲",
         onBack = onBack,
@@ -1482,7 +1493,8 @@ fun FavoritesScreen(
         listState = listState,
 
         listModifier = Modifier.contentFade(listFade),
-        endAction = null,
+        endAction = searchAction,
+        endActionWidth = endActionWidth,
         endActionSelecting = {
             TopBarSlotGlassButton(
                 onClick = { toggleSelectAll() },
