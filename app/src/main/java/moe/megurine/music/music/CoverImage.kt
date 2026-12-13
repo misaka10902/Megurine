@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
@@ -295,6 +296,15 @@ enum class CoverSize(val request: Int, val decode: Int) {
     LARGE(1200, 1024),
 }
 
+internal fun ImageBitmap.fillsFrame(frameWidth: Float, frameHeight: Float): Boolean {
+    if (frameWidth <= 0f || frameHeight <= 0f || width <= 0 || height <= 0) return false
+    val scale = minOf(frameWidth / width, frameHeight / height)
+    return frameWidth - width * scale <= CoverPlateGapPx &&
+        frameHeight - height * scale <= CoverPlateGapPx
+}
+
+private const val CoverPlateGapPx = 0.5f
+
 @Composable
 fun NetCover(
     url: String?,
@@ -309,6 +319,7 @@ fun NetCover(
     contentScale: ContentScale = ContentScale.Crop,
     frame: Boolean = true,
     frameColor: Color? = null,
+    plateInLetterboxOnly: Boolean = false,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -344,7 +355,18 @@ fun NetCover(
     Box(
         modifier = modifier
             .then(if (frame) Modifier.clip(RoundedCornerShape(radius)) else Modifier)
-            .then(if (plate != null) Modifier.background(plate) else Modifier),
+            .then(
+                when {
+                    plate == null -> Modifier
+                    plateInLetterboxOnly -> Modifier.drawBehind {
+                        val bitmap = image
+                        if (bitmap == null || !bitmap.fillsFrame(size.width, size.height)) {
+                            drawRect(plate)
+                        }
+                    }
+                    else -> Modifier.background(plate)
+                }
+            ),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         if (placeholder) {

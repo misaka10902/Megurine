@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -36,6 +37,7 @@ import kotlin.math.sin
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
+import moe.megurine.music.music.fillsFrame
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
@@ -206,7 +208,6 @@ internal fun FlippingCover(
         }
         FadingCover(
             url = url,
-            circular = circular,
             corner = corner,
             contentDescription = contentDescription,
             maxSize = maxSize,
@@ -224,7 +225,6 @@ internal fun FlippingCover(
 @Composable
 private fun FadingCover(
     url: String?,
-    circular: Boolean,
     corner: Dp,
     contentDescription: String?,
     maxSize: Int,
@@ -244,24 +244,17 @@ private fun FadingCover(
                 modifier = modifier,
             )
         } else {
-            Box(
-                modifier = modifier.then(
-                    if (keepAspect) {
-                        Modifier.background(Color.White)
-                    } else {
-                        Modifier.coverFrame(circular, corner)
-                    },
-                ),
-            ) {
-                NetCover(
-                    url = target,
-                    modifier = Modifier.fillMaxSize(),
-                    contentDescription = contentDescription,
-                    maxSize = maxSize,
-                    contentScale = if (keepAspect) ContentScale.Fit else ContentScale.Crop,
-                    frame = false,
-                )
-            }
+            NetCover(
+                url = target,
+                modifier = modifier,
+                corner = corner,
+                contentDescription = contentDescription,
+                maxSize = maxSize,
+                contentScale = ContentScale.Fit,
+                frame = !keepAspect,
+                frameColor = if (keepAspect) null else Color.White,
+                plateInLetterboxOnly = !keepAspect,
+            )
         }
     }
 }
@@ -337,9 +330,24 @@ private fun FlipCover(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
+                    if (keepAspect) {
+                        Modifier
+                    } else {
+                        Modifier.drawBehind {
+                            val bitmap = when (face) {
+                                is CoverFace.Bitmap -> face.image
+                                CoverFace.Placeholder -> null
+                            }
+                            if (bitmap == null || !bitmap.fillsFrame(size.width, size.height)) {
+                                drawRect(Color.White)
+                            }
+                        }
+                    },
+                )
+                .then(
                     when {
+                        keepAspect -> Modifier
                         shape != null -> Modifier.clip(shape)
-                        keepAspect -> Modifier.background(Color.White)
                         else -> Modifier.coverFrame(circular, corner)
                     },
                 )
@@ -358,7 +366,7 @@ private fun FlipCover(
                 is CoverFace.Bitmap -> Image(
                     bitmap = face.image,
                     contentDescription = contentDescription,
-                    contentScale = if (keepAspect) ContentScale.Fit else ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     filterQuality = FilterQuality.High,
                     modifier = Modifier.fillMaxSize(),
                 )
