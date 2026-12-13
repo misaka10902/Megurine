@@ -130,6 +130,7 @@ import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.TopBarSlotGlassButton
 import moe.megurine.music.ui.components.TopBarSlotSwap
 import moe.megurine.music.ui.components.TopBarIcon
+import moe.megurine.music.ui.search.PlaylistSearchOverlay
 import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.ConfirmDialog
@@ -185,6 +186,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -824,7 +826,18 @@ fun PlaylistDetailScreen(
     }
 
     val endActionWidth = 44.dp
+    var playlistSearchOpen by remember { mutableStateOf(false) }
 
+    val searchAction: @Composable () -> Unit = {
+        TopBarSlotGlassButton(onClick = { playlistSearchOpen = true }) {
+            TopBarIcon(
+                symbol = MiuixIcons.Symbol.Search,
+                contentDescription = "搜索歌单歌曲",
+            )
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     DetailPage(
         title = playlist?.name ?: "歌单",
         onBack = onBack,
@@ -835,7 +848,7 @@ fun PlaylistDetailScreen(
         listState = listState,
 
         listModifier = Modifier.contentFade(listFade),
-        endAction = null,
+        endAction = searchAction,
         endActionSelecting = topSelectAllAction,
         endActionWidth = endActionWidth,
         multiSelect = multiSelect,
@@ -983,6 +996,16 @@ fun PlaylistDetailScreen(
                 },
             )
         }
+    }
+
+    PlaylistSearchOverlay(
+        expanded = playlistSearchOpen,
+        songs = songs,
+        backdrop = backdrop,
+        onDismiss = { playlistSearchOpen = false },
+        onPlaySongs = onPlay,
+        onMore = { song -> onMore(song, true) },
+    )
     }
 
     ConfirmDialog(
@@ -1691,11 +1714,13 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
-    LaunchedEffect(albumId, albumMid, pluginId) {
+    LaunchedEffect(albumId, albumMid, pluginId, albumName, artistName) {
         loading = true
         albumPlatform = StreamApi.platformOfPlugin(pluginId)
-        val info = if (albumId.isNotBlank() || albumMid.isNotBlank()) {
-            runCatching { StreamApi.albumInfo(albumId, pluginId, albumMid) }.getOrNull()
+        val info = if (albumId.isNotBlank() || albumMid.isNotBlank() || albumName.isNotBlank()) {
+            runCatching {
+                StreamApi.albumInfo(albumId, pluginId, albumMid, albumName, artistName)
+            }.getOrNull()
         } else {
             null
         }

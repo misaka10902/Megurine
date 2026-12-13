@@ -248,7 +248,9 @@ private fun FadingCover(
                 corner = corner,
                 contentDescription = contentDescription,
                 maxSize = maxSize,
-                contentScale = if (keepAspect) ContentScale.Fit else ContentScale.Crop,
+                contentScale = ContentScale.Fit,
+                frame = !keepAspect,
+                frameColor = if (keepAspect) null else Color.White,
             )
         }
     }
@@ -347,7 +349,7 @@ private fun FlipCover(
                 is CoverFace.Bitmap -> Image(
                     bitmap = face.image,
                     contentDescription = contentDescription,
-                    contentScale = if (keepAspect) ContentScale.Fit else ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     filterQuality = FilterQuality.High,
                     modifier = Modifier.fillMaxSize(),
                 )

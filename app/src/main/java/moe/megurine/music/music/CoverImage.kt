@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -306,6 +307,8 @@ fun NetCover(
     active: Boolean = true,
     placeholder: Boolean = true,
     contentScale: ContentScale = ContentScale.Crop,
+    frame: Boolean = true,
+    frameColor: Color? = null,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -338,8 +341,14 @@ fun NetCover(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(radius))
-            .background(MiuixTheme.colorScheme.secondaryContainer),
+            .then(if (frame) Modifier.clip(RoundedCornerShape(radius)) else Modifier)
+            .then(
+                if (frame) {
+                    Modifier.background(frameColor ?: MiuixTheme.colorScheme.secondaryContainer)
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         if (placeholder) {
