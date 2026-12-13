@@ -168,8 +168,6 @@ data class MusicSettings(
     val showSourceTags: Boolean = true,
 
     val fallbackSourceOnFailure: Boolean = true,
-
-    val lyricWordByWord: Boolean = true,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
     val downloadMetadata: Boolean = true,
     val downloadNamePattern: String = DOWNLOAD_NAME_SONG_ARTIST,

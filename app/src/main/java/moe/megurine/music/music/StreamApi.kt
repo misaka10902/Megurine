@@ -21,7 +21,7 @@ import org.json.JSONObject
 /**
  * 在线音源入口。
  *
- * 边界：搜索/取流/歌词/评论/歌单/榜单走插件；歌手资料与专辑封面走 InfoApi；
+ * 边界：搜索/取流/歌词/评论/歌单/榜单走插件；歌手资料与专辑封面走 MetadataApi；
  * 歌手作品与专辑详情在 MetadataSolver；分享在 ShareApi。
  */
 
@@ -363,9 +363,9 @@ object StreamApi {
     suspend fun searchArtists(keyword: String, limit: Int = 20): List<SearchArtist> {
         val target = selectedSearchPlugin() ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
-        if (InfoApi.supports(platform)) {
+        if (MetadataApi.supports(platform)) {
             // 酷狗/QQ 的搜索结果本身没有作品数，这里按 id 补齐后再映射。
-            val hits = InfoApi.enrichArtists(platform, InfoApi.searchArtists(platform, keyword, limit))
+            val hits = MetadataApi.enrichArtists(platform, MetadataApi.searchArtists(platform, keyword, limit))
             return hits.map { hit ->
                 SearchArtist(
                     id = hit.id,
@@ -396,7 +396,7 @@ object StreamApi {
         val items = SourceApi.search(target, keyword, "album", 1).take(limit)
         // QQ 搜索条目没有 worksNum，官方专辑搜索一次带回全部 song_count，按 albumMID 对回去。
         val qqCounts = if (platform == MusicFreePlatforms.QQ) {
-            InfoApi.qqAlbumCounts(keyword, limit)
+            MetadataApi.qqAlbumCounts(keyword, limit)
         } else {
             emptyMap()
         }
@@ -1427,7 +1427,7 @@ object StreamApi {
         SourceArtist.clear()
         CoverResolver.clear()
         ShareApi.clear()
-        InfoApi.clear()
+        MetadataApi.clear()
         commentPlugins.clear()
         commentSeen.clear()
         tabCache.clear()

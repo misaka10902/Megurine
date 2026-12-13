@@ -1028,7 +1028,7 @@ object PlaybackController {
                         it.lyric,
                         it.translation,
                         dropEmptyLines = settings.dropEmptyLyricLines,
-                        wordByWord = settings.lyricWordByWord,
+                        wordByWord = true,
                     )
                 } ?: emptyList()
                 publishCurrentLyric()
@@ -1047,7 +1047,7 @@ object PlaybackController {
                         it.lyric,
                         it.translation,
                         dropEmptyLines = settings.dropEmptyLyricLines,
-                        wordByWord = settings.lyricWordByWord,
+                        wordByWord = true,
                     )
             } ?: emptyList()
             publishCurrentLyric()

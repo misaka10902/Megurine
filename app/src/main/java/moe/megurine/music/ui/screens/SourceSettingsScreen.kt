@@ -368,15 +368,6 @@ fun SourceSettingsScreen(
                             MusicLibrary.setFallbackSourceOnFailure(it)
                         },
                     )
-                    SwitchPreference(
-                        title = "显示逐字歌词",
-                        summary = "带逐字时间轴的歌词按字高亮",
-                        checked = settings.lyricWordByWord,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setLyricWordByWord(it)
-                        },
-                    )
                 }
             }
         }

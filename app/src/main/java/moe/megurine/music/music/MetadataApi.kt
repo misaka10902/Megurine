@@ -23,7 +23,7 @@ import org.json.JSONObject
  * 不支持的平台（咪咕、汽水、其他自建源）在这里没有分支，调用方直接得到空结果，
  * 不做任何跨平台或同名兜底。
  */
-internal object InfoApi {
+internal object MetadataApi {
     private const val CONNECT_MS = 8_000
     private const val READ_MS = 12_000
 
@@ -57,6 +57,7 @@ internal object InfoApi {
     private val profiles = ConcurrentHashMap<String, ArtistProfile>()
     private val qqCounts = ConcurrentHashMap<String, Int>()
     private val qqAlbumCounts = ConcurrentHashMap<String, Map<String, Int>>()
+    private val albumSizeCache = ConcurrentHashMap<String, Map<String, Int>>()
     private val hits = ConcurrentHashMap<String, List<ArtistHit>>()
     private val covers = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -169,25 +170,39 @@ internal object InfoApi {
     }
 
     private fun kuwoArtists(keyword: String, limit: Int): List<ArtistHit> {
-        val url = "http://search.kuwo.cn/r.s?client=kt&all=" + Uri.encode(keyword) +
-            "&pn=0&rn=$limit&ft=artist&rformat=json&encoding=utf8"
-        val raw = HttpClient.text(url, CONNECT_MS, READ_MS, mapOf("User-Agent" to UA))
-            ?: return emptyList()
-        return lenientObjects(raw).mapNotNull { block ->
+        val blocks = kuwoArtistBlocks(keyword, limit.coerceIn(1, 30))
+        return blocks.mapNotNull { block ->
             val id = field(block, "ARTISTID")
             val name = field(block, "ARTIST")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
-            val base = field(block, "BASEPICPATH")
-            val path = field(block, "PICPATH")
             ArtistHit(
                 id = id,
                 mid = "",
                 name = name,
-                avatar = base + path,
+                avatar = kuwoPicture(block),
                 songCount = field(block, "SONGNUM").toIntOrNull() ?: 0,
                 albumCount = field(block, "ALBUMNUM").toIntOrNull() ?: 0,
             )
-        }
+        }.take(limit)
+    }
+
+    /** 酷我 r.s 的歌手结果全部落在顶层 `abslist` 数组里，必须按数组切块。 */
+    private fun kuwoArtistBlocks(keyword: String, limit: Int): List<String> {
+        val url = "http://search.kuwo.cn/r.s?client=kt&all=" + Uri.encode(keyword) +
+            "&pn=0&rn=$limit&ft=artist&rformat=json&encoding=utf8"
+        val raw = HttpClient.text(url, CONNECT_MS, READ_MS, mapOf("User-Agent" to UA))
+            ?: return emptyList()
+        return lenientArray(raw, "abslist")
+    }
+
+    private fun kuwoPicture(block: String): String {
+        val full = field(block, "hts_PICPATH")
+        if (full.isNotBlank()) return full
+        val base = field(block, "BASEPICPATH")
+        val path = field(block, "PICPATH")
+        if (path.isBlank()) return ""
+        if (base.isBlank()) return path
+        return base + path
     }
 
     /**
@@ -433,8 +448,32 @@ internal object InfoApi {
             ?.optInt("total", 0) ?: 0
     }
 
-    private fun kugouProfile(id: String): ArtistProfile? {
-        val params = sortedMapOf("singerid" to id, "plat" to "0", "version" to "8000")
+    /** 网易歌手页专辑条目不带歌曲数，按歌手 id 拉一次列表补 size。 */
+    suspend fun neteaseAlbumSizes(artistId: String, limit: Int = 50): Map<String, Int> =
+        withContext(Dispatchers.IO) {
+            if (artistId.isBlank()) return@withContext emptyMap()
+            albumSizeCache[artistId]?.let { return@withContext it }
+            val url = "https://music.163.com/api/artist/albums/$artistId?limit=" +
+                limit.coerceIn(1, 50) + "&offset=0"
+            val root = json(url, mapOf("Referer" to "https://music.163.com/"))
+                ?: return@withContext emptyMap()
+            val arr = root.optJSONArray("hotAlbums") ?: return@withContext emptyMap()
+            val map = LinkedHashMap<String, Int>()
+            for (i in 0 until arr.length()) {
+                val album = arr.optJSONObject(i) ?: continue
+                val id = text(album, "id")
+                if (id.isBlank()) continue
+                val size = album.optInt("size", 0)
+                if (size > 0) map[id] = size
+            }
+            if (map.isNotEmpty()) {
+                if (albumSizeCache.size > MAX_CACHE) albumSizeCache.clear()
+                albumSizeCache[artistId] = map
+            }
+            map
+        }
+
+    private fun kugouProfile(id: String): ArtistProfile? {        val params = sortedMapOf("singerid" to id, "plat" to "0", "version" to "8000")
         val query = params.entries.joinToString("&") { "${it.key}=${it.value}" }
         val sign = md5(KG_SALT + query + KG_SALT)
         val url = "http://mobilecdn.kugou.com/api/v3/singer/info?$query&signature=$sign"
@@ -455,22 +494,28 @@ internal object InfoApi {
     private fun kuwoProfile(id: String, name: String): ArtistProfile? {
         val word = name.trim()
         if (word.isBlank()) return null
-        val url = "http://search.kuwo.cn/r.s?client=kt&all=" + Uri.encode(word) +
-            "&pn=0&rn=5&ft=artist&rformat=json&encoding=utf8"
-        val raw = HttpClient.text(url, CONNECT_MS, READ_MS, mapOf("User-Agent" to UA)) ?: return null
-        val block = lenientObjects(raw).firstOrNull { field(it, "ARTISTID") == id } ?: return null
-        val base = field(block, "BASEPICPATH")
-        val path = field(block, "PICPATH")
+        val block = kuwoArtistBlocks(word, 20).firstOrNull { field(it, "ARTISTID") == id }
+            ?: return null
         return ArtistProfile(
             id = id,
             mid = "",
             name = field(block, "ARTIST").ifBlank { word },
-            avatar = base + path,
-            brief = field(block, "desc"),
+            avatar = kuwoPicture(block),
+            brief = kuwoBrief(field(block, "desc")),
             songCount = field(block, "SONGNUM").toIntOrNull() ?: 0,
             albumCount = field(block, "ALBUMNUM").toIntOrNull() ?: 0,
         )
     }
+
+    /** 简介里用 `\\\n;` 分句、实体转义混排，显示前压成普通换行。 */
+    private fun kuwoBrief(raw: String): String = raw
+        .replace("\\n", "\n")
+        .replace("\n;", "\n")
+        .replace("\r", "")
+        .split('\n')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
 
     // ------------------------------------------------------------------ 专辑封面
 
@@ -544,6 +589,7 @@ internal object InfoApi {
         hits.clear()
         qqCounts.clear()
         qqAlbumCounts.clear()
+        albumSizeCache.clear()
         covers.clear()
         locks.clear()
     }
@@ -566,13 +612,24 @@ internal object InfoApi {
         return ""
     }
 
-    /** 酷我 r.s 返回的是单引号伪 JSON，按块做字段抽取，避免整串转义出错。 */
-    private fun lenientObjects(raw: String): List<String> {
+    /** 酷我 r.s 返回单引号伪 JSON：定位顶层数组，按括号深度切出每个对象块。 */
+    private fun lenientArray(raw: String, key: String): List<String> {
+        val keyAt = raw.indexOf("'$key':")
+        if (keyAt < 0) return emptyList()
+        val open = raw.indexOf('[', keyAt)
+        if (open < 0) return emptyList()
         val out = ArrayList<String>()
         var depth = 0
         var start = -1
-        for (i in raw.indices) {
-            when (raw[i]) {
+        var quoted = false
+        for (i in open + 1 until raw.length) {
+            val ch = raw[i]
+            if (quoted) {
+                if (ch == '\'') quoted = false
+                continue
+            }
+            when (ch) {
+                '\'' -> quoted = true
                 '{' -> {
                     if (depth == 0) start = i
                     depth++
@@ -584,6 +641,7 @@ internal object InfoApi {
                         start = -1
                     }
                 }
+                ']' -> if (depth == 0) return out
             }
         }
         return out
@@ -600,6 +658,7 @@ internal object InfoApi {
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
+        .replace("&apos;", "'")
         .replace("&#39;", "'")
 
     private fun md5(raw: String): String {
