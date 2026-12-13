@@ -1181,7 +1181,11 @@ fun ArtistPickerSheet(
             target.artists.forEachIndexed { index, artist ->
                 launch {
                     val url = runCatching {
-                        StreamApi.artistAvatar(artist, artistIdAt(index))
+                        StreamApi.artistAvatar(
+                            artist,
+                            artistIdAt(index),
+                            StreamApi.streamPluginId(target).orEmpty(),
+                        )
                     }.getOrDefault("")
                     if (url.isNotBlank()) avatars = avatars + (index to url)
                 }

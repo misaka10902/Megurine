@@ -118,6 +118,7 @@ private val ArtistBottomReserve = 76.dp
 fun ArtistScreen(
     artistName: String,
     artistId: String = "",
+    pluginId: String = "",
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -167,7 +168,7 @@ fun ArtistScreen(
     fun itemAlpha(index: Int): Float =
         ((reveal.value - (index * 0.015f).coerceAtMost(0.12f)) / 0.7f).coerceIn(0f, 1f)
 
-    LaunchedEffect(artistName, artistId) {
+    LaunchedEffect(artistName, artistId, pluginId) {
         loading = true
         albumLoading = true
         songs = emptyList()
@@ -178,8 +179,8 @@ fun ArtistScreen(
         hasMoreAlbums = true
         if (pagerState.currentPage > 1) pagerState.scrollToPage(0)
 
-        val info = runCatching { StreamApi.artistInfo(artistId, artistName) }.getOrNull()
-        val id = info?.id.orEmpty().ifBlank { artistId }
+        val info = runCatching { StreamApi.artistInfo(artistId, artistName, pluginId) }.getOrNull()
+        val id = artistId
         resolvedId = id
         artistPic = info?.avatar.orEmpty()
         val hot = info?.hotSongs.orEmpty()
@@ -197,7 +198,7 @@ fun ArtistScreen(
             return@LaunchedEffect
         }
         val (firstAlbums, albumMore) = runCatching {
-            StreamApi.artistAlbums(id, 1)
+            StreamApi.artistAlbums(id, 1, pluginId)
         }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
         albums = firstAlbums
         hasMoreAlbums = albumMore && firstAlbums.isNotEmpty()
@@ -210,7 +211,7 @@ fun ArtistScreen(
             loadingMoreSongs = true
             val page = songPage + 1
             val (more, next) = runCatching {
-                StreamApi.artistSongs(resolvedId, page)
+                StreamApi.artistSongs(resolvedId, page, pluginId)
             }.getOrDefault(emptyList<Song>() to false)
             val fresh = more.filter { s -> songs.none { it.id == s.id } }
             if (fresh.isNotEmpty()) {
@@ -228,7 +229,7 @@ fun ArtistScreen(
             loadingMoreAlbums = true
             val page = albumPage + 1
             val (more, next) = runCatching {
-                StreamApi.artistAlbums(resolvedId, page)
+                StreamApi.artistAlbums(resolvedId, page, pluginId)
             }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
             val fresh = more.filter { a -> albums.none { it.id == a.id } }
             if (fresh.isNotEmpty()) {

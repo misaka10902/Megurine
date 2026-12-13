@@ -6,8 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 专辑封面优化：只做一件事——歌曲自带封面时直接用，缺失时向当前音源查同名专辑补图。
- * 不再回源网易云，也不参与播放链路。
+ * 专辑封面优化：歌曲缺失封面时按专辑 id 向所属音源取图，不做任何名称匹配。
  */
 internal object AlbumCoverOptimizer {
     private const val MAX_ENTRIES = 64
@@ -30,12 +29,11 @@ internal object AlbumCoverOptimizer {
         if (!song.isMusicFree || !MusicLibrary.settings.value.albumOptimize) return
         if (song.cover.isNotBlank()) return
         if (covers.containsKey(song.id) || misses.contains(song.id)) return
-        val album = song.album.trim()
-        if (album.isEmpty()) return
+        if (song.albumId.isBlank()) return
+        val pluginId = StreamApi.streamPluginId(song).orEmpty()
         val cover = withContext(Dispatchers.IO) {
             runCatching {
-                val id = StreamApi.resolveAlbumId(album, song.artistText) ?: return@runCatching ""
-                StreamApi.albumInfo(id, album)?.cover.orEmpty()
+                StreamApi.albumInfo(song.albumId, pluginId)?.cover.orEmpty()
             }.getOrDefault("")
         }
         if (cover.isBlank()) {

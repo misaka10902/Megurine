@@ -80,6 +80,13 @@ internal object SongText {
         val a = fold(left)
         return a.isNotEmpty() && a == fold(right)
     }
+
+    fun shareArtist(left: List<String>, right: List<String>): Boolean {
+        val a = left.map { fold(it) }.filter { it.isNotEmpty() }.toSet()
+        val b = right.map { fold(it) }.filter { it.isNotEmpty() }.toSet()
+        if (a.isEmpty() || b.isEmpty()) return true
+        return a.any { it in b }
+    }
 }
 
 /** 超级岛分享：网易云同名歌曲定位。 */
@@ -335,6 +342,8 @@ object StreamApi {
     private const val TOP_PREFIX = "#top:"
 
     private const val NETEASE_SONG_URL = "https://music.163.com/song?id="
+
+    private const val MATCH_DURATION_TOLERANCE_MS = 3000L
 
     data class SearchArtist(
         val id: String,
@@ -803,25 +812,23 @@ object StreamApi {
 
     // ---------------------------------------------------------------- 歌手
 
-    suspend fun artistInfo(artistId: String, artistName: String = ""): ArtistInfo? =
+    suspend fun artistInfo(
+        artistId: String,
+        artistName: String = "",
+        pluginId: String = "",
+    ): ArtistInfo? =
         withContext(Dispatchers.IO) {
-            val target = plugin() ?: return@withContext null
+            if (artistId.isBlank()) return@withContext null
+            val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
+                ?: return@withContext null
             val name = artistName.trim()
-            val matches = if (name.isNotBlank()) {
-                SourceApi.search(target, name, "artist", 1)
-            } else {
-                emptyList()
-            }
-            val hit = matches.firstOrNull { SourceApi.textOf(it, "id") == artistId }
-                ?: matches.firstOrNull()
-            val id = SourceApi.textOf(hit ?: JSONObject(), "id").ifBlank { artistId }
-            if (id.isBlank()) return@withContext null
-            val item = hit ?: JSONObject().put("id", id).put("title", name)
+            val item = SourceApi.cachedItem(target.id, artistId)
+                ?: JSONObject().put("id", artistId).put("title", name)
             val (songs, more) = artistWorks(target, item, 1)
             val total = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: songs.size
             setActivePlugin(target.id)
             ArtistInfo(
-                id = id,
+                id = artistId,
                 name = SourceApi.textOf(item, "title", "name").ifBlank { name },
                 avatar = CoverUrls.fromSource(SourceApi.textOf(item, "avatar", "artwork")),
                 brief = SourceApi.textOf(item, "description"),
@@ -846,19 +853,29 @@ object StreamApi {
         return songs to !root.optBoolean("isEnd", false)
     }
 
-    suspend fun artistSongs(artistId: String, page: Int): Pair<List<Song>, Boolean> =
+    suspend fun artistSongs(
+        artistId: String,
+        page: Int,
+        pluginId: String = "",
+    ): Pair<List<Song>, Boolean> =
         withContext(Dispatchers.IO) {
             if (artistId.isBlank()) return@withContext emptyList<Song>() to false
-            val target = plugin() ?: return@withContext emptyList<Song>() to false
+            val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
+                ?: return@withContext emptyList<Song>() to false
             val item = SourceApi.cachedItem(target.id, artistId)
                 ?: JSONObject().put("id", artistId)
             artistWorks(target, item, page.coerceAtLeast(1))
         }
 
-    suspend fun artistAlbums(artistId: String, page: Int): Pair<List<ArtistAlbum>, Boolean> =
+    suspend fun artistAlbums(
+        artistId: String,
+        page: Int,
+        pluginId: String = "",
+    ): Pair<List<ArtistAlbum>, Boolean> =
         withContext(Dispatchers.IO) {
             if (artistId.isBlank()) return@withContext emptyList<ArtistAlbum>() to false
-            val target = plugin() ?: return@withContext emptyList<ArtistAlbum>() to false
+            val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
+                ?: return@withContext emptyList<ArtistAlbum>() to false
             val item = SourceApi.cachedItem(target.id, artistId)
                 ?: JSONObject().put("id", artistId)
             val root = SourceApi.call(target, "getArtistWorks", item, page.coerceAtLeast(1), "album")
@@ -888,38 +905,22 @@ object StreamApi {
 
     private val artistAvatarCache = ConcurrentHashMap<String, String>()
 
-    suspend fun artistAvatar(name: String, artistId: String = ""): String {
-        val key = "$artistId@${name.trim().lowercase()}"
+    suspend fun artistAvatar(name: String, artistId: String = "", pluginId: String = ""): String {
+        val key = "$pluginId@$artistId@${name.trim().lowercase()}"
         artistAvatarCache[key]?.let { return it }
-        val url = artistInfo(artistId, name)?.avatar.orEmpty()
+        val url = artistInfo(artistId, name, pluginId)?.avatar.orEmpty()
         if (url.isNotBlank()) artistAvatarCache[key] = url
         return url
     }
 
     // ---------------------------------------------------------------- 专辑
 
-    suspend fun resolveAlbumId(albumName: String, artistName: String = ""): String? =
-        withContext(Dispatchers.IO) {
-            if (albumName.isBlank()) return@withContext null
-            val target = plugin() ?: return@withContext null
-            val items = SourceApi.search(target, albumName, "album", 1)
-            val hit = items.firstOrNull {
-                SongText.sameTitle(SourceApi.textOf(it, "title"), albumName)
-            } ?: items.firstOrNull() ?: return@withContext null
-            SourceApi.textOf(hit, "id").takeIf { it.isNotBlank() }
-        }
-
-    suspend fun albumInfo(albumId: String, albumName: String = ""): AlbumInfo? =
+    suspend fun albumInfo(albumId: String, pluginId: String = ""): AlbumInfo? =
         withContext(Dispatchers.IO) {
             if (albumId.isBlank()) return@withContext null
-            val target = plugin() ?: return@withContext null
-            val meta = if (albumName.isNotBlank()) {
-                SourceApi.search(target, albumName, "album", 1).firstOrNull {
-                    SourceApi.textOf(it, "id") == albumId
-                } ?: SourceApi.search(target, albumName, "album", 1).firstOrNull()
-            } else {
-                null
-            }
+            val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
+                ?: return@withContext null
+            val meta = SourceApi.cachedItem(target.id, albumId)
 
             val songs = ArrayList<Song>()
             for (page in 1..8) {
@@ -1038,11 +1039,16 @@ object StreamApi {
         title: String,
         artist: String,
         br: Int,
+        durationMs: Long = 0L,
     ): Pair<MediaSource, Song>? {
         if (misses.contains("$pluginId@$title@$artist")) return null
         val target = SourceApi.enabled(pluginId) ?: return null
-        val keyword = if (artist.isBlank()) title else "$title $artist"
-        val song = SourceApi.songs(target, keyword, 1).firstOrNull()
+        val song = pickMatched(
+            candidates = matchCandidates(target, title, artist),
+            title = title,
+            artists = SongText.splitArtists(artist),
+            durationMs = durationMs,
+        )
         if (song == null) {
             rememberMiss(pluginId, title, artist)
             return null
@@ -1152,8 +1158,12 @@ object StreamApi {
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
         for (plugin in MusicFreePluginStore.enabledPlugins()) {
-            val keyword = if (song.artistText.isBlank()) song.name else "${song.name} ${song.artistText}"
-            val hit = SourceApi.songs(plugin, keyword, 1).firstOrNull() ?: continue
+            val hit = pickMatched(
+                candidates = matchCandidates(plugin, song.name, song.artistText),
+                title = song.name,
+                artists = song.artists,
+                durationMs = song.durationMs,
+            ) ?: continue
             setActivePlugin(plugin.id)
             return hit
         }
@@ -1170,7 +1180,7 @@ object StreamApi {
         val from = order.indexOf(current)
         val chain = if (from < 0) order else order.drop(from + 1) + order.take(from)
         for (pluginId in chain) {
-            val hit = pick(pluginId, song.name, song.artistText, br) ?: continue
+            val hit = pick(pluginId, song.name, song.artistText, br, song.durationMs) ?: continue
             val (media, matched) = hit
             sourceOverrides[song.id] = SourceOverride(pluginId, matched.id)
             streamPlugins[song.id] = pluginId
@@ -1183,12 +1193,49 @@ object StreamApi {
         false
     }
 
+    private suspend fun matchCandidates(
+        target: MusicFreePlugin,
+        title: String,
+        artist: String,
+    ): List<Song> {
+        if (title.isBlank()) return emptyList()
+        val merged = LinkedHashMap<String, Song>()
+        SourceApi.songs(target, title, 1).forEach { merged.putIfAbsent(it.id, it) }
+        if (artist.isNotBlank()) {
+            SourceApi.songs(target, "$title $artist", 1).forEach { merged.putIfAbsent(it.id, it) }
+        }
+        return merged.values.toList()
+    }
+
+    private fun durationClose(left: Long, right: Long): Boolean =
+        left <= 0L || right <= 0L || kotlin.math.abs(left - right) <= MATCH_DURATION_TOLERANCE_MS
+
+    private fun pickMatched(
+        candidates: List<Song>,
+        title: String,
+        artists: List<String>,
+        durationMs: Long,
+    ): Song? {
+        val named = candidates.filter { SongText.sameTitle(it.name, title) }
+        if (named.isEmpty()) return null
+        val artistHit = named.filter { SongText.shareArtist(it.artists, artists) }
+        if (artistHit.isNotEmpty()) {
+            return artistHit.firstOrNull { durationClose(it.durationMs, durationMs) }
+        }
+        if (named.size != 1) return null
+        return named.first().takeIf { durationClose(it.durationMs, durationMs) }
+    }
+
     suspend fun matchInPlugin(pluginId: String, song: Song): Song? {
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
         val target = SourceApi.enabled(pluginId) ?: return null
-        val keyword = if (song.artistText.isBlank()) song.name else "${song.name} ${song.artistText}"
-        return SourceApi.songs(target, keyword, 1).firstOrNull()
+        return pickMatched(
+            candidates = matchCandidates(target, song.name, song.artistText),
+            title = song.name,
+            artists = song.artists,
+            durationMs = song.durationMs,
+        )
     }
 
     suspend fun matchInEnabledSources(
@@ -1199,9 +1246,14 @@ object StreamApi {
     ): Song? {
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
+        val artists = SongText.splitArtists(artist)
         for (plugin in MusicFreePluginStore.enabledPlugins()) {
-            val keyword = if (artist.isBlank()) title else "$title $artist"
-            val hit = SourceApi.songs(plugin, keyword, 1).firstOrNull() ?: continue
+            val hit = pickMatched(
+                candidates = matchCandidates(plugin, title, artist),
+                title = title,
+                artists = artists,
+                durationMs = durationMs,
+            ) ?: continue
             setActivePlugin(plugin.id)
             return hit
         }
@@ -1233,6 +1285,7 @@ object StreamApi {
             artists = matched.artists.ifEmpty { song.artists },
             album = matched.album.ifBlank { song.album },
             cover = matched.cover.ifBlank { song.cover },
+            source = matched.source,
             lyricId = matched.lyricId.ifBlank { matched.id },
             artistIds = matched.artistIds,
             albumId = matched.albumId,

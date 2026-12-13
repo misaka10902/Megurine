@@ -1668,6 +1668,7 @@ fun AlbumScreen(
     albumName: String,
     artistName: String,
     albumId: String = "",
+    pluginId: String = "",
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -1686,13 +1687,10 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
-    LaunchedEffect(albumName, artistName, albumId) {
+    LaunchedEffect(albumId, pluginId) {
         loading = true
-        val id = albumId.ifBlank {
-            runCatching { StreamApi.resolveAlbumId(albumName, artistName) }.getOrNull().orEmpty()
-        }
-        val info = if (id.isNotBlank()) {
-            runCatching { StreamApi.albumInfo(id, albumName) }.getOrNull()
+        val info = if (albumId.isNotBlank()) {
+            runCatching { StreamApi.albumInfo(albumId, pluginId) }.getOrNull()
         } else {
             null
         }
