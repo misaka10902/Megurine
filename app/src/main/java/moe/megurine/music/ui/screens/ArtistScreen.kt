@@ -180,7 +180,7 @@ fun ArtistScreen(
         if (pagerState.currentPage > 1) pagerState.scrollToPage(0)
 
         val info = runCatching { StreamApi.artistInfo(artistId, artistName, pluginId) }.getOrNull()
-        val id = artistId
+        val id = info?.id ?: artistId
         resolvedId = id
         artistPic = info?.avatar.orEmpty()
         val hot = info?.hotSongs.orEmpty()
@@ -262,13 +262,7 @@ fun ArtistScreen(
             }
     }
 
-    val cover = remember(artistPic, songs) {
-        when {
-            artistPic.isNotBlank() -> artistPic
-            else -> songs.firstOrNull()
-                ?.let { StreamApi.coverUrl(it, CoverSize.MEDIUM.request) } ?: ""
-        }.ifBlank { null }
-    }
+    val cover = remember(artistPic) { artistPic.ifBlank { null } }
 
     val scrollBehavior = MiuixScrollBehavior()
     val bandStrength = rememberGlassTopBarBandStrength(
