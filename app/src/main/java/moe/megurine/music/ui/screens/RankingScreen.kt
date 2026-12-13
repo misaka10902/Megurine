@@ -156,7 +156,7 @@ fun RankingScreen(
                     RankingCard(
                         item = item,
                         active = active,
-                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                        modifier = Modifier.animateItem(),
                         onClick = { onOpenBoard(item) },
                     )
                 }
