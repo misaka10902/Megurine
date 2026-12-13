@@ -33,7 +33,7 @@ object MusicFreeRuntime {
 
     private const val PROBE_TIMEOUT_MS = 8_000L
 
-    private const val BOOTSTRAP_ASSET = "mf-bootstrap.js"
+    private const val SHIM_ASSET = "musicfree.js"
 
     private const val UNWRAP_DEFAULT_JS =
         "if(m&&m.default&&typeof m.search!=='function'&&" +
@@ -56,8 +56,8 @@ object MusicFreeRuntime {
     private suspend fun ensureWebView(): WebView? = withContext(Dispatchers.Main) {
         webView ?: runCatching {
             val context = HyperApp.instance.applicationContext
-            val cryptoJs = runCatching {
-                context.assets.open("crypto-js.js").bufferedReader().use { it.readText() }
+            val shim = runCatching {
+                context.assets.open(SHIM_ASSET).bufferedReader().use { it.readText() }
             }.getOrDefault("")
             WebView(context).apply {
                 settings.javaScriptEnabled = true
@@ -72,8 +72,8 @@ object MusicFreeRuntime {
                         val finish = {
                             val _ = runCatching { if (pageReady.isActive) pageReady.complete(Unit) }
                         }
-                        if (cryptoJs.isNotBlank()) {
-                            evaluateJavascript("var window=this;$cryptoJs", { finish() })
+                        if (shim.isNotBlank()) {
+                            evaluateJavascript(shim, { finish() })
                         } else {
                             finish()
                         }
@@ -259,7 +259,6 @@ object MusicFreeRuntime {
         val script = buildString {
             append("(function(){")
             append("var module={exports:{}};var exports=module.exports;")
-            append(bootstrapJs())
             append("\n").append(code).append("\n")
             append("var m=module.exports;")
             append(UNWRAP_DEFAULT_JS)
@@ -318,7 +317,6 @@ object MusicFreeRuntime {
         val script = buildString {
             append("(function(){")
             append("var module={exports:{}};var exports=module.exports;")
-            append(bootstrapJs())
             append("\n").append(plugin.code).append("\n")
             append("var m=module.exports;")
             append(UNWRAP_DEFAULT_JS)
@@ -345,7 +343,6 @@ object MusicFreeRuntime {
             var chars = 0
             val script = buildString {
                 append("(function(){var ok=[];")
-                append(bootstrapJs())
                 while (index < plugins.size && (index == start || chars < RELOAD_BATCH_CHARS)) {
                     val p = plugins[index]
                     append("\ntry{var module={exports:{}};var exports=module.exports;eval(")
@@ -372,14 +369,6 @@ object MusicFreeRuntime {
         }
         loadedIds.addAll(ok)
         return ok.size
-    }
-
-    private fun bootstrapJs(): String = bootstrapScript
-
-    private val bootstrapScript: String by lazy {
-        runCatching {
-            HyperApp.instance.assets.open(BOOTSTRAP_ASSET).bufferedReader().use { it.readText() }
-        }.getOrDefault("")
     }
 
     suspend fun call(

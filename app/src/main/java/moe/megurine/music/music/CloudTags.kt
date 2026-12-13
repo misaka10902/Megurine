@@ -105,7 +105,7 @@ object CloudTags {
     }
 
     fun apply(song: Song, info: CloudTagInfo): Song {
-        val artists = info.artist?.let { SongMatch.splitArtists(it) }
+        val artists = info.artist?.let { SongText.splitArtists(it) }
         return song.copy(
             name = info.title?.takeIf { it.isNotBlank() } ?: song.name,
             artists = artists?.takeIf { it.isNotEmpty() } ?: song.artists,

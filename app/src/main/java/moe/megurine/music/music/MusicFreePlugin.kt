@@ -330,7 +330,17 @@ object MusicFreePlatforms {
         return OTHER
     }
 
-    fun label(raw: String?): String = LABELS[normalize(raw)] ?: "在线"
+    /**
+     * 音源显示名：已知平台走品牌短名，未收录的平台直接用音源自己声明的名字，
+     * 不再退回「在线」这种没有信息量的兜底。
+     */
+    fun label(raw: String?, fallback: String = ""): String {
+        val key = normalize(raw)
+        if (key != OTHER) return LABELS[key] ?: key
+        val text = raw?.trim().orEmpty()
+        if (text.isNotEmpty() && text.length <= 12) return text
+        return fallback
+    }
 
     private val PRIMARY_BRANDS = setOf(NETEASE, QQ, KUGOU, KUWO, MIGU)
 

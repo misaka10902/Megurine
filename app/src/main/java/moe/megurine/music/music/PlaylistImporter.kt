@@ -117,8 +117,6 @@ object PlaylistImporter {
         val artist = ref.artist.trim()
         val keyword = if (artist.isBlank()) name else "$name $artist"
         val results = runCatching { StreamApi.searchSongs(keyword, 12) }.getOrDefault(emptyList())
-        if (results.isEmpty()) return null
-
-        return StreamApi.bestMatch(results, name, artist)
+        return results.firstOrNull()
     }
 }

@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.runBlocking
 import java.security.MessageDigest
 
 class ArtworkProvider : ContentProvider() {
@@ -24,27 +23,19 @@ class ArtworkProvider : ContentProvider() {
             failed.clear()
         }
 
-        fun artworkUri(picId: String, size: Int = 1200, source: String = "netease"): Uri? {
-            if (picId.isBlank()) return null
-            val builder = Uri.Builder()
+        fun artworkUri(url: String, size: Int = 1200): Uri? {
+            if (url.isBlank() || !url.startsWith("http", ignoreCase = true)) return null
+            return Uri.Builder()
                 .scheme("content")
                 .authority(AUTHORITY)
+                .appendPath("direct")
                 .appendQueryParameter("size", size.toString())
-                .appendQueryParameter("source", source)
-            if (picId.startsWith("http", ignoreCase = true)) {
-                builder.appendPath("direct")
-                builder.appendQueryParameter("url", picId)
-            } else {
-                builder.appendPath(Uri.encode(picId))
-            }
-            return builder.build()
+                .appendQueryParameter("url", url)
+                .build()
         }
 
-        fun artworkUri(song: Song, size: Int = 1200): Uri? {
-            if (song.cover.isNotBlank()) return artworkUri(song.cover, size, song.source)
-            if (song.picId.isBlank()) return null
-            return artworkUri(song.picId, size, song.source)
-        }
+        fun artworkUri(song: Song, size: Int = 1200): Uri? =
+            artworkUri(song.cover.ifBlank { song.picId }, size)
 
         private fun fileDir(context: android.content.Context): File =
             File(context.cacheDir, DIR).apply { if (!exists()) mkdirs() }
@@ -75,14 +66,6 @@ class ArtworkProvider : ContentProvider() {
             return digest.joinToString("") { "%02x".format(it) }
         }
 
-        private fun withSize(url: String, size: Int, source: String): String {
-            if (!url.startsWith("http", ignoreCase = true)) return url
-
-            if (source.startsWith("mf@")) return url
-            if (StreamApi.coverHasOwnSizing(url)) return url
-            val sep = if (url.contains("?")) "&" else "?"
-            return "$url${sep}param=${size}y${size}"
-        }
 
         private fun download(url: String, timeoutMs: Int = 15_000): ByteArray? =
             HttpClient.bytes(
@@ -90,41 +73,19 @@ class ArtworkProvider : ContentProvider() {
                 mapOf("User-Agent" to UA),
             )
 
-        private fun materialize(
-            context: android.content.Context,
-            picId: String,
-            size: Int,
-            source: String = "netease",
-        ): File? {
-            if (picId.isBlank()) return null
+        private fun materialize(context: android.content.Context, url: String, size: Int): File? {
+            if (url.isBlank() || !url.startsWith("http", ignoreCase = true)) return null
 
-            val key = cacheKey(picId, size)
-            val failKey = "$source@$key"
-            if (failed.contains(failKey)) return null
+            val key = cacheKey(url, size)
+            if (failed.contains(key)) return null
 
-            val target = File(fileDir(context), "$source@$key")
+            val target = File(fileDir(context), key)
             if (target.exists() && target.length() > 0L) return target
 
             enforceBudget(context)
-
-            if (picId.startsWith("http", ignoreCase = true)) {
-                val directBytes = download(withSize(picId, size, source))?.takeIf { it.size >= 1024 }
-                if (directBytes == null) {
-                    failed.add(failKey)
-                    return null
-                }
-                return runCatching {
-                    target.writeBytes(directBytes)
-                    target
-                }.getOrNull()
-            }
-
-            val direct = runBlocking { runCatching { StreamApi.nativePic(picId, size, source) }.getOrNull() }
-                ?: CoverLoader.peekResolved(picId, size, source)
-
-            val bytes = direct?.let { download(it) }?.takeIf { it.size >= 1024 }
+            val bytes = download(url)?.takeIf { it.size >= 1024 }
             if (bytes == null) {
-                failed.add(failKey)
+                failed.add(key)
                 return null
             }
             return runCatching {
@@ -165,8 +126,7 @@ class ArtworkProvider : ContentProvider() {
             ?: uri.lastPathSegment?.takeIf { it.isNotBlank() && it != "direct" }
             ?: return null
         val size = uri.getQueryParameter("size")?.toIntOrNull()?.coerceIn(128, 2048) ?: 1200
-        val source = uri.getQueryParameter("source") ?: "netease"
-        val file = materialize(context, picId, size, source) ?: return null
+        val file = materialize(context, picId, size) ?: return null
         val pfd = runCatching {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         }.getOrNull() ?: return null

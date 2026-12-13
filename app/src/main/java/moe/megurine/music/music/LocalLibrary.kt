@@ -158,7 +158,6 @@ object LocalLibrary {
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
@@ -171,7 +170,6 @@ object LocalLibrary {
             val titleCol = c.getColumnIndex(MediaStore.Audio.Media.TITLE)
             val artistCol = c.getColumnIndex(MediaStore.Audio.Media.ARTIST)
             val albumCol = c.getColumnIndex(MediaStore.Audio.Media.ALBUM)
-            val albumIdCol = c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
             val durCol = c.getColumnIndex(MediaStore.Audio.Media.DURATION)
             val sizeCol = c.getColumnIndex(MediaStore.Audio.Media.SIZE)
             val addedCol = c.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
@@ -187,7 +185,6 @@ object LocalLibrary {
 
                 val id = c.getLong(idCol)
                 val uri = ContentUris.withAppendedId(collection, id)
-                val albumId = if (albumIdCol >= 0) c.getLong(albumIdCol) else -1L
                 val title = clean(if (titleCol >= 0) c.getString(titleCol) else null)
                     ?: displayName.substringBeforeLast('.', displayName).ifBlank { "未知歌曲" }
                 val artist = clean(if (artistCol >= 0) c.getString(artistCol) else null)
@@ -203,13 +200,13 @@ object LocalLibrary {
                 val song = Song(
                     id = "local:${uri}",
                     name = title,
-                    artists = SongMatch.splitArtists(artist.orEmpty()).ifEmpty { listOf(UNKNOWN) },
+                    artists = SongText.splitArtists(artist.orEmpty()).ifEmpty { listOf(UNKNOWN) },
                     album = album ?: UNKNOWN,
                     picId = "",
                     lyricId = "",
                     durationMs = duration,
                     source = "local",
-                    cover = albumArtUri(volume, albumId),
+                    cover = LocalArtwork.uriFor(uri.toString()),
                     localUri = uri.toString(),
                     folderPath = folderPath,
                     fileSizeBytes = if (sizeCol >= 0) c.getLong(sizeCol) else 0L,
@@ -223,18 +220,6 @@ object LocalLibrary {
     private fun volumeRoot(volume: String): String = when (volume.lowercase()) {
         "external", "external_primary" -> "/storage/emulated/0"
         else -> "/storage/$volume"
-    }
-
-    private fun albumArtUri(volume: String, albumId: Long): String {
-        if (albumId <= 0L) return ""
-        val base = if (volume.equals("external", ignoreCase = true) ||
-            volume.equals("external_primary", ignoreCase = true)
-        ) {
-            Uri.parse("content://media/external/audio/albumart")
-        } else {
-            MediaStore.Audio.Albums.getContentUri(volume)
-        }
-        return ContentUris.withAppendedId(base, albumId).toString()
     }
 
     private fun identity(song: Song): String =
@@ -292,25 +277,6 @@ object LocalLibrary {
         }
     }
 
-    private fun embeddedArtUri(
-        app: Context,
-        retriever: MediaMetadataRetriever,
-        key: String,
-    ): String {
-        val bytes = runCatching { retriever.getEmbeddedPicture() }.getOrNull()
-            ?.takeIf { it.size >= 1024 && it.size <= 8 * 1024 * 1024 }
-            ?: return ""
-        return runCatching {
-            val dir = File(app.cacheDir, "embedded_art").apply { if (!exists()) mkdirs() }
-            val name = MessageDigest.getInstance("MD5")
-                .digest(key.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            val file = File(dir, "$name.jpg")
-            if (!file.exists() || file.length() != bytes.size.toLong()) file.writeBytes(bytes)
-            Uri.fromFile(file).toString()
-        }.getOrDefault("")
-    }
-
     private fun buildFromDocument(
         app: Context,
         uri: Uri,
@@ -318,7 +284,6 @@ object LocalLibrary {
         size: Long,
         modifiedMs: Long,
         folderPath: String = "",
-        extractArt: Boolean = false,
     ): Song {
         val ext = displayName.substringAfterLast('.', "")
         val tags = runCatching {
@@ -328,14 +293,12 @@ object LocalLibrary {
         }.getOrNull()
 
         var duration = 0L
-        var embeddedCover = ""
         val retriever = MediaMetadataRetriever()
         val _ = runCatching {
             retriever.setDataSource(app, uri)
             duration = retriever
                 .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
-            embeddedCover = if (extractArt) embeddedArtUri(app, retriever, uri.toString()) else ""
         }
         val _ = runCatching { retriever.release() }
 
@@ -344,13 +307,13 @@ object LocalLibrary {
             id = "local:$uriText",
             name = clean(tags?.title)
                 ?: displayName.substringBeforeLast('.', displayName).ifBlank { "未知歌曲" },
-            artists = SongMatch.splitArtists(clean(tags?.artist).orEmpty()).ifEmpty { listOf(UNKNOWN) },
+            artists = SongText.splitArtists(clean(tags?.artist).orEmpty()).ifEmpty { listOf(UNKNOWN) },
             album = clean(tags?.album) ?: UNKNOWN,
             picId = "",
             lyricId = "",
             durationMs = duration,
             source = "local",
-            cover = embeddedCover,
+            cover = LocalArtwork.uriFor(uriText),
             localUri = uriText,
             folderPath = folderPath,
             fileSizeBytes = size,
@@ -365,9 +328,9 @@ object LocalLibrary {
             ?: "未知歌曲"
         return runCatching {
             if (uri.scheme.equals("content", ignoreCase = true)) {
-                buildFromDocument(app, uri, name, 0L, 0L, extractArt = true)
+                buildFromDocument(app, uri, name, 0L, 0L)
             } else {
-                buildFromFile(app, File(uri.path ?: name), extractArt = true)
+                buildFromFile(app, File(uri.path ?: name))
             }
         }.getOrNull()
     }
@@ -382,17 +345,15 @@ object LocalLibrary {
         )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()
 
-    private fun buildFromFile(app: Context, file: File, extractArt: Boolean = false): Song {
+    private fun buildFromFile(app: Context, file: File): Song {
         val tags = runCatching { LocalTagReader.readFile(file) }.getOrNull()
         var duration = 0L
-        var embeddedCover = ""
         val retriever = MediaMetadataRetriever()
         val _ = runCatching {
             retriever.setDataSource(file.absolutePath)
             duration = retriever
                 .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
-            embeddedCover = if (extractArt) embeddedArtUri(app, retriever, file.absolutePath) else ""
         }
         val _ = runCatching { retriever.release() }
         val uriText = Uri.fromFile(file).toString()
@@ -400,13 +361,13 @@ object LocalLibrary {
             id = "local:$uriText",
             name = clean(tags?.title)
                 ?: file.name.substringBeforeLast('.', file.name).ifBlank { "未知歌曲" },
-            artists = SongMatch.splitArtists(clean(tags?.artist).orEmpty()).ifEmpty { listOf(UNKNOWN) },
+            artists = SongText.splitArtists(clean(tags?.artist).orEmpty()).ifEmpty { listOf(UNKNOWN) },
             album = clean(tags?.album) ?: UNKNOWN,
             picId = "",
             lyricId = "",
             durationMs = duration,
             source = "local",
-            cover = embeddedCover,
+            cover = LocalArtwork.uriFor(uriText),
             localUri = uriText,
             fileSizeBytes = file.length(),
             addedAtMs = file.lastModified(),
@@ -420,6 +381,69 @@ object LocalLibrary {
                 .put("savedAt", System.currentTimeMillis())
                 .put("songs", JSONArray().also { arr -> list.forEach { arr.put(it.toJson()) } })
             File(app.filesDir, CACHE_FILE).writeText(root.toString())
+        }
+    }
+}
+
+/**
+ * 本地内嵌封面的懒取图：曲库扫描只写一个 `localart:` 伪 URI，真正抽图发生在
+ * 封面被显示时，抽出来按 URI 摘要落盘，之后直接读缓存。
+ */
+internal object LocalArtwork {
+    private const val PREFIX = "localart:"
+    private const val DIR = "local_art"
+    private const val MAX_FILES = 512
+    private const val MAX_BYTES = 96L * 1024 * 1024
+
+    fun uriFor(localUri: String): String =
+        if (localUri.isBlank()) "" else PREFIX + Uri.encode(localUri)
+
+    fun isLocalArt(url: String): Boolean = url.startsWith(PREFIX)
+
+    fun read(context: Context, url: String): ByteArray? {
+        val localUri = Uri.decode(url.removePrefix(PREFIX))
+        if (localUri.isBlank()) return null
+        val dir = File(context.cacheDir, DIR).apply { if (!exists()) mkdirs() }
+        val target = File(dir, digest(localUri) + ".img")
+        if (target.isFile && target.length() > 0L) {
+            val _ = runCatching { target.setLastModified(System.currentTimeMillis()) }
+            return runCatching { target.readBytes() }.getOrNull()
+        }
+        val bytes = extract(context, localUri) ?: return null
+        val _ = runCatching { target.writeBytes(bytes) }
+        prune(dir)
+        return bytes
+    }
+
+    private fun digest(key: String): String =
+        MessageDigest.getInstance("MD5").digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun extract(context: Context, localUri: String): ByteArray? = runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            val parsed = Uri.parse(localUri)
+            when {
+                parsed.scheme.isNullOrBlank() -> retriever.setDataSource(localUri)
+                parsed.scheme.equals("file", ignoreCase = true) ->
+                    retriever.setDataSource(parsed.path.orEmpty())
+                else -> retriever.setDataSource(context, parsed)
+            }
+            retriever.embeddedPicture
+        } finally {
+            val _ = runCatching { retriever.release() }
+        }
+    }.getOrNull()?.takeIf { it.size in 1024..(8 * 1024 * 1024) }
+
+    private fun prune(dir: File) {
+        val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        var count = files.size
+        for (file in files) {
+            if (count <= MAX_FILES && total <= MAX_BYTES) break
+            total -= file.length()
+            count--
+            val _ = runCatching { file.delete() }
         }
     }
 }

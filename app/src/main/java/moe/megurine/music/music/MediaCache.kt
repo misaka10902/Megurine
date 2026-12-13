@@ -211,7 +211,7 @@ object MediaCache {
 
         private var streamId: String? = null
         private var streamBr: Int = 0
-        private var streamSource: String = StreamApi.NETEASE
+        private var streamSource: String = ""
         private var bytesRemainingCheck: Long = C.LENGTH_UNSET.toLong()
 
         override fun addTransferListener(listener: TransferListener) {
@@ -240,7 +240,7 @@ object MediaCache {
             }
             val id = uri.getQueryParameter("id")
             val br = uri.getQueryParameter("br")?.toIntOrNull() ?: 320
-            val source = uri.getQueryParameter("source") ?: StreamApi.NETEASE
+            val source = uri.getQueryParameter("source").orEmpty()
             if (id.isNullOrBlank()) {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
@@ -261,7 +261,10 @@ object MediaCache {
 
             fun openResolved(real: String): Long {
                 val ds = attach(upstreamFactory.createDataSource())
-                val opened = ds.open(dataSpec.buildUpon().setUri(Uri.parse(real)).build())
+                val extra = StreamApi.streamHeaders(id, br, source)
+                val target = dataSpec.buildUpon().setUri(Uri.parse(real))
+                if (extra.isNotEmpty()) target.setHttpRequestHeaders(extra)
+                val opened = ds.open(target.build())
 
                 val length = if (opened >= 0L && dataSpec.length >= 0L) {
                     minOf(opened, dataSpec.length)
@@ -433,7 +436,7 @@ object MediaCache {
     private fun resolveBlocking(
         id: String,
         br: Int,
-        source: String = StreamApi.NETEASE,
+        source: String = "",
         title: String = "",
         artist: String = "",
         album: String = "",

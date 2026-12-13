@@ -71,7 +71,6 @@ object MusicLibrary {
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
     private const val KEY_ALBUM_OPTIMIZE = "album_optimize"
-    private const val KEY_LYRIC_OPTIMIZE = "lyric_optimize"
     private const val KEY_LYRIC_WORD_BY_WORD = "lyric_word_by_word"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
@@ -247,7 +246,6 @@ object MusicLibrary {
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
         albumOptimize = prefs.getBoolean(KEY_ALBUM_OPTIMIZE, false),
-        lyricOptimize = prefs.getBoolean(KEY_LYRIC_OPTIMIZE, false),
         lyricWordByWord = prefs.getBoolean(KEY_LYRIC_WORD_BY_WORD, true),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
@@ -644,14 +642,6 @@ object MusicLibrary {
         _settings.value = _settings.value.copy(albumOptimize = enabled)
         prefs.edit().putBoolean(KEY_ALBUM_OPTIMIZE, enabled).apply()
         if (!enabled) AlbumCoverOptimizer.clear()
-    }
-
-    fun setLyricOptimize(enabled: Boolean) {
-        if (_settings.value.lyricOptimize == enabled) return
-        _settings.value = _settings.value.copy(lyricOptimize = enabled)
-        prefs.edit().putBoolean(KEY_LYRIC_OPTIMIZE, enabled).apply()
-        StreamApi.clearLyricCache()
-        PlaybackController.refreshLiveLyric()
     }
 
     fun setLyricWordByWord(enabled: Boolean) {
@@ -1230,12 +1220,15 @@ internal fun songFromJson(o: JSONObject): Song {
     val rawArtists = if (artistsArr == null) emptyList() else
         (0 until artistsArr.length()).mapNotNull { artistsArr.optString(it).ifBlank { null } }
 
-    val artists = rawArtists.flatMap { SongMatch.splitArtists(it) }.distinct()
+    val artists = rawArtists.flatMap { SongText.splitArtists(it) }.distinct()
     val artistIdsArr = o.optJSONArray("artistIds")
     val rawIds = if (artistIdsArr == null) emptyList() else
         (0 until artistIdsArr.length()).mapNotNull { artistIdsArr.optString(it).ifBlank { null } }
 
     val artistIds = if (artists.size == rawArtists.size) rawIds else emptyList()
+    val source = o.optString("source", "netease").ifBlank { "netease" }
+    val localUri = o.optString("localUri")
+    val cover = o.optString("cover")
     return Song(
         id = o.optString("id"),
         name = o.optString("name"),
@@ -1244,12 +1237,17 @@ internal fun songFromJson(o: JSONObject): Song {
         picId = o.optString("picId"),
         lyricId = o.optString("lyricId"),
         durationMs = o.optLong("duration", 0L),
-        source = o.optString("source", "netease").ifBlank { "netease" },
-        cover = o.optString("cover"),
+        source = source,
+        // 本地曲库的封面统一改走懒抽图，旧缓存里的 content:// 专辑图地址在这里一并换掉。
+        cover = if (source == "local" && localUri.isNotBlank()) {
+            LocalArtwork.uriFor(localUri)
+        } else {
+            cover
+        },
         artistIds = artistIds,
         popularity = o.optInt("popularity", 0),
         albumId = o.optString("albumId"),
-        localUri = o.optString("localUri"),
+        localUri = localUri,
         remotePath = o.optString("remotePath"),
         folderPath = o.optString("folderPath"),
     )
