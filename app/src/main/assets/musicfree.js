@@ -4,18 +4,23 @@
   /* ---------------- 宿主 HTTP 桥 ---------------- */
   var pending = W.__mfHttpPending || (W.__mfHttpPending = {});
   var seq = 0;
-  W.__mfHttpResolve = function (id, status, text) {
+  W.__mfHttpResolve = function (id, status, text, headersJson) {
     var p = pending[id];
     if (!p) return;
     delete pending[id];
+    var headers = {};
+    try {
+      var raw = JSON.parse(headersJson || '{}') || {};
+      for (var hk in raw) headers[String(hk).toLowerCase()] = raw[hk];
+    } catch (e) { }
     if (text == null) {
-      if (status >= 200 && status < 300) p.resolve({ data: '', status: status, headers: {}, text: '' });
+      if (status >= 200 && status < 300) p.resolve({ data: '', status: status, headers: headers, text: '' });
       else p.reject(new Error('http ' + status));
       return;
     }
     var data = text;
     try { data = JSON.parse(text); } catch (e) { }
-    p.resolve({ data: data, status: status, headers: {}, text: text });
+    p.resolve({ data: data, status: status, headers: headers, text: text });
   };
   function http(url, method, headers, body, params) {
     var u = String(url || '');

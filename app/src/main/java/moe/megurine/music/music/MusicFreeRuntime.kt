@@ -102,12 +102,13 @@ object MusicFreeRuntime {
         @JavascriptInterface
         fun httpRequest(callId: String, url: String, method: String, headersJson: String, body: String?) {
             val _ = httpScope.launch {
-                val (status, text) = doHttp(url, method, headersJson, body)
+                val (status, text, respHeaders) = doHttp(url, method, headersJson, body)
                 val js = buildString {
                     append("window.__mfHttpResolve(")
                     append(jsString(callId)).append(',')
                     append(status).append(',')
-                    append(if (text == null) "null" else jsString(text))
+                    append(if (text == null) "null" else jsString(text)).append(',')
+                    append(jsString(respHeaders))
                     append(')')
                 }
                 withContext(Dispatchers.Main) { webView?.evaluateJavascript(js, null) }
@@ -119,8 +120,8 @@ object MusicFreeRuntime {
             method: String,
             headersJson: String,
             body: String?,
-        ): Pair<Int, String?> {
-            if (url.isBlank()) return -1 to null
+        ): Triple<Int, String?, String> {
+            if (url.isBlank()) return Triple(-1, null, "{}")
             return runCatching {
                 val headers = runCatching { JSONObject(headersJson) }.getOrNull()
                 val builder = Request.Builder().url(url)
@@ -148,9 +149,13 @@ object MusicFreeRuntime {
                     }
                 builder.method(method, requestBody)
                 HttpClient.clientFor().newCall(builder.build()).execute().use { response ->
-                    response.code() to response.body()?.string()
+                    val headers = JSONObject()
+                    response.headers().names().forEach { name ->
+                        response.header(name)?.let { headers.put(name.lowercase(), it) }
+                    }
+                    Triple(response.code(), response.body()?.string(), headers.toString())
                 }
-            }.getOrDefault(-1 to null)
+            }.getOrDefault(Triple(-1, null, "{}"))
         }
 
         private fun defaultMediaType(body: String?): MediaType? {
