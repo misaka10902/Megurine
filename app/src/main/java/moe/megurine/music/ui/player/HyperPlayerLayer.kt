@@ -411,8 +411,32 @@ private fun FlyingArtwork(
                     }
                 }
 
-                val plateNeeded = drawWidth < f.width - 1f || drawHeight < f.height - 1f
-                if (framed && plateNeeded) drawPath(path = path, color = Color.White)
+                if (framed) {
+                    val insetX = (f.width - drawWidth) / 2f
+                    val insetY = (f.height - drawHeight) / 2f
+                    if (insetX > 0.5f || insetY > 0.5f) {
+                        clipPath(path) {
+                            if (insetY > 0.5f) {
+                                val band = insetY + 1f
+                                drawRect(Color.White, Offset(f.left, f.top), Size(f.width, band))
+                                drawRect(
+                                    Color.White,
+                                    Offset(f.left, f.top + f.height - band),
+                                    Size(f.width, band),
+                                )
+                            }
+                            if (insetX > 0.5f) {
+                                val band = insetX + 1f
+                                drawRect(Color.White, Offset(f.left, f.top), Size(band, f.height))
+                                drawRect(
+                                    Color.White,
+                                    Offset(f.left + f.width - band, f.top),
+                                    Size(band, f.height),
+                                )
+                            }
+                        }
+                    }
+                }
                 if (keepAspect && !framed) drawArtwork() else clipPath(path) { drawArtwork() }
 
                 if (feather) {

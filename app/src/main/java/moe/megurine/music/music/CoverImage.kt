@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -295,9 +298,23 @@ enum class CoverSize(val request: Int, val decode: Int) {
     LARGE(1200, 1024),
 }
 
-internal fun ImageBitmap.isSquareArtwork(): Boolean {
-    val short = minOf(width, height).coerceAtLeast(1)
-    return maxOf(width, height) - short <= short / 20
+internal fun DrawScope.drawLetterboxPlate(bitmap: ImageBitmap, color: Color) {
+    if (size.width <= 0f || size.height <= 0f || bitmap.width <= 0 || bitmap.height <= 0) return
+    val scale = minOf(size.width / bitmap.width, size.height / bitmap.height)
+    val fittedWidth = bitmap.width * scale
+    val fittedHeight = bitmap.height * scale
+    val insetX = (size.width - fittedWidth) / 2f
+    val insetY = (size.height - fittedHeight) / 2f
+    if (insetY > 0.5f) {
+        val band = insetY + 1f
+        drawRect(color, Offset(0f, 0f), Size(size.width, band))
+        drawRect(color, Offset(0f, size.height - band), Size(size.width, band))
+    }
+    if (insetX > 0.5f) {
+        val band = insetX + 1f
+        drawRect(color, Offset(0f, 0f), Size(band, size.height))
+        drawRect(color, Offset(size.width - band, 0f), Size(band, size.height))
+    }
 }
 
 @Composable
@@ -314,7 +331,6 @@ fun NetCover(
     contentScale: ContentScale = ContentScale.Crop,
     frame: Boolean = true,
     frameColor: Color? = null,
-    squareNoFrame: Boolean = false,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -345,16 +361,21 @@ fun NetCover(
         }
     }
 
-    val plate = when {
-        !frame -> null
-        squareNoFrame && image?.isSquareArtwork() == true -> null
-        else -> frameColor ?: MiuixTheme.colorScheme.secondaryContainer
-    }
+    val plate = if (frame) frameColor ?: MiuixTheme.colorScheme.secondaryContainer else null
 
     Box(
         modifier = modifier
             .then(if (frame) Modifier.clip(RoundedCornerShape(radius)) else Modifier)
-            .then(if (plate != null) Modifier.background(plate) else Modifier),
+            .then(
+                if (plate != null) {
+                    Modifier.drawBehind {
+                        val bitmap = image
+                        if (bitmap == null) drawRect(plate) else drawLetterboxPlate(bitmap, plate)
+                    }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         if (placeholder) {
