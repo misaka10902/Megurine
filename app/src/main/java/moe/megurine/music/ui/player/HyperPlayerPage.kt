@@ -281,11 +281,10 @@ fun HyperPlayerPageContent(
     val lyricSong = state.playback.song
 
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
-    val lyricWordByWord = settings.lyricWordByWord
 
     // 歌词身份跟着音源走：换源后同一个 song.id 也要重新取一份歌词。
     val lyricKey = lyricSong
-        ?.let { "${it.id}@${StreamApi.lyricTag(it)}@$lyricWordByWord" }
+        ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
         .orEmpty()
     val cachedLyrics = remember(lyricKey, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
@@ -296,7 +295,7 @@ fun HyperPlayerPageContent(
                     it.translation,
                     it.roman,
                     dropEmptyLines = dropEmptyLyricLines,
-                    wordByWord = lyricWordByWord,
+                    wordByWord = true,
                 )
             }
         } else null
@@ -328,7 +327,7 @@ fun HyperPlayerPageContent(
                 it.translation,
                 it.roman,
                 dropEmptyLines = dropEmptyLyricLines,
-                wordByWord = lyricWordByWord,
+                wordByWord = true,
             )
             loadedSongKey.value = lyricKey
             lyricFetching.value = false
@@ -346,7 +345,7 @@ fun HyperPlayerPageContent(
         }
 
         val liveKey = state.playback.song
-            ?.let { "${it.id}@${StreamApi.lyricTag(it)}@$lyricWordByWord" }
+            ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
             .orEmpty()
         if (liveKey == lyricKey) {
             if ((song.isLocal || song.isCloud) && data != null) StreamApi.cacheLyric(song, data)
@@ -356,7 +355,7 @@ fun HyperPlayerPageContent(
                     it.translation,
                     it.roman,
                     dropEmptyLines = dropEmptyLyricLines,
-                    wordByWord = lyricWordByWord,
+                    wordByWord = true,
                 )
             } ?: emptyList()
             loadedSongKey.value = lyricKey

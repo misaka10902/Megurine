@@ -88,6 +88,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val LibraryBottomGap = 12.dp
 
+private var cloudBootLoaded = false
+
 internal fun downloadFolderPath(): String {
     val configured = MusicLibrary.settings.value.downloadPath.trim()
     val raw = configured.ifBlank { MusicSettings.DEFAULT_DOWNLOAD_PATH }
@@ -227,6 +229,16 @@ fun LibraryScreen(
     }
 
     LaunchedEffect(cloudSignal, WebDavApi.configured()) {
+        if (!WebDavApi.configured()) {
+            cloudSongs = emptyList()
+            cloudLoading = false
+            return@LaunchedEffect
+        }
+        if (cloudSignal == 0 && cloudBootLoaded) {
+            cloudLoading = false
+            return@LaunchedEffect
+        }
+        cloudBootLoaded = true
         cloudLoading = true
         val result = WebDavApi.listSongs()
         val loaded = result.getOrNull()

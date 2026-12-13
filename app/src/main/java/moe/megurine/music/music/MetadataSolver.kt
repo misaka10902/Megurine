@@ -187,13 +187,13 @@ internal object CoverResolver {
         if (!song.isOnline) return
         val entry = StreamApi.entrySong(song)
         val platform = entry.platformKey
-        if (!InfoApi.supports(platform)) return
+        if (!MetadataApi.supports(platform)) return
         if (entry.albumId.isBlank() && entry.albumMid.isBlank()) return
         val key = SongKey.of(song).toString()
         if (official.containsKey(key) || key in misses) return
         val cover = withContext(Dispatchers.IO) {
             runCatching {
-                InfoApi.albumCover(platform, entry.albumId, entry.albumMid)
+                MetadataApi.albumCover(platform, entry.albumId, entry.albumMid)
             }.getOrDefault("")
         }
         if (cover.isBlank()) {
@@ -280,7 +280,7 @@ internal object ShareApi {
         val entry = StreamApi.entrySong(song)
         val key = SongKey.of(song).toString()
         cache[key]?.let { return it }
-        val built = InfoApi.shareLink(entry.platformKey, entry.id, entry.songMid) ?: return null
+        val built = MetadataApi.shareLink(entry.platformKey, entry.id, entry.songMid) ?: return null
         if (cache.size > 512) cache.clear()
         cache[key] = built
         return built
@@ -355,16 +355,16 @@ internal object SourceArtist {
         val platform = platformOf(target)
         val name = artistName.trim()
         val cached = cachedItem(target.id, artistId, name)
-        val official = InfoApi.supports(platform)
+        val official = MetadataApi.supports(platform)
 
         var handle: Handle
-        var profile: InfoApi.ArtistProfile? = null
+        var profile: MetadataApi.ArtistProfile? = null
         if (official) {
             var id = artistId.ifBlank { cached?.let { SourceApi.textOf(it, "id") }.orEmpty() }
             var mid = cached?.let { SourceApi.textOf(it, "singerMID", "mid") }.orEmpty()
             if (id.isBlank() || (platform == MusicFreePlatforms.QQ && mid.isBlank())) {
                 if (name.isBlank()) return@withContext null
-                val hits = InfoApi.searchArtists(platform, name, 8)
+                val hits = MetadataApi.searchArtists(platform, name, 8)
                 val hit = if (id.isNotBlank()) {
                     hits.firstOrNull { it.id == id }
                 } else {
@@ -377,7 +377,7 @@ internal object SourceArtist {
             }
             if (id.isBlank()) return@withContext null
             handle = Handle(id, mid, name.ifBlank { blankName(cached) })
-            profile = InfoApi.artistProfile(platform, id, mid, handle.name)
+            profile = MetadataApi.artistProfile(platform, id, mid, handle.name)
             if (handle.mid.isBlank() && !profile?.mid.isNullOrBlank()) {
                 handle = Handle(handle.id, profile.mid, handle.name)
             }
@@ -415,7 +415,7 @@ internal object SourceArtist {
      * 不能要求「同名且唯一」——网易对「王菲」会返回 3 个同名歌手，
      * 唯一性校验会直接判失败，歌手页因此整页空白。也不做模糊匹配或跨平台。
      */
-    private fun pickByName(hits: List<InfoApi.ArtistHit>, name: String): InfoApi.ArtistHit? {
+    private fun pickByName(hits: List<MetadataApi.ArtistHit>, name: String): MetadataApi.ArtistHit? {
         val same = hits.filter { SongText.sameTitle(it.name, name) }
         if (same.isEmpty()) return null
         return same.maxByOrNull { it.songCount } ?: same.first()
@@ -511,6 +511,7 @@ internal object SourceArtist {
             "album",
         ) ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
         val list = root.optJSONArray("data") ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val counts = albumSongCounts(platform, handle)
         val albums = (0 until list.length()).mapNotNull { i ->
             val album = list.optJSONObject(i) ?: return@mapNotNull null
             val id = SourceApi.textOf(album, "id", "albumID")
@@ -538,7 +539,8 @@ internal object SourceArtist {
                 } else {
                     ""
                 },
-                size = SourceApi.textOf(album, "worksNum").toIntOrNull() ?: 0,
+                size = SourceApi.textOf(album, "worksNum").toIntOrNull()
+                    ?: counts[id] ?: counts[mid] ?: 0,
                 artist = SourceApi.textOf(album, "artist"),
                 mid = mid,
             )
@@ -546,8 +548,15 @@ internal object SourceArtist {
         albums to !root.optBoolean("isEnd", false)
     }
 
-    suspend fun avatar(name: String, artistId: String = "", pluginId: String = ""): String {
-        val entry = info(artistId, name, pluginId) ?: return ""
+    /** 网易/QQ 的插件专辑条目不带宽高，按歌手 id 或专辑名检索补歌曲数。 */
+    private suspend fun albumSongCounts(platform: String, handle: Handle): Map<String, Int> =
+        when (platform) {
+            MusicFreePlatforms.NETEASE -> MetadataApi.neteaseAlbumSizes(handle.id)
+            MusicFreePlatforms.QQ -> MetadataApi.qqAlbumCounts(handle.name, 30)
+            else -> emptyMap()
+        }
+
+    suspend fun avatar(name: String, artistId: String = "", pluginId: String = ""): String {        val entry = info(artistId, name, pluginId) ?: return ""
         return entry.avatar
     }
 
@@ -624,7 +633,7 @@ internal object SourceAlbum {
         val created = epochMillis(meta?.let { SourceApi.textOf(it, "createAt") }.orEmpty())
         val metaCover = meta?.let { CoverUrls.fromSource(SourceApi.textOf(it, "artwork", "coverImg")) }.orEmpty()
         val officialCover = if (metaCover.isBlank()) {
-            runCatching { InfoApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")
+            runCatching { MetadataApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")
         } else {
             ""
         }
