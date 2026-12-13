@@ -95,10 +95,13 @@ private class CoverDecodeLimiter {
     }
 }
 
+/** 列表条目的取图延迟：让快滑过的行在组合阶段就被丢掉。 */
+private const val LIST_SETTLE_MS = 90L
+
 object CoverLoader {
     private const val DISK_MAX_BYTES = 128L * 1024 * 1024
-    private const val MIN_BUDGET_BYTES = 48L * 1024 * 1024
-    private const val MAX_BUDGET_BYTES = 160L * 1024 * 1024
+    private const val MIN_BUDGET_BYTES = 32L * 1024 * 1024
+    private const val MAX_BUDGET_BYTES = 96L * 1024 * 1024
 
     private val budgetBytes: Int = (Runtime.getRuntime().maxMemory() / 4L)
         .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
@@ -115,8 +118,6 @@ object CoverLoader {
                 value.width * value.height * 4
         }
 
-    private val resolved = ConcurrentHashMap<String, String>()
-
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     private val decodeLimiter = CoverDecodeLimiter()
@@ -128,9 +129,6 @@ object CoverLoader {
 
     fun cached(url: String, maxSize: Int = 720, pinned: Boolean = false): ImageBitmap? =
         if (pinned) pinnedCache.get(key(url, maxSize)) else memory.get(key(url, maxSize))
-
-    fun peekResolved(picId: String, size: Int, source: String = "netease"): String? =
-        resolved["$source@$picId@$size"]
 
     suspend fun load(
         url: String,
@@ -149,10 +147,7 @@ object CoverLoader {
                     if (pinned) pinnedCache.get(k)?.let { return@withLock it }
                     memory.get(k)?.let { return@withLock it }
 
-                    val image = readDisk(canonical(url), maxSize, foreground) ?: run {
-                        val target = resolveApiPic(url) ?: url
-                        download(target, canonical(url), maxSize, foreground)
-                    }
+                    val image = readDisk(url, maxSize, foreground) ?: download(url, url, maxSize, foreground)
                     image?.also {
                         if (pinned) pinnedCache.put(k, it) else memory.put(k, it)
                     }
@@ -173,7 +168,6 @@ object CoverLoader {
     fun clearMemory() {
         memory.evictAll()
         pinnedCache.evictAll()
-        resolved.clear()
     }
 
     fun clearDisk() {
@@ -185,38 +179,7 @@ object CoverLoader {
         pinnedCache.evictAll()
     }
 
-    fun trimResolved() {
-        resolved.clear()
-    }
-
-    private fun canonical(url: String): String {
-        if (!url.contains("types=pic", ignoreCase = true)) return url
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
-        val id = uri.getQueryParameter("id") ?: return url
-        val source = uri.getQueryParameter("source") ?: "netease"
-        val size = uri.getQueryParameter("size") ?: "300"
-        return "pic://" + source + "/" + id + "@" + size
-    }
-
-    private fun key(url: String, maxSize: Int): String = canonical(url) + "@" + maxSize
-
-    private suspend fun resolveApiPic(url: String): String? {
-        if (!url.contains("types=pic", ignoreCase = true)) return null
-        val uri = Uri.parse(url)
-        val picId = uri.getQueryParameter("id")
-        if (picId.isNullOrBlank()) return null
-        val size = uri.getQueryParameter("size")?.toIntOrNull() ?: 300
-        val source = uri.getQueryParameter("source") ?: "netease"
-        val key = "$source@$picId@$size"
-        resolved[key]?.let { return it }
-
-        val real = runCatching { StreamApi.nativePic(picId, size, source) }.getOrNull()
-        if (!real.isNullOrBlank()) {
-            if (resolved.size > 512) resolved.clear()
-            resolved[key] = real
-        }
-        return real
-    }
+    private fun key(url: String, maxSize: Int): String = url + "@" + maxSize
 
     private suspend fun readDisk(cacheKey: String, maxSize: Int, foreground: Boolean): ImageBitmap? {
         val file = diskFile(cacheKey)
@@ -233,21 +196,14 @@ object CoverLoader {
         maxSize: Int,
         foreground: Boolean,
     ): ImageBitmap? {
-        if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
+        if (LocalArtwork.isLocalArt(url) || url.startsWith("file://") ||
+            url.startsWith("content://") || url.startsWith("/")
+        ) {
             return decodeLocal(url, maxSize, foreground)
         }
         val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
-        var bytes = HttpClient.imageBytes(url, headers)
-        var image = bytes?.let { decodeLimited(it, maxSize, foreground) }
-
-        if (image == null) {
-            val fallback = StreamApi.plainCoverFallback(url, maxSize)
-            if (fallback.isNotBlank() && fallback != url) {
-                bytes = HttpClient.imageBytes(fallback, headers)
-                image = bytes?.let { decodeLimited(it, maxSize, foreground) }
-            }
-        }
-        if (image == null || bytes == null) return null
+        val bytes = HttpClient.imageBytes(url, headers) ?: return null
+        val image = decodeLimited(bytes, maxSize, foreground) ?: return null
 
         writeDisk(cacheKey, bytes)
         pruneDisk()
@@ -303,6 +259,7 @@ object CoverLoader {
         val bytes = runCatching {
             val app = moe.megurine.music.HyperApp.instance
             when {
+                LocalArtwork.isLocalArt(url) -> LocalArtwork.read(app, url)
                 url.startsWith("content://") ->
                     app.contentResolver.openInputStream(Uri.parse(url))?.use { it.readBytes() }
                 url.startsWith("file://") ->
@@ -359,10 +316,13 @@ fun NetCover(
         if (!active) return@LaunchedEffect
         if (image != null || url == null) return@LaunchedEffect
 
-        repeat(2) { attempt ->
+        // 列表快滑时先让位：条目一离开组合这段就取消，不会再去排队解码。
+        if (!pinned) kotlinx.coroutines.delay(LIST_SETTLE_MS)
+
+        repeat(if (pinned) 1 else 2) { attempt ->
             if (attempt > 0) kotlinx.coroutines.delay(400L)
             val loaded = CoverLoader.cached(url, maxSize, pinned)
-                ?: CoverLoader.load(url, maxSize, pinned)
+                ?: CoverLoader.load(url, maxSize, pinned, foreground = pinned)
             if (loaded != null) {
                 image = loaded
                 coverAlpha.animateTo(1f, tween(350, easing = FastOutSlowInEasing))

@@ -63,7 +63,7 @@ data class ListenMoeSong(
         id = "listenmoe:$id",
         name = title,
 
-        artists = SongMatch.splitArtists(artist),
+        artists = SongText.splitArtists(artist),
         album = album,
         picId = "",
         lyricId = "",

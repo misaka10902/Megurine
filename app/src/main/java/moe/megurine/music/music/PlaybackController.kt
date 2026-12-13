@@ -1021,7 +1021,12 @@ object PlaybackController {
                     }
                 }?.also { StreamApi.cacheLyric(song, it) }
                 liveLyricLines = result?.let {
-                    buildLyrics(it.lyric, it.translation, dropEmptyLines = settings.dropEmptyLyricLines)
+                    buildLyrics(
+                        it.lyric,
+                        it.translation,
+                        dropEmptyLines = settings.dropEmptyLyricLines,
+                        wordByWord = settings.lyricWordByWord,
+                    )
                 } ?: emptyList()
                 publishCurrentLyric()
             }
@@ -1035,7 +1040,12 @@ object PlaybackController {
         lyricLoadJob = scope.launch {
             val result = runCatching { StreamApi.fullLyric(song) }.getOrNull()
             liveLyricLines = result?.let {
-                buildLyrics(it.lyric, it.translation, dropEmptyLines = settings.dropEmptyLyricLines)
+                buildLyrics(
+                        it.lyric,
+                        it.translation,
+                        dropEmptyLines = settings.dropEmptyLyricLines,
+                        wordByWord = settings.lyricWordByWord,
+                    )
             } ?: emptyList()
             publishCurrentLyric()
         }

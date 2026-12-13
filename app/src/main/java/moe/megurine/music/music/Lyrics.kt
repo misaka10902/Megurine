@@ -200,6 +200,21 @@ fun buildLyrics(
     translationRaw: String?,
     romanRaw: String? = null,
     dropEmptyLines: Boolean = true,
+    wordByWord: Boolean = true,
+): List<LyricLine> {
+    val lines = parseLyricLines(raw, translationRaw, romanRaw, dropEmptyLines)
+    return if (wordByWord) {
+        lines
+    } else {
+        lines.map { it.copy(words = emptyList(), romanWords = emptyList()) }
+    }
+}
+
+private fun parseLyricLines(
+    raw: String?,
+    translationRaw: String?,
+    romanRaw: String? = null,
+    dropEmptyLines: Boolean = true,
 ): List<LyricLine> {
     if (looksLikeTtml(raw)) {
         val ttml = parseTtml(raw.orEmpty())

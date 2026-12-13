@@ -42,9 +42,16 @@ data class Song(
         isAutoSource -> MusicFreePlatforms.normalize(StreamApi.actualPlatform(id))
         else -> ""
     }
-    val platformLabel: String get() = if (isMusicFree || isAutoSource) {
-        MusicFreePlatforms.label(platformKey)
-    } else ""
+    val platformLabel: String get() = when {
+        isMusicFree -> MusicFreePlatforms.label(
+            platformKey,
+            MusicFreeRuntime.parseSource(source)?.second
+                ?.let { id -> MusicFreePluginStore.pluginById(id)?.name?.let { MusicFreePlatforms.label(it) } }
+                .orEmpty(),
+        )
+        isAutoSource -> MusicFreePlatforms.label(platformKey)
+        else -> ""
+    }
 
     val isNonPrimarySource: Boolean
         get() = (isMusicFree || isAutoSource) && !MusicFreePlatforms.isPrimary(platformKey)
@@ -156,7 +163,6 @@ data class MusicSettings(
 
     val fallbackSourceOnFailure: Boolean = true,
     val albumOptimize: Boolean = false,
-    val lyricOptimize: Boolean = false,
 
     val lyricWordByWord: Boolean = true,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,

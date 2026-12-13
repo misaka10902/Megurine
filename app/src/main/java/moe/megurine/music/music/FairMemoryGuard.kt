@@ -62,9 +62,6 @@ object FairMemoryGuard {
 
     private fun releaseMemory(notifyType: Int) {
         CoverLoader.trimMemory()
-        if (notifyType == NOTIFY_PHYSICAL_MEMORY) {
-            CoverLoader.trimResolved()
-        }
     }
 
     private fun saveSession() {
