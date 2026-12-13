@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -183,6 +184,7 @@ internal fun FlippingCover(
 
     shape: Shape? = null,
     placeholderIconFraction: Float = CoverPlaceholderIconFraction,
+    keepAspect: Boolean = false,
 ) {
     if (enabled) {
         FlipCover(
@@ -195,6 +197,7 @@ internal fun FlippingCover(
             maxSize = maxSize,
             shape = shape,
             placeholderIconFraction = placeholderIconFraction,
+            keepAspect = keepAspect,
             modifier = modifier,
         )
     } else {
@@ -207,6 +210,7 @@ internal fun FlippingCover(
             contentDescription = contentDescription,
             maxSize = maxSize,
             placeholderIconFraction = placeholderIconFraction,
+            keepAspect = keepAspect,
             modifier = if (spin) {
                 modifier.graphicsLayer { rotationZ = CoverSpinClock.angle }
             } else {
@@ -223,6 +227,7 @@ private fun FadingCover(
     contentDescription: String?,
     maxSize: Int,
     placeholderIconFraction: Float,
+    keepAspect: Boolean,
     modifier: Modifier,
 ) {
     Crossfade(
@@ -243,6 +248,7 @@ private fun FadingCover(
                 corner = corner,
                 contentDescription = contentDescription,
                 maxSize = maxSize,
+                contentScale = if (keepAspect) ContentScale.Fit else ContentScale.Crop,
             )
         }
     }
@@ -280,6 +286,7 @@ private fun FlipCover(
     maxSize: Int,
     shape: Shape?,
     placeholderIconFraction: Float,
+    keepAspect: Boolean,
     modifier: Modifier,
 ) {
     val key = url ?: PlaceholderCoverKey
@@ -317,11 +324,12 @@ private fun FlipCover(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (keepAspect) Modifier else Modifier.background(Color.White))
                 .then(
-                    if (shape != null) {
-                        Modifier.clip(shape)
-                    } else {
-                        Modifier.coverFrame(circular, corner)
+                    when {
+                        keepAspect -> Modifier
+                        shape != null -> Modifier.clip(shape)
+                        else -> Modifier.coverFrame(circular, corner)
                     },
                 )
                 .graphicsLayer {
@@ -339,7 +347,7 @@ private fun FlipCover(
                 is CoverFace.Bitmap -> Image(
                     bitmap = face.image,
                     contentDescription = contentDescription,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (keepAspect) ContentScale.Fit else ContentScale.Crop,
                     filterQuality = FilterQuality.High,
                     modifier = Modifier.fillMaxSize(),
                 )

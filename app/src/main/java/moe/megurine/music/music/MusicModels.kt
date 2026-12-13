@@ -115,6 +115,7 @@ data class MusicSettings(
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
+    val coverShapeDefault: Boolean = false,
     val coverRotate: Boolean = false,
     val lyricCentered: Boolean = true,
     val immersiveCover: Boolean = false,

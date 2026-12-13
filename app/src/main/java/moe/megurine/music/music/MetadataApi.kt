@@ -660,6 +660,7 @@ internal object MetadataApi {
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&#39;", "'")
+        .let { SongText.decode(it) }
 
     private fun md5(raw: String): String {
         val digest = MessageDigest.getInstance("MD5").digest(raw.toByteArray())

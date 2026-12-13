@@ -1,0 +1,174 @@
+package moe.megurine.music.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.megurine.music.music.CoverOverrideStore
+import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.NetCover
+import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.Song
+import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.screens.LibraryEmptyState
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Composable
+fun CoverPickerSheet(
+    song: Song?,
+    visible: Boolean,
+    onDismiss: () -> Unit,
+) {
+    var lastSong by remember { mutableStateOf<Song?>(null) }
+    if (song != null) lastSong = song
+    val target = lastSong ?: return
+    val haptic = LocalHapticFeedback.current
+    val scheme = MiuixTheme.colorScheme
+    var candidates by remember(target.id) { mutableStateOf<List<StreamApi.CoverCandidate>>(emptyList()) }
+    var loading by remember(target.id) { mutableStateOf(true) }
+
+    LaunchedEffect(target.id, visible) {
+        if (!visible) return@LaunchedEffect
+        loading = true
+        val found = withContext(Dispatchers.IO) {
+            runCatching { StreamApi.findCoverCandidates(target) }.getOrDefault(emptyList())
+        }
+        candidates = found
+        loading = false
+    }
+
+    HyperSheet(
+        visible = visible && song != null,
+        onDismiss = onDismiss,
+        title = "选择封面",
+        progressiveBlur = true,
+        bodyScroll = true,
+        startAction = {
+            TopBarGlassAction(
+                symbol = MiuixIcons.Symbol.Close1,
+                description = "关闭",
+                onClick = onDismiss,
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (candidates.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibraryEmptyState(
+                        icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
+                        text = if (loading) "正在搜索封面" else "没有可选封面",
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
+                        .padding(vertical = 8.dp),
+                ) {
+                    candidates.forEach { candidate ->
+                        val raw = candidate.song.cover
+                        val display = StreamApi.coverUrl(candidate.song, CoverSize.SMALL.request)
+                            .ifBlank { raw }
+                            .ifBlank { null }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    val chosen = StreamApi.coverUrl(candidate.song, CoverSize.LARGE.request)
+                                        .ifBlank { raw }
+                                    if (chosen.isBlank()) return@clickable
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    CoverOverrideStore.put(target, chosen)
+                                    PlaybackController.refreshArtwork(target)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (display != null) {
+                                NetCover(
+                                    url = display,
+                                    modifier = Modifier.size(44.dp),
+                                    corner = 6.dp,
+                                    maxSize = CoverSize.SMALL.decode,
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(scheme.surfaceContainerHighest),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = candidate.song.name,
+                                    color = scheme.onSurface,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${candidate.song.artistText} - ${candidate.song.albumText}",
+                                    color = scheme.onSurfaceVariantSummary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}

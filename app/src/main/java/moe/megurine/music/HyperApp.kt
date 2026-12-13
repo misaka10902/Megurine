@@ -2,6 +2,7 @@ package moe.megurine.music
 
 import android.app.Application
 import moe.megurine.music.music.AudioFocusMonitor
+import moe.megurine.music.music.CoverOverrideStore
 import moe.megurine.music.music.FairMemoryGuard
 import moe.megurine.music.music.HiddenLibrary
 import moe.megurine.music.music.LiveLyricNotifier
@@ -22,6 +23,7 @@ class HyperApp : Application() {
         LocalLibrary.init(this)
         HiddenLibrary.init(this)
         TrendStore.init(this)
+        CoverOverrideStore.init(this)
         AudioFocusMonitor.init(this)
         FairMemoryGuard.init(this)
         LiveLyricNotifier.init(this)

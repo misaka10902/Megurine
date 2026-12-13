@@ -31,6 +31,16 @@ import org.json.JSONObject
 // ---------------------------------------------------------------------- 多歌手
 
 internal object SongText {
+    private val UNICODE_ESCAPE = Regex("""\\+u([0-9a-fA-F]{4})""")
+
+    fun decode(raw: String): String {
+        if (!raw.contains("\\u", ignoreCase = true)) return raw
+        return UNICODE_ESCAPE.replace(raw) { match ->
+            val code = match.groupValues[1].toInt(16)
+            if (code in 0x20..0x7E) code.toChar().toString() else match.value
+        }
+    }
+
     private val NETEASE_AMP = Regex("""(?<! )&(?! )""")
     private val NETEASE_AMP_WIDE = Regex("""(?<! )＆(?! )""")
 
@@ -43,7 +53,7 @@ internal object SongText {
     private val LEGACY = Regex("""[/／、,，;；]""")
 
     fun splitArtists(raw: String, platform: String = ""): List<String> {
-        val text = raw.trim()
+        val text = decode(raw).trim()
         if (text.isEmpty()) return emptyList()
         val parts = when (platform) {
             MusicFreePlatforms.NETEASE -> text
@@ -149,6 +159,8 @@ internal object CoverResolver {
     private val misses = ConcurrentHashMap.newKeySet<String>()
 
     fun forSong(song: Song, size: Int): String {
+        val override = CoverOverrideStore.get(song)
+        if (override.isNotBlank()) return CoverUrls.fromSource(override)
         val entry = StreamApi.entrySong(song)
         val key = SongKey.of(song).toString()
         val platform = entry.platformKey
@@ -632,7 +644,9 @@ internal object SourceAlbum {
         val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext null
         val platform = MusicFreePlatforms.normalize(target.name)
         val keyId = albumId.ifBlank { albumMid }
-        val meta = cachedMeta(target.id, keyId) ?: SourceApi.cachedItem(target.id, keyId)
+        val meta = cachedMeta(target.id, keyId)
+            ?: SourceApi.cachedItem(target.id, "album:" + keyId)
+            ?: SourceApi.cachedItem(target.id, keyId)
         val payload = payload(meta, albumId, albumMid)
 
         val songs = ArrayList<Song>()

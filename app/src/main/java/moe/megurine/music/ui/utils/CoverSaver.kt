@@ -58,22 +58,29 @@ fun Modifier.saveCoverOnLongPress(
     url: String?,
     name: String,
     onTap: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
 ): Modifier {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val currentTap by rememberUpdatedState(onTap)
+    val currentLongPress by rememberUpdatedState(onLongPress)
     return this.pointerInput(url, name) {
         detectTapGestures(
             onLongPress = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                scope.launch {
-                    val ok = CoverSaver.save(context, url, name)
-                    Toast.makeText(
-                        context,
-                        if (ok) "已保存封面到 Pictures/Megurine" else "封面保存失败",
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                val action = currentLongPress
+                if (action != null) {
+                    action()
+                } else {
+                    scope.launch {
+                        val ok = CoverSaver.save(context, url, name)
+                        Toast.makeText(
+                            context,
+                            if (ok) "已保存封面到 Pictures/Megurine" else "封面保存失败",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 }
             },
             onTap = { currentTap?.invoke() },

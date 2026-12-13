@@ -134,6 +134,7 @@ import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.buildLyrics
 import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.components.CoverPickerSheet
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.edgeFadeMask
 import moe.megurine.music.ui.components.SheetCardAlpha
@@ -278,6 +279,9 @@ fun HyperPlayerPageContent(
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showPlaybackSheet by remember { mutableStateOf(false) }
+    var showCoverPicker by remember { mutableStateOf(false) }
+
+    state.onPickCover = { if (state.canPickCover) showCoverPicker = true }
 
     val radioActive = radio.active || state.playback.radio
     val lyricSong = state.playback.song
@@ -657,6 +661,12 @@ fun HyperPlayerPageContent(
             visible = showPlaybackSheet,
             song = state.playback.song,
             onDismiss = { showPlaybackSheet = false },
+        )
+
+        CoverPickerSheet(
+            song = if (showCoverPicker) state.playback.song else null,
+            visible = showCoverPicker,
+            onDismiss = { showCoverPicker = false },
         )
     }
 }

@@ -34,8 +34,10 @@ class ArtworkProvider : ContentProvider() {
                 .build()
         }
 
-        fun artworkUri(song: Song, size: Int = 1200): Uri? =
-            artworkUri(song.cover.ifBlank { song.picId }, size)
+        fun artworkUri(song: Song, size: Int = 1200): Uri? {
+            val override = CoverOverrideStore.get(song)
+            return artworkUri(override.ifBlank { song.cover.ifBlank { song.picId } }, size)
+        }
 
         private fun fileDir(context: android.content.Context): File =
             File(context.cacheDir, DIR).apply { if (!exists()) mkdirs() }
