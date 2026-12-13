@@ -120,6 +120,10 @@ fun ColumnScope.HyperSearchScreen(
     val searched = searchedKeyword.isNotBlank()
     val searchHistory by SearchHistoryStore.items.collectAsState()
     val searchPluginId = MusicLibrary.settings.collectAsState().value.searchPluginId
+    val enabledPlugins by moe.megurine.music.music.MusicFreePluginStore.plugins.collectAsState()
+    val sourceMissing = remember(searchPluginId, enabledPlugins) {
+        enabledPlugins.none { it.enabled && it.id == searchPluginId }
+    }
     val wallpaperState by WallpaperManager.state.collectAsState()
 
     val density = LocalDensity.current
@@ -481,6 +485,7 @@ fun ColumnScope.HyperSearchScreen(
                             loadingMoreSongs = loadingMore,
                             onLoadMorePlaylists = { loadMorePlaylists() },
                             loadingMorePlaylists = loadingMorePlaylists,
+                            sourceMissing = sourceMissing,
                         )
                     }
                 }

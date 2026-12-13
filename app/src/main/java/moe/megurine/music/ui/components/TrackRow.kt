@@ -100,6 +100,9 @@ fun TrackRow(
     showLocalBadge: Boolean = true,
     showCloudBadge: Boolean = true,
     showSourceTag: Boolean = true,
+
+    /** 搜索页/歌手页/专辑页强制显示音源标签，不受「显示音源标签」总开关影响。 */
+    forceSourceTag: Boolean = false,
     showAlbum: Boolean = true,
     trackNumber: Int? = null,
 
@@ -110,7 +113,7 @@ fun TrackRow(
     val scheme = MiuixTheme.colorScheme
 
     val hideSongDuration = rememberSetting { it.hideSongDuration }
-    val showSourceTags = rememberSetting { it.showSourceTags }
+    val showSourceTags = rememberSetting { it.showSourceTags } || forceSourceTag
 
     val playbackState = PlaybackController.state.collectAsState()
     val playingSongId by remember { derivedStateOf { playbackState.value.song?.id } }
@@ -195,8 +198,6 @@ fun TrackRow(
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (showLocalBadge && song.isLocal) {
                         SourceBadge(text = "本地", container = SourceColorLocal)
-                    } else if (showSourceTags && showSourceTag && !song.isCloud && !song.isLocal) {
-                        SourceBadge(text = "网易", container = SourceColorNetease)
                     }
                     Text(
                         text = if (showAlbum) song.subtitle else song.artistText,

@@ -304,6 +304,7 @@ private sealed interface MusicRoute : NavKey {
         val artist: String,
         val albumId: String = "",
         val pluginId: String = "",
+        val albumMid: String = "",
         override val navId: Long = 0L,
     ) : MusicRoute
     data class PlaylistDetail(val playlistId: String, override val navId: Long = 0L) : MusicRoute
@@ -1004,6 +1005,7 @@ fun HyperApp() {
         artist: String,
         fallbackId: String = "",
         pluginId: String = "",
+        albumMid: String = "",
     ) {
         if (name.isBlank()) return
 
@@ -1015,6 +1017,7 @@ fun HyperApp() {
                 artist = artist,
                 albumId = fallbackId,
                 pluginId = pluginId,
+                albumMid = albumMid,
             ),
         )
     }
@@ -1776,6 +1779,7 @@ fun HyperApp() {
                         artistName = current.artist,
                         albumId = current.albumId,
                         pluginId = current.pluginId,
+                        albumMid = current.albumMid,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
@@ -2417,6 +2421,7 @@ fun HyperApp() {
                         artist = entry.artists.firstOrNull().orEmpty(),
                         fallbackId = entry.albumId,
                         pluginId = StreamApi.entryPluginId(song),
+                        albumMid = entry.albumMid,
                     )
                 },
                 onOpenArtist = { song ->
@@ -2783,7 +2788,7 @@ fun HyperApp() {
                         if (matched == null) {
                             Toast.makeText(context, "未找到可用的音源", Toast.LENGTH_SHORT).show()
                         } else {
-                            MusicLibrary.updateSongSource(request.song.id, matched)
+                            // 只改本次播放的队列，不动收藏与歌单里的原条目。
                             val replaced = request.songs.toMutableList()
                                 .also { it[request.index] = matched }
                             playList(replaced, request.index)

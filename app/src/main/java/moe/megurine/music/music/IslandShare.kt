@@ -45,8 +45,6 @@ class IslandShareNotificationProvider(context: Context) : MediaNotification.Prov
 object IslandShare {
     const val EXTRA_ISLAND_MEDIA = "miui.focus.param.media"
 
-    private const val NETEASE_URL = "https://music.163.com/song?id="
-
     fun attach(notification: Notification) {
         val extras = notification.extras
         val song = PlaybackController.currentSong()
@@ -70,11 +68,5 @@ object IslandShare {
         extras.putString(EXTRA_ISLAND_MEDIA, island.toString())
     }
 
-    private fun shareLink(song: Song): String? {
-        if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
-
-        StreamApi.cachedShareUrl(song.id)?.let { return it }
-
-        return StreamApi.neteaseSongId(song)?.let { NETEASE_URL + it }
-    }
+    private fun shareLink(song: Song): String? = ShareApi.link(song)
 }

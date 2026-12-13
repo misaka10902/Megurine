@@ -104,6 +104,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
+import moe.megurine.music.music.CoverResolver
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.HiddenLibrary
 import moe.megurine.music.music.LocalLibrary
@@ -1669,6 +1670,7 @@ fun AlbumScreen(
     artistName: String,
     albumId: String = "",
     pluginId: String = "",
+    albumMid: String = "",
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -1687,17 +1689,18 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
-    LaunchedEffect(albumId, pluginId) {
+    LaunchedEffect(albumId, albumMid, pluginId) {
         loading = true
-        val info = if (albumId.isNotBlank()) {
-            runCatching { StreamApi.albumInfo(albumId, pluginId) }.getOrNull()
+        val info = if (albumId.isNotBlank() || albumMid.isNotBlank()) {
+            runCatching { StreamApi.albumInfo(albumId, pluginId, albumMid) }.getOrNull()
         } else {
             null
         }
         if (info != null) {
             songs = info.songs
             albumTitle = info.name.ifBlank { albumName }
-            cover = StreamApi.sizedCover(info.cover, CoverSize.LARGE.request).ifBlank { null }
+            // 专辑页固定用官方原图；没有官方接口的音源由 CoverResolver 改写尺寸段。
+            cover = CoverResolver.forUrl(info.cover, CoverResolver.DETAIL).ifBlank { null }
             albumArtist = info.artist
             publishDate = info.publishDate
             albumWiki = info.description
@@ -1775,7 +1778,7 @@ fun AlbumScreen(
                             highlightCurrentSong = true,
                             showCover = false,
                             showAlbum = false,
-                            showSourceTag = false,
+                            forceSourceTag = true,
                             trackNumber = index + 1,
                             contentPadding = if (columns == 2) {
                                 PaddingValues(vertical = 8.dp)

@@ -70,7 +70,6 @@ object MusicLibrary {
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
-    private const val KEY_ALBUM_OPTIMIZE = "album_optimize"
     private const val KEY_LYRIC_WORD_BY_WORD = "lyric_word_by_word"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
@@ -245,7 +244,6 @@ object MusicLibrary {
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
-        albumOptimize = prefs.getBoolean(KEY_ALBUM_OPTIMIZE, false),
         lyricWordByWord = prefs.getBoolean(KEY_LYRIC_WORD_BY_WORD, true),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
@@ -637,13 +635,6 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_FALLBACK_SOURCE, enabled).apply()
     }
 
-    fun setAlbumOptimize(enabled: Boolean) {
-        if (_settings.value.albumOptimize == enabled) return
-        _settings.value = _settings.value.copy(albumOptimize = enabled)
-        prefs.edit().putBoolean(KEY_ALBUM_OPTIMIZE, enabled).apply()
-        if (!enabled) AlbumCoverOptimizer.clear()
-    }
-
     fun setLyricWordByWord(enabled: Boolean) {
         if (_settings.value.lyricWordByWord == enabled) return
         _settings.value = _settings.value.copy(lyricWordByWord = enabled)
@@ -823,32 +814,6 @@ object MusicLibrary {
         if (playlistsChanged) {
             setPlaylists(patchedPlaylists)
             persistPlaylists(patchedPlaylists)
-        }
-    }
-
-    fun updateSongSource(oldId: String, song: Song) {
-        val replace: (Song) -> Song = { old -> if (old.id == oldId) song else old }
-
-        val favorites = _favorites.value
-        val patchedFavorites = favorites.map(replace)
-        if (patchedFavorites != favorites) {
-            setFavorites(patchedFavorites)
-            prefs.edit().putString(KEY_FAVORITES, encodeSongs(patchedFavorites)).apply()
-        }
-
-        var changed = false
-        val playlists = _playlists.value.map { playlist ->
-            val songs = playlist.songs.map(replace)
-            if (songs == playlist.songs) {
-                playlist
-            } else {
-                changed = true
-                playlist.copy(songs = songs)
-            }
-        }
-        if (changed) {
-            setPlaylists(playlists)
-            persistPlaylists(playlists)
         }
     }
 
@@ -1211,6 +1176,8 @@ internal fun Song.toJson(): JSONObject = JSONObject().apply {
     put("remotePath", remotePath)
     if (folderPath.isNotEmpty()) put("folderPath", folderPath)
     if (albumId.isNotEmpty()) put("albumId", albumId)
+    if (albumMid.isNotEmpty()) put("albumMid", albumMid)
+    if (songMid.isNotEmpty()) put("songMid", songMid)
     if (artistIds.isNotEmpty()) put("artistIds", JSONArray().also { a -> artistIds.forEach { a.put(it) } })
     if (popularity != 0) put("popularity", popularity)
 }
@@ -1247,6 +1214,8 @@ internal fun songFromJson(o: JSONObject): Song {
         artistIds = artistIds,
         popularity = o.optInt("popularity", 0),
         albumId = o.optString("albumId"),
+        albumMid = o.optString("albumMid"),
+        songMid = o.optString("songMid"),
         localUri = localUri,
         remotePath = o.optString("remotePath"),
         folderPath = o.optString("folderPath"),

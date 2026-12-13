@@ -287,7 +287,8 @@ object CoverLoader {
 }
 
 enum class CoverSize(val request: Int, val decode: Int) {
-    SMALL(300, 260),
+    /** 列表缩略图：请求 150，解码留一点余量。 */
+    SMALL(150, 180),
     MEDIUM(700, 620),
     LARGE(1200, 1024),
 }
