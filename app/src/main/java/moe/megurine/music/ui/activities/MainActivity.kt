@@ -554,6 +554,7 @@ fun HyperApp() {
     var searchQuery by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(SearchMode.Online) }
     var playlistSearchSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var favoritesSearchSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var searchArtistName by remember { mutableStateOf("") }
     var searchArtistPluginId by remember { mutableStateOf("") }
 
@@ -2023,6 +2024,11 @@ fun HyperApp() {
                 NavPage { pageBackdrop ->
                     FavoritesScreen(
                         onBack = { popRoute() },
+                        onOpenSearch = { songs ->
+                            favoritesSearchSongs = songs
+                            searchMode = SearchMode.Favorites
+                            searchExpanded = true
+                        },
                         backdrop = pageBackdrop,
                         onPlay = { list, index ->
                             playList(
@@ -2095,6 +2101,7 @@ fun HyperApp() {
                 SearchMode.Library -> "搜索本地和云端歌曲..."
                 SearchMode.Artist -> "搜索歌曲和专辑..."
                 SearchMode.Playlist -> "搜索歌单内的歌曲..."
+                SearchMode.Favorites -> "搜索收藏歌曲..."
                 else -> "搜索歌曲、歌手、专辑和歌单..."
             },
             query = searchQuery,
@@ -2158,16 +2165,37 @@ fun HyperApp() {
                     onMore = { song -> openMore(song, null, "删除歌曲") },
                     onScrollStrengthChange = { searchScrollStrength.value = it },
                 )
-            } else if (searchMode == SearchMode.Playlist) {
+            } else if (searchMode == SearchMode.Playlist || searchMode == SearchMode.Favorites) {
+                val fromFavorites = searchMode == SearchMode.Favorites
                 PlaylistSearchScreen(
-                    songs = playlistSearchSongs,
+                    songs = if (fromFavorites) favoritesSearchSongs else playlistSearchSongs,
                     query = q,
                     active = searchExpanded,
                     onPlaySongs = { list, index ->
-                        playList(list, index)
+                        playList(
+                            list,
+                            index,
+                            onUnavailableSource = if (fromFavorites) {
+                                { song -> MusicLibrary.removeFavorite(song.id) }
+                            } else {
+                                null
+                            },
+                        )
                         searchExpanded = false
                     },
-                    onMore = { song -> openMore(song, null, "删除歌曲") },
+                    onMore = { song ->
+                        if (fromFavorites) {
+                            openMore(
+                                song,
+                                { s -> MusicLibrary.removeFavorite(s.id) },
+                                "取消收藏",
+                                fromFavorites = true,
+                                deleteIcon = MiuixIcons.Symbol.NotInterested.toImageVector(),
+                            )
+                        } else {
+                            openMore(song, null, "删除歌曲")
+                        }
+                    },
                     onScrollStrengthChange = { searchScrollStrength.value = it },
                 )
             } else {
@@ -3170,7 +3198,7 @@ private fun QualitySheet(
     }
 }
 
-private enum class SearchMode { Online, Library, Artist, Playlist }
+private enum class SearchMode { Online, Library, Artist, Playlist, Favorites }
 
 private data class SourceRematchRequest(
     val songs: List<Song>,
