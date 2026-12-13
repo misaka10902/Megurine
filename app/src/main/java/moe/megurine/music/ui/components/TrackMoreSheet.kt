@@ -1169,22 +1169,24 @@ fun ArtistPickerSheet(
         backdrop = backdrop,
     ) {
         val target = lastSong ?: return@HyperSheet
+        val entry = StreamApi.entrySong(target)
+        val pluginId = StreamApi.entryPluginId(target)
         val visible = song != null
         val listState = rememberLazyListState()
 
         fun artistIdAt(index: Int): String =
-            target.artistIds.getOrNull(index).orEmpty()
+            entry.artistIds.getOrNull(index).orEmpty()
         var avatars by remember(target.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
         LaunchedEffect(target.id, visible) {
             if (!visible) return@LaunchedEffect
             avatars = emptyMap()
-            target.artists.forEachIndexed { index, artist ->
+            entry.artists.forEachIndexed { index, artist ->
                 launch {
                     val url = runCatching {
                         StreamApi.artistAvatar(
                             artist,
                             artistIdAt(index),
-                            StreamApi.streamPluginId(target).orEmpty(),
+                            pluginId,
                         )
                     }.getOrDefault("")
                     if (url.isNotBlank()) avatars = avatars + (index to url)
@@ -1192,7 +1194,7 @@ fun ArtistPickerSheet(
             }
         }
         LaunchedEffect(target.id) {
-            if (target.artists.isNotEmpty()) listState.scrollToItem(0)
+            if (entry.artists.isNotEmpty()) listState.scrollToItem(0)
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val listMax = if (maxHeight.value.isFinite()) {
@@ -1200,7 +1202,7 @@ fun ArtistPickerSheet(
             } else {
                 420.dp
             }
-            val cardHeight = (ArtistPickerRowHeight * target.artists.size + 12.dp)
+            val cardHeight = (ArtistPickerRowHeight * entry.artists.size + 12.dp)
                 .coerceAtMost(listMax)
             Column(modifier = Modifier.fillMaxWidth()) {
                 SheetHeader("选择歌手", standardTitle = true)
@@ -1216,7 +1218,7 @@ fun ArtistPickerSheet(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(vertical = 6.dp),
                     ) {
-                        itemsIndexed(target.artists) { index, artist ->
+                        itemsIndexed(entry.artists) { index, artist ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

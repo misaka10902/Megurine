@@ -823,7 +823,7 @@ object StreamApi {
                 ?: return@withContext null
             val name = artistName.trim()
             val item = SourceApi.cachedItem(target.id, artistId)
-                ?: JSONObject().put("id", artistId).put("title", name)
+                ?: JSONObject().put("id", artistId)
             val (songs, more) = artistWorks(target, item, 1)
             val total = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: songs.size
             setActivePlugin(target.id)
@@ -959,7 +959,7 @@ object StreamApi {
 
     private class AutoState(var order: List<String>, var index: Int)
 
-    private class SourceOverride(val pluginId: String, val itemId: String)
+    private class SourceOverride(val pluginId: String, val matched: Song)
 
     private val autoStates = ConcurrentHashMap<String, AutoState>()
     private val pinnedOrders = ConcurrentHashMap<String, List<String>>()
@@ -1017,6 +1017,12 @@ object StreamApi {
         MusicFreeRuntime.parseSource(song.source)?.second?.takeIf { it.isNotBlank() }?.let { return it }
         return if (song.isAutoSource) streamPlugins[song.id] else null
     }
+
+    fun entrySong(song: Song): Song = sourceOverrides[song.id]?.matched ?: song
+
+    fun entryPluginId(song: Song): String =
+        sourceOverrides[song.id]?.pluginId
+            ?: MusicFreeRuntime.parseSource(song.source)?.second.orEmpty()
 
     fun needsSourceRematch(song: Song): Boolean {
         if (!song.isMusicFree) return false
@@ -1120,7 +1126,7 @@ object StreamApi {
             ?: MusicFreeRuntime.parseSource(source)?.second
             ?: return@withContext null
         val target = SourceApi.enabled(pluginId) ?: return@withContext null
-        val itemId = sourceOverrides[id]?.itemId ?: id
+        val itemId = sourceOverrides[id]?.matched?.id ?: id
         val item = SourceApi.itemFor(itemId, target)
         val media = SourceApi.media(target, item, br) ?: return@withContext null
         rememberResolved(id, br, source, media)
@@ -1182,7 +1188,7 @@ object StreamApi {
         for (pluginId in chain) {
             val hit = pick(pluginId, song.name, song.artistText, br, song.durationMs) ?: continue
             val (media, matched) = hit
-            sourceOverrides[song.id] = SourceOverride(pluginId, matched.id)
+            sourceOverrides[song.id] = SourceOverride(pluginId, matched)
             streamPlugins[song.id] = pluginId
             streamItemIds[song.id] = matched.id
             actualPlatforms[song.id] = matched.platformKey.ifBlank { pluginId }
@@ -1265,7 +1271,7 @@ object StreamApi {
         if (songId.isBlank() || pluginId.isBlank()) return
         preferredPlugins[songId] = pluginId
         if (song.isMusicFree && matched != null) {
-            sourceOverrides[songId] = SourceOverride(pluginId, matched.id)
+            sourceOverrides[songId] = SourceOverride(pluginId, matched)
             streamPlugins[songId] = pluginId
             streamItemIds[songId] = matched.id
             actualPlatforms[songId] = matched.platformKey.ifBlank { pluginId }
