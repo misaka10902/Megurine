@@ -73,6 +73,12 @@ internal object SourceApi {
         if (albumMid.isNotBlank()) items[keyOf(plugin.id, "album:" + albumMid)] = raw
     }
 
+    /** 只有原始 JSON 落盘过（推荐歌单缓存）时才用得到。 */
+    fun rememberRaw(plugin: MusicFreePlugin, raw: String) {
+        val item = asObject(raw) ?: return
+        rememberItem(plugin, item)
+    }
+
     fun cachedItem(pluginId: String, songId: String): JSONObject? =
         items[keyOf(pluginId, songId)]?.let { runCatching { JSONObject(it) }.getOrNull() }
 
@@ -535,6 +541,9 @@ object StreamApi {
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
 
+    /** 歌单条目原样留一份：聚合源的 getMusicSheetInfo 只认整条 `_ssrc`，只给 id 必抛错。 */
+    private val sheetRawCache = ConcurrentHashMap<String, String>()
+
     /** 榜单页：进程内每个音源只联网一次，重启后首次进页刷新；离线回同源磁盘缓存。 */
     private val rankingCache = ConcurrentHashMap<String, List<TrendItem>>()
     private const val RANKING_CACHE_FILE = "ranking_boards.json"
@@ -661,7 +670,15 @@ object StreamApi {
                             .put("digest", tab.digest)
                         val root = SourceApi.call(target, "getRecommendSheetsByTag", tag, 1)
                             ?: return@withPermit
-                        sheetItems(root.optJSONArray("data")).forEach { pool[it.id] = it }
+                        val data = root.optJSONArray("data")
+                        sheetItems(target, data).forEach { pool[it.id] = it }
+                        if (data != null) {
+                            for (i in 0 until data.length()) {
+                                val raw = data.optJSONObject(i) ?: continue
+                                val sid = SourceApi.textOf(raw, "id")
+                                if (sid.isNotBlank()) sheetRawCache[sid] = raw.toString()
+                            }
+                        }
                     }
                 }
             }
@@ -689,6 +706,20 @@ object StreamApi {
                     val root = JSONObject(file.readText())
                     if (root.optString("sourceId") != sourceId) return@withLock null
                     val arr = root.optJSONArray("items") ?: return@withLock null
+                    val plugin = SourceApi.enabled(sourceId)
+                    val raw = root.optJSONObject("sheetRaw")
+                    if (raw != null && plugin != null) {
+                        val names = raw.names()
+                        if (names != null) {
+                            for (i in 0 until names.length()) {
+                                val sid = names.optString(i)
+                                val json = raw.optString(sid)
+                                if (sid.isBlank() || json.isBlank()) continue
+                                sheetRawCache[sid] = json
+                                SourceApi.rememberRaw(plugin, json)
+                            }
+                        }
+                    }
                     (0 until arr.length()).mapNotNull { i ->
                         val item = arr.optJSONObject(i) ?: return@mapNotNull null
                         val id = item.optString("id")
@@ -708,6 +739,7 @@ object StreamApi {
             boardDiskLock.withLock {
                 runCatching {
                     val arr = JSONArray()
+                    val raw = JSONObject()
                     items.forEach {
                         arr.put(
                             JSONObject()
@@ -715,11 +747,13 @@ object StreamApi {
                                 .put("name", it.name)
                                 .put("cover", it.cover)
                         )
+                        sheetRawCache[it.id]?.let { json -> raw.put(it.id, json) }
                     }
                     val root = JSONObject()
                         .put("sourceId", sourceId)
                         .put("savedAt", System.currentTimeMillis())
                         .put("items", arr)
+                        .put("sheetRaw", raw)
                     boardCacheFile().writeText(root.toString())
                 }
             }
@@ -774,13 +808,14 @@ object StreamApi {
         }
     }
 
-    private fun sheetItems(arr: JSONArray?): List<TrendItem> {
+    private fun sheetItems(plugin: MusicFreePlugin, arr: JSONArray?): List<TrendItem> {
         if (arr == null) return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val item = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = SourceApi.textOf(item, "id")
             val title = SourceApi.textOf(item, "title")
             if (id.isBlank() || title.isBlank()) return@mapNotNull null
+            SourceApi.rememberItem(plugin, item)
             TrendItem(
                 id = id,
                 name = title,
@@ -795,9 +830,15 @@ object StreamApi {
         val songs = ArrayList<Song>()
         var name = ""
         var cover = ""
+        sheetRawCache[id]?.let { SourceApi.rememberRaw(plugin, it) }
+        val payload = SourceApi.itemFor(id, plugin)
+        if (SourceApi.textOf(payload, "platform").isBlank()) {
+            val platform = id.substringBefore("~")
+            if (platform.isNotBlank() && platform != id) payload.put("platform", platform)
+        }
         for (page in 1..pages) {
-            val root = SourceApi.call(plugin, "getMusicSheetInfo", JSONObject().put("id", id), page)
-                ?: break
+            val root = runCatching { SourceApi.call(plugin, "getMusicSheetInfo", payload, page) }
+                .getOrNull() ?: break
             val sheet = root.optJSONObject("sheetItem")
             if (name.isBlank()) name = sheet?.let { SourceApi.textOf(it, "title") }.orEmpty()
             if (cover.isBlank()) {
@@ -926,7 +967,9 @@ object StreamApi {
         albumId: String,
         pluginId: String = "",
         albumMid: String = "",
-    ): AlbumInfo? = SourceAlbum.info(albumId, albumMid, pluginId)
+        albumName: String = "",
+        artistName: String = "",
+    ): AlbumInfo? = SourceAlbum.info(albumId, albumMid, pluginId, albumName, artistName)
 
     // ---------------------------------------------------------------- 播放地址
 

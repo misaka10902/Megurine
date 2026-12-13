@@ -337,7 +337,7 @@ internal object SourceArtist {
         if (name.isNotBlank()) artistItems[nameKey(pluginId, name)] = item
     }
 
-    /** 只有「无官方接口」的音源才走这一步：同名且唯一。 */
+    /** 只有「无官方接口」的音源才走这一步：同名里取作品数最多的那条。 */
     private suspend fun resolvePluginArtist(
         plugin: MusicFreePlugin,
         name: String,
@@ -345,12 +345,15 @@ internal object SourceArtist {
         val clean = name.trim()
         if (clean.isBlank()) return null
         cachedItem(plugin.id, "", clean)?.let { return it }
-        val hits = SourceApi.search(plugin, clean, "artist", 1).filter {
-            SongText.sameTitle(SourceApi.textOf(it, "name", "title"), clean)
-        }
-        if (hits.size != 1) return null
-        val item = hits.first()
-        if (SourceApi.textOf(item, "id").isBlank()) return null
+        val hits = runCatching { SourceApi.search(plugin, clean, "artist", 1) }
+            .getOrDefault(emptyList())
+            .filter {
+                val hitName = SourceApi.textOf(it, "name", "title")
+                SourceApi.textOf(it, "id").isNotBlank() &&
+                    (SongText.sameTitle(hitName, clean) ||
+                        SongText.sameTitle(artistStem(hitName), artistStem(clean)))
+            }
+        val item = hits.maxByOrNull { SourceApi.textOf(it, "worksNum").toIntOrNull() ?: 0 } ?: return null
         rememberItem(plugin.id, item)
         return item
     }
@@ -370,62 +373,65 @@ internal object SourceArtist {
         val cached = cachedItem(target.id, artistId, name)
         val official = MetadataApi.supports(platform)
 
-        var handle: Handle
+        var handle: Handle? = null
+        var item = cached
         var profile: MetadataApi.ArtistProfile? = null
         if (official) {
             var id = artistId.ifBlank { cached?.let { SourceApi.textOf(it, "id") }.orEmpty() }
             var mid = cached?.let { SourceApi.textOf(it, "singerMID", "mid") }.orEmpty()
             if (id.isBlank() || (platform == MusicFreePlatforms.QQ && mid.isBlank())) {
-                if (name.isBlank()) return@withContext null
-                val hits = MetadataApi.searchArtists(platform, name, 8)
-                val hit = if (id.isNotBlank()) {
-                    hits.firstOrNull { it.id == id }
-                } else {
-                    pickByName(hits, name)
-                }
-                if (hit != null) {
-                    id = id.ifBlank { hit.id }
-                    mid = mid.ifBlank { hit.mid }
+                if (name.isNotBlank()) {
+                    val hits = MetadataApi.searchArtists(platform, name, 8)
+                    val hit = if (id.isNotBlank()) {
+                        hits.firstOrNull { it.id == id } ?: pickByName(hits, name)
+                    } else {
+                        pickByName(hits, name)
+                    }
+                    if (hit != null) {
+                        id = id.ifBlank { hit.id }
+                        mid = mid.ifBlank { hit.mid }
+                    }
                 }
             }
-            if (id.isBlank()) return@withContext null
-            handle = Handle(id, mid, name.ifBlank { blankName(cached) })
-        } else {
-            val resolved = cached ?: if (name.isNotBlank()) resolvePluginArtist(target, name) else null
-            val id = artistId.ifBlank { resolved?.let { SourceApi.textOf(it, "id") }.orEmpty() }
-            if (id.isBlank()) return@withContext null
-            handle = Handle(id, "", name.ifBlank { blankName(resolved) })
+            if (id.isNotBlank()) handle = Handle(id, mid, name.ifBlank { blankName(cached) })
         }
+        if (handle == null) {
+            val resolved = cached ?: if (name.isNotBlank()) resolvePluginArtist(target, name) else null
+            item = resolved ?: item
+            val id = artistId.ifBlank { resolved?.let { SourceApi.textOf(it, "id") }.orEmpty() }
+            if (id.isNotBlank()) handle = Handle(id, "", name.ifBlank { blankName(resolved) })
+        }
+        var play = handle ?: return@withContext null
 
-        rememberHandle(target.id, handle)
-        val payload = payload(handle, cached)
-        val needMidFromProfile = official && platform == MusicFreePlatforms.QQ && handle.mid.isBlank()
+        rememberHandle(target.id, play)
+        val payload = payload(play, item)
+        val needMidFromProfile = official && platform == MusicFreePlatforms.QQ && play.mid.isBlank()
         val profileJob = if (official && !needMidFromProfile) {
             async(Dispatchers.IO) {
-                MetadataApi.artistProfile(platform, handle.id, handle.mid, handle.name)
+                MetadataApi.artistProfile(platform, play.id, play.mid, play.name)
             }
         } else null
         val worksJob = if (!needMidFromProfile) {
             async(Dispatchers.IO) { works(target, payload, 1, "music") }
         } else null
         if (needMidFromProfile) {
-            profile = MetadataApi.artistProfile(platform, handle.id, handle.mid, handle.name)
+            profile = MetadataApi.artistProfile(platform, play.id, play.mid, play.name)
             val midFromProfile = profile?.mid.orEmpty()
             if (midFromProfile.isNotBlank()) {
-                handle = Handle(handle.id, midFromProfile, handle.name)
-                rememberHandle(target.id, handle)
+                play = Handle(play.id, midFromProfile, play.name)
+                rememberHandle(target.id, play)
             }
         }
         val (songs, more) = worksJob?.await()
-            ?: works(target, payload(handle, cached), 1, "music")
+            ?: works(target, payload(play, item), 1, "music")
         profile = profileJob?.await() ?: profile
         val worksNum = SourceApi.textOf(payload, "worksNum").toIntOrNull() ?: songs.size
         val albumNum = SourceApi.textOf(payload, "albumNum").toIntOrNull() ?: 0
         val pluginAvatar = SourceApi.textOf(payload, "avatar", "artwork")
 
         StreamApi.ArtistInfo(
-            id = handle.id,
-            name = profile?.name?.takeIf { it.isNotBlank() } ?: handle.name
+            id = play.id,
+            name = profile?.name?.takeIf { it.isNotBlank() } ?: play.name
                 .ifBlank { SourceApi.textOf(payload, "name", "title") },
             avatar = profile?.avatar?.takeIf { it.isNotBlank() } ?: pluginAvatar,
             brief = profile?.brief?.takeIf { it.isNotBlank() }
@@ -445,12 +451,19 @@ internal object SourceArtist {
      */
     private fun pickByName(hits: List<MetadataApi.ArtistHit>, name: String): MetadataApi.ArtistHit? {
         val same = hits.filter { SongText.sameTitle(it.name, name) }
-        if (same.isEmpty()) return null
-        return same.maxByOrNull { it.songCount } ?: same.first()
+        if (same.isNotEmpty()) return same.maxByOrNull { it.songCount } ?: same.first()
+        val stem = artistStem(name)
+        if (stem.isBlank()) return null
+        val loose = hits.filter { SongText.sameTitle(artistStem(it.name), stem) }
+        return loose.maxByOrNull { it.songCount } ?: loose.firstOrNull()
     }
 
     private fun blankName(item: JSONObject?): String =
         item?.let { SourceApi.textOf(it, "name", "title") }.orEmpty()
+
+    /** 「伍佰 & China Blue」这类带合作者的写法，退化成主名字再比一次。 */
+    private fun artistStem(raw: String): String =
+        raw.substringBefore("&").substringBefore("＆").trim()
 
     private fun rememberHandle(pluginId: String, handle: Handle) {
         if (handles.size > 256) handles.clear()
@@ -498,8 +511,8 @@ internal object SourceArtist {
         page: Int,
         type: String,
     ): Pair<List<Song>, Boolean> {
-        val root = SourceApi.call(plugin, "getArtistWorks", payload, page, type)
-            ?: return emptyList<Song>() to false
+        val root = runCatching { SourceApi.call(plugin, "getArtistWorks", payload, page, type) }
+            .getOrNull() ?: return emptyList<Song>() to false
         val list = root.optJSONArray("data") ?: return emptyList<Song>() to false
         val songs = (0 until list.length()).mapNotNull { i ->
             list.optJSONObject(i)?.let { SourceApi.songFrom(it, plugin) }
@@ -531,14 +544,16 @@ internal object SourceArtist {
         val platform = MusicFreePlatforms.normalize(target.name)
         val handle = handleFor(target.id, artistId, artistName)
             ?: Handle(artistId, "", artistName)
-        val countJob = async(Dispatchers.IO) { albumSongCounts(platform, handle) }
-        val root = SourceApi.call(
-            target,
-            "getArtistWorks",
-            payload(handle, cachedItem(target.id, artistId, artistName)),
-            page.coerceAtLeast(1),
-            "album",
-        ) ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val countJob = async(Dispatchers.IO) { runCatching { albumSongCounts(platform, handle) }.getOrDefault(emptyMap()) }
+        val root = runCatching {
+            SourceApi.call(
+                target,
+                "getArtistWorks",
+                payload(handle, cachedItem(target.id, artistId, artistName)),
+                page.coerceAtLeast(1),
+                "album",
+            )
+        }.getOrNull() ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
         val list = root.optJSONArray("data") ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
         val counts = countJob.await()
         val albums = (0 until list.length()).mapNotNull { i ->
@@ -635,23 +650,79 @@ internal object SourceAlbum {
         return out
     }
 
+    private fun cachedMetaFor(pluginId: String, albumId: String, albumMid: String): JSONObject? {
+        val keyId = albumId.ifBlank { albumMid }
+        if (keyId.isBlank()) return null
+        return cachedMeta(pluginId, keyId)
+            ?: SourceApi.cachedItem(pluginId, "album:" + keyId)
+            ?: SourceApi.cachedItem(pluginId, keyId)
+    }
+
+    /**
+     * 歌曲条目只有专辑名、没有专辑 id（酷我这类聚合源都这样），
+     * 进专辑页时必须先按「专辑名 + 歌手」搜一次，拿到带 `_asrc` 的完整条目。
+     */
+    private suspend fun resolveAlbumItem(
+        plugin: MusicFreePlugin,
+        platform: String,
+        albumName: String,
+        artistName: String,
+    ): JSONObject? {
+        val name = albumName.trim()
+        if (name.isBlank()) return null
+        val keywords = if (artistName.isBlank()) listOf(name) else listOf("$name $artistName", name)
+        val artists = SongText.splitArtists(artistName, platform)
+        for (keyword in keywords) {
+            val hits = runCatching { SourceApi.search(plugin, keyword, "album", 1) }
+                .getOrDefault(emptyList())
+            val same = hits.filter {
+                SourceApi.textOf(it, "id").isNotBlank() &&
+                    SongText.sameTitle(SourceApi.textOf(it, "title", "name"), name)
+            }
+            if (same.isEmpty()) continue
+            val pick = same.firstOrNull { hit ->
+                artists.isNotEmpty() &&
+                    SongText.shareArtist(
+                        SongText.splitArtists(SourceApi.textOf(hit, "artist"), platform),
+                        artists,
+                    )
+            } ?: same.first()
+            val id = SourceApi.textOf(pick, "id")
+            if (id.isBlank()) continue
+            rememberItem(plugin.id, id, pick)
+            return pick
+        }
+        return null
+    }
+
     suspend fun info(
         albumId: String,
         albumMid: String = "",
         pluginId: String = "",
+        albumName: String = "",
+        artistName: String = "",
     ): StreamApi.AlbumInfo? = withContext(Dispatchers.IO) {
-        if (albumId.isBlank() && albumMid.isBlank()) return@withContext null
         val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext null
         val platform = MusicFreePlatforms.normalize(target.name)
-        val keyId = albumId.ifBlank { albumMid }
-        val meta = cachedMeta(target.id, keyId)
-            ?: SourceApi.cachedItem(target.id, "album:" + keyId)
-            ?: SourceApi.cachedItem(target.id, keyId)
-        val payload = payload(meta, albumId, albumMid)
+        var id = albumId
+        var mid = albumMid
+        var meta = cachedMetaFor(target.id, id, mid)
+        if (meta == null && id.isBlank() && mid.isBlank() && albumName.isNotBlank()) {
+            val found = resolveAlbumItem(target, platform, albumName, artistName)
+            val foundId = found?.let { SourceApi.textOf(it, "id") }.orEmpty()
+            if (found != null && foundId.isNotBlank()) {
+                meta = found
+                id = foundId
+                mid = SourceApi.textOf(found, "albumMID", "albumMid", "albummid")
+            }
+        }
+        if (id.isBlank() && mid.isBlank()) return@withContext null
+        val payload = payload(meta, id, mid)
 
         val songs = ArrayList<Song>()
         for (page in 1..8) {
-            val root = SourceApi.call(target, "getAlbumInfo", payload, page) ?: break
+            val root = runCatching { SourceApi.call(target, "getAlbumInfo", payload, page) }
+                .getOrNull() ?: break
             val list = root.optJSONArray("musicList") ?: break
             for (i in 0 until list.length()) {
                 list.optJSONObject(i)?.let { SourceApi.songFrom(it, target) }?.let { songs += it }
@@ -665,7 +736,7 @@ internal object SourceAlbum {
         val metaCover = meta?.let { CoverUrls.fromSource(SourceApi.textOf(it, "artwork", "coverImg")) }.orEmpty()
         val officialCoverJob = if (metaCover.isBlank()) {
             async(Dispatchers.IO) {
-                runCatching { MetadataApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")
+                runCatching { MetadataApi.albumCover(platform, id, mid) }.getOrDefault("")
             }
         } else null
         val cover = (officialCoverJob?.await().orEmpty()).ifBlank {
@@ -673,7 +744,7 @@ internal object SourceAlbum {
         }
 
         StreamApi.AlbumInfo(
-            id = albumId.ifBlank { albumMid },
+            id = id.ifBlank { mid },
             name = meta?.let { SourceApi.textOf(it, "title", "name") }.orEmpty()
                 .ifBlank { distinct.firstOrNull()?.album.orEmpty() },
             cover = cover,
