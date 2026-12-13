@@ -1322,20 +1322,35 @@ object StreamApi {
     )
 
     suspend fun findCoverCandidates(song: Song): List<CoverCandidate> = withContext(Dispatchers.IO) {
-        if (song.name.isBlank()) return@withContext emptyList()
+        val baseName = song.name
+            .replace(Regex("""[（(【\[].*?[）)】\]]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .ifBlank { song.name.trim() }
+        if (baseName.isBlank()) return@withContext emptyList()
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
-        val out = ArrayList<CoverCandidate>()
+        val preferred = ArrayList<CoverCandidate>()
+        val fallback = ArrayList<CoverCandidate>()
         for (plugin in MusicFreePluginStore.enabledPlugins()) {
-            val hits = SourceApi.songs(plugin, song.name, 1) + SourceApi.songs(plugin, "${song.name} ${song.artistText}", 1)
-            val matched = hits.firstOrNull { hit ->
-                SongText.sameTitle(hit.name, song.name) &&
-                    SongText.shareArtist(hit.artists, song.artists) &&
-                    hit.cover.isNotBlank()
-            } ?: continue
-            out += CoverCandidate(matched, plugin)
+            val hits = SourceApi.songs(plugin, baseName, 1)
+            val titled = hits.filter { hit ->
+                SongText.sameTitle(
+                    hit.name.replace(Regex("""[（(【\[].*?[）)】\]]"""), " ").trim(),
+                    baseName,
+                ) && hit.cover.isNotBlank()
+            }
+            val matched = titled.firstOrNull { SongText.shareArtist(it.artists, song.artists) }
+                ?: titled.firstOrNull()
+                ?: continue
+            val candidate = CoverCandidate(matched, plugin)
+            if (SongText.shareArtist(matched.artists, song.artists)) {
+                preferred += candidate
+            } else {
+                fallback += candidate
+            }
         }
-        out.distinctBy { it.song.cover }
+        (preferred + fallback).distinctBy { it.song.cover }
     }
 
     suspend fun matchInEnabledSources(

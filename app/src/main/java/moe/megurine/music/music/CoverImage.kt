@@ -295,6 +295,11 @@ enum class CoverSize(val request: Int, val decode: Int) {
     LARGE(1200, 1024),
 }
 
+internal fun ImageBitmap.isSquareArtwork(): Boolean {
+    val short = minOf(width, height).coerceAtLeast(1)
+    return maxOf(width, height) - short <= short / 20
+}
+
 @Composable
 fun NetCover(
     url: String?,
@@ -309,6 +314,7 @@ fun NetCover(
     contentScale: ContentScale = ContentScale.Crop,
     frame: Boolean = true,
     frameColor: Color? = null,
+    squareNoFrame: Boolean = false,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -339,16 +345,16 @@ fun NetCover(
         }
     }
 
+    val plate = when {
+        !frame -> null
+        squareNoFrame && image?.isSquareArtwork() == true -> null
+        else -> frameColor ?: MiuixTheme.colorScheme.secondaryContainer
+    }
+
     Box(
         modifier = modifier
             .then(if (frame) Modifier.clip(RoundedCornerShape(radius)) else Modifier)
-            .then(
-                if (frame) {
-                    Modifier.background(frameColor ?: MiuixTheme.colorScheme.secondaryContainer)
-                } else {
-                    Modifier
-                }
-            ),
+            .then(if (plate != null) Modifier.background(plate) else Modifier),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         if (placeholder) {

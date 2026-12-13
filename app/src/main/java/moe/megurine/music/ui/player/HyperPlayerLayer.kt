@@ -411,7 +411,8 @@ private fun FlyingArtwork(
                     }
                 }
 
-                if (framed) drawPath(path = path, color = Color.White)
+                val plateNeeded = drawWidth < f.width - 1f || drawHeight < f.height - 1f
+                if (framed && plateNeeded) drawPath(path = path, color = Color.White)
                 if (keepAspect && !framed) drawArtwork() else clipPath(path) { drawArtwork() }
 
                 if (feather) {

@@ -376,9 +376,27 @@ fun ExploreScreen(
                     } else {
                         LazyRow(
                             state = recommendRowState,
-
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(start = cardPad, end = cardPad),
+                            modifier = Modifier
+                                .layout { measurable, constraints ->
+                                    val start = contentStartInset.roundToPx()
+                                    val end = contentEndInset.roundToPx()
+                                    val slot = constraints.maxWidth
+                                    val placeable = measurable.measure(
+                                        Constraints(
+                                            minWidth = slot + start + end,
+                                            maxWidth = slot + start + end,
+                                            minHeight = constraints.minHeight,
+                                            maxHeight = constraints.maxHeight,
+                                        ),
+                                    )
+                                    layout(slot, placeable.height) {
+                                        placeable.placeRelative(-start, 0)
+                                    }
+                                },
+                            contentPadding = PaddingValues(
+                                start = cardPad + contentStartInset,
+                                end = cardPad + contentEndInset,
+                            ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->

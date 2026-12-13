@@ -109,7 +109,11 @@ internal class SuperIslandLyricBridge(
     private fun cachedArtworkResources(artwork: Bitmap?): ArtworkResources? {
         if (artwork == null || artwork.isRecycled) return null
         artworkResources?.takeIf { it.source === artwork }?.let { return it }
-        val coverBitmap = roundedArtwork(artwork, 192, 28f)
+        val coverBitmap = roundedArtwork(
+            artwork,
+            192,
+            30f,
+        )
         val resources = ArtworkResources(
             source = artwork,
             coverBitmap = coverBitmap,

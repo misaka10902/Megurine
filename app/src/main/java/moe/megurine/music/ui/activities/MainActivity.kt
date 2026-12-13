@@ -217,6 +217,7 @@ import moe.megurine.music.ui.screens.HyperSearchScreen
 import moe.megurine.music.ui.screens.PlaylistDetailScreen
 import moe.megurine.music.ui.screens.OnlinePlaylistScreen
 import moe.megurine.music.ui.search.GlassSearchOverlay
+import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.screens.PlaylistScreen
@@ -552,6 +553,7 @@ fun HyperApp() {
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(SearchMode.Online) }
+    var playlistSearchSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var searchArtistName by remember { mutableStateOf("") }
     var searchArtistPluginId by remember { mutableStateOf("") }
 
@@ -1813,6 +1815,11 @@ fun HyperApp() {
                     PlaylistDetailScreen(
                         playlistId = current.playlistId,
                         onBack = { popRoute() },
+                        onOpenSearch = { songs ->
+                            playlistSearchSongs = songs
+                            searchMode = SearchMode.Playlist
+                            searchExpanded = true
+                        },
                         backdrop = pageBackdrop,
                         onPlay = { list, index ->
                             playList(
@@ -2087,6 +2094,7 @@ fun HyperApp() {
             label = when (searchMode) {
                 SearchMode.Library -> "搜索本地和云端歌曲..."
                 SearchMode.Artist -> "搜索歌曲和专辑..."
+                SearchMode.Playlist -> "搜索歌单内的歌曲..."
                 else -> "搜索歌曲、歌手、专辑和歌单..."
             },
             query = searchQuery,
@@ -2143,6 +2151,18 @@ fun HyperApp() {
                     query = q,
                     active = searchExpanded,
                     onQueryText = { searchQuery = it },
+                    onPlaySongs = { list, index ->
+                        playList(list, index)
+                        searchExpanded = false
+                    },
+                    onMore = { song -> openMore(song, null, "删除歌曲") },
+                    onScrollStrengthChange = { searchScrollStrength.value = it },
+                )
+            } else if (searchMode == SearchMode.Playlist) {
+                PlaylistSearchScreen(
+                    songs = playlistSearchSongs,
+                    query = q,
+                    active = searchExpanded,
                     onPlaySongs = { list, index ->
                         playList(list, index)
                         searchExpanded = false
@@ -3150,7 +3170,7 @@ private fun QualitySheet(
     }
 }
 
-private enum class SearchMode { Online, Library, Artist }
+private enum class SearchMode { Online, Library, Artist, Playlist }
 
 private data class SourceRematchRequest(
     val songs: List<Song>,
