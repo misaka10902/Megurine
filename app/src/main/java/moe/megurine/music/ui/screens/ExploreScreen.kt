@@ -247,13 +247,17 @@ fun ExploreScreen(
 
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        val boards = runCatching { StreamApi.chartBoards(offset = 0, limit = 30) }
-            .getOrDefault(emptyList())
-        if (boards.isNotEmpty()) {
-            boardPool = boards
-            recommendBoards = boards.shuffled().take(BoardCardCount)
+    // 推荐歌单只有两个刷新时机：应用启动一次、下拉刷新。切页/回首页一律用已加载的那批。
+    LaunchedEffect(Unit) {
+        val cached = runCatching { StreamApi.recommendBoards() }.getOrDefault(emptyList())
+        if (cached.isNotEmpty() && recommendBoards.isEmpty()) {
+            boardPool = cached
+            recommendBoards = cached.take(BoardCardCount)
+        }
+        val fresh = runCatching { StreamApi.refreshBoardsOnLaunch() }.getOrDefault(emptyList())
+        if (fresh.isNotEmpty() && fresh != recommendBoards) {
+            boardPool = fresh
+            recommendBoards = fresh.take(BoardCardCount)
         }
     }
 
@@ -264,6 +268,16 @@ fun ExploreScreen(
         val boards = boardPool
         refreshing = true
         refreshScope.launch {
+            if (boards.isEmpty()) {
+                // 首启没拉到过，下拉时补一次联网，否则首页永远是空的。
+                val fresh = runCatching { StreamApi.refreshBoardsOnLaunch() }.getOrDefault(emptyList())
+                if (fresh.isNotEmpty()) {
+                    boardPool = fresh
+                    recommendBoards = fresh.take(BoardCardCount)
+                }
+                refreshing = false
+                return@launch
+            }
             delay(420)
             if (snapshot.isNotEmpty()) {
                 RecommendStore.ids.value = snapshot.shuffled().take(10).map { it.id }

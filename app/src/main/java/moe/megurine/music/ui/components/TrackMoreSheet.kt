@@ -332,6 +332,9 @@ fun TrackMoreSheet(
 ) {
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
+    // 换源后队列里这首歌已换成新音源的元数据，弹窗跟着走；列表里的音源标不受影响。
+    val playbackSong = PlaybackController.state.collectAsState().value.song
+    val shownSong = playbackSong?.takeIf { it.id == (song ?: lastSong)?.id } ?: song ?: lastSong
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     val settings by MusicLibrary.settings.collectAsState()
@@ -354,7 +357,7 @@ fun TrackMoreSheet(
 
         progressiveBlur = true,
         startAction = {
-            val headerSong = song ?: lastSong
+            val headerSong = shownSong
             if (headerSong != null) {
                 TrackSummaryHeader(
                     target = headerSong,
@@ -363,7 +366,7 @@ fun TrackMoreSheet(
             }
         },
     ) { innerPadding ->
-        val target = lastSong ?: return@HyperSheet
+        val target = shownSong ?: return@HyperSheet
         val isFavorite = favorites.any { it.id == target.id }
         Box(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -583,10 +586,11 @@ private fun TrackSummaryHeader(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (showSourceTags && (target.isMusicFree || target.isAutoSource)) {
-                        target.platformLabel.takeIf { it.isNotBlank() }?.let { label ->
+                        val platformKey = StreamApi.playingPlatformKey(target)
+                        StreamApi.playingPlatformLabel(target).takeIf { it.isNotBlank() }?.let { label ->
                             SourceBadge(
                                 text = label,
-                                container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
+                                container = Color(MusicFreePlatforms.brandColorArgb(platformKey)),
                             )
                         }
                     } else if (target.isCloud) {
