@@ -6,6 +6,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -377,10 +378,6 @@ internal object SourceArtist {
             }
             if (id.isBlank()) return@withContext null
             handle = Handle(id, mid, name.ifBlank { blankName(cached) })
-            profile = MetadataApi.artistProfile(platform, id, mid, handle.name)
-            if (handle.mid.isBlank() && !profile?.mid.isNullOrBlank()) {
-                handle = Handle(handle.id, profile.mid, handle.name)
-            }
         } else {
             val resolved = cached ?: if (name.isNotBlank()) resolvePluginArtist(target, name) else null
             val id = artistId.ifBlank { resolved?.let { SourceApi.textOf(it, "id") }.orEmpty() }
@@ -390,7 +387,26 @@ internal object SourceArtist {
 
         rememberHandle(target.id, handle)
         val payload = payload(handle, cached)
-        val (songs, more) = works(target, payload, 1, "music")
+        val needMidFromProfile = official && platform == MusicFreePlatforms.QQ && handle.mid.isBlank()
+        val profileJob = if (official && !needMidFromProfile) {
+            async(Dispatchers.IO) {
+                MetadataApi.artistProfile(platform, handle.id, handle.mid, handle.name)
+            }
+        } else null
+        val worksJob = if (!needMidFromProfile) {
+            async(Dispatchers.IO) { works(target, payload, 1, "music") }
+        } else null
+        if (needMidFromProfile) {
+            profile = MetadataApi.artistProfile(platform, handle.id, handle.mid, handle.name)
+            val midFromProfile = profile?.mid.orEmpty()
+            if (midFromProfile.isNotBlank()) {
+                handle = Handle(handle.id, midFromProfile, handle.name)
+                rememberHandle(target.id, handle)
+            }
+        }
+        val (songs, more) = worksJob?.await()
+            ?: works(target, payload(handle, cached), 1, "music")
+        profile = profileJob?.await() ?: profile
         val worksNum = SourceApi.textOf(payload, "worksNum").toIntOrNull() ?: songs.size
         val albumNum = SourceApi.textOf(payload, "albumNum").toIntOrNull() ?: 0
         val pluginAvatar = SourceApi.textOf(payload, "avatar", "artwork")
@@ -503,6 +519,7 @@ internal object SourceArtist {
         val platform = MusicFreePlatforms.normalize(target.name)
         val handle = handleFor(target.id, artistId, artistName)
             ?: Handle(artistId, "", artistName)
+        val countJob = async(Dispatchers.IO) { albumSongCounts(platform, handle) }
         val root = SourceApi.call(
             target,
             "getArtistWorks",
@@ -511,7 +528,7 @@ internal object SourceArtist {
             "album",
         ) ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
         val list = root.optJSONArray("data") ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
-        val counts = albumSongCounts(platform, handle)
+        val counts = countJob.await()
         val albums = (0 until list.length()).mapNotNull { i ->
             val album = list.optJSONObject(i) ?: return@mapNotNull null
             val id = SourceApi.textOf(album, "id", "albumID")
@@ -632,12 +649,12 @@ internal object SourceAlbum {
 
         val created = epochMillis(meta?.let { SourceApi.textOf(it, "createAt") }.orEmpty())
         val metaCover = meta?.let { CoverUrls.fromSource(SourceApi.textOf(it, "artwork", "coverImg")) }.orEmpty()
-        val officialCover = if (metaCover.isBlank()) {
-            runCatching { MetadataApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")
-        } else {
-            ""
-        }
-        val cover = officialCover.ifBlank {
+        val officialCoverJob = if (metaCover.isBlank()) {
+            async(Dispatchers.IO) {
+                runCatching { MetadataApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")
+            }
+        } else null
+        val cover = (officialCoverJob?.await().orEmpty()).ifBlank {
             metaCover.ifBlank { distinct.firstOrNull()?.cover.orEmpty() }
         }
 

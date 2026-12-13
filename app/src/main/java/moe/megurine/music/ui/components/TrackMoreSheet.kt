@@ -116,6 +116,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.StereoSpeaker
 import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.icon.symbol.TimeLapse
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
@@ -325,6 +326,8 @@ fun TrackMoreSheet(
     deleteLabel: String = "删除歌曲",
     deleteIcon: ImageVector = MiuixIcons.Symbol.Delete.toImageVector(),
     showFavoriteOption: Boolean = true,
+    showSleepTimerEntry: Boolean = false,
+    onOpenSleepTimer: () -> Unit = {},
     onUploadToCloud: (Song) -> Unit = {},
     onOpenComments: (Song) -> Unit = {},
     onOpenSourceSwitch: (Song) -> Unit = {},
@@ -387,7 +390,7 @@ fun TrackMoreSheet(
                 .padding(contentPadding)
                 .padding(bottom = sheetBottomInset),
         ) {
-            if (!target.isLocal && !target.isCloud) {
+            if (!target.isLocal && !target.isCloud && !target.isNonPrimarySource) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -431,7 +434,16 @@ fun TrackMoreSheet(
 
                     val _ = MiPlayAudioManager.create(context).openRoutePicker()
                 }
-                if (showFavoriteOption) {
+                if (showSleepTimerEntry) {
+                    TrackActionTile(
+                        icon = MiuixIcons.Symbol.TimeLapse.toImageVector(SymbolWeights.Max),
+                        height = tileHeight,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        onDismiss()
+                        onOpenSleepTimer()
+                    }
+                } else if (showFavoriteOption) {
                     TrackActionTileShell(
                         modifier = Modifier.weight(1f),
                         height = tileHeight,
@@ -868,7 +880,7 @@ private fun MenuEntry(
 private val TrackActionTileHeight = 48.dp
 private val TrackActionTileGap = 12.dp
 
-private val FavoriteHeartRed = Color(0xFFE74B3C)
+internal val FavoriteHeartRed = Color(0xFFE74B3C)
 
 @Composable
 private fun TrackActionTile(

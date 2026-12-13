@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.NetCover
@@ -157,7 +156,7 @@ fun RankingScreen(
                     RankingCard(
                         item = item,
                         active = active,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                         onClick = { onOpenBoard(item) },
                     )
                 }
@@ -218,15 +217,5 @@ private fun RankingCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (item.digest.isNotBlank()) {
-            Text(
-                text = item.digest,
-                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 2.dp),
-                color = scheme.onSurfaceVariantSummary,
-                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }

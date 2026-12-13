@@ -125,6 +125,9 @@ import moe.megurine.music.music.ListenMoeController
 import moe.megurine.music.music.LocalLyrics
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.ui.components.FavoriteHeartRed
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlayMode
@@ -159,7 +162,6 @@ import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
-import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Translate
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -1770,6 +1772,7 @@ private fun PlayerTransport(
     sheet: PlayerSheetState? = null,
 ) {
     val radio by ListenMoeController.state.collectAsState()
+    val favorites by MusicLibrary.favorites.collectAsState()
     val radioSong = radio.song
     var radioPosition by remember { mutableLongStateOf(0L) }
     LaunchedEffect(radioMode, radioSong?.id) {
@@ -1989,19 +1992,39 @@ private fun PlayerTransport(
                                     state.cyclePlayMode()
                                 },
                             )
+                            val playingSong = state.playback.song
+                            val isFavorite = playingSong != null && favorites.any { it.id == playingSong.id }
                             PageIconButton(
-                                imageVector = MiuixIcons.Symbol.Timer.toImageVector(SymbolWeights.Demibold),
-                                description = "定时关闭",
+                                description = if (isFavorite) "取消收藏" else "加入收藏",
                                 iconSize = fnIcon,
-                                tint = ControlTintDim,
+                                content = {
+                                    AnimatedContent(
+                                        targetState = isFavorite,
+                                        transitionSpec = { playerControlIconTransition() },
+                                        label = "playerFavoriteHeart",
+                                    ) { liked ->
+                                        Image(
+                                            imageVector = if (liked) {
+                                                MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold)
+                                            } else {
+                                                MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold)
+                                            },
+                                            contentDescription = if (liked) "取消收藏" else "加入收藏",
+                                            modifier = Modifier.size(fnIcon),
+                                            colorFilter = ColorFilter.tint(
+                                                if (liked) FavoriteHeartRed else ControlTintDim,
+                                            ),
+                                        )
+                                    }
+                                },
                                 boxSize = fnBox,
-                                enabled = chromeVisible,
+                                enabled = chromeVisible && playingSong != null,
                                 onClick = {
+                                    val song = playingSong ?: return@PageIconButton
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    onOpenSleepTimer()
+                                    MusicLibrary.toggleFavorite(song)
                                 },
                             )
-                            val playingSong = state.playback.song
                             if (playingSong != null) {
                                 PageIconButton(
                                     imageVector = MiuixIcons.Symbol.Audio.toImageVector(SymbolWeights.Demibold),
@@ -2088,7 +2111,7 @@ private fun RadioActionsRow(
                 onFetchOnline()
             },
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(22.dp * scale + 1.875.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(R.drawable.ic_listen_moe),
