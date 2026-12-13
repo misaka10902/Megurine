@@ -2361,8 +2361,8 @@ fun HyperApp() {
                         name = song.albumText,
                         artist = song.artists.firstOrNull().orEmpty(),
 
-                        fallbackId = song.albumId.takeIf { !song.isMusicFree }.orEmpty(),
-                        songId = song.id.takeIf { !song.isMusicFree }.orEmpty(),
+                        fallbackId = song.albumId,
+                        songId = song.id,
                     )
                 },
                 onOpenArtist = { song ->
@@ -2373,8 +2373,7 @@ fun HyperApp() {
                         else -> openMatchedArtist(
                             name = song.artists.first(),
 
-                            fallbackId = song.artistIds.firstOrNull()
-                                ?.takeIf { !song.isMusicFree }.orEmpty(),
+                            fallbackId = song.artistIds.firstOrNull().orEmpty(),
                         )
                     }
                 },

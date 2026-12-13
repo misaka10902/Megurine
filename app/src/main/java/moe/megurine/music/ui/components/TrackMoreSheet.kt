@@ -1173,7 +1173,7 @@ fun ArtistPickerSheet(
         val listState = rememberLazyListState()
 
         fun artistIdAt(index: Int): String =
-            target.artistIds.getOrNull(index).orEmpty().takeIf { !target.isMusicFree }.orEmpty()
+            target.artistIds.getOrNull(index).orEmpty()
         var avatars by remember(target.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
         LaunchedEffect(target.id, visible) {
             if (!visible) return@LaunchedEffect

@@ -454,7 +454,7 @@ object StreamApi {
         onPartial: ((List<Song>) -> Unit)? = null,
     ): List<Song> {
         if (keyword.isBlank()) return emptyList()
-        val target = plugin() ?: return emptyList()
+        val target = selectedSearchPlugin() ?: return emptyList()
         setActivePlugin(target.id)
         val result = SourceApi.songs(target, keyword, page).take(count)
         if (result.isNotEmpty()) onPartial?.invoke(result)
@@ -480,7 +480,7 @@ object StreamApi {
     }
 
     suspend fun searchArtists(keyword: String, limit: Int = 20): List<SearchArtist> {
-        val target = plugin() ?: return emptyList()
+        val target = selectedSearchPlugin() ?: return emptyList()
         return SourceApi.search(target, keyword, "artist", 1).take(limit).mapNotNull { item ->
             val id = SourceApi.textOf(item, "id")
             val name = SourceApi.textOf(item, "title", "name")
@@ -495,7 +495,7 @@ object StreamApi {
     }
 
     suspend fun searchAlbums(keyword: String, limit: Int = 20): List<SearchAlbum> {
-        val target = plugin() ?: return emptyList()
+        val target = selectedSearchPlugin() ?: return emptyList()
         return SourceApi.search(target, keyword, "album", 1).take(limit).mapNotNull { item ->
             val id = SourceApi.textOf(item, "id")
             val name = SourceApi.textOf(item, "title", "name")
@@ -515,7 +515,7 @@ object StreamApi {
         limit: Int = 30,
         offset: Int = 0,
     ): List<SearchPlaylist> {
-        val target = plugin() ?: return emptyList()
+        val target = selectedSearchPlugin() ?: return emptyList()
         val page = offset / limit.coerceAtLeast(1) + 1
         return SourceApi.search(target, keyword, "sheet", page).take(limit).mapNotNull { item ->
             val id = SourceApi.textOf(item, "id")
