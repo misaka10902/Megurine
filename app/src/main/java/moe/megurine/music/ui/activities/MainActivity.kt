@@ -293,12 +293,18 @@ private val LIBRARY_TAB_TITLES = listOf("本地", "云端", "文件夹")
 
 private sealed interface MusicRoute : NavKey {
     val navId: Long
-    data class Artist(val name: String, val id: String = "", override val navId: Long = 0L) : MusicRoute
+    data class Artist(
+        val name: String,
+        val id: String = "",
+        val pluginId: String = "",
+        override val navId: Long = 0L,
+    ) : MusicRoute
     data class Album(
         val name: String,
         val artist: String,
         val albumId: String = "",
         val songId: String = "",
+        val pluginId: String = "",
         override val navId: Long = 0L,
     ) : MusicRoute
     data class PlaylistDetail(val playlistId: String, override val navId: Long = 0L) : MusicRoute
@@ -986,15 +992,21 @@ fun HyperApp() {
         }
     }.getOrDefault(false)
 
-    fun openMatchedArtist(name: String, fallbackId: String = "") {
+    fun openMatchedArtist(name: String, fallbackId: String = "", pluginId: String = "") {
         if (name.isBlank()) return
 
         playerState.collapse()
         searchExpanded = false
-        pushRoute(MusicRoute.Artist(name, fallbackId))
+        pushRoute(MusicRoute.Artist(name, fallbackId, pluginId))
     }
 
-    fun openMatchedAlbum(name: String, artist: String, fallbackId: String = "", songId: String = "") {
+    fun openMatchedAlbum(
+        name: String,
+        artist: String,
+        fallbackId: String = "",
+        songId: String = "",
+        pluginId: String = "",
+    ) {
         if (name.isBlank()) return
 
         playerState.collapse()
@@ -1005,6 +1017,7 @@ fun HyperApp() {
                 artist = artist,
                 albumId = fallbackId,
                 songId = songId,
+                pluginId = pluginId,
             ),
         )
     }
@@ -1522,9 +1535,24 @@ fun HyperApp() {
                                         playList(list, index, hapticFeedback = false)
                                     },
                                     onMore = { song -> openMore(song, null, "删除歌曲") },
-                                    onOpenArtist = { name, id -> pushRoute(MusicRoute.Artist(name, id)) },
+                                    onOpenArtist = { name, id ->
+                                        pushRoute(
+                                            MusicRoute.Artist(
+                                                name,
+                                                id,
+                                                StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                                            ),
+                                        )
+                                    },
                                     onOpenAlbum = { name, artist, id ->
-                                        pushRoute(MusicRoute.Album(name, artist, id))
+                                        pushRoute(
+                                            MusicRoute.Album(
+                                                name = name,
+                                                artist = artist,
+                                                albumId = id,
+                                                pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                                            ),
+                                        )
                                     },
                                     onOpenFavorites = { navigateFromPlayer(MusicRoute.Favorites()) },
                                     onOpenPlaylist = { item ->
@@ -1720,12 +1748,20 @@ fun HyperApp() {
                     ArtistScreen(
                         artistName = current.name,
                         artistId = current.id,
+                        pluginId = current.pluginId,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
                         onOpenAlbum = { album, id ->
-                            pushRoute(MusicRoute.Album(album, current.name, id))
+                            pushRoute(
+                                MusicRoute.Album(
+                                    name = album,
+                                    artist = current.name,
+                                    albumId = id,
+                                    pluginId = current.pluginId,
+                                ),
+                            )
                         },
                         onSearch = {
                             searchQuery = ""
@@ -1742,6 +1778,7 @@ fun HyperApp() {
                         albumName = current.name,
                         artistName = current.artist,
                         albumId = current.albumId,
+                        pluginId = current.pluginId,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
@@ -2067,7 +2104,14 @@ fun HyperApp() {
                     onMore = { song -> openMore(song, null, "删除歌曲") },
                     onOpenAlbum = { name, artist, id ->
                         searchExpanded = false
-                        navigateFromPlayer(MusicRoute.Album(name, artist, id))
+                        navigateFromPlayer(
+                            MusicRoute.Album(
+                                name = name,
+                                artist = artist,
+                                albumId = id,
+                                pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                            ),
+                        )
                     },
                     onScrollStrengthChange = { searchScrollStrength.value = it },
                 )
@@ -2101,11 +2145,24 @@ fun HyperApp() {
                 onMore = { song -> openMore(song, null, "删除歌曲") },
                 onOpenArtist = { name, id ->
                     searchExpanded = false
-                    navigateFromPlayer(MusicRoute.Artist(name, id))
+                    navigateFromPlayer(
+                        MusicRoute.Artist(
+                            name,
+                            id,
+                            StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                        ),
+                    )
                 },
                 onOpenAlbum = { name, artist, id ->
                     searchExpanded = false
-                    navigateFromPlayer(MusicRoute.Album(name, artist, id))
+                    navigateFromPlayer(
+                        MusicRoute.Album(
+                            name = name,
+                            artist = artist,
+                            albumId = id,
+                            pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                        ),
+                    )
                 },
                 onOpenPlaylist = { playlist ->
                     searchExpanded = false
@@ -2363,17 +2420,22 @@ fun HyperApp() {
 
                         fallbackId = song.albumId,
                         songId = song.id,
+                        pluginId = StreamApi.streamPluginId(song).orEmpty(),
                     )
                 },
                 onOpenArtist = { song ->
                     searchExpanded = false
                     when {
                         song.artists.size > 1 -> artistPickerSong = song
-                        song.artists.isEmpty() -> openMatchedArtist(song.artistText)
+                        song.artists.isEmpty() -> openMatchedArtist(
+                            name = song.artistText,
+                            pluginId = StreamApi.streamPluginId(song).orEmpty(),
+                        )
                         else -> openMatchedArtist(
                             name = song.artists.first(),
 
                             fallbackId = song.artistIds.firstOrNull().orEmpty(),
+                            pluginId = StreamApi.streamPluginId(song).orEmpty(),
                         )
                     }
                 },
@@ -2621,7 +2683,13 @@ fun HyperApp() {
                 song = artistPickerSong,
                 onDismiss = { artistPickerSong = null },
                 backdrop = sheetBackdrop,
-                onPick = { name, id -> openMatchedArtist(name, id) },
+                onPick = { name, id ->
+                    openMatchedArtist(
+                        name,
+                        id,
+                        artistPickerSong?.let { StreamApi.streamPluginId(it).orEmpty() }.orEmpty(),
+                    )
+                },
             )
 
             PlaybackQueueSheet(
