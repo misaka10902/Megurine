@@ -121,6 +121,7 @@ import moe.megurine.music.music.LocalIsWideScreen
 import moe.megurine.music.music.LocalRailContentInset
 import moe.megurine.music.music.LocalRailObstructionStart
 import moe.megurine.music.music.fixedWallpaperRegion
+import moe.megurine.music.music.SongText
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.AlphabetSideBar
 import moe.megurine.music.ui.components.AlphabetSideBarWidth
@@ -1685,12 +1686,14 @@ fun AlbumScreen(
     var publishDate by remember { mutableStateOf("") }
     var albumWiki by remember { mutableStateOf("") }
     var showWiki by remember { mutableStateOf(false) }
+    var albumPlatform by remember { mutableStateOf("") }
 
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
     LaunchedEffect(albumId, albumMid, pluginId) {
         loading = true
+        albumPlatform = StreamApi.platformOfPlugin(pluginId)
         val info = if (albumId.isNotBlank() || albumMid.isNotBlank()) {
             runCatching { StreamApi.albumInfo(albumId, pluginId, albumMid) }.getOrNull()
         } else {
@@ -1708,8 +1711,10 @@ fun AlbumScreen(
         loading = false
     }
 
-    val albumArtistLabel = remember(albumArtist, songs) {
+    val albumArtistLabel = remember(albumArtist, songs, albumPlatform) {
+        val split = SongText.splitArtists(albumArtist, albumPlatform)
         when {
+            split.isNotEmpty() -> split.joinToString(" / ")
             albumArtist.isNotBlank() -> albumArtist
             else -> {
                 val mainArtists = songs.mapNotNull {

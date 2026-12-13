@@ -553,6 +553,7 @@ fun HyperApp() {
     var searchQuery by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(SearchMode.Online) }
     var searchArtistName by remember { mutableStateOf("") }
+    var searchArtistPluginId by remember { mutableStateOf("") }
 
     val searchScrollStrength = remember { mutableStateOf(0f) }
 
@@ -1781,6 +1782,7 @@ fun HyperApp() {
                         onSearch = {
                             searchQuery = ""
                             searchArtistName = current.name
+                            searchArtistPluginId = current.pluginId
                             searchMode = SearchMode.Artist
                             searchExpanded = true
                         },
@@ -2111,6 +2113,7 @@ fun HyperApp() {
             if (searchMode == SearchMode.Artist) {
                 ArtistSearchScreen(
                     artistName = searchArtistName,
+                    pluginId = searchArtistPluginId,
                     query = q,
                     active = searchExpanded,
                     onPlaySongs = { list, index ->
@@ -2125,7 +2128,7 @@ fun HyperApp() {
                                 name = name,
                                 artist = artist,
                                 albumId = id,
-                                pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                                pluginId = searchArtistPluginId,
                             ),
                         )
                     },

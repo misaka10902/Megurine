@@ -418,8 +418,89 @@ object StreamApi {
         }
     }
 
-    suspend fun searchPlaylists(
+    /**
+     * 歌手页内搜索：固定用歌手页所属音源，结果按歌手字段收敛到本人。
+     * 官方接口只用来补规范名，不做跨源取数。
+     */
+    suspend fun searchArtistSongs(
+        pluginId: String,
+        artistName: String,
         keyword: String,
+        limit: Int = 50,
+    ): List<Song> {
+        val word = keyword.trim()
+        if (word.isBlank()) return emptyList()
+        val target = resolvePlugin(pluginId) ?: return emptyList()
+        val platform = MusicFreePlatforms.normalize(target.name)
+        val names = artistMatchNames(platform, artistName)
+        val query = "${artistName.trim()} $word".trim()
+        val all = SourceApi.songs(target, query, 1).take(limit)
+        val filtered = all.filter { belongsToArtist(it.artistText, platform, names) }
+        return filtered.ifEmpty { all }
+    }
+
+    suspend fun searchArtistAlbums(
+        pluginId: String,
+        artistName: String,
+        keyword: String,
+        limit: Int = 30,
+    ): List<SearchAlbum> {
+        val word = keyword.trim()
+        if (word.isBlank()) return emptyList()
+        val target = resolvePlugin(pluginId) ?: return emptyList()
+        val platform = MusicFreePlatforms.normalize(target.name)
+        val names = artistMatchNames(platform, artistName)
+        val query = "${artistName.trim()} $word".trim()
+        val items = SourceApi.search(target, query, "album", 1).take(limit)
+        val counts = if (platform == MusicFreePlatforms.QQ) {
+            MetadataApi.qqAlbumCounts(query, limit)
+        } else {
+            emptyMap()
+        }
+        val mapped = items.mapNotNull { item ->
+            val id = SourceApi.textOf(item, "id")
+            val name = SourceApi.textOf(item, "title", "name")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            SourceAlbum.rememberItem(target.id, id, item)
+            val mid = SourceApi.textOf(item, "albumMID", "albumMid", "albummid")
+            SearchAlbum(
+                id = id,
+                name = name,
+                artist = SourceApi.textOf(item, "artist"),
+                cover = CoverUrls.fromSource(SourceApi.textOf(item, "artwork", "coverImg")),
+                size = SourceApi.textOf(item, "worksNum").toIntOrNull()
+                    ?: counts[mid] ?: 0,
+                mid = mid,
+            )
+        }
+        val filtered = mapped.filter { belongsToArtist(it.artist, platform, names) }
+        return filtered.ifEmpty { mapped }
+    }
+
+    private suspend fun artistMatchNames(platform: String, artistName: String): Set<String> {
+        val base = artistName.trim()
+        if (base.isBlank()) return emptySet()
+        val names = LinkedHashSet<String>()
+        names += base
+        if (MetadataApi.supports(platform)) {
+            MetadataApi.searchArtists(platform, base, 5)
+                .filter { SongText.sameTitle(it.name, base) }
+                .forEach { names += it.name }
+        }
+        return names
+    }
+
+    private fun belongsToArtist(field: String, platform: String, names: Set<String>): Boolean {
+        if (names.isEmpty()) return true
+        if (field.isBlank()) return true
+        return SongText.splitArtists(field, platform)
+            .any { part -> names.any { SongText.sameTitle(part, it) } }
+    }
+
+    suspend fun platformOfPlugin(pluginId: String): String =
+        resolvePlugin(pluginId)?.let { MusicFreePlatforms.normalize(it.name) }.orEmpty()
+
+    suspend fun searchPlaylists(        keyword: String,
         limit: Int = 30,
         offset: Int = 0,
     ): List<SearchPlaylist> {
