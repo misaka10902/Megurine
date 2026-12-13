@@ -70,6 +70,7 @@ object MusicLibrary {
     private const val KEY_SEARCH_PLUGIN_ID = "search_plugin_id"
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
+    private const val KEY_SKIP_SHORT_PREVIEW = "skip_short_preview"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
     private const val KEY_DOWNLOAD_NAME_PATTERN = "download_name_pattern"
@@ -243,6 +244,7 @@ object MusicLibrary {
         searchPluginId = prefs.getString(KEY_SEARCH_PLUGIN_ID, null).orEmpty(),
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
+        skipShortPreview = prefs.getBoolean(KEY_SKIP_SHORT_PREVIEW, false),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
         } ?: AudioQuality.STANDARD,
@@ -631,6 +633,11 @@ object MusicLibrary {
     fun setFallbackSourceOnFailure(enabled: Boolean) {
         _settings.value = _settings.value.copy(fallbackSourceOnFailure = enabled)
         prefs.edit().putBoolean(KEY_FALLBACK_SOURCE, enabled).apply()
+    }
+
+    fun setSkipShortPreview(enabled: Boolean) {
+        _settings.value = _settings.value.copy(skipShortPreview = enabled)
+        prefs.edit().putBoolean(KEY_SKIP_SHORT_PREVIEW, enabled).apply()
     }
 
     fun setDownloadNamePattern(pattern: String) {
