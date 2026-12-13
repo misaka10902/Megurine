@@ -535,9 +535,15 @@ object StreamApi {
 
     private val tabCache = ConcurrentHashMap<String, List<DiscoverTab>>()
 
-    /** 首页推荐池：同一音源短时间内复用，别每次回首页都把几十个分类重拉一遍。 */
-    private val chartPoolCache = ConcurrentHashMap<String, Pair<List<TrendItem>, Long>>()
-    private const val CHART_TTL_MS = 10 * 60 * 1000L
+    /** 首页推荐池：内存一份、磁盘一份，重启后先拿磁盘立刻显示。 */
+    private val boardPoolCache = ConcurrentHashMap<String, List<TrendItem>>()
+    private val boardDiskLock = Mutex()
+    private const val BOARD_CACHE_FILE = "recommend_boards.json"
+    private const val BOARD_POOL_SIZE = 120
+
+    /** 进程内只允许联网刷一次，避免来回切页时反复拉几十个分类。 */
+    @Volatile
+    private var boardRefreshDone = false
 
     suspend fun discoverTabs(): List<DiscoverTab> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
@@ -565,19 +571,38 @@ object StreamApi {
     }
 
     /**
-     * 首页推荐歌单：把当前音源所有分类的歌单合成一个池，不分类别随机取。
-     * offset 仅为兼容旧签名，随机池天然从 0 开始。
+     * 首页推荐歌单：只读缓存，不联网。首次调用若磁盘有上一轮的池，直接返回。
      */
-    suspend fun chartBoards(
-        offset: Int = 0,
-        limit: Int = 30,
-        cat: String = "",
-    ): List<TrendItem> = withContext(Dispatchers.IO) {
+    suspend fun recommendBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
-        chartPoolCache[target.id]?.takeIf { System.currentTimeMillis() - it.second < CHART_TTL_MS }
-            ?.let { return@withContext it.first }
+        boardPoolCache[target.id]?.let { return@withContext it }
+        readBoardCache(target.id)?.let {
+            boardPoolCache[target.id] = it
+            return@withContext it
+        }
+        fetchBoardPool(target)
+    }
+
+    /**
+     * 打开应用时联网刷一次推荐池；同一进程内再调用直接走缓存，
+     * 下拉刷新之外的入口不会自己触发联网。
+     */
+    suspend fun refreshBoardsOnLaunch(): List<TrendItem> = withContext(Dispatchers.IO) {
+        val target = primaryPlugin() ?: return@withContext emptyList()
+        if (boardRefreshDone) {
+            return@withContext boardPoolCache[target.id] ?: readBoardCache(target.id).orEmpty()
+        }
+        boardRefreshDone = true
+        val fresh = fetchBoardPool(target)
+        if (fresh.isNotEmpty()) return@withContext fresh
+        // 这次没拉到就允许下次再试，别让首页一直空着。
+        boardRefreshDone = false
+        boardPoolCache[target.id] ?: readBoardCache(target.id).orEmpty()
+    }
+
+    private suspend fun fetchBoardPool(target: MusicFreePlugin): List<TrendItem> {
         val tabs = discoverTabs().filterNot { it.id == RANKING_ID }
-        if (tabs.isEmpty()) return@withContext emptyList()
+        if (tabs.isEmpty()) return emptyList()
         val pool = java.util.Collections.synchronizedMap(LinkedHashMap<String, TrendItem>())
         // 分类动辄几十个，全部并发等于给 WebView 桥同时灌几十个请求，主线程被挤爆。
         val gates = kotlinx.coroutines.sync.Semaphore(4)
@@ -597,9 +622,62 @@ object StreamApi {
             }
         }
         val all = pool.values.toList()
-        if (all.isEmpty()) return@withContext emptyList()
-        chartPoolCache[target.id] = all to System.currentTimeMillis()
-        all.shuffled().take(maxOf(limit, 120))
+        if (all.isEmpty()) return emptyList()
+        // 顺序只在联网这一刻定下来并落盘，重启后看到的是同一批。
+        val picked = all.shuffled().take(BOARD_POOL_SIZE)
+        boardPoolCache[target.id] = picked
+        writeBoardCache(target.id, picked)
+        return picked
+    }
+
+    private fun boardCacheFile(): File = File(HyperApp.instance.filesDir, BOARD_CACHE_FILE)
+
+    private suspend fun readBoardCache(sourceId: String): List<TrendItem>? =
+        withContext(Dispatchers.IO) {
+            boardDiskLock.withLock {
+                runCatching {
+                    val file = boardCacheFile()
+                    if (!file.exists()) return@withLock null
+                    val root = JSONObject(file.readText())
+                    if (root.optString("sourceId") != sourceId) return@withLock null
+                    val arr = root.optJSONArray("items") ?: return@withLock null
+                    (0 until arr.length()).mapNotNull { i ->
+                        val item = arr.optJSONObject(i) ?: return@mapNotNull null
+                        val id = item.optString("id")
+                        if (id.isBlank()) return@mapNotNull null
+                        TrendItem(
+                            id = id,
+                            name = item.optString("name"),
+                            cover = item.optString("cover"),
+                            trackCount = item.optInt("trackCount"),
+                        )
+                    }.ifEmpty { null }
+                }.getOrNull()
+            }
+        }
+
+    private suspend fun writeBoardCache(sourceId: String, items: List<TrendItem>) {
+        withContext(Dispatchers.IO) {
+            boardDiskLock.withLock {
+                runCatching {
+                    val arr = JSONArray()
+                    items.forEach {
+                        arr.put(
+                            JSONObject()
+                                .put("id", it.id)
+                                .put("name", it.name)
+                                .put("cover", it.cover)
+                                .put("trackCount", it.trackCount)
+                        )
+                    }
+                    val root = JSONObject()
+                        .put("sourceId", sourceId)
+                        .put("savedAt", System.currentTimeMillis())
+                        .put("items", arr)
+                    boardCacheFile().writeText(root.toString())
+                }
+            }
+        }
     }
 
     private fun sheetItems(arr: JSONArray?): List<TrendItem> {
@@ -916,6 +994,21 @@ object StreamApi {
 
     fun actualPlatform(songId: String): String = actualPlatforms[songId].orEmpty()
 
+    /**
+     * 播放页/详情弹窗用：这首歌此刻真正在用的音源。
+     * 列表（搜索结果等）不走这里，仍然显示歌曲自己来自哪个音源。
+     */
+    fun playingPlatformKey(song: Song): String =
+        actualPlatforms[song.id]?.takeIf { it.isNotBlank() } ?: song.platformKey
+
+    fun playingPlatformLabel(song: Song): String {
+        val fallback = streamPluginId(song)
+            ?.let { id -> MusicFreePluginStore.pluginById(id)?.name }
+            ?.let { name -> MusicFreePlatforms.label(name) }
+            .orEmpty()
+        return MusicFreePlatforms.label(playingPlatformKey(song), fallback)
+    }
+
     fun overridePlatform(songId: String): String = ""
 
     fun streamPluginId(song: Song): String? {
@@ -1123,6 +1216,7 @@ object StreamApi {
             sourceOverrides[songId] = SourceOverride(pluginId, matched.id)
             streamPlugins[songId] = pluginId
             streamItemIds[songId] = matched.id
+            actualPlatforms[songId] = matched.platformKey.ifBlank { pluginId }
         } else {
             streamPlugins.remove(songId)
             streamItemIds.remove(songId)
@@ -1395,7 +1489,9 @@ object StreamApi {
         commentPlugins.clear()
         commentSeen.clear()
         tabCache.clear()
-        chartPoolCache.clear()
+        boardPoolCache.clear()
+        boardRefreshDone = false
+        val _ = runCatching { boardCacheFile().delete() }
         clearLyricCache()
         clearStreamCache()
     }
