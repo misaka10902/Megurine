@@ -140,7 +140,24 @@ internal object SourceApi {
     suspend fun songs(plugin: MusicFreePlugin, keyword: String, page: Int): List<Song> =
         search(plugin, keyword, "music", page).mapNotNull { songFrom(it, plugin) }.distinctBy { it.id }
 
-    suspend fun media(plugin: MusicFreePlugin, item: JSONObject, br: Int): MediaSource? {
+    suspend fun media(plugin: MusicFreePlugin, item: JSONObject, br: Int): MediaSource? =
+        mediaOnce(plugin, item, br) ?: run {
+            val info = call(plugin, "getMusicInfo", item) ?: return null
+            val merged = JSONObject(item.toString())
+            val names = info.names() ?: return null
+            var added = false
+            for (i in 0 until names.length()) {
+                val key = names.optString(i)
+                if (key.startsWith("_") && !merged.has(key)) {
+                    merged.put(key, info.opt(key))
+                    added = true
+                }
+            }
+            if (!added) return null
+            mediaOnce(plugin, merged, br)
+        }
+
+    private suspend fun mediaOnce(plugin: MusicFreePlugin, item: JSONObject, br: Int): MediaSource? {
         val obj = call(plugin, "getMediaSource", item, qualityOf(br)) ?: return null
         val url = textOf(obj, "url").trim()
         if (!CoverUrls.isHttp(url)) return null
@@ -1103,6 +1120,9 @@ object StreamApi {
         val itemId = sourceOverrides[id]?.matched?.id ?: id
         val item = SourceApi.itemFor(itemId, target)
         val media = SourceApi.media(target, item, br) ?: return@withContext null
+        if (MusicLibrary.settings.value.fallbackSourceOnFailure &&
+            !HttpClient.probeMedia(media.url, media.headers)
+        ) return@withContext null
         rememberResolved(id, br, source, media)
         media.url
     }
@@ -1170,7 +1190,7 @@ object StreamApi {
             streamPlugins[song.id] = pluginId
             streamItemIds[song.id] = matched.id
             actualPlatforms[song.id] = matched.platformKey.ifBlank { pluginId }
-            rememberResolved(song.id, br, song.source, media)
+            rememberResolved(song.id, br, matched.source, media)
             setActivePlugin(pluginId)
             return@withContext matched
         }
