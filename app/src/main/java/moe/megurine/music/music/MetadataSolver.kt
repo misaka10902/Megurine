@@ -403,8 +403,15 @@ internal object SourceArtist {
         }
         var play = handle ?: return@withContext null
 
+        // 官方分支只拿到数字 id/mid；插件详情仍要靠它自己的条目（`_rsrc`）才有数据源。
+        if (item == null && name.isNotBlank()) {
+            item = runCatching { resolvePluginArtist(target, name) }.getOrNull()
+                ?: runCatching { resolvePluginArtist(target, artistStem(name)) }.getOrNull()
+                ?: item
+        }
+
         rememberHandle(target.id, play)
-        val payload = payload(play, item)
+        val payload = payload(play, item, platform)
         val needMidFromProfile = official && platform == MusicFreePlatforms.QQ && play.mid.isBlank()
         val profileJob = if (official && !needMidFromProfile) {
             async(Dispatchers.IO) {
@@ -423,7 +430,7 @@ internal object SourceArtist {
             }
         }
         val (songs, more) = worksJob?.await()
-            ?: works(target, payload(play, item), 1, "music")
+            ?: works(target, payload(play, item, platform), 1, "music")
         profile = profileJob?.await() ?: profile
         val worksNum = SourceApi.textOf(payload, "worksNum").toIntOrNull() ?: songs.size
         val albumNum = SourceApi.textOf(payload, "albumNum").toIntOrNull() ?: 0
@@ -481,7 +488,7 @@ internal object SourceArtist {
         return handle
     }
 
-    private fun payload(handle: Handle, meta: JSONObject?): JSONObject {
+    private fun payload(handle: Handle, meta: JSONObject?, platform: String): JSONObject {
         val out = JSONObject()
         if (meta != null) {
             val keys = meta.names()
@@ -502,7 +509,35 @@ internal object SourceArtist {
             if (SourceApi.textOf(out, "name").isBlank()) out.put("name", handle.name)
             if (SourceApi.textOf(out, "title").isBlank()) out.put("title", handle.name)
         }
+        ensureArtistSource(out, platform, handle)
         return out
+    }
+
+    /**
+     * padao 这组插件只认它自己写进条目里的内部源字段（`_rsrc` / `_arsrc`），
+     * 缺了就直接抛「该条目无可用的歌手详情源」，歌手页因此整页空白。
+     * 官方接口只给数字 id/mid，所以这里按平台语义补一份，
+     * 平台内部键名以插件真实返回为准：网易 `id`、酷狗 `singerid`、酷我 `artistid`、QQ `singerMID`。
+     */
+    private fun ensureArtistSource(out: JSONObject, platform: String, handle: Handle) {
+        if (out.has("_rsrc") || out.has("_arsrc")) return
+        if (platform.isBlank()) return
+        val rawId = handle.id.substringAfterLast("~")
+        if (rawId.isBlank()) return
+        val inner = when (platform) {
+            MusicFreePlatforms.NETEASE -> JSONObject().put("id", rawId)
+            MusicFreePlatforms.KUGOU -> JSONObject()
+                .put("singerid", rawId)
+                .put("singername", handle.name)
+            MusicFreePlatforms.KUWO -> JSONObject().put("artistid", rawId)
+            MusicFreePlatforms.QQ -> JSONObject()
+                .put("singerMID", handle.mid.ifBlank { rawId })
+                .put("singerId", rawId)
+                .put("name", handle.name)
+            else -> return
+        }
+        val key = if (platform == MusicFreePlatforms.KUWO) "_arsrc" else "_rsrc"
+        out.put(key, JSONObject().put(platform, inner))
     }
 
     private suspend fun works(
@@ -530,7 +565,12 @@ internal object SourceArtist {
         val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext emptyList<Song>() to false
         val handle = handleFor(target.id, artistId, artistName)
             ?: Handle(artistId, "", artistName)
-        works(target, payload(handle, cachedItem(target.id, artistId, artistName)), page.coerceAtLeast(1), "music")
+        works(
+            target,
+            payload(handle, cachedItem(target.id, artistId, artistName), platformOf(target)),
+            page.coerceAtLeast(1),
+            "music",
+        )
     }
 
     suspend fun albums(
@@ -549,7 +589,7 @@ internal object SourceArtist {
             SourceApi.call(
                 target,
                 "getArtistWorks",
-                payload(handle, cachedItem(target.id, artistId, artistName)),
+                payload(handle, cachedItem(target.id, artistId, artistName), platform),
                 page.coerceAtLeast(1),
                 "album",
             )
@@ -629,7 +669,7 @@ internal object SourceAlbum {
      * QQ 的专辑字段全小写（albumid/albummid），插件 getAlbumInfo 只认 albummid；
      * 其余三家认 albumId。这里四种键一起给，且值严格按平台语义分开。
      */
-    fun payload(meta: JSONObject?, albumId: String, albumMid: String): JSONObject {
+    fun payload(meta: JSONObject?, albumId: String, albumMid: String, platform: String = ""): JSONObject {
         val out = JSONObject()
         if (meta != null) {
             val keys = meta.names()
@@ -647,7 +687,36 @@ internal object SourceAlbum {
             out.put("albummid", albumMid)
             out.put("albumMID", albumMid)
         }
+        ensureAlbumSource(out, platform, albumId, albumMid)
         return out
+    }
+
+    /**
+     * 同歌手页：插件 `getAlbumInfo` 需要条目里的 `_asrc`，
+     * 只有数字 id 时会返回 null 或抛「该条目无可用的专辑详情源」。
+     * 平台内部键名以插件真实返回为准：网易 `id`、酷狗/酷我 `albumid`、QQ `mid`。
+     */
+    private fun ensureAlbumSource(
+        out: JSONObject,
+        platform: String,
+        albumId: String,
+        albumMid: String,
+    ) {
+        if (out.has("_asrc")) return
+        if (platform.isBlank()) return
+        val mid = albumMid.substringAfterLast("~")
+        val rawId = albumId.substringAfterLast("~").ifBlank { mid }
+        if (rawId.isBlank()) return
+        val inner = when (platform) {
+            MusicFreePlatforms.NETEASE -> JSONObject().put("id", rawId)
+            MusicFreePlatforms.KUGOU -> JSONObject().put("albumid", rawId)
+            MusicFreePlatforms.KUWO -> JSONObject().put("albumid", rawId)
+            MusicFreePlatforms.QQ -> JSONObject()
+                .put("mid", mid.ifBlank { rawId })
+                .put("albumID", rawId)
+            else -> return
+        }
+        out.put("_asrc", JSONObject().put(platform, inner))
     }
 
     private fun cachedMetaFor(pluginId: String, albumId: String, albumMid: String): JSONObject? {
@@ -707,7 +776,7 @@ internal object SourceAlbum {
         var id = albumId
         var mid = albumMid
         var meta = cachedMetaFor(target.id, id, mid)
-        if (meta == null && id.isBlank() && mid.isBlank() && albumName.isNotBlank()) {
+        if (meta == null && albumName.isNotBlank()) {
             val found = resolveAlbumItem(target, platform, albumName, artistName)
             val foundId = found?.let { SourceApi.textOf(it, "id") }.orEmpty()
             if (found != null && foundId.isNotBlank()) {
@@ -717,7 +786,7 @@ internal object SourceAlbum {
             }
         }
         if (id.isBlank() && mid.isBlank()) return@withContext null
-        val payload = payload(meta, id, mid)
+        val payload = payload(meta, id, mid, platform)
 
         val songs = ArrayList<Song>()
         for (page in 1..8) {

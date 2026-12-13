@@ -145,7 +145,13 @@ internal object SourceApi {
         if (kw.isBlank()) return emptyList()
         val obj = call(plugin, "search", kw, page, type) ?: return emptyList()
         val arr = obj.optJSONArray("data") ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+        return (0 until arr.length()).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            // 歌单/专辑/歌手详情都靠条目内部字段（`_ssrc`/`_asrc`/`_rsrc`），
+            // 搜索结果直接进详情页时必须能拿到整条原始数据。
+            rememberItem(plugin, item)
+            item
+        }
     }
 
     suspend fun songs(plugin: MusicFreePlugin, keyword: String, page: Int): List<Song> =
@@ -831,11 +837,7 @@ object StreamApi {
         var name = ""
         var cover = ""
         sheetRawCache[id]?.let { SourceApi.rememberRaw(plugin, it) }
-        val payload = SourceApi.itemFor(id, plugin)
-        if (SourceApi.textOf(payload, "platform").isBlank()) {
-            val platform = id.substringBefore("~")
-            if (platform.isNotBlank() && platform != id) payload.put("platform", platform)
-        }
+        val payload = playlistPayload(plugin, id)
         for (page in 1..pages) {
             val root = runCatching { SourceApi.call(plugin, "getMusicSheetInfo", payload, page) }
                 .getOrNull() ?: break
@@ -857,6 +859,26 @@ object StreamApi {
             cover = CoverUrls.fromSource(cover).ifBlank { distinct.firstOrNull()?.cover.orEmpty() },
             songs = distinct,
         )
+    }
+
+    /**
+     * 插件 `getMusicSheetInfo` 只认条目里的 `_ssrc`；从搜索结果、榜单或重启后的列表进来时
+     * 手里只有 `<platform>~pl~<raw>`，这里按平台语义补一份，避免整页空白。
+     */
+    private fun playlistPayload(plugin: MusicFreePlugin, id: String): JSONObject {
+        val payload = SourceApi.itemFor(id, plugin)
+        val platform = SourceApi.textOf(payload, "platform").ifBlank {
+            id.substringBefore("~").takeIf { it.isNotBlank() && it != id }
+                ?: MusicFreePlatforms.normalize(plugin.name)
+        }
+        if (SourceApi.textOf(payload, "platform").isBlank()) payload.put("platform", platform)
+        if (!payload.has("_ssrc")) {
+            val raw = id.substringAfterLast("~")
+            if (raw.isNotBlank() && platform.isNotBlank()) {
+                payload.put("_ssrc", JSONObject().put(platform, JSONObject().put("listId", raw)))
+            }
+        }
+        return payload
     }
 
     suspend fun playlistTracks(id: String): OnlinePlaylistInfo = withContext(Dispatchers.IO) {
