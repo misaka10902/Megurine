@@ -1595,6 +1595,7 @@ fun HyperApp() {
                                     )
                                 },
                                 topInset = pagePadding.calculateTopPadding(),
+                                bottomInset = pagePadding.calculateBottomPadding(),
                                 active = selectedTab.intValue == 1 && !overlayVisible && !playerState.isExpanded,
                                 scrollBehavior = trendScrollBehavior,
                                 contentStartInset = contentStartInset,
