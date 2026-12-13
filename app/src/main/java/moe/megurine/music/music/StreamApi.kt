@@ -245,9 +245,12 @@ private object SourceApi {
             durationMs = durationOf(item),
             source = MusicFreeRuntime.sourceOf(plugin.id, platform),
             cover = CoverUrls.fromSource(artwork),
-            artistIds = listOfNotNull(textOf(item, "artistId").takeIf { it.isNotBlank() }),
+            artistIds = listOfNotNull(
+                textOf(item, "artistId", "singerMID", "artistMid", "singerId")
+                    .takeIf { it.isNotBlank() },
+            ),
             popularity = textOf(item, "playCount").toIntOrNull() ?: 0,
-            albumId = textOf(item, "albumId"),
+            albumId = textOf(item, "albumId", "albumMID"),
         )
     }
 
@@ -812,24 +815,91 @@ object StreamApi {
 
     // ---------------------------------------------------------------- 歌手
 
+    private val artistItems = ConcurrentHashMap<String, JSONObject>()
+
+    private fun artistIdKey(pluginId: String, artistId: String) = "$pluginId\u0001id\u0001$artistId"
+
+    private fun artistNameKey(pluginId: String, name: String) =
+        "$pluginId\u0001name\u0001${name.trim().lowercase()}"
+
+    private fun cachedArtistItem(pluginId: String, artistId: String, name: String): JSONObject? {
+        if (pluginId.isBlank()) return null
+        if (artistId.isNotBlank()) artistItems[artistIdKey(pluginId, artistId)]?.let { return it }
+        if (name.isNotBlank()) artistItems[artistNameKey(pluginId, name)]?.let { return it }
+        return null
+    }
+
+    private fun rememberArtistItem(pluginId: String, item: JSONObject) {
+        if (pluginId.isBlank()) return
+        if (artistItems.size > 256) artistItems.clear()
+        val id = SourceApi.textOf(item, "id")
+        val name = SourceApi.textOf(item, "name", "title")
+        if (id.isNotBlank()) artistItems[artistIdKey(pluginId, id)] = item
+        if (name.isNotBlank()) artistItems[artistNameKey(pluginId, name)] = item
+    }
+
+    suspend fun resolveArtistItem(pluginId: String, name: String): JSONObject? =
+        withContext(Dispatchers.IO) {
+            val clean = name.trim()
+            if (clean.isBlank()) return@withContext null
+            MusicFreePluginStore.load()
+            MusicFreeRuntime.prepare()
+            val target = SourceApi.enabled(pluginId) ?: return@withContext null
+            cachedArtistItem(target.id, "", clean)?.let { return@withContext it }
+            val hits = SourceApi.search(target, clean, "artist", 1).filter {
+                SongText.sameTitle(SourceApi.textOf(it, "name", "title"), clean)
+            }
+            if (hits.size != 1) return@withContext null
+            val item = hits.first()
+            if (SourceApi.textOf(item, "id").isBlank()) return@withContext null
+            rememberArtistItem(target.id, item)
+            item
+        }
+
+    private fun artistPayload(item: JSONObject?, id: String, name: String): JSONObject {
+        val out = JSONObject()
+        item?.let { source ->
+            val keys = source.names()
+            if (keys != null) {
+                for (i in 0 until keys.length()) {
+                    val key = keys.optString(i)
+                    if (key.isNotBlank()) out.put(key, source.opt(key))
+                }
+            }
+        }
+        val resolved = id.ifBlank { SourceApi.textOf(out, "id") }
+        if (resolved.isNotBlank()) {
+            if (SourceApi.textOf(out, "id").isBlank()) out.put("id", resolved)
+            if (SourceApi.textOf(out, "artistId").isBlank()) out.put("artistId", resolved)
+            if (SourceApi.textOf(out, "singerMID").isBlank()) out.put("singerMID", resolved)
+        }
+        if (name.isNotBlank()) {
+            if (SourceApi.textOf(out, "name").isBlank()) out.put("name", name)
+            if (SourceApi.textOf(out, "title").isBlank()) out.put("title", name)
+        }
+        return out
+    }
+
     suspend fun artistInfo(
         artistId: String,
         artistName: String = "",
         pluginId: String = "",
     ): ArtistInfo? =
         withContext(Dispatchers.IO) {
-            if (artistId.isBlank()) return@withContext null
             val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
                 ?: return@withContext null
             val name = artistName.trim()
-            val item = SourceApi.cachedItem(target.id, artistId)
-                ?: JSONObject().put("id", artistId)
+            val cached = cachedArtistItem(target.id, artistId, name)
+            val resolved = cached ?: if (name.isNotBlank()) resolveArtistItem(target.id, name) else null
+            val id = artistId.ifBlank { SourceApi.textOf(resolved ?: JSONObject(), "id") }
+            if (id.isBlank()) return@withContext null
+            val item = artistPayload(resolved, id, name)
             val (songs, more) = artistWorks(target, item, 1)
             val total = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: songs.size
             setActivePlugin(target.id)
             ArtistInfo(
-                id = artistId,
-                name = SourceApi.textOf(item, "title", "name").ifBlank { name },
+                id = id,
+                name = SourceApi.textOf(item, "name", "title").ifBlank { name },
                 avatar = CoverUrls.fromSource(SourceApi.textOf(item, "avatar", "artwork")),
                 brief = SourceApi.textOf(item, "description"),
                 songCount = total,
@@ -862,8 +932,7 @@ object StreamApi {
             if (artistId.isBlank()) return@withContext emptyList<Song>() to false
             val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
                 ?: return@withContext emptyList<Song>() to false
-            val item = SourceApi.cachedItem(target.id, artistId)
-                ?: JSONObject().put("id", artistId)
+            val item = artistPayload(cachedArtistItem(target.id, artistId, ""), artistId, "")
             artistWorks(target, item, page.coerceAtLeast(1))
         }
 
@@ -876,14 +945,13 @@ object StreamApi {
             if (artistId.isBlank()) return@withContext emptyList<ArtistAlbum>() to false
             val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin())
                 ?: return@withContext emptyList<ArtistAlbum>() to false
-            val item = SourceApi.cachedItem(target.id, artistId)
-                ?: JSONObject().put("id", artistId)
+            val item = artistPayload(cachedArtistItem(target.id, artistId, ""), artistId, "")
             val root = SourceApi.call(target, "getArtistWorks", item, page.coerceAtLeast(1), "album")
                 ?: return@withContext emptyList<ArtistAlbum>() to false
             val list = root.optJSONArray("data") ?: return@withContext emptyList<ArtistAlbum>() to false
             val albums = (0 until list.length()).mapNotNull { i ->
                 val album = list.optJSONObject(i) ?: return@mapNotNull null
-                val id = SourceApi.textOf(album, "id")
+                val id = SourceApi.textOf(album, "id", "albumMID")
                 val name = SourceApi.textOf(album, "title")
                 if (id.isBlank() || name.isBlank()) return@mapNotNull null
                 val created = SourceApi.textOf(album, "createAt").toLongOrNull() ?: 0L
@@ -906,14 +974,32 @@ object StreamApi {
     private val artistAvatarCache = ConcurrentHashMap<String, String>()
 
     suspend fun artistAvatar(name: String, artistId: String = "", pluginId: String = ""): String {
-        val key = "$pluginId@$artistId@${name.trim().lowercase()}"
+        val target = (if (pluginId.isNotBlank()) SourceApi.enabled(pluginId) else plugin()) ?: return ""
+        val key = "${target.id}@$artistId@${name.trim().lowercase()}"
         artistAvatarCache[key]?.let { return it }
-        val url = artistInfo(artistId, name, pluginId)?.avatar.orEmpty()
+        val url = artistInfo(artistId, name, target.id)?.avatar.orEmpty()
         if (url.isNotBlank()) artistAvatarCache[key] = url
         return url
     }
 
     // ---------------------------------------------------------------- 专辑
+
+    private fun albumPayload(meta: JSONObject?, albumId: String): JSONObject {
+        val out = JSONObject()
+        if (meta != null) {
+            val keys = meta.names()
+            if (keys != null) {
+                for (i in 0 until keys.length()) {
+                    val key = keys.optString(i)
+                    if (key.isNotBlank()) out.put(key, meta.opt(key))
+                }
+            }
+        }
+        if (SourceApi.textOf(out, "id").isBlank()) out.put("id", albumId)
+        if (SourceApi.textOf(out, "albumId").isBlank()) out.put("albumId", albumId)
+        if (SourceApi.textOf(out, "albumMID").isBlank()) out.put("albumMID", albumId)
+        return out
+    }
 
     suspend fun albumInfo(albumId: String, pluginId: String = ""): AlbumInfo? =
         withContext(Dispatchers.IO) {
@@ -924,7 +1010,7 @@ object StreamApi {
 
             val songs = ArrayList<Song>()
             for (page in 1..8) {
-                val root = SourceApi.call(target, "getAlbumInfo", JSONObject().put("id", albumId), page)
+                val root = SourceApi.call(target, "getAlbumInfo", albumPayload(meta, albumId), page)
                     ?: break
                 val list = root.optJSONArray("musicList") ?: break
                 for (i in 0 until list.length()) {
@@ -1544,6 +1630,7 @@ object StreamApi {
 
     fun clearCaches() {
         SourceApi.clear()
+        artistItems.clear()
         artistAvatarCache.clear()
         commentPlugins.clear()
         commentSeen.clear()
