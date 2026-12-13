@@ -36,6 +36,7 @@ import kotlin.math.sin
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
+import moe.megurine.music.music.isSquareArtwork
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
@@ -251,6 +252,7 @@ private fun FadingCover(
                 contentScale = ContentScale.Fit,
                 frame = !keepAspect,
                 frameColor = if (keepAspect) null else Color.White,
+                squareNoFrame = !keepAspect,
             )
         }
     }
@@ -311,6 +313,7 @@ private fun FlipCover(
     }
 
     val face = flip.visibleValue
+    val squareArt = (face as? CoverFace.Bitmap)?.image?.isSquareArtwork() == true
     Box(
         modifier = modifier.graphicsLayer {
             val current = flip.frame
@@ -326,7 +329,7 @@ private fun FlipCover(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (keepAspect) Modifier else Modifier.background(Color.White))
+                .then(if (keepAspect || squareArt) Modifier else Modifier.background(Color.White))
                 .then(
                     when {
                         keepAspect -> Modifier

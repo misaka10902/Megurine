@@ -130,7 +130,6 @@ import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.TopBarSlotGlassButton
 import moe.megurine.music.ui.components.TopBarSlotSwap
 import moe.megurine.music.ui.components.TopBarIcon
-import moe.megurine.music.ui.search.PlaylistSearchOverlay
 import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.ConfirmDialog
@@ -710,6 +709,7 @@ internal fun DetailPage(
 fun PlaylistDetailScreen(
     playlistId: String,
     onBack: () -> Unit,
+    onOpenSearch: (List<Song>) -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song, Boolean) -> Unit,
@@ -826,10 +826,9 @@ fun PlaylistDetailScreen(
     }
 
     val endActionWidth = 44.dp
-    var playlistSearchOpen by remember { mutableStateOf(false) }
 
     val searchAction: @Composable () -> Unit = {
-        TopBarSlotGlassButton(onClick = { playlistSearchOpen = true }) {
+        TopBarSlotGlassButton(onClick = { onOpenSearch(songs) }) {
             TopBarIcon(
                 symbol = MiuixIcons.Symbol.Search,
                 contentDescription = "搜索歌单歌曲",
@@ -998,14 +997,6 @@ fun PlaylistDetailScreen(
         }
     }
 
-    PlaylistSearchOverlay(
-        expanded = playlistSearchOpen,
-        songs = songs,
-        backdrop = backdrop,
-        onDismiss = { playlistSearchOpen = false },
-        onPlaySongs = onPlay,
-        onMore = { song -> onMore(song, true) },
-    )
     }
 
     ConfirmDialog(
