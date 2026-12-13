@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
@@ -266,6 +267,7 @@ fun HyperPlayerLayer(
                         feather = settings.immersiveCover && immersiveCoverAllowed,
 
                         spin = spin,
+                        keepAspect = settings.coverShapeDefault,
                     )
                 }
             }
@@ -314,6 +316,7 @@ private fun FlyingArtwork(
     barCorner: Float,
     feather: Boolean,
     spin: Boolean,
+    keepAspect: Boolean,
 ) {
     val bar = sheet.barArtworkBounds
     if (bar.width <= 0f || bar.height <= 0f) return
@@ -378,12 +381,21 @@ private fun FlyingArtwork(
                     )
                 }
 
-                val crop = max(f.width / bitmap.width, f.height / bitmap.height)
+                // 飞行中的封面必须和静止态画法完全一致，否则落地那一帧会突变：
+                // 圆角/圆形模式 = 白底 + 等比内嵌；默认样式 = 等比内嵌、不加底；沉浸背景 = 铺满裁切。
+                val framed = !keepAspect && !feather
+                val fitted = framed || keepAspect
+                val crop = if (fitted) {
+                    min(f.width / bitmap.width, f.height / bitmap.height)
+                } else {
+                    max(f.width / bitmap.width, f.height / bitmap.height)
+                }
                 val drawWidth = bitmap.width * crop
                 val drawHeight = bitmap.height * crop
 
                 val angle = if (spin) CoverSpinClock.angle else 0f
-                clipPath(path) {
+
+                fun drawArtwork() {
                     rotate(degrees = angle, pivot = Offset(f.left + f.width / 2f, f.top + f.height / 2f)) {
                         drawImage(
                             image = bitmap,
@@ -398,6 +410,9 @@ private fun FlyingArtwork(
                         )
                     }
                 }
+
+                if (framed) drawPath(path = path, color = Color.White)
+                if (keepAspect && !framed) drawArtwork() else clipPath(path) { drawArtwork() }
 
                 if (feather) {
                     val p = sheet.progress.coerceIn(0f, 1f)
