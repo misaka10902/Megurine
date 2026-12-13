@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
@@ -381,10 +380,7 @@ private fun FlyingArtwork(
                     )
                 }
 
-                // 飞行中的封面必须和静止态画法完全一致，否则落地那一帧会突变：
-                // 圆角/圆形模式 = 白底 + 等比内嵌；默认样式 = 等比内嵌、不加底；沉浸背景 = 铺满裁切。
-                val framed = !keepAspect && !feather
-                val fitted = framed || keepAspect
+                val fitted = keepAspect
                 val crop = if (fitted) {
                     min(f.width / bitmap.width, f.height / bitmap.height)
                 } else {
@@ -411,33 +407,7 @@ private fun FlyingArtwork(
                     }
                 }
 
-                if (framed) {
-                    val insetX = (f.width - drawWidth) / 2f
-                    val insetY = (f.height - drawHeight) / 2f
-                    if (insetX > 0.5f || insetY > 0.5f) {
-                        clipPath(path) {
-                            if (insetY > 0.5f) {
-                                val band = insetY + 1f
-                                drawRect(Color.White, Offset(f.left, f.top), Size(f.width, band))
-                                drawRect(
-                                    Color.White,
-                                    Offset(f.left, f.top + f.height - band),
-                                    Size(f.width, band),
-                                )
-                            }
-                            if (insetX > 0.5f) {
-                                val band = insetX + 1f
-                                drawRect(Color.White, Offset(f.left, f.top), Size(band, f.height))
-                                drawRect(
-                                    Color.White,
-                                    Offset(f.left + f.width - band, f.top),
-                                    Size(band, f.height),
-                                )
-                            }
-                        }
-                    }
-                }
-                if (keepAspect && !framed) drawArtwork() else clipPath(path) { drawArtwork() }
+                if (keepAspect) drawArtwork() else clipPath(path) { drawArtwork() }
 
                 if (feather) {
                     val p = sheet.progress.coerceIn(0f, 1f)
