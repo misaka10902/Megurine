@@ -73,6 +73,7 @@ private enum class ArtistSearchStage { Idle, Loading, Results }
 @Composable
 fun ColumnScope.ArtistSearchScreen(
     artistName: String,
+    pluginId: String,
     query: String,
     active: Boolean,
     onPlaySongs: (List<Song>, Int) -> Unit,
@@ -108,12 +109,15 @@ fun ColumnScope.ArtistSearchScreen(
         pendingKeyword = kw
         loading = true
         try {
-            val query = if (artist.isBlank()) kw else "$artist $kw"
             val songJob = scope.async {
-                runCatching { StreamApi.searchSongs(query, 50) }.getOrDefault(emptyList())
+                runCatching {
+                    StreamApi.searchArtistSongs(pluginId, artist, kw, 50)
+                }.getOrDefault(emptyList())
             }
             val albumJob = scope.async {
-                runCatching { StreamApi.searchAlbums(query, 30) }.getOrDefault(emptyList())
+                runCatching {
+                    StreamApi.searchArtistAlbums(pluginId, artist, kw, 30)
+                }.getOrDefault(emptyList())
             }
             val matchedSongs = songJob.await()
             if (my != searchSeq.get()) return
