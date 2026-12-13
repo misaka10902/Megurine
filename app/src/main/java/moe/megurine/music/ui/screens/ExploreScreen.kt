@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -548,8 +545,7 @@ internal fun SearchResults(
 ) {
     val contentPadding = PaddingValues(
         top = topPadding,
-        bottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
-            .asPaddingValues().calculateBottomPadding() + PlayBarTopReserve + SectionGap + SearchSourceFabReserve,
+        bottom = secondaryBottomInset() + SearchSourceFabReserve,
     )
     val songState = listStates.getOrNull(0) ?: rememberLazyListState()
     val artistState = listStates.getOrNull(1) ?: rememberLazyListState()

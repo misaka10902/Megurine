@@ -70,6 +70,7 @@ fun RankingScreen(
     onOpenBoard: (StreamApi.TrendItem) -> Unit,
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
     active: Boolean = true,
     scrollBehavior: ScrollBehavior? = null,
     contentStartInset: Dp = 0.dp,
@@ -118,14 +119,18 @@ fun RankingScreen(
 
         when {
             loading && items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize().padding(top = topInset + 12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topInset, bottom = bottomInset + 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 RefreshIndicator(text = "正在获取榜单")
             }
 
             items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize().padding(top = topInset + 12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topInset, bottom = bottomInset + 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 EmptyHint(
