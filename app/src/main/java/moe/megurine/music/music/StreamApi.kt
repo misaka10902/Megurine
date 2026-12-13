@@ -692,8 +692,7 @@ object StreamApi {
                             id = id,
                             name = item.optString("name"),
                             cover = item.optString("cover"),
-                            trackCount = item.optInt("trackCount"),
-                        )
+                                )
                     }.ifEmpty { null }
                 }.getOrNull()
             }
@@ -710,7 +709,6 @@ object StreamApi {
                                 .put("id", it.id)
                                 .put("name", it.name)
                                 .put("cover", it.cover)
-                                .put("trackCount", it.trackCount)
                         )
                     }
                     val root = JSONObject()
@@ -740,7 +738,7 @@ object StreamApi {
                             id = id,
                             name = item.optString("name"),
                             cover = item.optString("cover"),
-                            digest = item.optString("digest"),
+                                    digest = item.optString("digest"),
                         )
                     }.ifEmpty { null }
                 }.getOrNull()

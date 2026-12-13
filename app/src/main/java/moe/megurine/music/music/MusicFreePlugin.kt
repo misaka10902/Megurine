@@ -344,7 +344,7 @@ object MusicFreePlatforms {
         return fallback
     }
 
-    private val PRIMARY_BRANDS = setOf(NETEASE, QQ, KUGOU, KUWO, MIGU)
+    private val PRIMARY_BRANDS = setOf(NETEASE, QQ, KUGOU, KUWO, MIGU, QISHUI)
 
     fun isPrimary(raw: String?): Boolean = normalize(raw) in PRIMARY_BRANDS
 

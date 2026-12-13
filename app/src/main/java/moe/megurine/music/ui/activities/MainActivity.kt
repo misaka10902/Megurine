@@ -629,6 +629,7 @@ fun HyperApp() {
     var moreDeleteLabel by remember { mutableStateOf("删除歌曲") }
     var moreDeleteIcon by remember { mutableStateOf<ImageVector>(MiuixIcons.Symbol.Delete.toImageVector()) }
     var moreFromFavorites by remember { mutableStateOf(false) }
+    var moreFromPlayer by remember { mutableStateOf(false) }
     var commentsSong by remember { mutableStateOf<Song?>(null) }
     var sourceSwitchSong by remember { mutableStateOf<Song?>(null) }
     var artistPickerSong by remember { mutableStateOf<Song?>(null) }
@@ -801,6 +802,7 @@ fun HyperApp() {
         delete: ((Song) -> Unit)?,
         label: String,
         fromFavorites: Boolean = false,
+        fromPlayer: Boolean = false,
         deleteIcon: ImageVector = MiuixIcons.Symbol.Delete.toImageVector(),
     ) {
         hideKeyboard()
@@ -821,6 +823,7 @@ fun HyperApp() {
         }
         moreDeleteIcon = deleteIcon
         moreFromFavorites = fromFavorites
+        moreFromPlayer = fromPlayer
         moreSong = song
     }
 
@@ -2415,6 +2418,13 @@ fun HyperApp() {
                 onDismiss = { moreSong = null },
                 backdrop = sheetBackdrop,
                 showFavoriteOption = !moreFromFavorites,
+                showSleepTimerEntry = moreFromPlayer,
+                onOpenSleepTimer = {
+                    scope.launch {
+                        kotlinx.coroutines.delay(120)
+                        showSleepTimer = true
+                    }
+                },
                 onPlayNext = {
                     PlaybackController.playNext(it)
                     Toast.makeText(context, "下一首将播放该歌曲", Toast.LENGTH_SHORT).show()
@@ -2856,7 +2866,7 @@ fun HyperApp() {
             onOpenSleepTimer = { showSleepTimer = true },
             onMore = {
                 val current = PlaybackController.currentSong()
-                if (current != null) openMore(current, null, "删除歌曲")
+                if (current != null) openMore(current, null, "删除歌曲", fromPlayer = true)
             },
         )
     }

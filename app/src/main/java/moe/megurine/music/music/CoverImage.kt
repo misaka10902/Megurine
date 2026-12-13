@@ -311,7 +311,7 @@ fun NetCover(
         url?.let { CoverLoader.cached(it, maxSize, pinned) }
     }
     var image by remember(url, maxSize, pinned) { mutableStateOf(cachedInitial) }
-    val fadeFromCache = cachedInitial != null
+    val fadeFromCache = cachedInitial != null || !placeholder
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
     LaunchedEffect(url, maxSize, pinned, active) {
         if (!active) return@LaunchedEffect
