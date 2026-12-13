@@ -107,6 +107,13 @@ internal data class SongKey(
 
 // ---------------------------------------------------------------------- 封面
 
+/** 上游有的给秒（网易）有的给毫秒（酷我），统一成毫秒再格式化。 */
+internal fun epochMillis(raw: String): Long {
+    val value = raw.toLongOrNull() ?: return 0L
+    if (value <= 0L) return 0L
+    return if (value < 100_000_000_000L) value * 1000L else value
+}
+
 internal object CoverUrls {
     fun isHttp(url: String): Boolean =
         url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
@@ -361,7 +368,7 @@ internal object SourceArtist {
                 val hit = if (id.isNotBlank()) {
                     hits.firstOrNull { it.id == id }
                 } else {
-                    hits.filter { SongText.sameTitle(it.name, name) }.singleOrNull()
+                    pickByName(hits, name)
                 }
                 if (hit != null) {
                     id = id.ifBlank { hit.id }
@@ -400,6 +407,18 @@ internal object SourceArtist {
             hotSongs = songs,
             hasMoreSongs = more,
         )
+    }
+
+    /**
+     * 名字反查官方 id：只认同名项，多条同名时取作品数最多的那条。
+     *
+     * 不能要求「同名且唯一」——网易对「王菲」会返回 3 个同名歌手，
+     * 唯一性校验会直接判失败，歌手页因此整页空白。也不做模糊匹配或跨平台。
+     */
+    private fun pickByName(hits: List<InfoApi.ArtistHit>, name: String): InfoApi.ArtistHit? {
+        val same = hits.filter { SongText.sameTitle(it.name, name) }
+        if (same.isEmpty()) return null
+        return same.maxByOrNull { it.songCount } ?: same.first()
     }
 
     private fun blankName(item: JSONObject?): String =
@@ -498,7 +517,7 @@ internal object SourceArtist {
             val mid = SourceApi.textOf(album, "albumMID", "albumMid", "albummid")
             val name = SourceApi.textOf(album, "title", "name")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
-            val created = SourceApi.textOf(album, "createAt").toLongOrNull() ?: 0L
+            val created = epochMillis(SourceApi.textOf(album, "createAt"))
             SourceAlbum.rememberItem(target.id, id, album)
             val artwork = SourceApi.textOf(album, "artwork", "coverImg")
             val cover = CoverUrls.fromSource(
@@ -602,7 +621,7 @@ internal object SourceAlbum {
         val distinct = songs.distinctBy { it.id }
         if (distinct.isEmpty() && meta == null) return@withContext null
 
-        val created = meta?.let { SourceApi.textOf(it, "createAt").toLongOrNull() } ?: 0L
+        val created = epochMillis(meta?.let { SourceApi.textOf(it, "createAt") }.orEmpty())
         val metaCover = meta?.let { CoverUrls.fromSource(SourceApi.textOf(it, "artwork", "coverImg")) }.orEmpty()
         val officialCover = if (metaCover.isBlank()) {
             runCatching { InfoApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")

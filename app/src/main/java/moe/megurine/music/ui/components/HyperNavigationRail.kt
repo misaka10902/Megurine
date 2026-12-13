@@ -15,7 +15,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreen
 import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.LargeScreenZone
+import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -36,7 +36,7 @@ internal fun HyperNavigationRail(
     val tabs = remember {
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector() to "首页",
-            MiuixIcons.Symbol.LargeScreenZone.toImageVector() to "发现",
+            MiuixIcons.Symbol.InsuranceFinance.toImageVector() to "榜单",
             MiuixIcons.Symbol.MultiSplitScreen.toImageVector() to "曲库",
             MiuixIcons.Symbol.ContactsCircle.toImageVector() to "我的",
             MiuixIcons.Symbol.AppSettings.toImageVector() to "设置",

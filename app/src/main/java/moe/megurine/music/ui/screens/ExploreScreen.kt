@@ -109,6 +109,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.CoverSize
 import androidx.compose.ui.text.font.FontWeight
+import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.StreamApi.SearchAlbum
@@ -146,7 +147,7 @@ internal val SectionGap = 12.dp
 
 internal val PlayBarTopReserve = 133.dp
 
-private const val BoardCardCount = 30
+private const val BoardCardCount = 50
 
 private object RecommendStore {
     val ids = MutableStateFlow<List<String>?>(null)
@@ -204,10 +205,18 @@ fun ExploreScreen(
 
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    // 推荐歌单只在「没有缓存」或用户手动下拉时联网；冷启动读缓存，不自动刷新。
-    LaunchedEffect(Unit) {
+
+    // 推荐歌单永远跟着「设置里排第一的启用音源」，换源/换顺序就重新取这批缓存。
+    val plugins by MusicFreePluginStore.plugins.collectAsState()
+    val primarySourceId = remember(plugins) {
+        plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
+    }
+    LaunchedEffect(primarySourceId) {
+        boardPool = emptyList()
+        recommendBoards = emptyList()
+        if (primarySourceId.isBlank()) return@LaunchedEffect
         val cached = runCatching { StreamApi.recommendBoards() }.getOrDefault(emptyList())
-        if (cached.isNotEmpty() && recommendBoards.isEmpty()) {
+        if (cached.isNotEmpty()) {
             boardPool = cached
             recommendBoards = cached.take(BoardCardCount)
         }
@@ -736,7 +745,7 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit, showTrackCount: Boolean = false) {
+internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit) {
     val scheme = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
@@ -766,10 +775,9 @@ internal fun AlbumResultRow(album: SearchAlbum, onClick: () -> Unit, showTrackCo
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = if (showTrackCount && album.size > 0) {
-                    "${album.size}首歌曲"
-                } else {
-                    album.artist.ifBlank { "未知艺人" }
+                text = buildString {
+                    append(album.artist.ifBlank { "未知艺人" })
+                    if (album.size > 0) append(" · ${album.size} 首歌曲")
                 },
                 color = scheme.onSurfaceVariantSummary,
                 fontSize = 13.sp,

@@ -310,7 +310,6 @@ fun ColumnScope.ArtistSearchScreen(
                                             items(albums, key = { it.id }) { album ->
                                                 AlbumResultRow(
                                                     album = album,
-                                                    showTrackCount = true,
                                                     onClick = {
                                                         onOpenAlbum(album.name, album.artist, album.id)
                                                     },

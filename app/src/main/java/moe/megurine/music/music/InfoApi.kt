@@ -4,7 +4,11 @@ import android.net.Uri
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -36,6 +40,8 @@ internal object InfoApi {
         val mid: String,
         val name: String,
         val avatar: String,
+        val songCount: Int = 0,
+        val albumCount: Int = 0,
     )
 
     data class ArtistProfile(
@@ -49,6 +55,8 @@ internal object InfoApi {
     )
 
     private val profiles = ConcurrentHashMap<String, ArtistProfile>()
+    private val qqCounts = ConcurrentHashMap<String, Int>()
+    private val qqAlbumCounts = ConcurrentHashMap<String, Map<String, Int>>()
     private val hits = ConcurrentHashMap<String, List<ArtistHit>>()
     private val covers = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -105,7 +113,14 @@ internal object InfoApi {
             val id = text(item, "id")
             val name = text(item, "name")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
-            ArtistHit(id = id, mid = "", name = name, avatar = text(item, "picUrl"))
+            ArtistHit(
+                id = id,
+                mid = "",
+                name = name,
+                avatar = text(item, "picUrl"),
+                songCount = item.optInt("musicSize", 0),
+                albumCount = item.optInt("albumSize", 0),
+            )
         }
     }
 
@@ -142,7 +157,14 @@ internal object InfoApi {
             val id = text(item, "singerid")
             val name = text(item, "singername")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
-            ArtistHit(id = id, mid = "", name = name, avatar = "")
+            ArtistHit(
+                id = id,
+                mid = "",
+                name = name,
+                avatar = "",
+                songCount = item.optInt("songcount", item.optInt("song_count", 0)),
+                albumCount = item.optInt("albumcount", item.optInt("album_count", 0)),
+            )
         }
     }
 
@@ -157,9 +179,124 @@ internal object InfoApi {
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
             val base = field(block, "BASEPICPATH")
             val path = field(block, "PICPATH")
-            ArtistHit(id = id, mid = "", name = name, avatar = base + path)
+            ArtistHit(
+                id = id,
+                mid = "",
+                name = name,
+                avatar = base + path,
+                songCount = field(block, "SONGNUM").toIntOrNull() ?: 0,
+                albumCount = field(block, "ALBUMNUM").toIntOrNull() ?: 0,
+            )
         }
     }
+
+    /**
+     * 搜索结果补作品数：网易/酷我上游已带，酷狗和 QQ 只能按 id 逐个查。
+     * 带并发上限与按 id 缓存；查不到就保持 0，界面据此隐藏这一行。
+     */
+    suspend fun enrichArtists(platform: String, list: List<ArtistHit>): List<ArtistHit> =
+        withContext(Dispatchers.IO) {
+            when (platform) {
+                MusicFreePlatforms.KUGOU -> fillKugou(list)
+                MusicFreePlatforms.QQ -> fillQq(list)
+                else -> list
+            }
+        }
+
+    private suspend fun fillKugou(list: List<ArtistHit>): List<ArtistHit> {
+        val pending = list.filter { it.songCount <= 0 || it.avatar.isBlank() }
+        if (pending.isEmpty()) return list
+        val filled = ConcurrentHashMap<String, ArtistProfile>()
+        coroutineScope {
+            val gate = Semaphore(4)
+            pending.forEach { hit ->
+                launch {
+                    gate.withPermit {
+                        val profile = kugouProfile(hit.id) ?: return@withPermit
+                        filled[hit.id] = profile
+                    }
+                }
+            }
+        }
+        if (filled.isEmpty()) return list
+        return list.map { hit ->
+            val profile = filled[hit.id]
+            if (profile == null) {
+                hit
+            } else {
+                hit.copy(
+                    songCount = if (hit.songCount > 0) hit.songCount else profile.songCount,
+                    albumCount = if (hit.albumCount > 0) hit.albumCount else profile.albumCount,
+                    avatar = hit.avatar.ifBlank { profile.avatar },
+                )
+            }
+        }
+    }
+
+    private suspend fun fillQq(list: List<ArtistHit>): List<ArtistHit> {
+        val counts = qqArtistCounts(list.map { it.mid })
+        if (counts.isEmpty()) return list
+        return list.map { hit ->
+            hit.copy(songCount = hit.songCount.takeIf { it > 0 } ?: counts[hit.mid] ?: 0)
+        }
+    }
+
+    /**
+     * QQ 的歌手搜索不带作品数：只能按 singerMID 查 GetSingerSongList 的 totalNum。
+     * 只在歌手 tab 拉一次，带并发上限与按 mid 缓存，不做「查不到就填 0 之外」的花样。
+     */
+    suspend fun qqArtistCounts(mids: List<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+        val wanted = mids.filter { it.isNotBlank() }.distinct()
+        if (wanted.isEmpty()) return@withContext emptyMap()
+        val out = ConcurrentHashMap<String, Int>()
+        for (mid in wanted) qqCounts[mid]?.let { out[mid] = it }
+        val missing = wanted.filterNot { out.containsKey(it) }
+        if (missing.isNotEmpty()) {
+            coroutineScope {
+                val gate = Semaphore(4)
+                missing.forEach { mid ->
+                    launch {
+                        gate.withPermit {
+                            val total = qqSingerSongCount(mid)
+                            if (total > 0) {
+                                if (qqCounts.size > MAX_CACHE) qqCounts.clear()
+                                qqCounts[mid] = total
+                                out[mid] = total
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out.toMap()
+    }
+
+    /** QQ 专辑搜索结果自带 song_count，按 albumMID 直接对回插件条目。 */
+    suspend fun qqAlbumCounts(keyword: String, limit: Int = 30): Map<String, Int> =
+        withContext(Dispatchers.IO) {
+            val word = keyword.trim()
+            if (word.isBlank()) return@withContext emptyMap()
+            qqAlbumCounts[word]?.let { return@withContext it }
+            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=" +
+                limit.coerceIn(1, 30) + "&w=" + Uri.encode(word) + "&t=8&format=json"
+            val root = json(url, mapOf("Referer" to "https://y.qq.com/")) ?: return@withContext emptyMap()
+            val arr = root.optJSONObject("data")
+                ?.optJSONObject("album")
+                ?.optJSONArray("list")
+                ?: return@withContext emptyMap()
+            val map = LinkedHashMap<String, Int>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val mid = text(item, "albumMID")
+                if (mid.isBlank()) continue
+                map[mid] = item.optInt("song_count", 0)
+            }
+            if (map.isNotEmpty()) {
+                if (qqAlbumCounts.size > MAX_CACHE) qqAlbumCounts.clear()
+                qqAlbumCounts[word] = map
+            }
+            map
+        }
 
     // ------------------------------------------------------------------ 歌手资料
 
@@ -405,6 +542,8 @@ internal object InfoApi {
     fun clear() {
         profiles.clear()
         hits.clear()
+        qqCounts.clear()
+        qqAlbumCounts.clear()
         covers.clear()
         locks.clear()
     }
