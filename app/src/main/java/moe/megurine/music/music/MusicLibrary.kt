@@ -25,6 +25,7 @@ object MusicLibrary {
     private const val KEY_BUFFER_WAIT = "buffer_wait_seconds"
     private const val KEY_COVER_RADIUS = "cover_corner_radius"
     private const val KEY_COVER_CIRCLE = "cover_circle"
+    private const val KEY_COVER_SHAPE_DEFAULT = "cover_shape_default"
     private const val KEY_COVER_ROTATE = "cover_rotate"
     private const val KEY_LYRIC_CENTERED = "lyric_centered"
     private const val KEY_LYRIC_SWITCH_TAP = "lyric_switch_tap"
@@ -194,6 +195,7 @@ object MusicLibrary {
             ?: MusicSettings.DEFAULT_BUFFER_WAIT_SECONDS,
         coverCornerRadius = prefs.getFloat(KEY_COVER_RADIUS, 12f),
         coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, false),
+        coverShapeDefault = prefs.getBoolean(KEY_COVER_SHAPE_DEFAULT, false),
         coverRotate = prefs.getBoolean(KEY_COVER_ROTATE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
         lyricSwitchOnTap = prefs.getBoolean(KEY_LYRIC_SWITCH_TAP, false),
@@ -368,8 +370,13 @@ object MusicLibrary {
     }
 
     fun setCoverCircular(circular: Boolean) {
-        _settings.value = _settings.value.copy(coverCircular = circular)
-        prefs.edit().putBoolean(KEY_COVER_CIRCLE, circular).apply()
+        _settings.value = _settings.value.copy(coverCircular = circular, coverShapeDefault = false)
+        prefs.edit().putBoolean(KEY_COVER_CIRCLE, circular).putBoolean(KEY_COVER_SHAPE_DEFAULT, false).apply()
+    }
+
+    fun setCoverShapeDefault() {
+        _settings.value = _settings.value.copy(coverCircular = false, coverShapeDefault = true)
+        prefs.edit().putBoolean(KEY_COVER_CIRCLE, false).putBoolean(KEY_COVER_SHAPE_DEFAULT, true).apply()
     }
 
     fun setCoverRotate(enabled: Boolean) {

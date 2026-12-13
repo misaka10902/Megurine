@@ -331,7 +331,7 @@ internal fun MiniPlayerBarContent(
             modifier = Modifier
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
-                .clip(RoundedCornerShape(coverShapeCorner))
+                .then(if (track.keepAspect) Modifier else Modifier.clip(RoundedCornerShape(coverShapeCorner)))
                 .onGloballyPositioned { coords ->
 
                     if (interactive && !sheet.isDragging &&
@@ -350,10 +350,11 @@ internal fun MiniPlayerBarContent(
                 direction = state.playback.trackChangeDirection,
                 circular = coverCircular,
                 corner = coverShapeCorner,
+                keepAspect = track.keepAspect,
                 contentDescription = track.title,
                 maxSize = CoverSize.SMALL.decode,
 
-                shape = RoundedCornerShape(coverShapeCorner),
+                shape = if (track.keepAspect) null else RoundedCornerShape(coverShapeCorner),
                 placeholderIconFraction = MiniPlayerPlaceholderIconFraction,
                 modifier = Modifier.fillMaxSize(),
             )

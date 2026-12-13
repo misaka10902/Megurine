@@ -455,7 +455,7 @@ internal fun PlayerCoverLayer(
                         )
                     }
                 )
-                .coverFrame(circular, pageCorner),
+                .then(if (track.keepAspect) Modifier else Modifier.coverFrame(circular, pageCorner)),
             contentAlignment = Alignment.Center,
         ) {
             CoverArt(
@@ -465,6 +465,7 @@ internal fun PlayerCoverLayer(
                 flipEnabled = flipEnabled,
                 flipDirection = flipDirection,
                 onTap = onTap,
+                onPickCover = state.onPickCover?.takeIf { state.canPickCover },
             )
         }
     }
@@ -536,6 +537,7 @@ private fun CoverArt(
     flipEnabled: Boolean,
     flipDirection: Int,
     onTap: (() -> Unit)?,
+    onPickCover: (() -> Unit)? = null,
 ) {
     val spin = circular && rememberSetting { it.coverRotate } && !rememberSetting { it.immersiveCover }
     Box(
@@ -545,6 +547,7 @@ private fun CoverArt(
                 url = track.coverUrl,
                 name = track.title,
                 onTap = onTap,
+                onLongPress = onPickCover,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -556,6 +559,7 @@ private fun CoverArt(
                 spin = spin,
                 direction = flipDirection,
                 circular = circular,
+                keepAspect = track.keepAspect,
 
                 corner = pageCorner,
                 contentDescription = track.title,

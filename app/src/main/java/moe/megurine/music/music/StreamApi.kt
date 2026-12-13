@@ -40,7 +40,7 @@ internal object SourceApi {
     fun textOf(item: JSONObject, vararg keys: String): String {
         for (key in keys) {
             when (val value = item.opt(key)) {
-                is String -> if (value.isNotBlank()) return value
+                is String -> if (value.isNotBlank()) return SongText.decode(value)
                 is Number -> return value.toString()
             }
         }
@@ -65,7 +65,12 @@ internal object SourceApi {
         val id = textOf(item, "id")
         if (id.isBlank()) return
         if (items.size > 3000) items.clear()
-        items[keyOf(plugin.id, id)] = item.toString()
+        val raw = item.toString()
+        items[keyOf(plugin.id, id)] = raw
+        val albumId = textOf(item, "albumId", "albumid", "albumID", "albumMID")
+        if (albumId.isNotBlank()) items[keyOf(plugin.id, "album:" + albumId)] = raw
+        val albumMid = textOf(item, "albumMid", "albummid", "albumMID")
+        if (albumMid.isNotBlank()) items[keyOf(plugin.id, "album:" + albumMid)] = raw
     }
 
     fun cachedItem(pluginId: String, songId: String): JSONObject? =
@@ -1244,6 +1249,28 @@ object StreamApi {
             artists = song.artists,
             durationMs = song.durationMs,
         )
+    }
+
+    data class CoverCandidate(
+        val song: Song,
+        val plugin: MusicFreePlugin,
+    )
+
+    suspend fun findCoverCandidates(song: Song): List<CoverCandidate> = withContext(Dispatchers.IO) {
+        if (song.name.isBlank()) return@withContext emptyList()
+        MusicFreePluginStore.load()
+        MusicFreeRuntime.prepare()
+        val out = ArrayList<CoverCandidate>()
+        for (plugin in MusicFreePluginStore.enabledPlugins()) {
+            val hits = SourceApi.songs(plugin, song.name, 1) + SourceApi.songs(plugin, "${song.name} ${song.artistText}", 1)
+            val matched = hits.firstOrNull { hit ->
+                SongText.sameTitle(hit.name, song.name) &&
+                    SongText.shareArtist(hit.artists, song.artists) &&
+                    hit.cover.isNotBlank()
+            } ?: continue
+            out += CoverCandidate(matched, plugin)
+        }
+        out.distinctBy { it.song.cover }
     }
 
     suspend fun matchInEnabledSources(

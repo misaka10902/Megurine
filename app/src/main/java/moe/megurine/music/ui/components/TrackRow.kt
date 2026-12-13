@@ -41,6 +41,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import moe.megurine.music.music.CoverOverrideStore
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.MusicFreePlatforms
@@ -119,7 +120,8 @@ fun TrackRow(
     val playingSongId by remember { derivedStateOf { playbackState.value.song?.id } }
     val isCurrentSong = highlightCurrentSong && playingSongId != null && playingSongId == song.id
 
-    val coverUrl = remember(song) {
+    val coverStamp = CoverOverrideStore.revision.intValue
+    val coverUrl = remember(song, coverStamp) {
         StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
     }
 

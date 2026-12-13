@@ -1117,6 +1117,18 @@ object PlaybackController {
         p.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
     }
 
+    fun refreshArtwork(song: Song) {
+        val p = player ?: return
+        val count = minOf(queue.size, p.mediaItemCount)
+        for (index in 0 until count) {
+            if (queue[index].id != song.id) continue
+            val item = p.getMediaItemAt(index)
+            val artwork = ArtworkProvider.artworkUri(queue[index], CoverSize.LARGE.request) ?: continue
+            val metadata = item.mediaMetadata.buildUpon().setArtworkUri(artwork).build()
+            p.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+        }
+    }
+
     fun currentSong(): Song? = _state.value.song
 
     private fun Song.toMediaItem(br: Int): MediaItem {

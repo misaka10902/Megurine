@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import moe.megurine.music.music.CoverResolver
+import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlaybackUiState
@@ -26,6 +27,7 @@ data class PlayerTrack(
     val coverUrlSmall: String? = coverUrl,
     val lyricId: String = "",
     val hasSong: Boolean,
+    val keepAspect: Boolean = false,
 )
 
 class HyperPlayerState(
@@ -44,6 +46,14 @@ class HyperPlayerState(
 
     var playback: PlaybackUiState by mutableStateOf(PlaybackUiState())
 
+    var onPickCover: (() -> Unit)? = null
+
+    val canPickCover: Boolean
+        get() {
+            val song = playback.song ?: return false
+            return (song.isMusicFree || song.isAutoSource) && track.coverUrl == null
+        }
+
     val track: PlayerTrack
         get() {
             val song = playback.song
@@ -60,6 +70,7 @@ class HyperPlayerState(
                 },
                 lyricId = song?.lyricId.orEmpty(),
                 hasSong = song != null,
+                keepAspect = MusicLibrary.settings.value.coverShapeDefault,
             )
         }
 

@@ -305,6 +305,7 @@ fun NetCover(
 
     active: Boolean = true,
     placeholder: Boolean = true,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -358,7 +359,7 @@ fun NetCover(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = coverAlpha.value },
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
             )
         }
     }

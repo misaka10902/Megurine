@@ -649,12 +649,12 @@ private fun PlayInterfaceThemeRows(
     }
     OverlayDropdownMenu(
         title = "封面形状",
-        entry = remember(settings.coverCircular) {
+        entry = remember(settings.coverCircular, settings.coverShapeDefault) {
             DropdownEntry(
                 items = listOf(
                     DropdownItem(
                         text = "圆角矩形",
-                        selected = !settings.coverCircular,
+                        selected = !settings.coverCircular && !settings.coverShapeDefault,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setCoverCircular(false)
@@ -666,6 +666,14 @@ private fun PlayInterfaceThemeRows(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setCoverCircular(true)
+                        },
+                    ),
+                    DropdownItem(
+                        text = "默认样式",
+                        selected = settings.coverShapeDefault,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setCoverShapeDefault()
                         },
                     ),
                 ),
