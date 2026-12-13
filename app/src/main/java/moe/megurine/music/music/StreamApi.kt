@@ -1093,14 +1093,37 @@ object StreamApi {
         br: Int,
         source: String,
         force: Boolean = false,
+        title: String = "",
+        artist: String = "",
+        preferredPlugin: String = "",
     ): String? = withContext(Dispatchers.IO) {
         if (id.isBlank()) return@withContext null
         if (!force) cachedStreamUrl(id, br, source)?.let { return@withContext it }
-        val pluginId = sourceOverrides[id]?.pluginId
-            ?: MusicFreeRuntime.parseSource(source)?.second
+        val override = sourceOverrides[id]
+        val originalPlugin = MusicFreeRuntime.parseSource(source)?.second
+        val preferred = preferredPlugin.takeIf {
+            it.isNotBlank() && it != originalPlugin && override == null && SourceApi.enabled(it) != null
+        }
+        if (preferred != null && title.isNotBlank()) {
+            MusicFreePluginStore.load()
+            MusicFreeRuntime.prepare()
+            val hit = pick(preferred, title, artist, br)
+            if (hit != null) {
+                val (media, matched) = hit
+                sourceOverrides[id] = SourceOverride(preferred, matched)
+                streamPlugins[id] = preferred
+                streamItemIds[id] = matched.id
+                actualPlatforms[id] = matched.platformKey.ifBlank { preferred }
+                rememberResolved(id, br, source, media)
+                setActivePlugin(preferred)
+                return@withContext media.url
+            }
+        }
+        val pluginId = override?.pluginId
+            ?: originalPlugin
             ?: return@withContext null
         val target = SourceApi.enabled(pluginId) ?: return@withContext null
-        val itemId = sourceOverrides[id]?.matched?.id ?: id
+        val itemId = override?.matched?.id ?: id
         val item = SourceApi.itemFor(itemId, target)
         val media = SourceApi.media(target, item, br) ?: return@withContext null
         rememberResolved(id, br, source, media)
@@ -1110,7 +1133,8 @@ object StreamApi {
     suspend fun resolveStream(song: Song, br: Int, force: Boolean = false): StreamInfo? {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return null
         if (song.isMusicFree) {
-            resolveStreamUrl(song.id, br, song.source, force)?.let { return StreamInfo(it) }
+            resolveStreamUrl(song.id, br, song.source, force, song.name, song.artistText)
+                ?.let { return StreamInfo(it) }
             return null
         }
         val url = resolveAutoStreamUrl(song.id, br, song.name, song.artistText, song.album, force)
@@ -1296,6 +1320,7 @@ object StreamApi {
         title: String = "",
         artist: String = "",
         album: String = "",
+        preferredPlugin: String = "",
     ): String {
         val builder = Uri.Builder()
             .scheme("https")
@@ -1305,11 +1330,11 @@ object StreamApi {
             .appendQueryParameter("source", source)
             .appendQueryParameter("id", id)
             .appendQueryParameter("br", br.toString())
-        if (source == AUTO_SOURCE) {
-            builder.appendQueryParameter("title", title)
-            builder.appendQueryParameter("artist", artist)
-            builder.appendQueryParameter("album", album)
-            preferredPlugins[id]?.let { builder.appendQueryParameter("sp", it) }
+        if (title.isNotBlank()) builder.appendQueryParameter("title", title)
+        if (artist.isNotBlank()) builder.appendQueryParameter("artist", artist)
+        if (album.isNotBlank()) builder.appendQueryParameter("album", album)
+        if (source != AUTO_SOURCE && preferredPlugin.isNotBlank()) {
+            builder.appendQueryParameter("sp", preferredPlugin)
         }
         return builder.build().toString()
     }

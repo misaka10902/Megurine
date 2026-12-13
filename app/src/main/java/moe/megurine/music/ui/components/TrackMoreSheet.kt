@@ -1027,6 +1027,7 @@ fun SourceSwitchSheet(
                                             PlaybackController.applySourceSwitch(
                                                 current.id,
                                                 StreamApi.adoptSourceMetadata(current, matched),
+                                                plugin.id,
                                             )
                                         } else {
                                             Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()

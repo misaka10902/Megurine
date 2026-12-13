@@ -1,6 +1,7 @@
 ﻿package moe.megurine.music.music
 
 import android.annotation.SuppressLint
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -99,16 +100,31 @@ object MusicFreeRuntime {
             }
         }
 
+        private data class HttpResult(
+            val status: Int,
+            val body: String?,
+            val headers: String,
+            val binary: Boolean,
+        )
+
         @JavascriptInterface
-        fun httpRequest(callId: String, url: String, method: String, headersJson: String, body: String?) {
+        fun httpRequest(
+            callId: String,
+            url: String,
+            method: String,
+            headersJson: String,
+            body: String?,
+            binary: Boolean,
+        ) {
             val _ = httpScope.launch {
-                val (status, text, respHeaders) = doHttp(url, method, headersJson, body)
+                val result = doHttp(url, method, headersJson, body, binary)
                 val js = buildString {
                     append("window.__mfHttpResolve(")
                     append(jsString(callId)).append(',')
-                    append(status).append(',')
-                    append(if (text == null) "null" else jsString(text)).append(',')
-                    append(jsString(respHeaders))
+                    append(result.status).append(',')
+                    append(if (result.body == null) "null" else jsString(result.body)).append(',')
+                    append(jsString(result.headers)).append(',')
+                    append(if (result.binary) "true" else "false")
                     append(')')
                 }
                 withContext(Dispatchers.Main) { webView?.evaluateJavascript(js, null) }
@@ -120,8 +136,9 @@ object MusicFreeRuntime {
             method: String,
             headersJson: String,
             body: String?,
-        ): Triple<Int, String?, String> {
-            if (url.isBlank()) return Triple(-1, null, "{}")
+            binary: Boolean,
+        ): HttpResult {
+            if (url.isBlank()) return HttpResult(-1, null, "{}", false)
             return runCatching {
                 val headers = runCatching { JSONObject(headersJson) }.getOrNull()
                 val builder = Request.Builder().url(url)
@@ -153,9 +170,19 @@ object MusicFreeRuntime {
                     response.headers().names().forEach { name ->
                         response.header(name)?.let { headers.put(name.lowercase(), it) }
                     }
-                    Triple(response.code(), response.body()?.string(), headers.toString())
+                    val responseType = response.header("Content-Type").orEmpty().lowercase()
+                    val wantBinary = binary ||
+                        responseType.startsWith("audio/") ||
+                        responseType.contains("octet-stream") ||
+                        responseType.contains("mpeg")
+                    val bodyText = if (wantBinary) {
+                        response.body()?.bytes()?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+                    } else {
+                        response.body()?.string()
+                    }
+                    HttpResult(response.code(), bodyText, headers.toString(), wantBinary)
                 }
-            }.getOrDefault(Triple(-1, null, "{}"))
+            }.getOrDefault(HttpResult(-1, null, "{}", false))
         }
 
         private fun defaultMediaType(body: String?): MediaType? {

@@ -4,7 +4,7 @@
   /* ---------------- 宿主 HTTP 桥 ---------------- */
   var pending = W.__mfHttpPending || (W.__mfHttpPending = {});
   var seq = 0;
-  W.__mfHttpResolve = function (id, status, text, headersJson) {
+  W.__mfHttpResolve = function (id, status, text, headersJson, isBase64) {
     var p = pending[id];
     if (!p) return;
     delete pending[id];
@@ -13,16 +13,22 @@
       var raw = JSON.parse(headersJson || '{}') || {};
       for (var hk in raw) headers[String(hk).toLowerCase()] = raw[hk];
     } catch (e) { }
+    if (status < 200 || status >= 300) { p.reject(new Error('http ' + status)); return; }
+    if (isBase64 && text != null) {
+      var bin = atob(text), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      p.resolve({ data: bytes, status: status, headers: headers, text: '' });
+      return;
+    }
     if (text == null) {
-      if (status >= 200 && status < 300) p.resolve({ data: '', status: status, headers: headers, text: '' });
-      else p.reject(new Error('http ' + status));
+      p.resolve({ data: '', status: status, headers: headers, text: '' });
       return;
     }
     var data = text;
     try { data = JSON.parse(text); } catch (e) { }
     p.resolve({ data: data, status: status, headers: headers, text: text });
   };
-  function http(url, method, headers, body, params) {
+  function http(url, method, headers, body, params, binary) {
     var u = String(url || '');
     var q = [];
     for (var k in (params || {})) {
@@ -32,7 +38,7 @@
     return new Promise(function (resolve, reject) {
       var id = 'h' + (++seq);
       pending[id] = { resolve: resolve, reject: reject };
-      MusicFreeHost.httpRequest(id, u, method, JSON.stringify(headers || {}), body == null ? null : body);
+      MusicFreeHost.httpRequest(id, u, method, JSON.stringify(headers || {}), body == null ? null : body, !!binary);
     });
   }
 
@@ -42,7 +48,8 @@
     var m = (c.method || 'get').toUpperCase();
     var b = null;
     if (m !== 'GET' && m !== 'HEAD') b = typeof c.data === 'string' ? c.data : JSON.stringify(c.data == null ? {} : c.data);
-    return http(c.url, m, c.headers || {}, b, c.params);
+    var rt = c.responseType;
+    return http(c.url, m, c.headers || {}, b, c.params, rt === 'arraybuffer' || rt === 'stream' || rt === 'blob');
   };
   ['get', 'head', 'delete', 'options'].forEach(function (m) {
     axios[m] = function (u, c) { return axios.request(Object.assign({}, c || {}, { url: u, method: m.toUpperCase() })); };

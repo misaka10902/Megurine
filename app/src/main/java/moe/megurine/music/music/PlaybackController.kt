@@ -62,6 +62,9 @@ object PlaybackController {
     private var ticker: Job? = null
 
     private var queue: List<Song> = emptyList()
+    private var queuePreferredPlugin = ""
+    private var previewSongId = ""
+    private var previewAttempts = 0
 
     @Volatile private var radioActive = false
     @Volatile private var uiPausePending = false
@@ -107,6 +110,7 @@ object PlaybackController {
             if (playbackState == Player.STATE_READY) {
                 resetBufferWatch()
                 errorRetryCount = 0
+                player?.let { detectShortPreview(it) }
                 prefetchNext()
             }
             if (playbackState == Player.STATE_ENDED) {
@@ -405,6 +409,27 @@ object PlaybackController {
         }
     }
 
+    private fun detectShortPreview(p: Player) {
+        if (!MusicLibrary.settings.value.skipShortPreview) return
+        val song = _state.value.song ?: return
+        if (!song.isOnline || song.id.isBlank()) return
+        if (previewSongId != song.id) {
+            previewSongId = song.id
+            previewAttempts = 0
+        }
+        val duration = p.duration
+        if (duration <= 0L || duration !in 20_000L..35_000L) return
+        if (song.durationMs in 1L..60_000L) return
+        if (previewAttempts >= MusicFreePluginStore.enabledPlugins().size) return
+        previewAttempts++
+        scope.launch {
+            val matched = StreamApi.fallbackPlaybackSource(song, currentBr)
+            if (matched != null) {
+                applySourceSwitch(song.id, StreamApi.adoptSourceMetadata(song, matched))
+            }
+        }
+    }
+
     private suspend fun recoverPlaybackFailure(p: Player, song: Song) {
         val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
         if (MusicLibrary.settings.value.fallbackSourceOnFailure) {
@@ -533,6 +558,7 @@ object PlaybackController {
             return
         }
         leaveRadio()
+        queuePreferredPlugin = ""
         val index = startIndex.coerceIn(0, songs.lastIndex)
         _state.update {
             it.copy(
@@ -889,7 +915,8 @@ object PlaybackController {
         sync()
     }
 
-    fun applySourceSwitch(songId: String, updated: Song) {
+    fun applySourceSwitch(songId: String, updated: Song, queueSourcePlugin: String = "") {
+        if (queueSourcePlugin.isNotBlank()) queuePreferredPlugin = queueSourcePlugin
         if (radioActive) return
         val index = queue.indexOfFirst { it.id == songId }
         if (index < 0) return
@@ -899,6 +926,14 @@ object PlaybackController {
         if (changed) {
             queue = queue.toMutableList().also { it[index] = updated }
             _state.update { it.copy(queue = queue) }
+        }
+        if (queueSourcePlugin.isNotBlank()) {
+            val p = player
+            if (p != null) {
+                for (i in index + 1 until p.mediaItemCount) {
+                    queue.getOrNull(i)?.let { p.replaceMediaItem(i, it.toMediaItem(currentBr)) }
+                }
+            }
         }
         if (player?.currentMediaItemIndex != index) return
         reloadCurrent()
@@ -1100,6 +1135,7 @@ object PlaybackController {
                 title = song.name,
                 artist = song.artistText,
                 album = song.album,
+                preferredPlugin = if (song.isMusicFree) queuePreferredPlugin else "",
             )
         }
         val artwork: Uri? = when {

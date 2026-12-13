@@ -368,6 +368,14 @@ fun SourceSettingsScreen(
                             MusicLibrary.setFallbackSourceOnFailure(it)
                         },
                     )
+                    SwitchPreference(
+                        title = "自动跳过30秒音频",
+                        checked = settings.skipShortPreview,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setSkipShortPreview(it)
+                        },
+                    )
                 }
             }
         }
