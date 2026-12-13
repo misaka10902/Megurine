@@ -1014,6 +1014,7 @@ object StreamApi {
         artist: String,
         br: Int,
         durationMs: Long = 0L,
+        probe: Boolean = false,
     ): Pair<MediaSource, Song>? {
         if (misses.contains("$pluginId@$title@$artist")) return null
         val target = SourceApi.enabled(pluginId) ?: return null
@@ -1030,6 +1031,10 @@ object StreamApi {
         val item = SourceApi.itemFor(song.id, target, song.name, song.artistText)
         val media = SourceApi.media(target, item, br)
         if (media == null) {
+            rememberMiss(pluginId, title, artist)
+            return null
+        }
+        if (probe && !withContext(Dispatchers.IO) { HttpClient.probeMedia(media.url, media.headers) }) {
             rememberMiss(pluginId, title, artist)
             return null
         }
@@ -1060,6 +1065,7 @@ object StreamApi {
         if (order.isEmpty()) return@withContext null
 
         val key = autoKey(id, br)
+        val probe = MusicLibrary.settings.value.fallbackSourceOnFailure
         var index = autoStates[key]?.index ?: 0
         if (index !in order.indices) index = 0
 
@@ -1069,7 +1075,7 @@ object StreamApi {
             val pluginId = order[cursor]
             cursor++
             tried++
-            val hit = pick(pluginId, title, artist, br) ?: continue
+            val hit = pick(pluginId, title, artist, br, probe = probe) ?: continue
             val (media, song) = hit
             autoStates[key] = AutoState(order, cursor - 1)
             streamPlugins[id] = pluginId
@@ -1158,7 +1164,7 @@ object StreamApi {
         val from = order.indexOf(current)
         val chain = if (from < 0) order else order.drop(from + 1) + order.take(from)
         for (pluginId in chain) {
-            val hit = pick(pluginId, song.name, song.artistText, br, song.durationMs) ?: continue
+            val hit = pick(pluginId, song.name, song.artistText, br, song.durationMs, probe = true) ?: continue
             val (media, matched) = hit
             sourceOverrides[song.id] = SourceOverride(pluginId, matched)
             streamPlugins[song.id] = pluginId
