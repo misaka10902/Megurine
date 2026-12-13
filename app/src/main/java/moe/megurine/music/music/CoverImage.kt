@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -311,14 +312,16 @@ fun NetCover(
         url?.let { CoverLoader.cached(it, maxSize, pinned) }
     }
     var image by remember(url, maxSize, pinned) { mutableStateOf(cachedInitial) }
-    val fadeFromCache = cachedInitial != null || !placeholder
+    val fadeFromCache = cachedInitial != null
     val coverAlpha = remember(url, maxSize, pinned) { Animatable(if (fadeFromCache) 1f else 0f) }
-    LaunchedEffect(url, maxSize, pinned, active) {
-        if (!active) return@LaunchedEffect
+    val activeState = rememberUpdatedState(active)
+    LaunchedEffect(url, maxSize, pinned) {
+        if (!activeState.value) return@LaunchedEffect
         if (image != null || url == null) return@LaunchedEffect
 
         // 列表快滑时先让位：条目一离开组合这段就取消，不会再去排队解码。
         if (!pinned) kotlinx.coroutines.delay(LIST_SETTLE_MS)
+        if (!activeState.value) return@LaunchedEffect
 
         repeat(if (pinned) 1 else 2) { attempt ->
             if (attempt > 0) kotlinx.coroutines.delay(400L)
