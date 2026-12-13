@@ -281,15 +281,23 @@ fun HyperPlayerPageContent(
     val lyricSong = state.playback.song
 
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
-    val lyricOptimize = settings.lyricOptimize
     val lyricWordByWord = settings.lyricWordByWord
 
-    val lyricKey = lyricSong?.let { "${it.id}@${it.lyricId}@$lyricOptimize@$lyricWordByWord" }.orEmpty()
+    // 歌词身份跟着音源走：换源后同一个 song.id 也要重新取一份歌词。
+    val lyricKey = lyricSong
+        ?.let { "${it.id}@${StreamApi.lyricTag(it)}@$lyricWordByWord" }
+        .orEmpty()
     val cachedLyrics = remember(lyricKey, radioActive, dropEmptyLyricLines) {
         val song = lyricSong
         if (!radioActive && song != null) {
             StreamApi.cachedLyric(song)?.let {
-                buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
+                buildLyrics(
+                    it.lyric,
+                    it.translation,
+                    it.roman,
+                    dropEmptyLines = dropEmptyLyricLines,
+                    wordByWord = lyricWordByWord,
+                )
             }
         } else null
     }
@@ -316,7 +324,11 @@ fun HyperPlayerPageContent(
         }
         StreamApi.cachedLyric(song)?.let {
             loadedLyrics.value = buildLyrics(
-                it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines,
+                it.lyric,
+                it.translation,
+                it.roman,
+                dropEmptyLines = dropEmptyLyricLines,
+                wordByWord = lyricWordByWord,
             )
             loadedSongKey.value = lyricKey
             lyricFetching.value = false
@@ -334,12 +346,18 @@ fun HyperPlayerPageContent(
         }
 
         val liveKey = state.playback.song
-            ?.let { "${it.id}@${it.lyricId}@$lyricOptimize@$lyricWordByWord" }
+            ?.let { "${it.id}@${StreamApi.lyricTag(it)}@$lyricWordByWord" }
             .orEmpty()
         if (liveKey == lyricKey) {
             if ((song.isLocal || song.isCloud) && data != null) StreamApi.cacheLyric(song, data)
             loadedLyrics.value = data?.let {
-                buildLyrics(it.lyric, it.translation, it.roman, dropEmptyLines = dropEmptyLyricLines)
+                buildLyrics(
+                    it.lyric,
+                    it.translation,
+                    it.roman,
+                    dropEmptyLines = dropEmptyLyricLines,
+                    wordByWord = lyricWordByWord,
+                )
             } ?: emptyList()
             loadedSongKey.value = lyricKey
             lyricFetching.value = false

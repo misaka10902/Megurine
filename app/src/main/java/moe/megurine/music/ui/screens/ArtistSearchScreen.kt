@@ -47,7 +47,6 @@ import kotlinx.coroutines.launch
 import moe.megurine.music.music.LocalIsWideScreen
 import moe.megurine.music.music.LocalRailContentInset
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.SongMatch
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.WallpaperManager
@@ -70,18 +69,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class ArtistSearchStage { Idle, Loading, Results }
-
-private fun matchesArtist(candidate: String, artist: String): Boolean {
-    val target = SongMatch.normalize(artist)
-    if (target.isEmpty()) return false
-    return SongMatch.splitArtists(candidate).any { part ->
-        val name = SongMatch.normalize(part)
-        name.isNotEmpty() && (name == target || name.contains(target) || target.contains(name))
-    }
-}
-
-private fun Song.byArtist(artist: String): Boolean =
-    artists.any { matchesArtist(it, artist) }
 
 @Composable
 fun ColumnScope.ArtistSearchScreen(
@@ -121,53 +108,18 @@ fun ColumnScope.ArtistSearchScreen(
         pendingKeyword = kw
         loading = true
         try {
+            val query = if (artist.isBlank()) kw else "$artist $kw"
             val songJob = scope.async {
-                val first = runCatching { StreamApi.searchNeteaseSongs(kw, 50) }
-                    .getOrDefault(emptyList())
-                val hit = first.filter { it.byArtist(artist) }
-                if (hit.isNotEmpty() || artist.isBlank()) {
-                    hit
-                } else {
-                    runCatching { StreamApi.searchNeteaseSongs("$artist $kw", 50) }
-                        .getOrDefault(emptyList())
-                        .filter { it.byArtist(artist) }
-                }
+                runCatching { StreamApi.searchSongs(query, 50) }.getOrDefault(emptyList())
             }
             val albumJob = scope.async {
-                val first = runCatching { StreamApi.searchAlbums(kw, 30) }
-                    .getOrDefault(emptyList())
-                val hit = first.filter { matchesArtist(it.artist, artist) }
-                if (hit.isNotEmpty() || artist.isBlank()) {
-                    hit
-                } else {
-                    runCatching { StreamApi.searchAlbums("$artist $kw", 30) }
-                        .getOrDefault(emptyList())
-                        .filter { matchesArtist(it.artist, artist) }
-                }
+                runCatching { StreamApi.searchAlbums(query, 30) }.getOrDefault(emptyList())
             }
             val matchedSongs = songJob.await()
             if (my != searchSeq.get()) return
             val matchedAlbums = albumJob.await()
             if (my != searchSeq.get()) return
-            val missingCovers = matchedSongs.filter { it.cover.isBlank() && it.picId.isBlank() }
-            val covers = if (missingCovers.isEmpty()) {
-                emptyMap()
-            } else {
-                runCatching {
-                    StreamApi.songCovers(missingCovers.map { it.id })
-                }.getOrDefault(emptyMap())
-            }
-            val resolvedSongs = if (covers.isEmpty()) {
-                matchedSongs
-            } else {
-                matchedSongs.map { song ->
-                    covers[song.id]?.let { url ->
-                        song.copy(cover = url, picId = url)
-                    } ?: song
-                }
-            }
-            if (my != searchSeq.get()) return
-            songs = resolvedSongs
+            songs = matchedSongs
             albums = matchedAlbums
             searchedKeyword = kw
         } finally {

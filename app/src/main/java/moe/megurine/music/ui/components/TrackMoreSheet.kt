@@ -582,13 +582,13 @@ private fun TrackSummaryHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (target.isMusicFree && showSourceTags) {
-                        SourceBadge(
-                            text = target.platformLabel,
-                            container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
-                        )
-                    } else if (target.isAutoSource && showSourceTags) {
-                        SourceBadge(text = "在线", container = SourceColorOnline)
+                    if (showSourceTags && (target.isMusicFree || target.isAutoSource)) {
+                        target.platformLabel.takeIf { it.isNotBlank() }?.let { label ->
+                            SourceBadge(
+                                text = label,
+                                container = Color(MusicFreePlatforms.brandColorArgb(target.platformKey)),
+                            )
+                        }
                     } else if (target.isCloud) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (target.isLocal) {

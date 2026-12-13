@@ -61,7 +61,6 @@ internal val TrackCoverSize = 48.dp
 private val TrackTrailingSlot = 40.dp
 
 internal val SourceColorNetease = Color(0xFFE53935)
-internal val SourceColorOnline = Color(0xFFED722E)
 internal val SourceColorCloud = Color(0xFF2196F3)
 internal val SourceColorLocal = Color(0xFF21BA6A)
 
@@ -185,13 +184,13 @@ fun TrackRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (song.isMusicFree && showSourceTags && showSourceTag) {
-                        SourceBadge(
-                            text = song.platformLabel,
-                            container = Color(MusicFreePlatforms.brandColorArgb(song.platformKey)),
-                        )
-                    } else if (song.isAutoSource && showSourceTags && showSourceTag) {
-                        SourceBadge(text = "在线", container = SourceColorOnline)
+                    if (showSourceTags && showSourceTag && (song.isMusicFree || song.isAutoSource)) {
+                        song.platformLabel.takeIf { it.isNotBlank() }?.let { label ->
+                            SourceBadge(
+                                text = label,
+                                container = Color(MusicFreePlatforms.brandColorArgb(song.platformKey)),
+                            )
+                        }
                     } else if (song.isCloud && showCloudBadge) {
                         SourceBadge(text = "云端", container = SourceColorCloud)
                     } else if (showLocalBadge && song.isLocal) {
