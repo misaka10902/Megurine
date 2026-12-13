@@ -303,7 +303,6 @@ private sealed interface MusicRoute : NavKey {
         val name: String,
         val artist: String,
         val albumId: String = "",
-        val songId: String = "",
         val pluginId: String = "",
         override val navId: Long = 0L,
     ) : MusicRoute
@@ -1004,7 +1003,6 @@ fun HyperApp() {
         name: String,
         artist: String,
         fallbackId: String = "",
-        songId: String = "",
         pluginId: String = "",
     ) {
         if (name.isBlank()) return
@@ -1016,7 +1014,6 @@ fun HyperApp() {
                 name = name,
                 artist = artist,
                 albumId = fallbackId,
-                songId = songId,
                 pluginId = pluginId,
             ),
         )
@@ -2414,28 +2411,29 @@ fun HyperApp() {
                     MusicLibrary.toggleFavorite(song)
                 },
                 onOpenAlbum = { song ->
+                    val entry = StreamApi.entrySong(song)
                     openMatchedAlbum(
-                        name = song.albumText,
-                        artist = song.artists.firstOrNull().orEmpty(),
-
-                        fallbackId = song.albumId,
-                        songId = song.id,
-                        pluginId = StreamApi.streamPluginId(song).orEmpty(),
+                        name = entry.albumText,
+                        artist = entry.artists.firstOrNull().orEmpty(),
+                        fallbackId = entry.albumId,
+                        pluginId = StreamApi.entryPluginId(song),
                     )
                 },
                 onOpenArtist = { song ->
+                    val entry = StreamApi.entrySong(song)
+                    val plugin = StreamApi.entryPluginId(song)
                     searchExpanded = false
                     when {
-                        song.artists.size > 1 -> artistPickerSong = song
-                        song.artists.isEmpty() -> openMatchedArtist(
-                            name = song.artistText,
-                            pluginId = StreamApi.streamPluginId(song).orEmpty(),
+                        entry.artists.size > 1 -> artistPickerSong = entry
+                        entry.artists.isEmpty() -> openMatchedArtist(
+                            name = entry.artistText,
+                            pluginId = plugin,
                         )
                         else -> openMatchedArtist(
-                            name = song.artists.first(),
+                            name = entry.artists.first(),
 
-                            fallbackId = song.artistIds.firstOrNull().orEmpty(),
-                            pluginId = StreamApi.streamPluginId(song).orEmpty(),
+                            fallbackId = entry.artistIds.firstOrNull().orEmpty(),
+                            pluginId = plugin,
                         )
                     }
                 },
@@ -2687,7 +2685,7 @@ fun HyperApp() {
                     openMatchedArtist(
                         name,
                         id,
-                        artistPickerSong?.let { StreamApi.streamPluginId(it).orEmpty() }.orEmpty(),
+                        artistPickerSong?.let { StreamApi.entryPluginId(it) }.orEmpty(),
                     )
                 },
             )

@@ -29,11 +29,12 @@ internal object AlbumCoverOptimizer {
         if (!song.isMusicFree || !MusicLibrary.settings.value.albumOptimize) return
         if (song.cover.isNotBlank()) return
         if (covers.containsKey(song.id) || misses.contains(song.id)) return
-        if (song.albumId.isBlank()) return
-        val pluginId = StreamApi.streamPluginId(song).orEmpty()
+        val entry = StreamApi.entrySong(song)
+        if (entry.albumId.isBlank()) return
+        val pluginId = StreamApi.entryPluginId(song)
         val cover = withContext(Dispatchers.IO) {
             runCatching {
-                StreamApi.albumInfo(song.albumId, pluginId)?.cover.orEmpty()
+                StreamApi.albumInfo(entry.albumId, pluginId)?.cover.orEmpty()
             }.getOrDefault("")
         }
         if (cover.isBlank()) {
