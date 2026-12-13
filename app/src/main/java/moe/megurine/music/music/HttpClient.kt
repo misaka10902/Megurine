@@ -125,6 +125,27 @@ internal object HttpClient {
         response.body()?.string()
     }
 
+    fun probeMedia(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 2_500,
+    ): Boolean {
+        if (url.isBlank()) return false
+        val probeClient = clientFor(timeoutMs, timeoutMs, timeoutMs)
+        return try {
+            val builder = Request.Builder().url(url).get().header("Range", "bytes=0-0")
+            headers.forEach { (k, v) -> builder.header(k, v) }
+            probeClient.newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) return false
+                val stream = response.body()?.byteStream() ?: return false
+                stream.use { it.read() }
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun bytes(
         url: String,
         connectMs: Int = DEFAULT_CONNECT_MS,
