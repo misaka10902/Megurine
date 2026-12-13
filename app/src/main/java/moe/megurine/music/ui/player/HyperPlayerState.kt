@@ -8,9 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import moe.megurine.music.music.AlbumCoverOptimizer
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.CoverResolver
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlaybackUiState
@@ -55,20 +53,10 @@ class HyperPlayerState(
                 album = song?.albumText ?: "",
                 durationMs = if (playback.durationMs > 0) playback.durationMs else (song?.durationMs ?: 0L),
                 coverUrl = song?.let {
-                    val optimized = AlbumCoverOptimizer.coverFor(it)
-                    if (optimized != null) {
-                        StreamApi.sizedCover(optimized, CoverSize.LARGE.request).ifBlank { null }
-                    } else {
-                        StreamApi.coverUrl(it, CoverSize.LARGE.request).ifBlank { null }
-                    }
+                    CoverResolver.forSong(it, CoverResolver.DETAIL).ifBlank { null }
                 },
                 coverUrlSmall = song?.let {
-                    val optimized = AlbumCoverOptimizer.coverFor(it)
-                    if (optimized != null) {
-                        StreamApi.sizedCover(optimized, CoverSize.SMALL.request).ifBlank { null }
-                    } else {
-                        StreamApi.coverUrl(it, CoverSize.SMALL.request).ifBlank { null }
-                    }
+                    CoverResolver.forSong(it, CoverResolver.THUMB).ifBlank { null }
                 },
                 lyricId = song?.lyricId.orEmpty(),
                 hasSong = song != null,
@@ -108,14 +96,10 @@ fun rememberHyperPlayerState(): HyperPlayerState {
     val playback by PlaybackController.state.collectAsState()
     state.playback = playback
 
-    val settings by MusicLibrary.settings.collectAsState()
     val currentSong = playback.song
-    LaunchedEffect(settings.albumOptimize, currentSong?.id, currentSong?.album) {
-        if (!settings.albumOptimize) {
-            AlbumCoverOptimizer.clear()
-            return@LaunchedEffect
-        }
-        if (currentSong != null) AlbumCoverOptimizer.ensure(currentSong)
+    // 进播放页时按 albumId 取一次官方原图，取不到就继续用插件 artwork。
+    LaunchedEffect(currentSong?.id) {
+        if (currentSong != null) CoverResolver.warm(currentSong)
     }
 
     return state

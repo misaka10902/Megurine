@@ -409,7 +409,10 @@ object PlaybackController {
         val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
         if (MusicLibrary.settings.value.fallbackSourceOnFailure) {
             invalidateCurrentCache(p)
-            if (StreamApi.fallbackPlaybackSource(song, currentBr)) {
+            val matched = StreamApi.fallbackPlaybackSource(song, currentBr)
+            if (matched != null) {
+                // 与手动换源同一条路径：队列、播放页、bottomsheet、评论一起换。
+                applySourceSwitch(song.id, StreamApi.adoptSourceMetadata(song, matched))
                 bufferWatchSongId = song.id
                 bufferWatchStartMs = SystemClock.elapsedRealtime()
                 bufferWatchFired = false

@@ -148,19 +148,6 @@ internal val PlayBarTopReserve = 133.dp
 
 private const val BoardCardCount = 30
 
-private val GenreKeywords = listOf(
-    "摇滚", "民谣", "电子", "说唱", "嘻哈", "爵士", "古典", "流行",
-    "金属", "后摇", "R&B", "ACG", "古风", "轻音乐",
-)
-
-private fun inferGenreKeyword(songs: List<Song>): String? {
-    val text = songs.joinToString(" ") { song ->
-        "${song.name} ${song.album} ${song.artists.joinToString(" ")}"
-    }
-    val hit = GenreKeywords.firstOrNull { text.contains(it, ignoreCase = true) } ?: return null
-    return "$hit 歌曲"
-}
-
 private object RecommendStore {
     val ids = MutableStateFlow<List<String>?>(null)
 }
@@ -200,38 +187,8 @@ fun ExploreScreen(
             .filterNot { it.isRadio }
             .filterNot { it.id in excludedRankingIds }
     }
-    var expandedPool by remember { mutableStateOf<List<Song>>(emptyList()) }
-
-    LaunchedEffect(localPool, excludedRankingIds, active) {
-        if (!active) return@LaunchedEffect
-        if (localPool.isEmpty()) {
-            expandedPool = emptyList()
-            return@LaunchedEffect
-        }
-        val seeds = localPool.take(12)
-        val extra = LinkedHashMap<String, Song>()
-
-        seeds.mapNotNull { it.artists.firstOrNull()?.trim()?.takeIf { n -> n.isNotBlank() } }
-            .distinct()
-            .take(3)
-            .forEach { artist ->
-                runCatching { StreamApi.searchEnabledSources(artist, 8) }
-                    .getOrDefault(emptyList())
-                    .forEach { extra[it.id] = it }
-            }
-        inferGenreKeyword(seeds)?.let { keyword ->
-            runCatching { StreamApi.searchEnabledSources(keyword, 10) }
-                .getOrDefault(emptyList())
-                .forEach { extra[it.id] = it }
-        }
-        expandedPool = extra.values
-            .filterNot { it.id in excludedRankingIds }
-            .filter { song -> localPool.none { it.id == song.id } }
-    }
-
-    val recommendPool = remember(localPool, expandedPool) {
-        (localPool + expandedPool).distinctBy { it.id }
-    }
+    // 推荐池只用本地已有歌曲，不跨音源搜索补量（无兜底）。
+    val recommendPool = remember(localPool) { localPool.distinctBy { it.id } }
     val poolById = remember(recommendPool) { recommendPool.associateBy { it.id } }
 
     val recommendedIds by RecommendStore.ids.collectAsState()
@@ -247,17 +204,12 @@ fun ExploreScreen(
 
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
-    // 推荐歌单只有两个刷新时机：应用启动一次、下拉刷新。切页/回首页一律用已加载的那批。
+    // 推荐歌单只在「没有缓存」或用户手动下拉时联网；冷启动读缓存，不自动刷新。
     LaunchedEffect(Unit) {
         val cached = runCatching { StreamApi.recommendBoards() }.getOrDefault(emptyList())
         if (cached.isNotEmpty() && recommendBoards.isEmpty()) {
             boardPool = cached
             recommendBoards = cached.take(BoardCardCount)
-        }
-        val fresh = runCatching { StreamApi.refreshBoardsOnLaunch() }.getOrDefault(emptyList())
-        if (fresh.isNotEmpty() && fresh != recommendBoards) {
-            boardPool = fresh
-            recommendBoards = fresh.take(BoardCardCount)
         }
     }
 
@@ -270,7 +222,7 @@ fun ExploreScreen(
         refreshScope.launch {
             if (boards.isEmpty()) {
                 // 首启没拉到过，下拉时补一次联网，否则首页永远是空的。
-                val fresh = runCatching { StreamApi.refreshBoardsOnLaunch() }.getOrDefault(emptyList())
+                val fresh = runCatching { StreamApi.refreshBoards() }.getOrDefault(emptyList())
                 if (fresh.isNotEmpty()) {
                     boardPool = fresh
                     recommendBoards = fresh.take(BoardCardCount)
@@ -583,6 +535,7 @@ internal fun SearchResults(
     loadingMoreSongs: Boolean,
     onLoadMorePlaylists: () -> Unit,
     loadingMorePlaylists: Boolean,
+    sourceMissing: Boolean = false,
 ) {
     val contentPadding = PaddingValues(
         top = topPadding,
@@ -604,11 +557,12 @@ internal fun SearchResults(
                 onMore = onMore,
                 onLoadMore = onLoadMoreSongs,
                 loadingMore = loadingMoreSongs,
+                emptyText = if (sourceMissing) "请先选择音源" else "没有找到相关歌曲",
             )
 
             1 -> if (artists.isEmpty() && !loading) {
                 EmptyHint(
-                    text = "没有找到相关歌手",
+                    text = if (sourceMissing) "请先选择音源" else "没有找到相关歌手",
                     centered = true,
                     icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
                 )
@@ -626,7 +580,7 @@ internal fun SearchResults(
 
             2 -> if (albums.isEmpty() && !loading) {
                 EmptyHint(
-                    text = "没有找到相关专辑",
+                    text = if (sourceMissing) "请先选择音源" else "没有找到相关专辑",
                     centered = true,
                     icon = MiuixIcons.Symbol.Album2.toImageVector(),
                 )
@@ -644,7 +598,7 @@ internal fun SearchResults(
 
             3 -> if (playlists.isEmpty() && !loading) {
                 EmptyHint(
-                    text = "没有找到相关歌单",
+                    text = if (sourceMissing) "请先选择音源" else "没有找到相关歌单",
                     centered = true,
                     icon = MiuixIcons.Symbol.Item.toImageVector(),
                 )
@@ -688,11 +642,12 @@ internal fun SongResultList(
     onMore: (Song) -> Unit,
     onLoadMore: () -> Unit,
     loadingMore: Boolean,
+    emptyText: String = "没有找到相关歌曲",
 ) {
     val columns = songColumns()
     if (songs.isEmpty() && !loading) {
         EmptyHint(
-            text = "没有找到相关歌曲",
+            text = emptyText,
             centered = true,
             icon = MiuixIcons.Symbol.Music2.toImageVector(),
         )
@@ -714,6 +669,7 @@ internal fun SongResultList(
                         song = song,
                         onClick = { onPlaySongs(songs, index) },
                         onMore = { onMore(song) },
+                        forceSourceTag = true,
                         contentPadding = if (columns == 2) {
                             PaddingValues(vertical = 8.dp)
                         } else {

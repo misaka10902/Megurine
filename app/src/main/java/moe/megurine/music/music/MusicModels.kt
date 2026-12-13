@@ -15,6 +15,12 @@ data class Song(
 
     val albumId: String = "",
 
+    /** QQ 用 albummid 打开专辑；其余音源为空。 */
+    val albumMid: String = "",
+
+    /** QQ 分享/详情用 songmid；其余音源为空。 */
+    val songMid: String = "",
+
     val localUri: String = "",
     val remotePath: String = "",
 
@@ -162,7 +168,6 @@ data class MusicSettings(
     val showSourceTags: Boolean = true,
 
     val fallbackSourceOnFailure: Boolean = true,
-    val albumOptimize: Boolean = false,
 
     val lyricWordByWord: Boolean = true,
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,

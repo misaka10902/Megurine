@@ -1,0 +1,632 @@
+package moe.megurine.music.music
+
+import androidx.compose.runtime.mutableStateMapOf
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * 元数据求解层：所有「不是取流本身」的在线信息都在这里收口。
+ *
+ * 包含六块：
+ * - SongText：按音源拆多歌手
+ * - SongKey：缓存键（平台 + 插件 + 条目 id）
+ * - ShareApi：分享链接（仅 QQ / 网易 / 酷我）
+ * - CoverResolver：封面尺寸
+ * - SourceArtist：歌手页（官方资料 + 插件作品）
+ * - SourceAlbum：专辑页（插件作品 + 官方封面）
+ *
+ * 四条铁律：
+ * 1. 四家（网易/QQ/酷狗/酷我）歌手 id 与官方同源，直传插件，不做同名匹配；
+ * 2. 其他音源只用插件，不走任何跨源兜底；
+ * 3. 封面只按 albumId/albumMid 取，不做名称匹配；
+ * 4. 分享只按原生 id 拼，不做同名搜索。
+ */
+
+// ---------------------------------------------------------------------- 多歌手
+
+internal object SongText {
+    private val NETEASE_AMP = Regex("""(?<! )&(?! )""")
+    private val NETEASE_AMP_WIDE = Regex("""(?<! )＆(?! )""")
+
+    /** 半角逗号 + 空格；逗号前有空格的不拆（酷我「伍佰 , China Blue」）。 */
+    private val COMMA_SPACE = Regex("""(?<!\s),(?=\s)""")
+
+    private val SLASH = Regex("""[/／]""")
+
+    /** 本地文件/云端文件名没有平台信息，保留旧行为，避免把已有标签拆坏。 */
+    private val LEGACY = Regex("""[/／、,，;；]""")
+
+    fun splitArtists(raw: String, platform: String = ""): List<String> {
+        val text = raw.trim()
+        if (text.isEmpty()) return emptyList()
+        val parts = when (platform) {
+            MusicFreePlatforms.NETEASE -> text
+                .split(NETEASE_AMP)
+                .flatMap { it.split(NETEASE_AMP_WIDE) }
+            MusicFreePlatforms.QQ,
+            MusicFreePlatforms.KUGOU,
+            MusicFreePlatforms.KUWO -> text.split(COMMA_SPACE)
+            MusicFreePlatforms.MIGU,
+            MusicFreePlatforms.QISHUI -> text.split(SLASH)
+            "" -> text.split(LEGACY)
+            else -> text.split(SLASH)
+        }
+        return parts.map { it.trim() }
+            .filter { it.isNotEmpty() && it != "未知艺术家" }
+            .distinct()
+    }
+
+    fun fold(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            val c = if (ch.code in 0xFF01..0xFF5E) Char(ch.code - 0xFEE0) else ch
+            if (c.isLetterOrDigit()) sb.append(c.lowercaseChar())
+        }
+        return sb.toString()
+    }
+
+    /** 同名判定：只做全半角归一与去空白，不做任何模糊相似度。 */
+    fun sameTitle(left: String, right: String): Boolean {
+        val a = fold(left)
+        return a.isNotEmpty() && a == fold(right)
+    }
+
+    fun shareArtist(left: List<String>, right: List<String>): Boolean {
+        val a = left.map { fold(it) }.filter { it.isNotEmpty() }.toSet()
+        val b = right.map { fold(it) }.filter { it.isNotEmpty() }.toSet()
+        if (a.isEmpty() || b.isEmpty()) return true
+        return a.any { it in b }
+    }
+}
+
+// ---------------------------------------------------------------------- 缓存键
+
+internal data class SongKey(
+    val platform: String,
+    val pluginId: String,
+    val songId: String,
+) {
+    override fun toString(): String = "$platform|$pluginId|$songId"
+
+    companion object {
+        fun of(song: Song): SongKey {
+            val entry = StreamApi.entrySong(song)
+            return SongKey(
+                platform = entry.platformKey,
+                pluginId = StreamApi.entryPluginId(song),
+                songId = entry.id,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- 封面
+
+internal object CoverUrls {
+    fun isHttp(url: String): Boolean =
+        url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+
+    /** 本地文件与本地抽图走原样 URI，交给 CoverLoader 读盘；只有网络图才做协议补全。 */
+    fun isLocal(url: String): Boolean =
+        url.startsWith("file://") || url.startsWith("content://") ||
+            url.startsWith("localart:") || url.startsWith("/")
+
+    fun fromSource(raw: String): String = when {
+        raw.isBlank() -> ""
+        raw.startsWith("//") -> "https:$raw"
+        isHttp(raw) -> raw
+        else -> ""
+    }
+
+    fun of(raw: String): String = when {
+        raw.isBlank() -> ""
+        isLocal(raw) -> raw
+        else -> fromSource(raw)
+    }
+}
+
+internal object CoverResolver {
+    const val THUMB = 150
+    const val DETAIL = 1200
+    const val DOWNLOAD = 1200
+
+    private val QQ_SIZES = intArrayOf(150, 300, 500, 800, 1200)
+
+    private val official = mutableStateMapOf<String, String>()
+    private val misses = ConcurrentHashMap.newKeySet<String>()
+
+    fun forSong(song: Song, size: Int): String {
+        val entry = StreamApi.entrySong(song)
+        val key = SongKey.of(song).toString()
+        val platform = entry.platformKey
+        val base = official[key]
+        if (!base.isNullOrBlank()) return rewrite(platform, base, size)
+        return rewrite(platform, entry.cover, size)
+    }
+
+    fun forArtwork(platform: String, artwork: String, size: Int): String =
+        rewrite(platform, artwork, size)
+
+    /** 没有平台信息时按图片域名反推，歌单封面/专辑瓦片都靠这个。 */
+    fun forUrl(url: String, size: Int): String {
+        val raw = CoverUrls.of(url)
+        if (raw.isBlank() || CoverUrls.isLocal(raw) || !CoverUrls.isHttp(raw)) return raw
+        val host = runCatching { java.net.URI(raw).host.orEmpty() }.getOrDefault("")
+        val platform = when {
+            host.contains("126.net") || host.contains("163.com") -> MusicFreePlatforms.NETEASE
+            host.contains("gtimg.cn") || host.contains("qq.com") -> MusicFreePlatforms.QQ
+            host.contains("kugou.com") -> MusicFreePlatforms.KUGOU
+            host.contains("kuwo.cn") || host.contains("kuwo.com") -> MusicFreePlatforms.KUWO
+            else -> ""
+        }
+        return if (platform.isBlank()) raw else rewrite(platform, raw, size)
+    }
+
+    fun forArtist(platform: String, url: String, size: Int): String =
+        rewrite(platform, url, size, artist = true)
+
+    fun cachedOfficial(song: Song): String? = official[SongKey.of(song).toString()]
+
+    /**
+     * 播放页/专辑页进页时调一次：按 albumId 取官方原图并缓存。
+     * 取不到就保持插件 artwork，不做别的请求。
+     */
+    suspend fun warm(song: Song) {
+        if (!song.isOnline) return
+        val entry = StreamApi.entrySong(song)
+        val platform = entry.platformKey
+        if (!InfoApi.supports(platform)) return
+        if (entry.albumId.isBlank() && entry.albumMid.isBlank()) return
+        val key = SongKey.of(song).toString()
+        if (official.containsKey(key) || key in misses) return
+        val cover = withContext(Dispatchers.IO) {
+            runCatching {
+                InfoApi.albumCover(platform, entry.albumId, entry.albumMid)
+            }.getOrDefault("")
+        }
+        if (cover.isBlank()) {
+            if (misses.size > 512) misses.clear()
+            misses.add(key)
+            return
+        }
+        if (official.size > 256) official.clear()
+        official[key] = cover
+    }
+
+    fun clear() {
+        if (official.isNotEmpty()) official.clear()
+        misses.clear()
+    }
+
+    /** 尺寸改写：QQ 走白名单，网易封顶 800，其余按路径段替换。 */
+    private fun rewrite(
+        platform: String,
+        raw: String,
+        size: Int,
+        artist: Boolean = false,
+    ): String {
+        val url = CoverUrls.of(raw)
+        if (url.isBlank() || CoverUrls.isLocal(url)) return url
+        val want = coerce(size, platform, artist)
+        return when (platform) {
+            MusicFreePlatforms.NETEASE -> netease(url, want)
+            MusicFreePlatforms.QQ -> qq(url, want)
+            MusicFreePlatforms.KUGOU -> segment(url, want, "stdmusic", "softhead")
+            MusicFreePlatforms.KUWO -> segment(url, want, "albumcover", "starheads")
+            else -> url
+        }
+    }
+
+    private fun coerce(size: Int, platform: String, artist: Boolean): Int {
+        val target = size.coerceIn(64, 1200)
+        val cap = when (platform) {
+            // 网易专辑图源本身只有 800，歌手头像能到 1200。
+            MusicFreePlatforms.NETEASE -> if (artist) 1200 else 800
+            else -> 1200
+        }
+        return target.coerceAtMost(cap)
+    }
+
+    private fun netease(url: String, size: Int): String {
+        val thumb = Regex("""thumbnail=\d+y\d+""")
+        if (thumb.containsMatchIn(url)) return thumb.replace(url, "thumbnail=${size}y$size")
+        val param = Regex("""(?<=[?&])param=\d+y\d+""")
+        if (param.containsMatchIn(url)) return param.replace(url, "param=${size}y$size")
+        val joiner = if (url.contains('?')) '&' else '?'
+        return "$url${joiner}param=${size}y$size"
+    }
+
+    private fun qq(url: String, size: Int): String {
+        val match = Regex("""T00([12])R(\d+)x(\d+)""").find(url) ?: return url
+        val picked = QQ_SIZES.firstOrNull { it >= size } ?: 1200
+        return url.replaceRange(
+            match.range.first,
+            match.range.last + 1,
+            "T00${match.groupValues[1]}R${picked}x$picked",
+        )
+    }
+
+    private fun segment(url: String, size: Int, vararg roots: String): String {
+        for (root in roots) {
+            val pattern = Regex("""(?<=/$root/)\d+""")
+            if (pattern.containsMatchIn(url)) return pattern.replace(url, size.toString())
+        }
+        return url
+    }
+}
+
+// ---------------------------------------------------------------------- 分享
+
+internal object ShareApi {
+    private val cache = ConcurrentHashMap<String, String>()
+
+    fun supports(song: Song): Boolean = link(song) != null
+
+    fun link(song: Song): String? {
+        if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
+        if (!song.isMusicFree && !song.isAutoSource) return null
+        val entry = StreamApi.entrySong(song)
+        val key = SongKey.of(song).toString()
+        cache[key]?.let { return it }
+        val built = InfoApi.shareLink(entry.platformKey, entry.id, entry.songMid) ?: return null
+        if (cache.size > 512) cache.clear()
+        cache[key] = built
+        return built
+    }
+
+    fun clear() = cache.clear()
+}
+
+// ---------------------------------------------------------------------- 歌手
+
+internal object SourceArtist {
+    private class Handle(val id: String, val mid: String, val name: String)
+
+    private val handles = ConcurrentHashMap<String, Handle>()
+    private val artistItems = ConcurrentHashMap<String, JSONObject>()
+
+    private fun platformOf(plugin: MusicFreePlugin): String =
+        MusicFreePlatforms.normalize(plugin.name)
+
+    private fun idKey(pluginId: String, artistId: String) = "$pluginId\u0001id\u0001$artistId"
+
+    private fun nameKey(pluginId: String, name: String) =
+        "$pluginId\u0001name\u0001${name.trim().lowercase()}"
+
+    private fun handleKey(pluginId: String, artistId: String, name: String) =
+        "$pluginId\u0001${artistId.ifBlank { name.trim().lowercase() }}"
+
+    private fun cachedItem(pluginId: String, artistId: String, name: String): JSONObject? {
+        if (pluginId.isBlank()) return null
+        if (artistId.isNotBlank()) artistItems[idKey(pluginId, artistId)]?.let { return it }
+        if (name.isNotBlank()) artistItems[nameKey(pluginId, name)]?.let { return it }
+        return null
+    }
+
+    private fun rememberItem(pluginId: String, item: JSONObject) {
+        if (pluginId.isBlank()) return
+        if (artistItems.size > 256) artistItems.clear()
+        val id = SourceApi.textOf(item, "id")
+        val name = SourceApi.textOf(item, "name", "title")
+        if (id.isNotBlank()) artistItems[idKey(pluginId, id)] = item
+        if (name.isNotBlank()) artistItems[nameKey(pluginId, name)] = item
+    }
+
+    /** 只有「无官方接口」的音源才走这一步：同名且唯一。 */
+    private suspend fun resolvePluginArtist(
+        plugin: MusicFreePlugin,
+        name: String,
+    ): JSONObject? {
+        val clean = name.trim()
+        if (clean.isBlank()) return null
+        cachedItem(plugin.id, "", clean)?.let { return it }
+        val hits = SourceApi.search(plugin, clean, "artist", 1).filter {
+            SongText.sameTitle(SourceApi.textOf(it, "name", "title"), clean)
+        }
+        if (hits.size != 1) return null
+        val item = hits.first()
+        if (SourceApi.textOf(item, "id").isBlank()) return null
+        rememberItem(plugin.id, item)
+        return item
+    }
+
+    /**
+     * 四家：官方搜索/资料 + 插件作品（id 直传，QQ 额外带 singerMID）。
+     * 其他：插件 artist 搜索（同名唯一）+ 插件作品。
+     */
+    suspend fun info(
+        artistId: String,
+        artistName: String = "",
+        pluginId: String = "",
+    ): StreamApi.ArtistInfo? = withContext(Dispatchers.IO) {
+        val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext null
+        val platform = platformOf(target)
+        val name = artistName.trim()
+        val cached = cachedItem(target.id, artistId, name)
+        val official = InfoApi.supports(platform)
+
+        var handle: Handle
+        var profile: InfoApi.ArtistProfile? = null
+        if (official) {
+            var id = artistId.ifBlank { cached?.let { SourceApi.textOf(it, "id") }.orEmpty() }
+            var mid = cached?.let { SourceApi.textOf(it, "singerMID", "mid") }.orEmpty()
+            if (id.isBlank() || (platform == MusicFreePlatforms.QQ && mid.isBlank())) {
+                if (name.isBlank()) return@withContext null
+                val hits = InfoApi.searchArtists(platform, name, 8)
+                val hit = if (id.isNotBlank()) {
+                    hits.firstOrNull { it.id == id }
+                } else {
+                    hits.filter { SongText.sameTitle(it.name, name) }.singleOrNull()
+                }
+                if (hit != null) {
+                    id = id.ifBlank { hit.id }
+                    mid = mid.ifBlank { hit.mid }
+                }
+            }
+            if (id.isBlank()) return@withContext null
+            handle = Handle(id, mid, name.ifBlank { blankName(cached) })
+            profile = InfoApi.artistProfile(platform, id, mid, handle.name)
+            if (handle.mid.isBlank() && !profile?.mid.isNullOrBlank()) {
+                handle = Handle(handle.id, profile.mid, handle.name)
+            }
+        } else {
+            val resolved = cached ?: if (name.isNotBlank()) resolvePluginArtist(target, name) else null
+            val id = artistId.ifBlank { resolved?.let { SourceApi.textOf(it, "id") }.orEmpty() }
+            if (id.isBlank()) return@withContext null
+            handle = Handle(id, "", name.ifBlank { blankName(resolved) })
+        }
+
+        rememberHandle(target.id, handle)
+        val payload = payload(handle, cached)
+        val (songs, more) = works(target, payload, 1, "music")
+        val worksNum = SourceApi.textOf(payload, "worksNum").toIntOrNull() ?: songs.size
+        val albumNum = SourceApi.textOf(payload, "albumNum").toIntOrNull() ?: 0
+        val pluginAvatar = SourceApi.textOf(payload, "avatar", "artwork")
+
+        StreamApi.ArtistInfo(
+            id = handle.id,
+            name = profile?.name?.takeIf { it.isNotBlank() } ?: handle.name
+                .ifBlank { SourceApi.textOf(payload, "name", "title") },
+            avatar = profile?.avatar?.takeIf { it.isNotBlank() } ?: pluginAvatar,
+            brief = profile?.brief?.takeIf { it.isNotBlank() }
+                ?: SourceApi.textOf(payload, "description"),
+            songCount = profile?.songCount?.takeIf { it > 0 } ?: worksNum,
+            albumCount = profile?.albumCount?.takeIf { it > 0 } ?: albumNum,
+            hotSongs = songs,
+            hasMoreSongs = more,
+        )
+    }
+
+    private fun blankName(item: JSONObject?): String =
+        item?.let { SourceApi.textOf(it, "name", "title") }.orEmpty()
+
+    private fun rememberHandle(pluginId: String, handle: Handle) {
+        if (handles.size > 256) handles.clear()
+        handles[handleKey(pluginId, handle.id, handle.name)] = handle
+    }
+
+    private fun handleFor(pluginId: String, artistId: String, name: String): Handle? {
+        handles[handleKey(pluginId, artistId, name)]?.let { return it }
+        if (artistId.isBlank() && name.isBlank()) return null
+        val item = cachedItem(pluginId, artistId, name) ?: return null
+        val id = artistId.ifBlank { SourceApi.textOf(item, "id") }
+        if (id.isBlank()) return null
+        val handle = Handle(id, SourceApi.textOf(item, "singerMID", "mid"), name.ifBlank { blankName(item) })
+        rememberHandle(pluginId, handle)
+        return handle
+    }
+
+    private fun payload(handle: Handle, meta: JSONObject?): JSONObject {
+        val out = JSONObject()
+        if (meta != null) {
+            val keys = meta.names()
+            if (keys != null) {
+                for (i in 0 until keys.length()) {
+                    val key = keys.optString(i)
+                    if (key.isNotBlank()) out.put(key, meta.opt(key))
+                }
+            }
+        }
+        out.put("id", handle.id)
+        if (SourceApi.textOf(out, "artistId").isBlank()) out.put("artistId", handle.id)
+        if (handle.mid.isNotBlank()) {
+            out.put("singerMID", handle.mid)
+            out.put("artistMid", handle.mid)
+        }
+        if (handle.name.isNotBlank()) {
+            if (SourceApi.textOf(out, "name").isBlank()) out.put("name", handle.name)
+            if (SourceApi.textOf(out, "title").isBlank()) out.put("title", handle.name)
+        }
+        return out
+    }
+
+    private suspend fun works(
+        plugin: MusicFreePlugin,
+        payload: JSONObject,
+        page: Int,
+        type: String,
+    ): Pair<List<Song>, Boolean> {
+        val root = SourceApi.call(plugin, "getArtistWorks", payload, page, type)
+            ?: return emptyList<Song>() to false
+        val list = root.optJSONArray("data") ?: return emptyList<Song>() to false
+        val songs = (0 until list.length()).mapNotNull { i ->
+            list.optJSONObject(i)?.let { SourceApi.songFrom(it, plugin) }
+        }.distinctBy { it.id }
+        return songs to !root.optBoolean("isEnd", false)
+    }
+
+    suspend fun songs(
+        artistId: String,
+        page: Int,
+        pluginId: String = "",
+        artistName: String = "",
+    ): Pair<List<Song>, Boolean> = withContext(Dispatchers.IO) {
+        if (artistId.isBlank()) return@withContext emptyList<Song>() to false
+        val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext emptyList<Song>() to false
+        val handle = handleFor(target.id, artistId, artistName)
+            ?: Handle(artistId, "", artistName)
+        works(target, payload(handle, cachedItem(target.id, artistId, artistName)), page.coerceAtLeast(1), "music")
+    }
+
+    suspend fun albums(
+        artistId: String,
+        page: Int,
+        pluginId: String = "",
+        artistName: String = "",
+    ): Pair<List<StreamApi.ArtistAlbum>, Boolean> = withContext(Dispatchers.IO) {
+        if (artistId.isBlank()) return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val platform = MusicFreePlatforms.normalize(target.name)
+        val handle = handleFor(target.id, artistId, artistName)
+            ?: Handle(artistId, "", artistName)
+        val root = SourceApi.call(
+            target,
+            "getArtistWorks",
+            payload(handle, cachedItem(target.id, artistId, artistName)),
+            page.coerceAtLeast(1),
+            "album",
+        ) ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val list = root.optJSONArray("data") ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val albums = (0 until list.length()).mapNotNull { i ->
+            val album = list.optJSONObject(i) ?: return@mapNotNull null
+            val id = SourceApi.textOf(album, "id", "albumID")
+            val mid = SourceApi.textOf(album, "albumMID", "albumMid", "albummid")
+            val name = SourceApi.textOf(album, "title", "name")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            val created = SourceApi.textOf(album, "createAt").toLongOrNull() ?: 0L
+            SourceAlbum.rememberItem(target.id, id, album)
+            val artwork = SourceApi.textOf(album, "artwork", "coverImg")
+            val cover = CoverUrls.fromSource(
+                artwork.ifBlank {
+                    if (platform == MusicFreePlatforms.QQ && mid.isNotBlank()) {
+                        "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000$mid.jpg"
+                    } else {
+                        ""
+                    }
+                },
+            )
+            StreamApi.ArtistAlbum(
+                id = id,
+                name = name,
+                cover = cover,
+                year = if (created > 0L) {
+                    SimpleDateFormat("yyyy", Locale.getDefault()).format(Date(created))
+                } else {
+                    ""
+                },
+                size = SourceApi.textOf(album, "worksNum").toIntOrNull() ?: 0,
+                artist = SourceApi.textOf(album, "artist"),
+                mid = mid,
+            )
+        }.distinctBy { it.id }
+        albums to !root.optBoolean("isEnd", false)
+    }
+
+    suspend fun avatar(name: String, artistId: String = "", pluginId: String = ""): String {
+        val entry = info(artistId, name, pluginId) ?: return ""
+        return entry.avatar
+    }
+
+    fun clear() {
+        handles.clear()
+        artistItems.clear()
+    }
+}
+
+// ---------------------------------------------------------------------- 专辑
+
+internal object SourceAlbum {
+    private val metas = ConcurrentHashMap<String, JSONObject>()
+
+    /** 专辑搜索结果/歌手页专辑条目在这里留一份，进专辑页时才能拿到 albumMID。 */
+    fun rememberItem(pluginId: String, albumId: String, item: JSONObject) {
+        if (pluginId.isBlank() || albumId.isBlank()) return
+        if (metas.size > 512) metas.clear()
+        metas["$pluginId\u0001$albumId"] = item
+    }
+
+    private fun cachedMeta(pluginId: String, albumId: String): JSONObject? =
+        metas["$pluginId\u0001$albumId"]
+
+    /**
+     * QQ 的专辑字段全小写（albumid/albummid），插件 getAlbumInfo 只认 albummid；
+     * 其余三家认 albumId。这里四种键一起给，且值严格按平台语义分开。
+     */
+    fun payload(meta: JSONObject?, albumId: String, albumMid: String): JSONObject {
+        val out = JSONObject()
+        if (meta != null) {
+            val keys = meta.names()
+            if (keys != null) {
+                for (i in 0 until keys.length()) {
+                    val key = keys.optString(i)
+                    if (key.isNotBlank()) out.put(key, meta.opt(key))
+                }
+            }
+        }
+        val numericId = albumId.ifBlank { albumMid }
+        out.put("id", numericId)
+        if (albumId.isNotBlank()) out.put("albumId", albumId)
+        if (albumMid.isNotBlank()) {
+            out.put("albummid", albumMid)
+            out.put("albumMID", albumMid)
+        }
+        return out
+    }
+
+    suspend fun info(
+        albumId: String,
+        albumMid: String = "",
+        pluginId: String = "",
+    ): StreamApi.AlbumInfo? = withContext(Dispatchers.IO) {
+        if (albumId.isBlank() && albumMid.isBlank()) return@withContext null
+        val target = StreamApi.resolvePlugin(pluginId) ?: return@withContext null
+        val platform = MusicFreePlatforms.normalize(target.name)
+        val keyId = albumId.ifBlank { albumMid }
+        val meta = cachedMeta(target.id, keyId) ?: SourceApi.cachedItem(target.id, keyId)
+        val payload = payload(meta, albumId, albumMid)
+
+        val songs = ArrayList<Song>()
+        for (page in 1..8) {
+            val root = SourceApi.call(target, "getAlbumInfo", payload, page) ?: break
+            val list = root.optJSONArray("musicList") ?: break
+            for (i in 0 until list.length()) {
+                list.optJSONObject(i)?.let { SourceApi.songFrom(it, target) }?.let { songs += it }
+            }
+            if (root.optBoolean("isEnd", true)) break
+        }
+        val distinct = songs.distinctBy { it.id }
+        if (distinct.isEmpty() && meta == null) return@withContext null
+
+        val created = meta?.let { SourceApi.textOf(it, "createAt").toLongOrNull() } ?: 0L
+        val metaCover = meta?.let { CoverUrls.fromSource(SourceApi.textOf(it, "artwork", "coverImg")) }.orEmpty()
+        val officialCover = if (metaCover.isBlank()) {
+            runCatching { InfoApi.albumCover(platform, albumId, albumMid) }.getOrDefault("")
+        } else {
+            ""
+        }
+        val cover = officialCover.ifBlank {
+            metaCover.ifBlank { distinct.firstOrNull()?.cover.orEmpty() }
+        }
+
+        StreamApi.AlbumInfo(
+            id = albumId.ifBlank { albumMid },
+            name = meta?.let { SourceApi.textOf(it, "title", "name") }.orEmpty()
+                .ifBlank { distinct.firstOrNull()?.album.orEmpty() },
+            cover = cover,
+            artist = meta?.let { SourceApi.textOf(it, "artist") }.orEmpty()
+                .ifBlank { distinct.firstOrNull()?.artistText.orEmpty() },
+            publishDate = if (created > 0L) {
+                SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(created))
+            } else {
+                ""
+            },
+            songs = distinct,
+            description = meta?.let { SourceApi.textOf(it, "description") }.orEmpty(),
+        )
+    }
+}

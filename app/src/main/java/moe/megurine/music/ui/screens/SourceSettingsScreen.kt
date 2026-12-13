@@ -369,15 +369,6 @@ fun SourceSettingsScreen(
                         },
                     )
                     SwitchPreference(
-                        title = "专辑封面优化",
-                        summary = "为歌曲匹配高质量封面",
-                        checked = settings.albumOptimize,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setAlbumOptimize(it)
-                        },
-                    )
-                    SwitchPreference(
                         title = "显示逐字歌词",
                         summary = "带逐字时间轴的歌词按字高亮",
                         checked = settings.lyricWordByWord,

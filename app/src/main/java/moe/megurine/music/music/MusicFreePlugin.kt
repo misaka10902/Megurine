@@ -193,6 +193,8 @@ object MusicFreePluginStore {
         )
         if (!persist(pluginId, code, _plugins.value.filter { it.id != pluginId } + plugin)) return null
         _plugins.value = _plugins.value.filter { it.id != pluginId } + plugin
+        // 首次添加音源后推荐歌单重刷一次，其余时间只读缓存。
+        StreamApi.invalidateBoards()
         return plugin
     }
 

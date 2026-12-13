@@ -198,7 +198,7 @@ fun ArtistScreen(
             return@LaunchedEffect
         }
         val (firstAlbums, albumMore) = runCatching {
-            StreamApi.artistAlbums(id, 1, pluginId)
+            StreamApi.artistAlbums(id, 1, pluginId, artistName)
         }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
         albums = firstAlbums
         hasMoreAlbums = albumMore && firstAlbums.isNotEmpty()
@@ -211,7 +211,7 @@ fun ArtistScreen(
             loadingMoreSongs = true
             val page = songPage + 1
             val (more, next) = runCatching {
-                StreamApi.artistSongs(resolvedId, page, pluginId)
+                StreamApi.artistSongs(resolvedId, page, pluginId, artistName)
             }.getOrDefault(emptyList<Song>() to false)
             val fresh = more.filter { s -> songs.none { it.id == s.id } }
             if (fresh.isNotEmpty()) {
@@ -229,7 +229,7 @@ fun ArtistScreen(
             loadingMoreAlbums = true
             val page = albumPage + 1
             val (more, next) = runCatching {
-                StreamApi.artistAlbums(resolvedId, page, pluginId)
+                StreamApi.artistAlbums(resolvedId, page, pluginId, artistName)
             }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
             val fresh = more.filter { a -> albums.none { it.id == a.id } }
             if (fresh.isNotEmpty()) {
@@ -670,7 +670,7 @@ private fun LazyListScope.songsContent(
                 onClick = { onPlay(songs, index) },
                 onMore = { onMore(song) },
                 highlightCurrentSong = true,
-                showSourceTag = false,
+                forceSourceTag = true,
                 contentPadding = if (columns == 2) {
                     PaddingValues(vertical = 8.dp)
                 } else {
