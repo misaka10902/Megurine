@@ -1494,7 +1494,11 @@ private fun PortraitPlayerUi(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val frameHeight = maxHeight
         val density = LocalDensity.current
-        val chromeAlpha by playerChromeAlpha(chromeVisible)
+        val chromeAlphaState = playerChromeAlpha(chromeVisible)
+        val chromeAlpha by chromeAlphaState
+        val immersiveAlpha = remember(chromeAlphaState) {
+            derivedStateOf { 1f - chromeAlphaState.value }
+        }
         var titleHeightPx by remember { mutableIntStateOf(0) }
         Column(
             modifier = Modifier
@@ -1527,12 +1531,11 @@ private fun PortraitPlayerUi(
                     .weight(1f),
             ) {
                 val stageHeight = maxHeight
-                val immersiveExpand = 1f - chromeAlpha
                 val titleHeight = with(density) { titleHeightPx.toDp() }
-                val lyricTopExtend = (contentTopPadding + titleHeight) * immersiveExpand
+                val lyricTopExtend = contentTopPadding + titleHeight
                 val lyricBottomExtend = (
                     frameHeight - contentTopPadding - titleHeight - stageHeight
-                    ).coerceAtLeast(0.dp) * immersiveExpand
+                    ).coerceAtLeast(0.dp)
                 val stageInset = if (compact) 4.dp else PageSideInset
                 val stageFraction = if (compact) 0.88f else CoverSizeFraction
                 val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
@@ -1583,6 +1586,7 @@ private fun PortraitPlayerUi(
 
                     lyricViewportTopExtend = lyricTopExtend,
                     lyricViewportBottomExtend = lyricBottomExtend,
+                    lyricViewportImmersiveAlpha = immersiveAlpha,
 
                     coverOffsetY = if (compact) 12.dp else 6.dp,
                     fixedCoverSize = minOf(

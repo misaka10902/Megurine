@@ -31,6 +31,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -42,6 +43,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +78,14 @@ private const val CoverPage = 0
 private const val LyricPage = 1
 private const val PagerSnapThreshold = 0.15f
 
+private const val StageOverflowPx = 20_000f
+
+private fun Modifier.clipStageHorizontally(): Modifier = drawWithContent {
+    clipRect(0f, -StageOverflowPx, size.width, size.height + StageOverflowPx) {
+        this@drawWithContent.drawContent()
+    }
+}
+
 @Composable
 internal fun PlayerStage(
     state: HyperPlayerState,
@@ -101,6 +112,7 @@ internal fun PlayerStage(
     lyricBottomReserve: Dp = 0.dp,
     lyricViewportTopExtend: Dp = 0.dp,
     lyricViewportBottomExtend: Dp = 0.dp,
+    lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit = {},
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
@@ -141,6 +153,7 @@ internal fun PlayerStage(
                 lyricBottomReserve = lyricBottomReserve,
                 lyricViewportTopExtend = lyricViewportTopExtend,
                 lyricViewportBottomExtend = lyricViewportBottomExtend,
+                lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onPageProgress = onPageProgress,
                 coverFlipEnabled = coverFlipEnabled,
                 coverFlipDirection = coverFlipDirection,
@@ -170,6 +183,7 @@ internal fun PlayerStage(
                 lyricBottomReserve = lyricBottomReserve,
                 lyricViewportTopExtend = lyricViewportTopExtend,
                 lyricViewportBottomExtend = lyricViewportBottomExtend,
+                lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onPageProgress = onPageProgress,
                 coverFlipEnabled = coverFlipEnabled,
                 coverFlipDirection = coverFlipDirection,
@@ -203,6 +217,7 @@ private fun SwipeSwitchStage(
     lyricBottomReserve: Dp = 0.dp,
     lyricViewportTopExtend: Dp = 0.dp,
     lyricViewportBottomExtend: Dp = 0.dp,
+    lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit,
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
@@ -236,7 +251,7 @@ private fun SwipeSwitchStage(
     HorizontalPager(
         state = pagerState,
         modifier = if (lyricViewportTopExtend > 0.dp || lyricViewportBottomExtend > 0.dp) {
-            modifier
+            modifier.clipStageHorizontally()
         } else {
             modifier.clipToBounds()
         },
@@ -273,6 +288,7 @@ private fun SwipeSwitchStage(
                 bottomReserve = lyricBottomReserve,
                 viewportTopExtend = lyricViewportTopExtend,
                 viewportBottomExtend = lyricViewportBottomExtend,
+                viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onDismiss = null,
             )
         }
@@ -304,6 +320,7 @@ private fun TapSwitchStage(
     lyricBottomReserve: Dp = 0.dp,
     lyricViewportTopExtend: Dp = 0.dp,
     lyricViewportBottomExtend: Dp = 0.dp,
+    lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit,
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
@@ -313,7 +330,7 @@ private fun TapSwitchStage(
         targetState = showLyrics,
         animationSpec = tween(durationMillis = CoverFadeSpecMs, easing = FastOutSlowInEasing),
         modifier = if (lyricViewportTopExtend > 0.dp || lyricViewportBottomExtend > 0.dp) {
-            modifier
+            modifier.clipStageHorizontally()
         } else {
             modifier.clipToBounds()
         },
@@ -331,6 +348,7 @@ private fun TapSwitchStage(
                 bottomReserve = lyricBottomReserve,
                 viewportTopExtend = lyricViewportTopExtend,
                 viewportBottomExtend = lyricViewportBottomExtend,
+                viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onDismiss = { onShowLyricsChange(false) },
             )
         } else {
@@ -505,6 +523,7 @@ internal fun PlayerLyricLayer(
     bottomReserve: Dp = 0.dp,
     viewportTopExtend: Dp = 0.dp,
     viewportBottomExtend: Dp = 0.dp,
+    viewportImmersiveAlpha: State<Float>? = null,
     onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -546,6 +565,7 @@ internal fun PlayerLyricLayer(
                     bottomReserve = bottomReserve,
                     viewportTopExtend = viewportTopExtend,
                     viewportBottomExtend = viewportBottomExtend,
+                    viewportImmersiveAlpha = viewportImmersiveAlpha,
                     onDismiss = onDismiss,
                 )
             }

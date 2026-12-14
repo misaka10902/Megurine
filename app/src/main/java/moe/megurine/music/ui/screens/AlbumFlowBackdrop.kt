@@ -97,12 +97,12 @@ internal fun AlbumFlowBackdrop(
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = surface.copy(alpha = if (dark) 0.92f else 0.94f))
+        drawRect(color = surface)
         drawRect(
             brush = Brush.verticalGradient(
                 0f to topTint.copy(alpha = (if (dark) 0.94f else 0.88f) * strength),
                 0.40f to midTint.copy(alpha = (if (dark) 0.86f else 0.80f) * strength),
-                1f to bottomTint.copy(alpha = (if (dark) 0.76f else 0.70f) * strength),
+                1f to bottomTint.copy(alpha = (if (dark) 0.86f else 0.80f) * strength),
             ),
         )
 

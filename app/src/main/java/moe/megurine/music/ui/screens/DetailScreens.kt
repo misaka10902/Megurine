@@ -1726,6 +1726,7 @@ fun AlbumScreen(
         else -> 0.94f
     }
     val flowPalette = rememberAlbumPalette(cover)
+    val albumBackdrop = rememberLayerBackdrop()
 
     LaunchedEffect(albumId, albumMid, pluginId, albumName, artistName) {
         loading = true
@@ -1776,12 +1777,20 @@ fun AlbumScreen(
             bleedHeader = true,
             autoHideTitle = true,
             autoHideTitleInWideScreen = true,
+            hideWallpaper = true,
+            activeBackdrop = albumBackdrop,
             background = {
-                AlbumFlowBackdrop(
-                    palette = flowPalette,
-                    dark = darkTheme,
-                    depth = flowDepth,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(albumBackdrop),
+                ) {
+                    AlbumFlowBackdrop(
+                        palette = flowPalette,
+                        dark = darkTheme,
+                        depth = flowDepth,
+                    )
+                }
             },
             listModifier = Modifier.contentFade(contentFade),
             header = {
