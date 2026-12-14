@@ -513,7 +513,15 @@ fun LyricsSettingsScreen(
     val pluginSummary = when {
         lyricPlugins.busy -> "正在获取插件..."
         lyricPlugins.failed -> "下载插件失败，请稍后重试"
-        lyricPlugins.installed -> "版本${lyricPlugins.versionName} | 上次更新时间${lyricDateText(lyricPlugins.updatedAt)}"
+        lyricPlugins.installed -> {
+            val version = lyricPlugins.versionName.trim().trimStart('v', 'V')
+            val date = lyricDateText(lyricPlugins.updatedAt)
+            when {
+                version.isBlank() -> "更新于 $date"
+                date.isBlank() -> "版本号 v$version"
+                else -> "版本号 v$version | 更新于 $date"
+            }
+        }
         else -> "点击从云端下载插件数据"
     }
     DetailPage(

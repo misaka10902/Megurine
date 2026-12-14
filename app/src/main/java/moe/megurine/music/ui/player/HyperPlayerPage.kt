@@ -3,6 +3,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -18,13 +21,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -32,6 +33,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -213,7 +215,7 @@ private val LandscapeLyricInset = 24.dp
 private const val LandscapeArtworkWeight = 0.45f
 private const val LandscapeCoverFraction = 0.92f
 
-private const val ChromeFadeMs = 220
+internal const val ChromeFadeMs = 220
 
 @Composable
 private fun rememberStableBarInsets(): Pair<Dp, Dp> {
@@ -770,11 +772,7 @@ private fun TabletPlayerUi(
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val titleAlpha by animateFloatAsState(
-                    targetValue = if (chromeVisible) 1f else 0f,
-                    animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                    label = "playerTitleAlpha",
-                )
+                val titleAlpha by playerChromeAlpha(chromeVisible)
                 Box(modifier = Modifier.graphicsLayer { alpha = titleAlpha }) {
                     PlayerTitle(
                         track = track,
@@ -952,11 +950,7 @@ private fun ImmersivePortraitPlayerUi(
     val sheet = state.sheet
     val density = LocalDensity.current
 
-    val titleAlpha by animateFloatAsState(
-        targetValue = if (chromeVisible) 1f else 0f,
-        animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-        label = "immersiveTitleAlpha",
-    )
+    val titleAlpha by playerChromeAlpha(chromeVisible)
 
     val coverFade by animateFloatAsState(
         targetValue = if (tapLyricsMode && showLyrics) 0f else 1f,
@@ -1219,6 +1213,7 @@ private fun ImmersivePortraitPlayerUi(
                                 centered = settings.titleCentered,
                                 sheet = null,
                                 direction = state.playback.trackChangeDirection,
+                                onLongPress = rememberTrackCopyAction(track, radioMode),
                             )
                             Spacer(Modifier.height(8.dp))
                         }
@@ -1505,11 +1500,7 @@ private fun PortraitPlayerUi(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val titleAlpha by animateFloatAsState(
-                targetValue = if (chromeVisible) 1f else 0f,
-                animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
-                label = "playerTitleAlpha",
-            )
+            val titleAlpha by playerChromeAlpha(chromeVisible)
             Box(modifier = Modifier.graphicsLayer { alpha = titleAlpha }) {
                 PlayerTitle(
                     track = track,
@@ -1518,6 +1509,7 @@ private fun PortraitPlayerUi(
                     modifier = Modifier.padding(horizontal = PageSideInset),
                     sheet = state.sheet,
                     direction = state.playback.trackChangeDirection,
+                    onLongPress = rememberTrackCopyAction(track, radioMode),
                 )
             }
 
@@ -1750,6 +1742,7 @@ private fun LandscapePlayerUi(
                                 centered = settings.titleCentered,
                                 sheet = state.sheet,
                                 direction = state.playback.trackChangeDirection,
+                                onLongPress = rememberTrackCopyAction(track, radioMode),
                             )
                             PlayerTransport(
                                 state = state,
@@ -1846,14 +1839,6 @@ private fun PlayerTransport(
         animationSpec = tween(ChromeFadeMs, easing = FastOutSlowInEasing),
         label = "lyricsActionsAlpha",
     )
-    val chromeEnterTop = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-        expandVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing))
-    val chromeExitTop = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-        shrinkVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing))
-    val chromeEnterBottom = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)) +
-        expandVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing), expandFrom = Alignment.Bottom)
-    val chromeExitBottom = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)) +
-        shrinkVertically(tween(ChromeFadeMs, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Bottom)
 
     Column(
         modifier = modifier.graphicsLayer {
@@ -1890,11 +1875,7 @@ private fun PlayerTransport(
             lyricsActions()
             Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
         }
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = chromeEnterTop,
-            exit = chromeExitTop,
-        ) {
+        Column(modifier = Modifier.playerChromeVisibility(chromeVisible)) {
             val progressDurationMs = if (radioMode) {
                 radioSong?.durationMs ?: 0L
             } else {
@@ -2006,13 +1987,8 @@ private fun PlayerTransport(
             }
         }
 
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = chromeEnterBottom,
-            exit = chromeExitBottom,
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(PlayerSpacing.ControlsToFunctions))
+        Column(modifier = Modifier.fillMaxWidth().playerChromeVisibility(chromeVisible)) {
+            Spacer(Modifier.height(PlayerSpacing.ControlsToFunctions))
                 AnimatedContent(
                     targetState = radioMode,
                     transitionSpec = {
@@ -2124,7 +2100,6 @@ private fun PlayerTransport(
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -2184,6 +2159,22 @@ private fun RadioActionsRow(
     }
 }
 
+private fun copyTrackInfo(context: Context, track: PlayerTrack) {
+    val text = track.title + " - " + track.artist
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("歌曲信息", text))
+    Toast.makeText(context, "已将信息复制到剪贴板", Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun rememberTrackCopyAction(track: PlayerTrack, enabled: Boolean): (() -> Unit)? {
+    val context = LocalContext.current
+    val action = remember(context, track.title, track.artist) {
+        { copyTrackInfo(context, track) }
+    }
+    return if (enabled) action else null
+}
+
 @Composable
 private fun PlayerTitle(
     track: PlayerTrack,
@@ -2193,6 +2184,7 @@ private fun PlayerTitle(
     sheet: PlayerSheetState? = null,
 
     direction: Int = 1,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centered) TextAlign.Center else TextAlign.Start
@@ -2207,6 +2199,18 @@ private fun PlayerTitle(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (onLongPress == null) {
+                    Modifier
+                } else {
+                    Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onLongClick = onLongPress,
+                        onClick = {},
+                    )
+                },
+            )
             .graphicsLayer {
                 val e = revealHeader.coerceIn(0f, 1f)
 

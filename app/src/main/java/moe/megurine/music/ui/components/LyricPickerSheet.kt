@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,11 +39,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.LyricoCandidate
+import moe.megurine.music.music.LyricoPlugin
 import moe.megurine.music.music.LyricoPlugins
 import moe.megurine.music.music.LyricoRuntime
 import moe.megurine.music.music.LyricResult
@@ -99,6 +102,21 @@ fun LyricPickerSheet(
 
     val activeScrollOffset by derivedStateOf { scrollOffsetOf(listStates, pagerState.currentPage) }
 
+    val pick: (LyricoPlugin, LyricoCandidate) -> Unit = { plugin, candidate ->
+        if (!fetching) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            fetching = true
+            scope.launch {
+                val result = runCatching { LyricoRuntime.lyrics(plugin, candidate) }.getOrNull()
+                fetching = false
+                if (result != null) {
+                    onPicked(result)
+                    onDismiss()
+                }
+            }
+        }
+    }
+
     HyperSheet(
         visible = visible,
         onDismiss = onDismiss,
@@ -118,20 +136,16 @@ fun LyricPickerSheet(
         },
         headerBottomContent = {
             if (plugins.isNotEmpty()) {
-                GlassScrollableTabRow(
-                    tabs = plugins.map { it.label },
-                    selectedIndex = selectedTab.coerceIn(0, plugins.size - 1),
+                PickerTabRow(
+                    labels = plugins.map { it.label },
+                    selectedIndex = selectedTab,
+                    backdrop = backdrop,
                     onSelect = { index ->
                         if (index != pagerState.targetPage) {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             scope.launch { pagerState.animateScrollToPage(index) }
                         }
                     },
-                    backdrop = backdrop,
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 )
             }
         },
@@ -152,77 +166,133 @@ fun LyricPickerSheet(
                     modifier = Modifier.fillMaxWidth().height(boxHeight),
                 )
             } else {
-                val items = results[plugin.platform].orEmpty()
-                val loading = pending[plugin.platform] == true
-                val reveal = remember(plugin.platform) {
-                    reveals.getOrPut(plugin.platform) { Animatable(0f) }
-                }
-                val target = song
-                LaunchedEffect(visible, plugin.id, target?.id) {
-                    if (!visible || target == null) return@LaunchedEffect
-                    if (results.containsKey(plugin.platform)) return@LaunchedEffect
-                    pending[plugin.platform] = true
-                    val found = runCatching { LyricoRuntime.search(plugin, target) }
-                        .getOrDefault(emptyList())
-                    results[plugin.platform] = found
-                    pending.remove(plugin.platform)
-                }
-                LaunchedEffect(loading, items.size) {
-                    if (loading) return@LaunchedEffect
-                    if (reveal.value < 1f) {
-                        reveal.animateTo(1f, tween(ContentFadeMillis, easing = FastOutSlowInEasing))
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(boxHeight)
-                        .graphicsLayer { alpha = reveal.value },
-                ) {
-                    when {
-                        items.isEmpty() -> if (!loading) {
-                            EmptyHint(
-                                text = "无搜索结果",
-                                icon = MiuixIcons.Symbol.NotesFill.toImageVector(),
-                                centered = true,
-                                modifier = Modifier.fillMaxWidth().height(boxHeight),
-                            )
-                        }
-                        else -> LazyColumn(
-                            state = listStates[page],
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(boxHeight),
-                            contentPadding = PaddingValues(
-                                top = topPadding + 4.dp,
-                                bottom = listBottomPadding,
-                            ),
-                        ) {
-                            items(items, key = { it.platform + "#" + it.payload.hashCode() }) { candidate ->
-                                PickerRow(
-                                    candidate = candidate,
-                                    onClick = {
-                                        if (!fetching) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            fetching = true
-                                            scope.launch {
-                                                val result = runCatching {
-                                                    LyricoRuntime.lyrics(plugin, candidate)
-                                                }.getOrNull()
-                                                fetching = false
-                                                if (result != null) {
-                                                    onPicked(result)
-                                                    onDismiss()
-                                                }
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+                LyricPluginPage(
+                    plugin = plugin,
+                    song = song,
+                    visible = visible,
+                    listState = listStates[page],
+                    results = results,
+                    pending = pending,
+                    reveals = reveals,
+                    topPadding = topPadding,
+                    boxHeight = boxHeight,
+                    bottomPadding = listBottomPadding,
+                    onPick = { candidate -> pick(plugin, candidate) },
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun PickerTabRow(
+    labels: List<String>,
+    selectedIndex: Int,
+    backdrop: Backdrop?,
+    onSelect: (Int) -> Unit,
+) {
+    GlassScrollableTabRow(
+        tabs = labels,
+        selectedIndex = selectedIndex.coerceIn(0, labels.lastIndex),
+        onSelect = onSelect,
+        backdrop = backdrop,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+    )
+}
+
+@Composable
+private fun LyricPluginPage(
+    plugin: LyricoPlugin,
+    song: Song?,
+    visible: Boolean,
+    listState: LazyListState,
+    results: MutableMap<String, List<LyricoCandidate>>,
+    pending: MutableMap<String, Boolean>,
+    reveals: MutableMap<String, Animatable<Float, *>>,
+    topPadding: Dp,
+    boxHeight: Dp,
+    bottomPadding: Dp,
+    onPick: (LyricoCandidate) -> Unit,
+) {
+    val items = results[plugin.platform].orEmpty()
+    val loading = pending[plugin.platform] == true
+    val reveal = remember(plugin.platform) {
+        reveals.getOrPut(plugin.platform) { Animatable(0f) }
+    }
+
+    LaunchedEffect(visible, plugin.id, song?.id) {
+        if (!visible || song == null) return@LaunchedEffect
+        if (results.containsKey(plugin.platform)) return@LaunchedEffect
+        pending[plugin.platform] = true
+        val found = runCatching { LyricoRuntime.search(plugin, song) }.getOrDefault(emptyList())
+        results[plugin.platform] = found
+        pending.remove(plugin.platform)
+    }
+
+    LaunchedEffect(loading, items.size) {
+        if (loading) return@LaunchedEffect
+        if (reveal.value < 1f) {
+            reveal.animateTo(1f, tween(ContentFadeMillis, easing = FastOutSlowInEasing))
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth().height(boxHeight)) {
+        when {
+            loading -> RefreshIndicator(
+                text = "正在加载歌词",
+                modifier = Modifier.align(Alignment.Center),
+            )
+            items.isEmpty() -> PickerFade(reveal) {
+                EmptyHint(
+                    text = "无搜索结果",
+                    icon = MiuixIcons.Symbol.NotesFill.toImageVector(),
+                    centered = true,
+                    modifier = Modifier.fillMaxWidth().height(boxHeight),
+                )
+            }
+            else -> PickerFade(reveal) {
+                PickerList(
+                    items = items,
+                    listState = listState,
+                    topPadding = topPadding,
+                    bottomPadding = bottomPadding,
+                    boxHeight = boxHeight,
+                    onPick = onPick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerFade(
+    reveal: Animatable<Float, *>,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.graphicsLayer { alpha = reveal.value }) {
+        content()
+    }
+}
+
+@Composable
+private fun PickerList(
+    items: List<LyricoCandidate>,
+    listState: LazyListState,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    boxHeight: Dp,
+    onPick: (LyricoCandidate) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().height(boxHeight),
+        contentPadding = PaddingValues(top = topPadding + 4.dp, bottom = bottomPadding),
+    ) {
+        items(items, key = { it.platform + "#" + it.payload.hashCode() }) { candidate ->
+            PickerRow(candidate = candidate, onClick = { onPick(candidate) })
         }
     }
 }
