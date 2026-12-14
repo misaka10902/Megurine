@@ -71,6 +71,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +105,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -1491,6 +1493,9 @@ private fun PortraitPlayerUi(
     SideEffect { state.sheet.pageOnLyricsPage = showLyrics }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val frameHeight = maxHeight
+        val density = LocalDensity.current
+        val chromeAlpha by playerChromeAlpha(chromeVisible)
+        var titleHeightPx by remember { mutableIntStateOf(0) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1500,8 +1505,11 @@ private fun PortraitPlayerUi(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val titleAlpha by playerChromeAlpha(chromeVisible)
-            Box(modifier = Modifier.graphicsLayer { alpha = titleAlpha }) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { alpha = chromeAlpha }
+                    .onSizeChanged { titleHeightPx = it.height },
+            ) {
                 PlayerTitle(
                     track = track,
                     revealHeader = reveal.header,
@@ -1519,6 +1527,12 @@ private fun PortraitPlayerUi(
                     .weight(1f),
             ) {
                 val stageHeight = maxHeight
+                val immersiveExpand = 1f - chromeAlpha
+                val titleHeight = with(density) { titleHeightPx.toDp() }
+                val lyricTopExtend = (contentTopPadding + titleHeight) * immersiveExpand
+                val lyricBottomExtend = (
+                    frameHeight - contentTopPadding - titleHeight - stageHeight
+                    ).coerceAtLeast(0.dp) * immersiveExpand
                 val stageInset = if (compact) 4.dp else PageSideInset
                 val stageFraction = if (compact) 0.88f else CoverSizeFraction
                 val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
@@ -1566,6 +1580,9 @@ private fun PortraitPlayerUi(
                     alignment = Alignment.Center,
                     contentInset = stageInset,
                     modifier = Modifier.fillMaxSize(),
+
+                    lyricViewportTopExtend = lyricTopExtend,
+                    lyricViewportBottomExtend = lyricBottomExtend,
 
                     coverOffsetY = if (compact) 12.dp else 6.dp,
                     fixedCoverSize = minOf(
