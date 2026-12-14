@@ -61,6 +61,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.player.ShuffleIcon
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.components.LocalSheetContentBottomInset
 import androidx.compose.ui.unit.LayoutDirection
@@ -715,6 +716,7 @@ fun PlaylistDetailScreen(
     onOpenSearch: (List<Song>) -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
+    onShuffle: (List<Song>) -> Unit = {},
     onMore: (Song, Boolean) -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onExport: (() -> Unit)? = null,
@@ -920,6 +922,22 @@ fun PlaylistDetailScreen(
                                 modifier = Modifier.size(20.dp),
                                 imageVector = MiuixIcons.Symbol.Play.toImageVector(),
                                 contentDescription = "播放全部",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                if (songs.isNotEmpty()) onShuffle(songs)
+                            },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = ShuffleIcon,
+                                contentDescription = "随机播放",
                                 tint = scheme.onSurfaceVariantSummary,
                             )
                         }
@@ -1381,6 +1399,7 @@ fun FavoritesScreen(
     onOpenSearch: (List<Song>) -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
+    onShuffle: (List<Song>) -> Unit = {},
     onMore: (Song) -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onBatchAddToPlaylist: (List<Song>) -> Unit = {},
@@ -1559,6 +1578,22 @@ fun FavoritesScreen(
                                 tint = scheme.onSurfaceVariantSummary,
                             )
                         }
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                if (songs.isNotEmpty()) onShuffle(songs)
+                            },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = ShuffleIcon,
+                                contentDescription = "随机播放",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
             }
@@ -1704,6 +1739,7 @@ fun AlbumScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
+    onShuffle: (List<Song>) -> Unit = {},
     onMore: (Song) -> Unit,
 ) {
     val columns = songColumns()
@@ -1813,6 +1849,10 @@ fun AlbumScreen(
                         if (songs.isEmpty()) return@AlbumHeroHeader
                         onPlay(songs, 0)
                     },
+                    onShuffle = {
+                        if (songs.isEmpty()) return@AlbumHeroHeader
+                        onShuffle(songs)
+                    },
                 )
             },
             overlay = {
@@ -1920,6 +1960,7 @@ private fun AlbumHeroHeader(
     hasWiki: Boolean,
     onWiki: () -> Unit,
     onPlayAll: () -> Unit,
+    onShuffle: () -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val heroHeight = (screenHeight * 0.56f).coerceIn(340f, 620f).dp
@@ -2021,7 +2062,14 @@ private fun AlbumHeroHeader(
                     )
                 }
             }
-            AlbumPlayAllPill(onClick = onPlayAll, modifier = Modifier.padding(top = 10.dp))
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AlbumPlayAllPill(onClick = onPlayAll)
+                AlbumShuffleButton(onClick = onShuffle)
+            }
         }
     }
 }
@@ -2057,6 +2105,34 @@ private fun AlbumPlayAllPill(
             color = scheme.onSurfaceContainer,
             fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
+
+@Composable
+private fun AlbumShuffleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = remember { RoundedCornerShape(999.dp) }
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .cardGlass(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = ShuffleIcon,
+            contentDescription = "随机播放",
+            tint = scheme.onSurfaceContainer,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -2127,6 +2203,7 @@ fun OnlinePlaylistScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
+    onShuffle: (List<Song>) -> Unit = {},
     onMore: (Song) -> Unit,
 ) {
     val context = LocalContext.current
@@ -2232,6 +2309,22 @@ fun OnlinePlaylistScreen(
                                 modifier = Modifier.size(20.dp),
                                 imageVector = MiuixIcons.Symbol.Play.toImageVector(),
                                 contentDescription = "播放全部",
+                                tint = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                if (songs.isNotEmpty()) onShuffle(songs)
+                            },
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            backgroundColor = scheme.secondaryContainer,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = ShuffleIcon,
+                                contentDescription = "随机播放",
                                 tint = scheme.onSurfaceVariantSummary,
                             )
                         }

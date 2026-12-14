@@ -885,8 +885,13 @@ object PlaybackController {
             PlayMode.SHUFFLE -> PlayMode.REPEAT_ONE
             PlayMode.REPEAT_ONE -> PlayMode.ORDER
         }
-        _state.update { it.copy(mode = next) }
-        player?.let { applyMode(it, next) }
+        setPlayMode(next)
+    }
+
+    fun setPlayMode(mode: PlayMode) {
+        if (radioActive) return
+        _state.update { it.copy(mode = mode) }
+        player?.let { applyMode(it, mode) }
     }
 
     private fun applyMode(p: Player, mode: PlayMode) {

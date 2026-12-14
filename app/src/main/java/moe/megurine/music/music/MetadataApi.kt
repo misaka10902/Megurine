@@ -56,6 +56,8 @@ internal object MetadataApi {
         val albumCount: Int,
     )
 
+    private val miguDurations = ConcurrentHashMap<String, Map<String, Long>>()
+
     private val profiles = ConcurrentHashMap<String, ArtistProfile>()
     private val qqCounts = ConcurrentHashMap<String, Int>()
     private val qqAlbumCounts = ConcurrentHashMap<String, Map<String, Int>>()
@@ -673,6 +675,46 @@ internal object MetadataApi {
         return miguTopImage(items).takeIf { it.isNotBlank() }
     }
 
+    /**
+     * 咪咕专辑页的曲目由插件的 `queryAlbumSong` 映射而来，该接口的时长字段是 `length`（`00:03:54`），
+     * 插件只读 `duration`，映射出来恒为 0；歌手页走的接口本身带秒数 `duration`，所以只有专辑页缺时长。
+     * 这里按专辑 id 取一次曲目表，用 contentId 对齐后由调用方回填。
+     */
+    private fun parseMiguDuration(raw: String): Long {
+        if (raw.isBlank()) return 0L
+        raw.toLongOrNull()?.let { return it }
+        val parts = raw.split(':')
+        val total = when (parts.size) {
+            3 -> (parts[0].toLongOrNull() ?: 0L) * 3600L +
+                (parts[1].toLongOrNull() ?: 0L) * 60L +
+                (parts[2].toLongOrNull() ?: 0L)
+            2 -> (parts[0].toLongOrNull() ?: 0L) * 60L + (parts[1].toLongOrNull() ?: 0L)
+            else -> 0L
+        }
+        return total
+    }
+
+    suspend fun miguAlbumDurations(albumId: String): Map<String, Long> = withContext(Dispatchers.IO) {
+        if (albumId.isBlank()) return@withContext emptyMap<String, Long>()
+        miguDurations[albumId]?.let { return@withContext it }
+        val out = HashMap<String, Long>()
+        for (page in 1..8) {
+            val url = "https://app.c.nf.migu.cn/MIGUM3.0/resource/album/song/v2.0" +
+                "?albumId=$albumId&pageNo=$page"
+            val data = json(url)?.optJSONObject("data") ?: break
+            val list = data.optJSONArray("songList") ?: break
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: continue
+                val id = text(item, "contentId").ifBlank { text(item, "songId") }
+                val seconds = parseMiguDuration(text(item, "duration", "length"))
+                if (id.isNotBlank() && seconds > 0L) out[id] = seconds * 1000L
+            }
+            if (!data.optBoolean("hasNext", false)) break
+        }
+        if (out.isNotEmpty() && miguDurations.size < MAX_CACHE) miguDurations[albumId] = out
+        out
+    }
+
     // ------------------------------------------------------------------ 分享
 
     /**
@@ -702,6 +744,7 @@ internal object MetadataApi {
         qqCounts.clear()
         qqAlbumCounts.clear()
         albumSizeCache.clear()
+        miguDurations.clear()
         covers.clear()
         locks.clear()
     }
