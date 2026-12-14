@@ -5,7 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +50,9 @@ import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val CoverPickerRowHeight = 60.dp
+private val CoverPickerLoadingHeight = 220.dp
+
 @Composable
 fun CoverPickerSheet(
     song: Song?,
@@ -56,6 +64,7 @@ fun CoverPickerSheet(
     val target = lastSong ?: return
     val haptic = LocalHapticFeedback.current
     val scheme = MiuixTheme.colorScheme
+    val listState = rememberLazyListState()
     var candidates by remember(target.id) { mutableStateOf<List<StreamApi.CoverCandidate>>(emptyList()) }
     var loading by remember(target.id) { mutableStateOf(true) }
 
@@ -74,7 +83,6 @@ fun CoverPickerSheet(
         onDismiss = onDismiss,
         title = "选择封面",
         progressiveBlur = true,
-        bodyScroll = true,
         startAction = {
             TopBarGlassAction(
                 symbol = MiuixIcons.Symbol.Close1,
@@ -84,91 +92,115 @@ fun CoverPickerSheet(
             )
         },
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (candidates.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LibraryEmptyState(
-                        icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
-                        text = if (loading) "正在搜索封面" else "没有可选封面",
-                    )
-                }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val listMax = if (maxHeight.value.isFinite()) {
+                (maxHeight - 12.dp).coerceAtLeast(180.dp)
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha))
-                        .padding(vertical = 8.dp),
-                ) {
-                    candidates.forEach { candidate ->
-                        val raw = candidate.song.cover
-                        val display = StreamApi.coverUrl(candidate.song, CoverSize.SMALL.request)
-                            .ifBlank { raw }
-                            .ifBlank { null }
-                        Row(
+                420.dp
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                when {
+                    loading -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(CoverPickerLoadingHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RefreshIndicator(text = "正在搜索封面")
+                    }
+                    candidates.isEmpty() -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LibraryEmptyState(
+                            icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
+                            text = "没有可选封面",
+                        )
+                    }
+                    else -> {
+                        val cardHeight = (CoverPickerRowHeight * candidates.size + 16.dp)
+                            .coerceAtMost(listMax)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) {
-                                    val chosen = StreamApi.coverUrl(candidate.song, CoverSize.LARGE.request)
-                                        .ifBlank { raw }
-                                    if (chosen.isBlank()) return@clickable
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    CoverOverrideStore.put(target, chosen)
-                                    PlaybackController.refreshArtwork(target)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .height(cardHeight)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
                         ) {
-                            if (display != null) {
-                                NetCover(
-                                    url = display,
-                                    modifier = Modifier.size(44.dp),
-                                    corner = 6.dp,
-                                    maxSize = CoverSize.SMALL.decode,
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(scheme.surfaceContainerHighest),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(vertical = 8.dp),
                             ) {
-                                Text(
-                                    text = candidate.song.name,
-                                    color = scheme.onSurface,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${candidate.song.artistText} - ${candidate.song.albumText}",
-                                    color = scheme.onSurfaceVariantSummary,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                itemsIndexed(candidates) { _, candidate ->
+                                    val raw = candidate.song.cover
+                                    val display = StreamApi.coverUrl(candidate.song, CoverSize.SMALL.request)
+                                        .ifBlank { raw }
+                                        .ifBlank { null }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) {
+                                                val chosen = StreamApi.coverUrl(candidate.song, CoverSize.LARGE.request)
+                                                    .ifBlank { raw }
+                                                if (chosen.isBlank()) return@clickable
+                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                CoverOverrideStore.put(target, chosen)
+                                                PlaybackController.refreshArtwork(target)
+                                                onDismiss()
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (display != null) {
+                                            NetCover(
+                                                url = display,
+                                                modifier = Modifier.size(44.dp),
+                                                corner = 6.dp,
+                                                maxSize = CoverSize.SMALL.decode,
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(scheme.surfaceContainerHighest),
+                                            )
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = candidate.song.name,
+                                                color = scheme.onSurface,
+                                                fontSize = 17.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${candidate.song.artistText} - ${candidate.song.albumText}",
+                                                color = scheme.onSurfaceVariantSummary,
+                                                fontSize = 13.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
