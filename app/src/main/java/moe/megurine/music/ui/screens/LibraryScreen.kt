@@ -88,7 +88,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val LibraryBottomGap = 12.dp
 
-private var cloudBootLoaded = false
+private var cloudBootScanKey: String? = null
 
 internal fun downloadFolderPath(): String {
     val configured = MusicLibrary.settings.value.downloadPath.trim()
@@ -183,6 +183,9 @@ fun LibraryScreen(
     val visibleLocalSongs = remember(localSongs, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(localSongs, hiddenSongIds, hiddenFolderPaths)
     }
+    val visibleCloudSongs = remember(cloudSongs, hiddenFolderPaths) {
+        cloudSongs.filterNot { HiddenLibrary.isFolderHidden(it.folderPath, hiddenFolderPaths) }
+    }
 
     val customFolderPaths = remember(settings.scanFolders) {
         settings.scanFolders.mapNotNull { raw ->
@@ -197,11 +200,11 @@ fun LibraryScreen(
         downloadPath,
         hiddenFolderPaths,
         customFolderPaths,
-        cloudSongs,
+        visibleCloudSongs,
     ) {
         val local = localFoldersOf(visibleLocalSongs, downloadPath, customFolderPaths)
             .filterNot { HiddenLibrary.isFolderHidden(it.path, hiddenFolderPaths) }
-        val cloud = cloudSongs.groupBy { it.folderPath.trimEnd('/') }
+        val cloud = visibleCloudSongs.groupBy { it.folderPath.trimEnd('/') }
             .filterKeys { it.isNotBlank() }
             .map { (path, songs) -> LocalFolder(path, songs, isCloud = true) }
             .sortedBy { it.path }
@@ -228,17 +231,19 @@ fun LibraryScreen(
         }
     }
 
-    LaunchedEffect(cloudSignal, WebDavApi.configured()) {
+    LaunchedEffect(cloudSignal, WebDavApi.configured(), settings.webdavFullScan) {
         if (!WebDavApi.configured()) {
             cloudSongs = emptyList()
             cloudLoading = false
+            cloudBootScanKey = null
             return@LaunchedEffect
         }
-        if (cloudSignal == 0 && cloudBootLoaded) {
+        val scanKey = settings.webdavFullScan.toString()
+        if (cloudSignal == 0 && cloudBootScanKey == scanKey) {
             cloudLoading = false
             return@LaunchedEffect
         }
-        cloudBootLoaded = true
+        cloudBootScanKey = scanKey
         cloudLoading = true
         val result = WebDavApi.listSongs()
         val loaded = result.getOrNull()
@@ -262,8 +267,8 @@ fun LibraryScreen(
     val localIndex = remember(visibleLocalSongs, localSortKey, localSortDescending) {
         visibleLocalSongs.sortedForLibraryIndexed(localSortKey, localSortDescending)
     }
-    val cloudIndex = remember(cloudSongs, cloudSortKey, cloudSortDescending) {
-        cloudSongs.sortedForLibraryIndexed(cloudSortKey, cloudSortDescending)
+    val cloudIndex = remember(visibleCloudSongs, cloudSortKey, cloudSortDescending) {
+        visibleCloudSongs.sortedForLibraryIndexed(cloudSortKey, cloudSortDescending)
     }
     val sortedLocalSongs = localIndex.songs
     val sortedCloudSongs = cloudIndex.songs
@@ -668,7 +673,6 @@ private fun LazyListScope.folderPage(
                 modifier = Modifier.combinedClickable(
                     onClick = { onOpenFolder(entry) },
                     onLongClick = {
-                        if (entry.isCloud) return@combinedClickable
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onLongPressFolder(entry)
                     },

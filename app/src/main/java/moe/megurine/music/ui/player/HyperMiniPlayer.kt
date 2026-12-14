@@ -198,7 +198,6 @@ internal fun MiniPlayerBarContent(
     val track = state.track
     val scope = rememberCoroutineScope()
     val coverCircular = rememberSetting { it.coverCircular }
-    val keepAspect = rememberSetting { it.coverShapeDefault }
     val coverRotate = rememberSetting { it.coverRotate }
     val immersiveCover = rememberSetting { it.immersiveCover }
     val coverFlipEnabled = rememberSetting { it.coverFlipAnimation }
@@ -332,7 +331,7 @@ internal fun MiniPlayerBarContent(
             modifier = Modifier
                 .size(miniSize)
                 .graphicsLayer { alpha = coverAlpha() }
-                .then(if (keepAspect) Modifier else Modifier.clip(RoundedCornerShape(coverShapeCorner)))
+                .clip(RoundedCornerShape(coverShapeCorner))
                 .onGloballyPositioned { coords ->
 
                     if (interactive && !sheet.isDragging &&
@@ -351,11 +350,10 @@ internal fun MiniPlayerBarContent(
                 direction = state.playback.trackChangeDirection,
                 circular = coverCircular,
                 corner = coverShapeCorner,
-                keepAspect = keepAspect,
                 contentDescription = track.title,
                 maxSize = CoverSize.SMALL.decode,
 
-                shape = if (keepAspect) null else RoundedCornerShape(coverShapeCorner),
+                shape = RoundedCornerShape(coverShapeCorner),
                 placeholderIconFraction = MiniPlayerPlaceholderIconFraction,
                 modifier = Modifier.fillMaxSize(),
             )

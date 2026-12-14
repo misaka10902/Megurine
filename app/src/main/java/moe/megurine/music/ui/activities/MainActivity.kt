@@ -1205,7 +1205,7 @@ fun HyperApp() {
         if (selectionBar != null) actionsSnapshot = selectionBar
     }
 
-    val topActionsContent: (@Composable () -> Unit) = {
+    val topActionsContent: (@Composable (Int) -> Unit) = { pageTab ->
         TopBarSlotSwap(
             selecting = selectionActive,
             align = Alignment.CenterEnd,
@@ -1248,7 +1248,7 @@ fun HyperApp() {
                 }
             },
             normal = {
-                when (selectedTab.intValue) {
+                when (pageTab) {
                     0 -> Unit
 
                     1 -> Unit
@@ -1424,7 +1424,7 @@ fun HyperApp() {
                 )
             },
             actions = {
-                if (selectedHere) topActionsContent()
+                if (!selectionActive || selectedHere) topActionsContent(tab)
             },
             bottomContent = {
                 if (tab == 2) {

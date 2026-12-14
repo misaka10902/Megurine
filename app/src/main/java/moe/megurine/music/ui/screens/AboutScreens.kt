@@ -258,10 +258,10 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                             },
                         )
                         ArrowPreference(
-                            title = "LyricProvider",
-                            summary = "歌词优化获取方案参考",
+                            title = "Halcyon",
+                            summary = "部分 UI/UX 方案参考",
                             onClick = {
-                                openUrl(context, "https://github.com/tomakino/LyricProvider")
+                                openUrl(context, "https://github.com/Kifranei/Halcyon")
                             },
                         )
                         ArrowPreference(

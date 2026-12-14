@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
@@ -47,10 +46,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.max
 import kotlin.math.min
-import moe.megurine.music.music.CoverFitLayout
 import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.coverFitLayout
-import moe.megurine.music.music.drawCoverPlate
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -270,7 +266,6 @@ fun HyperPlayerLayer(
                         feather = settings.immersiveCover && immersiveCoverAllowed,
 
                         spin = spin,
-                        keepAspect = settings.coverShapeDefault,
                     )
                 }
             }
@@ -319,7 +314,6 @@ private fun FlyingArtwork(
     barCorner: Float,
     feather: Boolean,
     spin: Boolean,
-    keepAspect: Boolean,
 ) {
     val bar = sheet.barArtworkBounds
     if (bar.width <= 0f || bar.height <= 0f) return
@@ -384,58 +378,25 @@ private fun FlyingArtwork(
                     )
                 }
 
-                // 飞行中的封面必须和静止态画法完全一致，否则落地那一帧会突变：
-                // 圆角/圆形模式 = 等比内嵌 + 只在真实留白处铺白底；
-                // 默认样式 = 等比内嵌、不加底；沉浸背景 = 铺满裁切。
-                val framed = !keepAspect && !feather
-                val fitted = framed || keepAspect
-                val layout = if (fitted) {
-                    coverFitLayout(f.width, f.height, bitmap.width, bitmap.height)
-                } else {
-                    val crop = max(f.width / bitmap.width, f.height / bitmap.height)
-                    val w = bitmap.width * crop
-                    val h = bitmap.height * crop
-                    CoverFitLayout((f.width - w) / 2f, (f.height - h) / 2f, w, h)
-                }
-                val drawWidth = layout.width
-                val drawHeight = layout.height
+                val crop = max(f.width / bitmap.width, f.height / bitmap.height)
+                val drawWidth = bitmap.width * crop
+                val drawHeight = bitmap.height * crop
 
                 val angle = if (spin) CoverSpinClock.angle else 0f
-                val center = Offset(f.left + f.width / 2f, f.top + f.height / 2f)
-
-                fun drawArtwork() {
-                    drawImage(
-                        image = bitmap,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(bitmap.width, bitmap.height),
-                        dstOffset = IntOffset(
-                            (f.left + layout.left).roundToInt(),
-                            (f.top + layout.top).roundToInt(),
-                        ),
-                        dstSize = IntSize(drawWidth.roundToInt(), drawHeight.roundToInt()),
-                        filterQuality = FilterQuality.High,
-                    )
-                }
-
-                // 白底和图片必须落在同一个裁切形状里，否则边缘会闪、会露切边。
-                fun drawContent() {
-                    if (framed) {
-                        clipPath(path) {
-                            drawCoverPlate(f.left, f.top, f.width, f.height, layout, Color.White)
-                            drawArtwork()
-                        }
-                    } else if (keepAspect) {
-                        drawArtwork()
-                    } else {
-                        clipPath(path) { drawArtwork() }
+                clipPath(path) {
+                    rotate(degrees = angle, pivot = Offset(f.left + f.width / 2f, f.top + f.height / 2f)) {
+                        drawImage(
+                            image = bitmap,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(bitmap.width, bitmap.height),
+                            dstOffset = IntOffset(
+                                (f.left + f.width / 2f - drawWidth / 2f).roundToInt(),
+                                (f.top + f.height / 2f - drawHeight / 2f).roundToInt(),
+                            ),
+                            dstSize = IntSize(drawWidth.roundToInt(), drawHeight.roundToInt()),
+                            filterQuality = FilterQuality.High,
+                        )
                     }
-                }
-
-                // 旋转时白底和图片一起转，永远保持对齐。
-                if (angle != 0f) {
-                    rotate(degrees = angle, pivot = center) { drawContent() }
-                } else {
-                    drawContent()
                 }
 
                 if (feather) {

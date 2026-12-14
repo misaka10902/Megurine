@@ -2250,7 +2250,7 @@ fun OnlinePlaylistScreen(
                         onClick = { onPlay(songs, index) },
                         onMore = { onMore(song) },
                         highlightCurrentSong = true,
-                        showSourceTag = false,
+                        forceSourceTag = true,
                         contentPadding = if (columns == 2) {
                             PaddingValues(vertical = 8.dp)
                         } else {

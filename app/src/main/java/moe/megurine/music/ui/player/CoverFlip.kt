@@ -21,9 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -37,7 +35,6 @@ import kotlin.math.sin
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.NetCover
-import moe.megurine.music.music.drawCoverLetterbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
@@ -186,7 +183,6 @@ internal fun FlippingCover(
 
     shape: Shape? = null,
     placeholderIconFraction: Float = CoverPlaceholderIconFraction,
-    keepAspect: Boolean = false,
 ) {
     if (enabled) {
         FlipCover(
@@ -199,7 +195,6 @@ internal fun FlippingCover(
             maxSize = maxSize,
             shape = shape,
             placeholderIconFraction = placeholderIconFraction,
-            keepAspect = keepAspect,
             modifier = modifier,
         )
     } else {
@@ -212,7 +207,6 @@ internal fun FlippingCover(
             contentDescription = contentDescription,
             maxSize = maxSize,
             placeholderIconFraction = placeholderIconFraction,
-            keepAspect = keepAspect,
             modifier = if (spin) {
                 modifier.graphicsLayer { rotationZ = CoverSpinClock.angle }
             } else {
@@ -229,7 +223,6 @@ private fun FadingCover(
     contentDescription: String?,
     maxSize: Int,
     placeholderIconFraction: Float,
-    keepAspect: Boolean,
     modifier: Modifier,
 ) {
     Crossfade(
@@ -250,10 +243,6 @@ private fun FadingCover(
                 corner = corner,
                 contentDescription = contentDescription,
                 maxSize = maxSize,
-                contentScale = ContentScale.Fit,
-                frame = !keepAspect,
-                frameColor = if (keepAspect) null else Color.White,
-                plateInLetterboxOnly = !keepAspect,
             )
         }
     }
@@ -291,7 +280,6 @@ private fun FlipCover(
     maxSize: Int,
     shape: Shape?,
     placeholderIconFraction: Float,
-    keepAspect: Boolean,
     modifier: Modifier,
 ) {
     val key = url ?: PlaceholderCoverKey
@@ -330,10 +318,10 @@ private fun FlipCover(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    when {
-                        keepAspect -> Modifier
-                        shape != null -> Modifier.clip(shape)
-                        else -> Modifier.coverFrame(circular, corner)
+                    if (shape != null) {
+                        Modifier.clip(shape)
+                    } else {
+                        Modifier.coverFrame(circular, corner)
                     },
                 )
                 .graphicsLayer {
@@ -348,24 +336,13 @@ private fun FlipCover(
                 },
         ) {
             when (face) {
-                is CoverFace.Bitmap -> {
-                    // 白底与图片共用同一个裁切形状：只在真实留白处铺白底，
-                    // 图片铺满时一条白边都不画，避免边缘闪动或切边。
-                    if (!keepAspect) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .drawBehind { drawCoverLetterbox(face.image, Color.White) },
-                        )
-                    }
-                    Image(
-                        bitmap = face.image,
-                        contentDescription = contentDescription,
-                        contentScale = ContentScale.Fit,
-                        filterQuality = FilterQuality.High,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                is CoverFace.Bitmap -> Image(
+                    bitmap = face.image,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
                 CoverFace.Placeholder -> CoverPlaceholderFace(
                     corner = 0.dp,
