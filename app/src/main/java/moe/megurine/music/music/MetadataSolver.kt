@@ -833,6 +833,20 @@ internal object SourceAlbum {
         val created = epochMillis(meta?.let { SourceApi.textOf(it, "createAt") }.orEmpty())
         val rawId = id.substringAfterLast("~")
         val rawMid = mid.substringAfterLast("~")
+        if (platform == MusicFreePlatforms.MIGU && distinct.any { it.durationMs <= 0L }) {
+            val durations = runCatching { MetadataApi.miguAlbumDurations(rawId) }
+                .getOrDefault(emptyMap())
+            if (durations.isNotEmpty()) {
+                distinct = distinct.map { song ->
+                    val filled = durations[song.id] ?: 0L
+                    if (song.durationMs <= 0L && filled > 0L) {
+                        song.copy(durationMs = filled)
+                    } else {
+                        song
+                    }
+                }
+            }
+        }
         val metaCover = meta?.let { CoverUrls.fromSource(SourceApi.textOf(it, "artwork", "coverImg")) }.orEmpty()
         val officialCoverJob = if (metaCover.isBlank()) {
             async(Dispatchers.IO) {

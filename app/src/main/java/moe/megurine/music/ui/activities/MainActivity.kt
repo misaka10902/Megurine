@@ -132,6 +132,7 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.PlaylistCoverStore
 import moe.megurine.music.music.ListenMoeController
 import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackService
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.PlaylistImporter
@@ -1056,6 +1057,21 @@ fun HyperApp() {
         if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
     }
 
+    fun shuffleList(
+        songs: List<Song>,
+        preferFirstSource: Boolean = false,
+        onUnavailableSource: ((Song) -> Unit)? = null,
+    ) {
+        if (songs.isEmpty()) return
+        PlaybackController.setPlayMode(PlayMode.SHUFFLE)
+        playList(
+            songs = songs,
+            index = songs.indices.random(),
+            preferFirstSource = preferFirstSource,
+            onUnavailableSource = onUnavailableSource,
+        )
+    }
+
     val openUris by MainActivity.pendingOpenUris.collectAsState()
     LaunchedEffect(openUris) {
         if (openUris.isEmpty()) return@LaunchedEffect
@@ -1789,6 +1805,7 @@ fun HyperApp() {
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
+                        onShuffle = { list -> shuffleList(list, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
                     )
                 }
@@ -1808,6 +1825,14 @@ fun HyperApp() {
                             playList(
                                 list,
                                 index,
+                                onUnavailableSource = { song ->
+                                    MusicLibrary.removeSongFromPlaylist(current.playlistId, song.id)
+                                },
+                            )
+                        },
+                        onShuffle = { list ->
+                            shuffleList(
+                                list,
                                 onUnavailableSource = { song ->
                                     MusicLibrary.removeSongFromPlaylist(current.playlistId, song.id)
                                 },
@@ -1882,6 +1907,7 @@ fun HyperApp() {
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
+                        onShuffle = { list -> shuffleList(list, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
                     )
                 }
@@ -2016,6 +2042,12 @@ fun HyperApp() {
                             playList(
                                 list,
                                 index,
+                                onUnavailableSource = { song -> MusicLibrary.removeFavorite(song.id) },
+                            )
+                        },
+                        onShuffle = { list ->
+                            shuffleList(
+                                list,
                                 onUnavailableSource = { song -> MusicLibrary.removeFavorite(song.id) },
                             )
                         },
