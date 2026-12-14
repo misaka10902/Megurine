@@ -263,6 +263,16 @@ fun DataSettingsScreen(
                         },
                     )
                     SwitchPreference(
+                        title = "全盘扫描",
+                        summary = "开启后扫描云端根目录下的全部歌曲，关闭后仅扫描 Megurine 文件夹",
+                        checked = settings.webdavFullScan,
+                        enabled = webdavReady,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setWebDavFullScan(enabled)
+                        },
+                    )
+                    SwitchPreference(
                         title = "边听边存",
                         summary = "收听云端歌曲时，将歌曲缓存到本地",
                         checked = settings.webdavCacheWhileListening,

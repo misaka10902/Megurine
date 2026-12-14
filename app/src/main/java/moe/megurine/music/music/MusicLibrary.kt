@@ -25,7 +25,6 @@ object MusicLibrary {
     private const val KEY_BUFFER_WAIT = "buffer_wait_seconds"
     private const val KEY_COVER_RADIUS = "cover_corner_radius"
     private const val KEY_COVER_CIRCLE = "cover_circle"
-    private const val KEY_COVER_SHAPE_DEFAULT = "cover_shape_default"
     private const val KEY_COVER_ROTATE = "cover_rotate"
     private const val KEY_LYRIC_CENTERED = "lyric_centered"
     private const val KEY_LYRIC_SWITCH_TAP = "lyric_switch_tap"
@@ -84,6 +83,7 @@ object MusicLibrary {
     private const val KEY_WEBDAV_USERNAME = "webdav_username"
     private const val KEY_WEBDAV_PASSWORD = "webdav_password"
     private const val KEY_WEBDAV_CACHE_WHILE_LISTENING = "webdav_cache_while_listening"
+    private const val KEY_WEBDAV_FULL_SCAN = "webdav_full_scan"
     private const val KEY_SCAN_SKIP_SHORT_AUDIO = "scan_skip_short_audio"
     private const val KEY_SHORT_AUDIO_MIN_SECONDS = "short_audio_min_seconds"
 
@@ -195,7 +195,6 @@ object MusicLibrary {
             ?: MusicSettings.DEFAULT_BUFFER_WAIT_SECONDS,
         coverCornerRadius = prefs.getFloat(KEY_COVER_RADIUS, 12f),
         coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, false),
-        coverShapeDefault = prefs.getBoolean(KEY_COVER_SHAPE_DEFAULT, false),
         coverRotate = prefs.getBoolean(KEY_COVER_ROTATE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
         lyricSwitchOnTap = prefs.getBoolean(KEY_LYRIC_SWITCH_TAP, false),
@@ -266,6 +265,7 @@ object MusicLibrary {
         webdavUsername = prefs.getString(KEY_WEBDAV_USERNAME, null).orEmpty(),
         webdavPassword = prefs.getString(KEY_WEBDAV_PASSWORD, null).orEmpty(),
         webdavCacheWhileListening = prefs.getBoolean(KEY_WEBDAV_CACHE_WHILE_LISTENING, false),
+        webdavFullScan = prefs.getBoolean(KEY_WEBDAV_FULL_SCAN, true),
         skipShortAudio = prefs.getBoolean(KEY_SCAN_SKIP_SHORT_AUDIO, true),
         shortAudioMinSeconds = prefs.getInt(KEY_SHORT_AUDIO_MIN_SECONDS, 30)
             .takeIf { it in SHORT_AUDIO_OPTIONS } ?: 30,
@@ -370,13 +370,8 @@ object MusicLibrary {
     }
 
     fun setCoverCircular(circular: Boolean) {
-        _settings.value = _settings.value.copy(coverCircular = circular, coverShapeDefault = false)
-        prefs.edit().putBoolean(KEY_COVER_CIRCLE, circular).putBoolean(KEY_COVER_SHAPE_DEFAULT, false).apply()
-    }
-
-    fun setCoverShapeDefault() {
-        _settings.value = _settings.value.copy(coverCircular = false, coverShapeDefault = true)
-        prefs.edit().putBoolean(KEY_COVER_CIRCLE, false).putBoolean(KEY_COVER_SHAPE_DEFAULT, true).apply()
+        _settings.value = _settings.value.copy(coverCircular = circular)
+        prefs.edit().putBoolean(KEY_COVER_CIRCLE, circular).apply()
     }
 
     fun setCoverRotate(enabled: Boolean) {
@@ -722,6 +717,11 @@ object MusicLibrary {
     fun setWebDavCacheWhileListening(enabled: Boolean) {
         _settings.value = _settings.value.copy(webdavCacheWhileListening = enabled)
         prefs.edit().putBoolean(KEY_WEBDAV_CACHE_WHILE_LISTENING, enabled).apply()
+    }
+
+    fun setWebDavFullScan(enabled: Boolean) {
+        _settings.value = _settings.value.copy(webdavFullScan = enabled)
+        prefs.edit().putBoolean(KEY_WEBDAV_FULL_SCAN, enabled).apply()
     }
 
     fun setSkipShortAudio(enabled: Boolean) {

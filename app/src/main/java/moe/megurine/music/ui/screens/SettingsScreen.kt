@@ -141,7 +141,7 @@ fun SettingsScreen(
                                     onClick = { MusicLibrary.setDefaultHomeTab(0) },
                                 ),
                                 DropdownItem(
-                                    text = "趋势",
+                                    text = "榜单",
                                     selected = homeTab == 1,
                                     onClick = { MusicLibrary.setDefaultHomeTab(1) },
                                 ),

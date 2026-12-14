@@ -115,7 +115,6 @@ data class MusicSettings(
     val coverCornerRadius: Float = 12f,
 
     val coverCircular: Boolean = false,
-    val coverShapeDefault: Boolean = false,
     val coverRotate: Boolean = false,
     val lyricCentered: Boolean = true,
     val immersiveCover: Boolean = false,
@@ -182,6 +181,7 @@ data class MusicSettings(
     val webdavUsername: String = "",
     val webdavPassword: String = "",
     val webdavCacheWhileListening: Boolean = false,
+    val webdavFullScan: Boolean = true,
 
     val skipShortAudio: Boolean = true,
 

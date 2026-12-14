@@ -366,7 +366,6 @@ internal fun PlayerCoverLayer(
             .coerceAtLeast(0.dp)
         val appliedOffset = desiredOffset.coerceAtMost(((maxHeight - coverSize) / 2).coerceAtLeast(0.dp))
         val sheet = state.sheet
-        val keepAspect = rememberSetting { it.coverShapeDefault }
         val transform = LocalSheetTransform.current
         val sharedArtwork = LocalSharedArtwork.current
 
@@ -456,7 +455,7 @@ internal fun PlayerCoverLayer(
                         )
                     }
                 )
-                .then(if (keepAspect) Modifier else Modifier.coverFrame(circular, pageCorner)),
+                .coverFrame(circular, pageCorner),
             contentAlignment = Alignment.Center,
         ) {
             CoverArt(
@@ -467,7 +466,6 @@ internal fun PlayerCoverLayer(
                 flipDirection = flipDirection,
                 onTap = onTap,
                 onPickCover = state.onPickCover?.takeIf { state.canPickCover },
-                keepAspect = keepAspect,
             )
         }
     }
@@ -540,7 +538,6 @@ private fun CoverArt(
     flipDirection: Int,
     onTap: (() -> Unit)?,
     onPickCover: (() -> Unit)? = null,
-    keepAspect: Boolean = false,
 ) {
     val spin = circular && rememberSetting { it.coverRotate } && !rememberSetting { it.immersiveCover }
     Box(
@@ -562,7 +559,6 @@ private fun CoverArt(
                 spin = spin,
                 direction = flipDirection,
                 circular = circular,
-                keepAspect = keepAspect,
 
                 corner = pageCorner,
                 contentDescription = track.title,

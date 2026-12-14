@@ -21,11 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -299,95 +294,6 @@ enum class CoverSize(val request: Int, val decode: Int) {
     LARGE(1200, 1024),
 }
 
-/**
- * 封面统一布局（NetCover / FlipCover / FlyingArtwork 共用，保证三处画法完全一致）：
- * 等比内嵌（Fit），算出图片在画框里的实际矩形，图片四周的空白就是真实留白。
- */
-internal data class CoverFitLayout(
-    val left: Float,
-    val top: Float,
-    val width: Float,
-    val height: Float,
-) {
-    val right: Float get() = left + width
-    val bottom: Float get() = top + height
-}
-
-internal fun coverFitLayout(
-    frameWidth: Float,
-    frameHeight: Float,
-    imageWidth: Int,
-    imageHeight: Int,
-): CoverFitLayout {
-    if (frameWidth <= 0f || frameHeight <= 0f || imageWidth <= 0 || imageHeight <= 0) {
-        return CoverFitLayout(0f, 0f, frameWidth, frameHeight)
-    }
-    val scale = minOf(frameWidth / imageWidth, frameHeight / imageHeight)
-    val width = imageWidth * scale
-    val height = imageHeight * scale
-    return CoverFitLayout(
-        left = (frameWidth - width) / 2f,
-        top = (frameHeight - height) / 2f,
-        width = width,
-        height = height,
-    )
-}
-
-/**
- * 铺白底：只画图片矩形之外的留白带，图片铺满时一条都不画。
- * 调用方必须先把白底和图片放在同一个裁切形状里，保证白底永远落在形状内部。
- */
-internal fun DrawScope.drawCoverPlate(
-    frameLeft: Float,
-    frameTop: Float,
-    frameWidth: Float,
-    frameHeight: Float,
-    layout: CoverFitLayout,
-    color: Color,
-) {
-    if (frameWidth <= 0f || frameHeight <= 0f) return
-    val overlap = CoverPlateOverlap
-    val insetY = layout.top
-    val insetX = layout.left
-    if (insetY > 0.5f) {
-        drawRect(color, Offset(frameLeft, frameTop), Size(frameWidth, insetY + overlap))
-        drawRect(
-            color,
-            Offset(frameLeft, frameTop + frameHeight - insetY - overlap),
-            Size(frameWidth, insetY + overlap),
-        )
-    }
-    if (insetX > 0.5f) {
-        drawRect(color, Offset(frameLeft, frameTop), Size(insetX + overlap, frameHeight))
-        drawRect(
-            color,
-            Offset(frameLeft + frameWidth - insetX - overlap, frameTop),
-            Size(insetX + overlap, frameHeight),
-        )
-    }
-}
-
-/**
- * 封面统一绘制规则：
- * 1. 永远等比内嵌（Fit），完整显示、不裁切；
- * 2. 只有图片内嵌后真实存在的留白才铺白底，图片铺满时不画任何白底；
- * 3. 白底与图片共用同一个裁切形状，不会露成切边。
- */
-internal fun DrawScope.drawCoverLetterbox(
-    bitmap: ImageBitmap?,
-    color: Color,
-    contentScale: ContentScale = ContentScale.Fit,
-) {
-    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return
-    if (size.width <= 0f || size.height <= 0f) return
-    // 只有 Fit 才可能产生留白；Crop / Fill 都是铺满，没有白底。
-    if (contentScale != ContentScale.Fit) return
-    val layout = coverFitLayout(size.width, size.height, bitmap.width, bitmap.height)
-    drawCoverPlate(0f, 0f, size.width, size.height, layout, color)
-}
-
-private const val CoverPlateOverlap = 0.5f
-
 @Composable
 fun NetCover(
     url: String?,
@@ -399,10 +305,6 @@ fun NetCover(
 
     active: Boolean = true,
     placeholder: Boolean = true,
-    contentScale: ContentScale = ContentScale.Crop,
-    frame: Boolean = true,
-    frameColor: Color? = null,
-    plateInLetterboxOnly: Boolean = false,
 ) {
     val radius = corner ?: rememberSetting { it.coverCornerRadius }.dp
 
@@ -433,23 +335,12 @@ fun NetCover(
         }
     }
 
-    val plate = if (frame) frameColor ?: MiuixTheme.colorScheme.secondaryContainer else null
-
     Box(
-        modifier = modifier.then(if (frame) Modifier.clip(RoundedCornerShape(radius)) else Modifier),
+        modifier = modifier
+            .clip(RoundedCornerShape(radius))
+            .background(MiuixTheme.colorScheme.secondaryContainer),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        if (plate != null) {
-            if (plateInLetterboxOnly) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .drawBehind { drawCoverLetterbox(image, plate, contentScale) },
-                )
-            } else {
-                Box(modifier = Modifier.matchParentSize().background(plate))
-            }
-        }
         if (placeholder) {
             Icon(
                 imageVector = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
@@ -467,7 +358,7 @@ fun NetCover(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = coverAlpha.value },
-                contentScale = contentScale,
+                contentScale = ContentScale.Crop,
             )
         }
     }

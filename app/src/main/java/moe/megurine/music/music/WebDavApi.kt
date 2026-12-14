@@ -155,7 +155,8 @@ object WebDavApi {
     suspend fun listSongs(): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
-            val response = request("PROPFIND", baseUrl(), depth = "infinity")
+            val target = if (settings().webdavFullScan) baseUrl() else folderUrl()
+            val response = request("PROPFIND", target, depth = "infinity")
             val entries = response.use { resp ->
                 when (resp.code()) {
                     404 -> throw IOException("服务器根目录下没有 $FOLDER 文件夹")
@@ -169,7 +170,8 @@ object WebDavApi {
                 .map { entry -> Triple(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs) }
                 .filter { (path, _, _) ->
                     path.isNotBlank() &&
-                        audioExtensions.contains(path.substringAfterLast('.', "").lowercase(Locale.US))
+                        audioExtensions.contains(path.substringAfterLast('.', "").lowercase(Locale.US)) &&
+                        !HiddenLibrary.isFolderHidden(path.substringBeforeLast('/', ""))
                 }
                 .distinctBy { it.first }
                 .map { (path, size, modified) -> songWithTags(path, size, modified) }
