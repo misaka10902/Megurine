@@ -22,7 +22,7 @@ import org.json.JSONObject
 
 object LocalLibrary {
     private const val CACHE_FILE = "local_library.json"
-    private const val CACHE_VERSION = 1
+    private const val CACHE_VERSION = 2
     private const val UNKNOWN = "未知"
     private const val UNKNOWN_TAG = "<unknown>"
     private const val CUSTOM_FOLDER_MAX_DEPTH = 8
@@ -52,6 +52,63 @@ object LocalLibrary {
 
     private fun isAudio(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase() in AUDIO_EXT
+
+    private data class AudioProps(
+        val bitrateKbps: Int,
+        val sampleRateHz: Int,
+        val bitDepth: Int,
+        val mime: String = "",
+    )
+
+    private val LOSSLESS_EXT = setOf("flac", "wav", "wave", "ape", "aif", "aiff", "alac")
+
+    private val LOSSLESS_MIME = setOf(
+        "audio/aiff", "audio/alac", "audio/ape", "audio/flac", "audio/wav",
+        "audio/x-aiff", "audio/x-alac", "audio/x-ape", "audio/x-flac", "audio/x-wav",
+    )
+
+    private fun extractAudioProps(retriever: MediaMetadataRetriever): AudioProps = AudioProps(
+        bitrateKbps = retriever
+            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+            ?.toIntOrNull()?.div(1000) ?: 0,
+        sampleRateHz = retriever
+            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+            ?.toIntOrNull() ?: 0,
+        bitDepth = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)
+                ?.toIntOrNull() ?: 0
+        } else {
+            0
+        },
+        mime = retriever
+            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+            ?.lowercase().orEmpty(),
+    )
+
+    private fun readAudioProps(app: Context, uri: Uri): AudioProps {
+        val retriever = MediaMetadataRetriever()
+        val props = runCatching {
+            retriever.setDataSource(app, uri)
+            extractAudioProps(retriever)
+        }.getOrDefault(AudioProps(0, 0, 0))
+        val _ = runCatching { retriever.release() }
+        return props
+    }
+
+    private fun qualityLabelOf(name: String, props: AudioProps): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val lossless = ext in LOSSLESS_EXT || props.mime in LOSSLESS_MIME
+        return when {
+            lossless && props.bitDepth >= 24 && props.sampleRateHz >= 44_100 -> "Hi-Res"
+            lossless -> "SQ"
+            props.bitrateKbps >= 320 -> "HQ"
+            else -> ""
+        }
+    }
+
+    private fun isRawTier(props: AudioProps): Boolean =
+        props.bitDepth >= 32 && props.sampleRateHz >= 192_000
 
     private fun clean(value: String?): String? = value
         ?.trim()
@@ -185,6 +242,8 @@ object LocalLibrary {
 
                 val id = c.getLong(idCol)
                 val uri = ContentUris.withAppendedId(collection, id)
+                val props = readAudioProps(app, uri)
+                if (isRawTier(props)) continue
                 val title = clean(if (titleCol >= 0) c.getString(titleCol) else null)
                     ?: displayName.substringBeforeLast('.', displayName).ifBlank { "未知歌曲" }
                 val artist = clean(if (artistCol >= 0) c.getString(artistCol) else null)
@@ -210,6 +269,10 @@ object LocalLibrary {
                     localUri = uri.toString(),
                     folderPath = folderPath,
                     fileSizeBytes = if (sizeCol >= 0) c.getLong(sizeCol) else 0L,
+                    bitrateKbps = props.bitrateKbps,
+                    sampleRateHz = props.sampleRateHz,
+                    bitDepth = props.bitDepth,
+                    qualityLabel = qualityLabelOf(displayName, props),
                     addedAtMs = if (addedCol >= 0) c.getLong(addedCol) * 1000L else 0L,
                 )
                 out.putIfAbsent(identity(song), song)
@@ -284,7 +347,7 @@ object LocalLibrary {
         size: Long,
         modifiedMs: Long,
         folderPath: String = "",
-    ): Song {
+    ): Song? {
         val ext = displayName.substringAfterLast('.', "")
         val tags = runCatching {
             app.contentResolver.openInputStream(uri)?.use { input ->
@@ -293,14 +356,17 @@ object LocalLibrary {
         }.getOrNull()
 
         var duration = 0L
+        var props = AudioProps(0, 0, 0)
         val retriever = MediaMetadataRetriever()
         val _ = runCatching {
             retriever.setDataSource(app, uri)
             duration = retriever
                 .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            props = extractAudioProps(retriever)
         }
         val _ = runCatching { retriever.release() }
+        if (isRawTier(props)) return null
 
         val uriText = uri.toString()
         return Song(
@@ -317,6 +383,10 @@ object LocalLibrary {
             localUri = uriText,
             folderPath = folderPath,
             fileSizeBytes = size,
+            bitrateKbps = props.bitrateKbps,
+            sampleRateHz = props.sampleRateHz,
+            bitDepth = props.bitDepth,
+            qualityLabel = qualityLabelOf(displayName, props),
             addedAtMs = modifiedMs,
         )
     }
@@ -345,17 +415,20 @@ object LocalLibrary {
         )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()
 
-    private fun buildFromFile(app: Context, file: File): Song {
+    private fun buildFromFile(app: Context, file: File): Song? {
         val tags = runCatching { LocalTagReader.readFile(file) }.getOrNull()
         var duration = 0L
+        var props = AudioProps(0, 0, 0)
         val retriever = MediaMetadataRetriever()
         val _ = runCatching {
             retriever.setDataSource(file.absolutePath)
             duration = retriever
                 .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            props = extractAudioProps(retriever)
         }
         val _ = runCatching { retriever.release() }
+        if (isRawTier(props)) return null
         val uriText = Uri.fromFile(file).toString()
         return Song(
             id = "local:$uriText",
@@ -370,6 +443,10 @@ object LocalLibrary {
             cover = LocalArtwork.uriFor(uriText),
             localUri = uriText,
             fileSizeBytes = file.length(),
+            bitrateKbps = props.bitrateKbps,
+            sampleRateHz = props.sampleRateHz,
+            bitDepth = props.bitDepth,
+            qualityLabel = qualityLabelOf(file.name, props),
             addedAtMs = file.lastModified(),
         )
     }

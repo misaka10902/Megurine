@@ -28,6 +28,11 @@ data class Song(
 
     val fileSizeBytes: Long = 0L,
 
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val bitDepth: Int = 0,
+    val qualityLabel: String = "",
+
     val addedAtMs: Long = 0L,
 ) {
     val isLocal: Boolean get() = localUri.isNotBlank()
