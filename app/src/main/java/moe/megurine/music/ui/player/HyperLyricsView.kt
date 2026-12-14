@@ -48,6 +48,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -151,6 +152,23 @@ internal fun Modifier.portraitLyricViewport(
             drawRect(brush = mask, blendMode = BlendMode.DstIn)
         }
     }
+
+private fun Modifier.lyricViewportHitGuard(
+    topInset: Dp,
+    bottomInset: Dp,
+    immersiveAlpha: State<Float>,
+    allowed: MutableState<Boolean>,
+): Modifier = pointerInput(topInset, bottomInset, immersiveAlpha) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val top = topInset.toPx()
+        val bottom = (size.height - bottomInset.toPx()).coerceIn(top, size.height.toFloat())
+        val alpha = immersiveAlpha.value.coerceIn(0f, 1f)
+        val upper = top * (1f - alpha)
+        val lower = size.height - (size.height - bottom) * (1f - alpha)
+        allowed.value = down.position.y >= upper && down.position.y <= lower
+    }
+}
 
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 private const val LYRIC_RETURN_SCROLL_MS = 640
@@ -568,6 +586,7 @@ fun HyperLyricsView(
             val centerOffsetPx = with(density) { viewportCenterOffset.toPx() }
             val fallbackImmersive = remember { mutableFloatStateOf(0f) }
             val immersiveAlpha = viewportImmersiveAlpha ?: fallbackImmersive
+            val viewportTapAllowed = remember { mutableStateOf(true) }
 
             Box(
                 modifier = Modifier
@@ -579,6 +598,12 @@ fun HyperLyricsView(
                             bottomInset = viewportBottomInset,
                             immersiveAlpha = immersiveAlpha,
                         ),
+                    )
+                    .lyricViewportHitGuard(
+                        topInset = viewportTopInset,
+                        bottomInset = viewportBottomInset,
+                        immersiveAlpha = immersiveAlpha,
+                        allowed = viewportTapAllowed,
                     ),
             ) {
             LazyColumn(
@@ -616,6 +641,7 @@ fun HyperLyricsView(
                                 outgoingSeekPositionMs = outgoingSeekPositions[i] ?: 0f,
                             )
                         },
+                        seekEnabled = { viewportTapAllowed.value },
                         onSeek = { time ->
                             val leavingTime = displayedWordPositionMs()
                             outgoingSeekPositions = (outgoingSeekPositions +
@@ -659,6 +685,7 @@ private fun LyricRow(
     shift: () -> Float,
     wordByWord: Boolean,
     wordPosition: () -> Float,
+    seekEnabled: () -> Boolean,
     onSeek: (Long) -> Unit,
     onAlphaSettled: (Float) -> Unit,
     onDismiss: (() -> Unit)?,
@@ -774,6 +801,7 @@ private fun LyricRow(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) {
+                if (!seekEnabled()) return@clickable
                 if (isCurrent) onDismiss?.invoke() else onSeek(line.timeMs)
             }
             .padding(vertical = lyricTranslationPaddingDp(secondaryExpansion, lyricFontScale).dp),
