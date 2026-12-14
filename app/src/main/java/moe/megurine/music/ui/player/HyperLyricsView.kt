@@ -117,61 +117,40 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
 
 private const val LyricEdgeFadeDp = 100f
 
-internal fun Modifier.lyricFrameViewport(frameHeight: Dp, topInset: Dp): Modifier =
-    if (frameHeight <= 0.dp) {
-        this
-    } else {
-        layout { measurable, constraints ->
-            val framePx = frameHeight.roundToPx().coerceAtLeast(constraints.maxHeight)
-            val topPx = topInset.roundToPx().coerceIn(0, framePx)
-            val placeable = measurable.measure(
-                Constraints.fixed(constraints.maxWidth, framePx),
-            )
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                placeable.place(0, -topPx)
-            }
+internal fun Modifier.portraitLyricViewport(
+    topInset: Dp,
+    bottomInset: Dp,
+    immersiveAlpha: State<Float>,
+): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val top = topInset.toPx().coerceIn(0f, size.height)
+        val bottom = (size.height - bottomInset.toPx()).coerceIn(top, size.height)
+        val fade = LyricEdgeFadeDp.dp.toPx()
+        fun edgeAlpha(y: Float, start: Float, end: Float, band: Float): Float {
+            if (start == end || y < start || y > end) return 0f
+            val enter = ((y - start) / band.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val exit = ((end - y) / band.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            return minOf(enter, exit)
+        }
+        val normalBand = minOf(fade, (bottom - top) / 2f)
+        val fullBand = minOf(fade, size.height / 2f)
+        val stops = listOf(
+            0f, top, top + normalBand, bottom - normalBand, bottom,
+            fullBand, size.height - fullBand, size.height,
+        ).distinct().sorted()
+        val alpha = immersiveAlpha.value
+        val mask = Brush.verticalGradient(
+            colorStops = stops.map { y ->
+                val opacity = edgeAlpha(y, top, bottom, normalBand) * (1f - alpha) +
+                    edgeAlpha(y, 0f, size.height, fullBand) * alpha
+                y / size.height.coerceAtLeast(1f) to Color.Black.copy(alpha = opacity)
+            }.toTypedArray(),
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush = mask, blendMode = BlendMode.DstIn)
         }
     }
-
-private fun edgeFadeAlpha(y: Float, start: Float, end: Float, band: Float): Float {
-    if (start >= end || y < start || y > end) return 0f
-    val safeBand = band.coerceAtLeast(1f)
-    val enter = ((y - start) / safeBand).coerceIn(0f, 1f)
-    val exit = ((end - y) / safeBand).coerceIn(0f, 1f)
-    return minOf(enter, exit)
-}
-
-private fun lyricViewportMask(
-    height: Float,
-    topInset: Float,
-    bottomInset: Float,
-    fade: Float,
-    immersiveAlpha: Float,
-): Brush {
-    val h = height.coerceAtLeast(1f)
-    val top = topInset.coerceIn(0f, h)
-    val bottom = (h - bottomInset).coerceIn(top, h)
-    val normalBand = minOf(fade, (bottom - top) / 2f)
-    val fullBand = minOf(fade, h / 2f)
-    val alpha = immersiveAlpha.coerceIn(0f, 1f)
-    val stops = listOf(
-        0f,
-        top,
-        top + normalBand,
-        bottom - normalBand,
-        bottom,
-        fullBand,
-        h - fullBand,
-        h,
-    ).distinct().sorted()
-    return Brush.verticalGradient(
-        colorStops = stops.map { y ->
-            val opacity = edgeFadeAlpha(y, top, bottom, normalBand) * (1f - alpha) +
-                edgeFadeAlpha(y, 0f, h, fullBand) * alpha
-            (y / h) to Color.Black.copy(alpha = opacity)
-        }.toTypedArray(),
-    )
-}
 
 private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 private const val LYRIC_RETURN_SCROLL_MS = 640
@@ -203,7 +182,6 @@ fun HyperLyricsView(
     modifier: Modifier = Modifier,
     horizontalInset: Dp? = null,
     bottomReserve: Dp = 0.dp,
-    viewportFrameHeight: Dp = 0.dp,
     viewportTopInset: Dp = 0.dp,
     viewportBottomInset: Dp = 0.dp,
     viewportCenterOffset: Dp = 0.dp,
@@ -550,7 +528,6 @@ fun HyperLyricsView(
 
     BoxWithConstraints(
         modifier = modifier
-            .lyricFrameViewport(viewportFrameHeight, viewportTopInset)
             .fillMaxSize()
             .onSizeChanged { viewportHeightPx = it.height }
             .then(browsingModifier),
@@ -588,41 +565,28 @@ fun HyperLyricsView(
                 )
             }
         } else {
-            val topInsetPx = with(density) { viewportTopInset.toPx() }
-            val bottomInsetPx = with(density) { viewportBottomInset.toPx() }
             val centerOffsetPx = with(density) { viewportCenterOffset.toPx() }
+            val fallbackImmersive = remember { mutableFloatStateOf(0f) }
+            val immersiveAlpha = viewportImmersiveAlpha ?: fallbackImmersive
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clipToBounds()
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        alpha = revealAlpha.value
-                    }
-                    .drawWithCache {
-                        val fade = LyricEdgeFadeDp.dp.toPx()
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = lyricViewportMask(
-                                    height = size.height,
-                                    topInset = topInsetPx,
-                                    bottomInset = bottomInsetPx,
-                                    fade = fade,
-                                    immersiveAlpha = viewportImmersiveAlpha?.value ?: 0f,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                    },
+                    .graphicsLayer { alpha = revealAlpha.value }
+                    .then(
+                        Modifier.portraitLyricViewport(
+                            topInset = viewportTopInset,
+                            bottomInset = viewportBottomInset,
+                            immersiveAlpha = immersiveAlpha,
+                        ),
+                    ),
             ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = centerOffsetPx * (1f - (viewportImmersiveAlpha?.value ?: 0f))
+                        translationY = centerOffsetPx * (1f - immersiveAlpha.value)
                     }
                     .lyricRetentionLayout { keepAliveZonePx + retainedTravelPx.roundToInt() },
                 contentPadding = listContentPadding,

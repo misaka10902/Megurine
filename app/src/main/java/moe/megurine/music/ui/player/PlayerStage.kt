@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -46,9 +47,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -77,14 +80,6 @@ internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 private const val CoverPage = 0
 private const val LyricPage = 1
 private const val PagerSnapThreshold = 0.15f
-
-private const val StageOverflowPx = 20_000f
-
-private fun Modifier.clipStageHorizontally(): Modifier = drawWithContent {
-    clipRect(0f, -StageOverflowPx, size.width, size.height + StageOverflowPx) {
-        this@drawWithContent.drawContent()
-    }
-}
 
 @Composable
 internal fun PlayerStage(
@@ -119,10 +114,25 @@ internal fun PlayerStage(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
+    val stageModifier = if (lyricViewportFrameHeight > 0.dp) {
+        modifier.layout { measurable, constraints ->
+            val framePx = lyricViewportFrameHeight.roundToPx()
+            val topPx = lyricViewportTopInset.roundToPx()
+            val placeable = measurable.measure(
+                Constraints.fixed(constraints.maxWidth, framePx),
+            )
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                placeable.place(0, -topPx)
+            }
+        }
+    } else {
+        modifier
+    }
+
     Crossfade(
         targetState = lyricSwitchOnTap,
 
-        modifier = modifier.graphicsLayer {
+        modifier = stageModifier.graphicsLayer {
             translationY = state.sheet.contentDriftY(
                 state.sheet.progress.coerceIn(0f, 1f),
             )
@@ -230,6 +240,9 @@ private fun SwipeSwitchStage(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
+    val coverContentHeight =
+        (lyricViewportFrameHeight - lyricViewportTopInset - lyricViewportBottomInset)
+            .coerceAtLeast(0.dp)
     val pagerState = rememberPagerState(
         initialPage = if (showLyrics) LyricPage else CoverPage,
         pageCount = { if (allowLyricSwitch) 2 else 1 },
@@ -258,11 +271,7 @@ private fun SwipeSwitchStage(
 
     HorizontalPager(
         state = pagerState,
-        modifier = if (lyricViewportFrameHeight > 0.dp) {
-            modifier.clipStageHorizontally()
-        } else {
-            modifier.clipToBounds()
-        },
+        modifier = modifier.clipToBounds(),
         flingBehavior = flingBehavior,
         beyondViewportPageCount = 1,
         userScrollEnabled = track.hasSong && allowLyricSwitch,
@@ -280,6 +289,8 @@ private fun SwipeSwitchStage(
                 alignment = alignment,
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
+                contentHeight = coverContentHeight,
+                contentTop = lyricViewportTopInset,
                 onTap = null,
                 flipEnabled = coverFlipEnabled,
                 flipDirection = coverFlipDirection,
@@ -294,7 +305,6 @@ private fun SwipeSwitchStage(
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 bottomReserve = lyricBottomReserve,
-                viewportFrameHeight = lyricViewportFrameHeight,
                 viewportTopInset = lyricViewportTopInset,
                 viewportBottomInset = lyricViewportBottomInset,
                 viewportCenterOffset = lyricViewportCenterOffset,
@@ -337,15 +347,14 @@ private fun TapSwitchStage(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
+    val coverContentHeight =
+        (lyricViewportFrameHeight - lyricViewportTopInset - lyricViewportBottomInset)
+            .coerceAtLeast(0.dp)
     LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
     Crossfade(
         targetState = showLyrics,
         animationSpec = tween(durationMillis = CoverFadeSpecMs, easing = FastOutSlowInEasing),
-        modifier = if (lyricViewportFrameHeight > 0.dp) {
-            modifier.clipStageHorizontally()
-        } else {
-            modifier.clipToBounds()
-        },
+        modifier = modifier.clipToBounds(),
         label = "playerStageFade",
     ) { lyrics ->
         if (lyrics) {
@@ -358,7 +367,6 @@ private fun TapSwitchStage(
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 bottomReserve = lyricBottomReserve,
-                viewportFrameHeight = lyricViewportFrameHeight,
                 viewportTopInset = lyricViewportTopInset,
                 viewportBottomInset = lyricViewportBottomInset,
                 viewportCenterOffset = lyricViewportCenterOffset,
@@ -377,6 +385,8 @@ private fun TapSwitchStage(
                 alignment = alignment,
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
+                contentHeight = coverContentHeight,
+                contentTop = lyricViewportTopInset,
                 onTap = if (allowLyricSwitch) ({ onShowLyricsChange(true) }) else null,
                 flipEnabled = coverFlipEnabled,
                 flipDirection = coverFlipDirection,
@@ -397,6 +407,8 @@ internal fun PlayerCoverLayer(
     alignment: Alignment,
     offsetY: Dp = 0.dp,
     fixedSize: Dp? = null,
+    contentHeight: Dp = 0.dp,
+    contentTop: Dp = 0.dp,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
     boundsOverride: (() -> ArtworkOverride?)? = null,
@@ -408,7 +420,14 @@ internal fun PlayerCoverLayer(
     flipDirection: Int = 1,
 ) {
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
+        modifier = if (contentHeight > 0.dp) {
+            modifier
+                .fillMaxWidth()
+                .height(contentHeight)
+                .offset(y = contentTop)
+        } else {
+            modifier.fillMaxSize()
+        },
         contentAlignment = alignment,
     ) {
         val contentWidth = (maxWidth - contentInset * 2).coerceAtLeast(0.dp)
@@ -535,7 +554,6 @@ internal fun PlayerLyricLayer(
     lyricCentered: Boolean,
     lyricInset: Dp?,
     bottomReserve: Dp = 0.dp,
-    viewportFrameHeight: Dp = 0.dp,
     viewportTopInset: Dp = 0.dp,
     viewportBottomInset: Dp = 0.dp,
     viewportCenterOffset: Dp = 0.dp,
@@ -545,9 +563,8 @@ internal fun PlayerLyricLayer(
 ) {
     val hasLyrics = lines.isNotEmpty()
     Box(
-        modifier = Modifier
-            .lyricFrameViewport(viewportFrameHeight, viewportTopInset)
-            .then(modifier)
+        modifier = modifier
+            .fillMaxSize()
             .graphicsLayer {
                 val p = state.sheet.progress.coerceIn(0f, 1f)
                 alpha = easeOutCubic((p - 0.1f) / 0.5f)
@@ -580,7 +597,6 @@ internal fun PlayerLyricLayer(
                     modifier = Modifier.fillMaxSize(),
                     horizontalInset = lyricInset,
                     bottomReserve = bottomReserve,
-                    viewportFrameHeight = 0.dp,
                     viewportTopInset = viewportTopInset,
                     viewportBottomInset = viewportBottomInset,
                     viewportCenterOffset = viewportCenterOffset,

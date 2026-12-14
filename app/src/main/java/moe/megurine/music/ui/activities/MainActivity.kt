@@ -1798,6 +1798,10 @@ fun HyperApp() {
             }
             entry<MusicRoute.Album> { current ->
                 NavPage { pageBackdrop ->
+                    DisposableEffect(Unit) {
+                        bottomFadeDepth++
+                        onDispose { bottomFadeDepth-- }
+                    }
                     AlbumScreen(
                         albumName = current.name,
                         artistName = current.artist,
