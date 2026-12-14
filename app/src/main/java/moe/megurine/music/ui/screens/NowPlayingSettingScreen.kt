@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -27,32 +26,6 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-
-@Composable
-internal fun LyricsSettingsRows(
-    includeTranslation: Boolean = true,
-    backdrop: LayerBackdrop? = null,
-    lyricSwitchEnabled: Boolean = true,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        LyricsLayoutRows(
-            backdrop = backdrop,
-            lyricSwitchEnabled = lyricSwitchEnabled,
-        )
-        if (includeTranslation) {
-            LyricsTranslationRows()
-        }
-    }
-}
-
-@Composable
-internal fun LyricsLayoutRows(
-    backdrop: LayerBackdrop?,
-    lyricSwitchEnabled: Boolean = true,
-) {
-    LyricsPositionRows(backdrop = backdrop)
-    LyricsSwitchAndFontRows(backdrop = backdrop, lyricSwitchEnabled = lyricSwitchEnabled)
-}
 
 @Composable
 internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
@@ -86,15 +59,6 @@ internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
         },
         backdrop = backdrop?.takeIf { advancedMaterial },
     )
-}
-
-@Composable
-internal fun LyricsSwitchAndFontRows(
-    backdrop: LayerBackdrop?,
-    lyricSwitchEnabled: Boolean = true,
-) {
-    LyricsSwitchRow(backdrop = backdrop, lyricSwitchEnabled = lyricSwitchEnabled)
-    LyricsFontRows()
 }
 
 @Composable

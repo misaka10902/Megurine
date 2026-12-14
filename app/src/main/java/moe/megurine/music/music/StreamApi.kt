@@ -1499,19 +1499,68 @@ object StreamApi {
 
     private val lyricCache = ConcurrentHashMap<String, LyricResult>()
     private val lyricTags = ConcurrentHashMap<String, String>()
+    private val lyricOverrides = ConcurrentHashMap<String, LyricResult>()
+    private val lyricOverrideScanned = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * 歌词身份：同一首歌换源后必须跟着换歌词，所以键里要带真正在用的音源与条目 id，
      * 只按 song.id 记就会一直读到上一个音源那份。
      */
     fun lyricTag(song: Song): String {
-        if (song.isLocal || song.isCloud || song.isRadio) return song.lyricId.ifBlank { song.id }
-        val plugin = streamPluginId(song).orEmpty()
-        val item = streamItemIds[song.id] ?: song.lyricId.ifBlank { song.id }
-        return if (plugin.isBlank()) item else "$plugin@$item"
+        val base = if (song.isLocal || song.isCloud || song.isRadio) {
+            song.lyricId.ifBlank { song.id }
+        } else {
+            val plugin = streamPluginId(song).orEmpty()
+            val item = streamItemIds[song.id] ?: song.lyricId.ifBlank { song.id }
+            if (plugin.isBlank()) item else "$plugin@$item"
+        }
+        val override = lyricOverrides[lyricOverrideKey(song)] ?: return base
+        return base + "@lyrico" + override.lyric.hashCode()
     }
 
-    fun cachedLyric(song: Song): LyricResult? = lyricCache[lyricTag(song)]
+    fun cachedLyric(song: Song): LyricResult? = lyricOverrideOf(song) ?: lyricCache[lyricTag(song)]
+
+    fun setLyricOverride(song: Song, result: LyricResult) {
+        if (song.id.isBlank() || result.lyric.isBlank()) return
+        val key = lyricOverrideKey(song)
+        lyricOverrides[key] = result
+        lyricOverrideScanned.add(key)
+        val _ = runCatching {
+            val payload = JSONObject()
+                .put("lyric", result.lyric)
+                .put("translation", result.translation)
+                .put("roman", result.roman)
+            lyricOverrideFile(song).writeText(payload.toString())
+        }
+    }
+
+    private fun lyricOverrideKey(song: Song): String = song.source + "@" + song.id
+
+    private fun lyricOverrideDir(): File =
+        File(HyperApp.instance.filesDir, "lyric_override").apply { if (!exists()) mkdirs() }
+
+    private fun lyricOverrideFile(song: Song): File {
+        val digest = MessageDigest.getInstance("MD5").digest(lyricOverrideKey(song).toByteArray())
+        val name = buildString {
+            digest.forEach { byte -> append(((byte.toInt() and 0xff) + 0x100).toString(16).substring(1)) }
+        }
+        return File(lyricOverrideDir(), name)
+    }
+
+    private fun lyricOverrideOf(song: Song): LyricResult? {
+        if (song.id.isBlank()) return null
+        val key = lyricOverrideKey(song)
+        lyricOverrides[key]?.let { return it }
+        if (!lyricOverrideScanned.add(key)) return null
+        val file = lyricOverrideFile(song)
+        if (!file.isFile) return null
+        val payload = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
+        val lyric = payload.optString("lyric")
+        if (lyric.isBlank()) return null
+        val result = LyricResult(lyric, payload.optString("translation"), payload.optString("roman"))
+        lyricOverrides[key] = result
+        return result
+    }
 
     fun dropLyricCache(songId: String) {
         if (songId.isBlank()) return

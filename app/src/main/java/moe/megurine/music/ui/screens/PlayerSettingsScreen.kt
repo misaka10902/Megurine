@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,11 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import moe.megurine.music.music.LocalIsWideScreen
+import moe.megurine.music.music.LyricoPlugins
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
+import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
@@ -63,16 +67,21 @@ import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import moe.megurine.music.ui.utils.resolveDarkTheme
 import moe.megurine.music.ui.utils.savedThemeMode
 import moe.megurine.music.ui.utils.themePreferences
+import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun PlayerSettingsScreen(
@@ -498,6 +507,15 @@ fun LyricsSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
+    val scope = rememberCoroutineScope()
+    val lyricPlugins by LyricoPlugins.state.collectAsState()
+    var showRemoveLyricPlugins by remember { mutableStateOf(false) }
+    val pluginSummary = when {
+        lyricPlugins.busy -> "正在获取插件..."
+        lyricPlugins.failed -> "下载插件失败，请稍后重试"
+        lyricPlugins.installed -> "版本${lyricPlugins.versionName} | 上次更新时间${lyricDateText(lyricPlugins.updatedAt)}"
+        else -> "点击从云端下载插件数据"
+    }
     DetailPage(
         title = "歌词设置",
         onBack = onBack,
@@ -552,10 +570,54 @@ fun LyricsSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                 }
+                SettingsSection(title = "歌词优化") {
+                    ArrowPreference(
+                        title = "获取 Lyrico 插件",
+                        summary = pluginSummary,
+                        enabled = !lyricPlugins.busy,
+                        onClick = {
+                            if (lyricPlugins.busy) return@ArrowPreference
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            scope.launch { LyricoPlugins.downloadAll() }
+                        },
+                    )
+                    ArrowPreference(
+                        title = "清理插件缓存",
+                        titleColor = lyricErrorTitleColors(),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            showRemoveLyricPlugins = true
+                        },
+                    )
+                }
             }
         }
     }
+
+    ConfirmDialog(
+        show = showRemoveLyricPlugins,
+        title = "移除歌词插件",
+        summary = "确定移除下载的 Lyrico 歌词插件吗？移除后将无法使用歌词优化",
+        confirmText = "移除",
+        onConfirm = {
+            showRemoveLyricPlugins = false
+            LyricoPlugins.clear()
+        },
+        onDismiss = { showRemoveLyricPlugins = false },
+        backdrop = backdrop,
+    )
 }
+
+private fun lyricDateText(millis: Long): String {
+    if (millis <= 0L) return ""
+    return SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(Date(millis))
+}
+
+@Composable
+private fun lyricErrorTitleColors() = BasicComponentColors(
+    color = MiuixTheme.colorScheme.error,
+    disabledColor = MiuixTheme.colorScheme.error.copy(alpha = 0.5f),
+)
 
 @Composable
 private fun PlayInterfaceThemeRows(

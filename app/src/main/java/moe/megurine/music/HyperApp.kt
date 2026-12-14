@@ -7,6 +7,7 @@ import moe.megurine.music.music.FairMemoryGuard
 import moe.megurine.music.music.HiddenLibrary
 import moe.megurine.music.music.LiveLyricNotifier
 import moe.megurine.music.music.LocalLibrary
+import moe.megurine.music.music.LyricoPlugins
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.SuperIslandNotifier
@@ -19,6 +20,7 @@ class HyperApp : Application() {
         MusicLibrary.init(this)
 
         MusicFreePluginStore.load()
+        LyricoPlugins.load()
 
         LocalLibrary.init(this)
         HiddenLibrary.init(this)
