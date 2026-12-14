@@ -231,6 +231,7 @@ fun HyperTheme(
         if (!themeEffectArmed) {
             themeEffectArmed = true
             lastPaletteKey = paletteKey
+            displayColors = targetColors
             return@LaunchedEffect
         }
 

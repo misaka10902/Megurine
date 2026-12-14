@@ -447,7 +447,7 @@ fun ExploreScreen(
                     }
                     }
                     staggeredItemsIndexed(recommendBoards, key = { _, item -> item.id }) { index, item ->
-                        Box(Modifier.animateItem().padding(start = cardPad, end = cardPad, bottom = 12.dp)) {
+                        Box(Modifier.animateItem().padding(start = cardPad, end = cardPad, bottom = if (landscape) 12.dp else cardPad)) {
                             PlaylistCard(
                                 item = item,
                                 active = active,
