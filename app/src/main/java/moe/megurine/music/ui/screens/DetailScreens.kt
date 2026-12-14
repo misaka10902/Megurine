@@ -158,6 +158,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.hasAlphabetSections
+import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.utils.sortedForLibraryIndexed
 import kotlinx.coroutines.isActive
@@ -1717,6 +1718,15 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
+    val settings by MusicLibrary.settings.collectAsState()
+    val darkTheme = isAppDarkTheme()
+    val flowDepth = when (settings.flowStyle) {
+        "dark" -> if (darkTheme) 1.12f else 0.55f
+        "light" -> if (darkTheme) 0.55f else 1.06f
+        else -> 0.94f
+    }
+    val flowPalette = rememberAlbumPalette(cover)
+
     LaunchedEffect(albumId, albumMid, pluginId, albumName, artistName) {
         loading = true
         albumPlatform = StreamApi.platformOfPlugin(pluginId)
@@ -1766,6 +1776,13 @@ fun AlbumScreen(
             bleedHeader = true,
             autoHideTitle = true,
             autoHideTitleInWideScreen = true,
+            background = {
+                AlbumFlowBackdrop(
+                    palette = flowPalette,
+                    dark = darkTheme,
+                    depth = flowDepth,
+                )
+            },
             listModifier = Modifier.contentFade(contentFade),
             header = {
                 AlbumHeroHeader(

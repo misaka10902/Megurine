@@ -112,8 +112,24 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
     }
 }
 
-private const val FOLLOW_RESUME_DELAY_MS = 5_000L
+private fun Modifier.lyricViewportExtend(topExtend: Dp, bottomExtend: Dp): Modifier =
+    if (topExtend <= 0.dp && bottomExtend <= 0.dp) {
+        this
+    } else {
+        layout { measurable, constraints ->
+            val topPx = topExtend.roundToPx()
+            val bottomPx = bottomExtend.roundToPx()
+            val extended = (constraints.maxHeight + topPx + bottomPx).coerceAtLeast(0)
+            val placeable = measurable.measure(
+                constraints.copy(minHeight = extended, maxHeight = extended),
+            )
+            layout(placeable.width, constraints.maxHeight) {
+                placeable.place(0, -topPx)
+            }
+        }
+    }
 
+private const val FOLLOW_RESUME_DELAY_MS = 5_000L
 private const val LYRIC_RETURN_SCROLL_MS = 640
 private const val LYRIC_RETURN_SCROLL_TIMEOUT_MS = 1_200L
 
@@ -143,6 +159,8 @@ fun HyperLyricsView(
     modifier: Modifier = Modifier,
     horizontalInset: Dp? = null,
     bottomReserve: Dp = 0.dp,
+    viewportTopExtend: Dp = 0.dp,
+    viewportBottomExtend: Dp = 0.dp,
     onDismiss: (() -> Unit)? = null,
 ) {
     val settings by MusicLibrary.settings.collectAsState()
@@ -485,6 +503,7 @@ fun HyperLyricsView(
 
     BoxWithConstraints(
         modifier = modifier
+            .lyricViewportExtend(viewportTopExtend, viewportBottomExtend)
             .fillMaxSize()
             .onSizeChanged { viewportHeightPx = it.height }
             .then(browsingModifier),

@@ -99,6 +99,8 @@ internal fun PlayerStage(
     coverOffsetY: Dp = 0.dp,
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
+    lyricViewportTopExtend: Dp = 0.dp,
+    lyricViewportBottomExtend: Dp = 0.dp,
     onPageProgress: (Float) -> Unit = {},
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
@@ -137,6 +139,8 @@ internal fun PlayerStage(
                 coverOffsetY = coverOffsetY,
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
+                lyricViewportTopExtend = lyricViewportTopExtend,
+                lyricViewportBottomExtend = lyricViewportBottomExtend,
                 onPageProgress = onPageProgress,
                 coverFlipEnabled = coverFlipEnabled,
                 coverFlipDirection = coverFlipDirection,
@@ -164,6 +168,8 @@ internal fun PlayerStage(
                 coverOffsetY = coverOffsetY,
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
+                lyricViewportTopExtend = lyricViewportTopExtend,
+                lyricViewportBottomExtend = lyricViewportBottomExtend,
                 onPageProgress = onPageProgress,
                 coverFlipEnabled = coverFlipEnabled,
                 coverFlipDirection = coverFlipDirection,
@@ -195,6 +201,8 @@ private fun SwipeSwitchStage(
     coverOffsetY: Dp,
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
+    lyricViewportTopExtend: Dp = 0.dp,
+    lyricViewportBottomExtend: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
@@ -227,7 +235,11 @@ private fun SwipeSwitchStage(
 
     HorizontalPager(
         state = pagerState,
-        modifier = modifier.clipToBounds(),
+        modifier = if (lyricViewportTopExtend > 0.dp || lyricViewportBottomExtend > 0.dp) {
+            modifier
+        } else {
+            modifier.clipToBounds()
+        },
         flingBehavior = flingBehavior,
         beyondViewportPageCount = 1,
         userScrollEnabled = track.hasSong && allowLyricSwitch,
@@ -259,6 +271,8 @@ private fun SwipeSwitchStage(
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 bottomReserve = lyricBottomReserve,
+                viewportTopExtend = lyricViewportTopExtend,
+                viewportBottomExtend = lyricViewportBottomExtend,
                 onDismiss = null,
             )
         }
@@ -288,6 +302,8 @@ private fun TapSwitchStage(
     coverOffsetY: Dp,
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
+    lyricViewportTopExtend: Dp = 0.dp,
+    lyricViewportBottomExtend: Dp = 0.dp,
     onPageProgress: (Float) -> Unit,
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
@@ -296,7 +312,11 @@ private fun TapSwitchStage(
     Crossfade(
         targetState = showLyrics,
         animationSpec = tween(durationMillis = CoverFadeSpecMs, easing = FastOutSlowInEasing),
-        modifier = modifier.clipToBounds(),
+        modifier = if (lyricViewportTopExtend > 0.dp || lyricViewportBottomExtend > 0.dp) {
+            modifier
+        } else {
+            modifier.clipToBounds()
+        },
         label = "playerStageFade",
     ) { lyrics ->
         if (lyrics) {
@@ -309,6 +329,8 @@ private fun TapSwitchStage(
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 bottomReserve = lyricBottomReserve,
+                viewportTopExtend = lyricViewportTopExtend,
+                viewportBottomExtend = lyricViewportBottomExtend,
                 onDismiss = { onShowLyricsChange(false) },
             )
         } else {
@@ -481,6 +503,8 @@ internal fun PlayerLyricLayer(
     lyricCentered: Boolean,
     lyricInset: Dp?,
     bottomReserve: Dp = 0.dp,
+    viewportTopExtend: Dp = 0.dp,
+    viewportBottomExtend: Dp = 0.dp,
     onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -520,6 +544,8 @@ internal fun PlayerLyricLayer(
                     modifier = Modifier.fillMaxSize(),
                     horizontalInset = lyricInset,
                     bottomReserve = bottomReserve,
+                    viewportTopExtend = viewportTopExtend,
+                    viewportBottomExtend = viewportBottomExtend,
                     onDismiss = onDismiss,
                 )
             }
