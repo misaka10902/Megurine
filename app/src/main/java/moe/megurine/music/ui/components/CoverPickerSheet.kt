@@ -1,5 +1,8 @@
 package moe.megurine.music.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -52,6 +56,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val CoverPickerRowHeight = 60.dp
 private val CoverPickerLoadingHeight = 220.dp
+private val CoverPickerEmptyHeight = 120.dp
 
 @Composable
 fun CoverPickerSheet(
@@ -98,34 +103,37 @@ fun CoverPickerSheet(
             } else {
                 420.dp
             }
+            val targetHeight = when {
+                loading -> CoverPickerLoadingHeight
+                candidates.isEmpty() -> CoverPickerEmptyHeight
+                else -> (CoverPickerRowHeight * candidates.size + 16.dp).coerceAtMost(listMax)
+            }
+            val contentHeight by animateDpAsState(
+                targetValue = targetHeight,
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                label = "coverPickerHeight",
+            )
             Column(modifier = Modifier.fillMaxWidth()) {
-                when {
-                    loading -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(CoverPickerLoadingHeight),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        RefreshIndicator(text = "正在搜索封面")
-                    }
-                    candidates.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LibraryEmptyState(
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(contentHeight),
+                ) {
+                    when {
+                        loading -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RefreshIndicator(text = "正在搜索封面")
+                        }
+                        candidates.isEmpty() -> LibraryEmptyState(
                             icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
                             text = "没有可选封面",
+                            modifier = Modifier.fillMaxSize(),
                         )
-                    }
-                    else -> {
-                        val cardHeight = (CoverPickerRowHeight * candidates.size + 16.dp)
-                            .coerceAtMost(listMax)
-                        Column(
+                        else -> Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(cardHeight)
+                                .fillMaxSize()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
                         ) {
