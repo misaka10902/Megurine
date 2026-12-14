@@ -110,8 +110,10 @@ internal fun PlayerStage(
     coverOffsetY: Dp = 0.dp,
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
-    lyricViewportTopExtend: Dp = 0.dp,
-    lyricViewportBottomExtend: Dp = 0.dp,
+    lyricViewportFrameHeight: Dp = 0.dp,
+    lyricViewportTopInset: Dp = 0.dp,
+    lyricViewportBottomInset: Dp = 0.dp,
+    lyricViewportCenterOffset: Dp = 0.dp,
     lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit = {},
     coverFlipEnabled: Boolean = false,
@@ -151,8 +153,10 @@ internal fun PlayerStage(
                 coverOffsetY = coverOffsetY,
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
-                lyricViewportTopExtend = lyricViewportTopExtend,
-                lyricViewportBottomExtend = lyricViewportBottomExtend,
+                lyricViewportFrameHeight = lyricViewportFrameHeight,
+                lyricViewportTopInset = lyricViewportTopInset,
+                lyricViewportBottomInset = lyricViewportBottomInset,
+                lyricViewportCenterOffset = lyricViewportCenterOffset,
                 lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onPageProgress = onPageProgress,
                 coverFlipEnabled = coverFlipEnabled,
@@ -181,8 +185,10 @@ internal fun PlayerStage(
                 coverOffsetY = coverOffsetY,
                 fixedCoverSize = fixedCoverSize,
                 lyricBottomReserve = lyricBottomReserve,
-                lyricViewportTopExtend = lyricViewportTopExtend,
-                lyricViewportBottomExtend = lyricViewportBottomExtend,
+                lyricViewportFrameHeight = lyricViewportFrameHeight,
+                lyricViewportTopInset = lyricViewportTopInset,
+                lyricViewportBottomInset = lyricViewportBottomInset,
+                lyricViewportCenterOffset = lyricViewportCenterOffset,
                 lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onPageProgress = onPageProgress,
                 coverFlipEnabled = coverFlipEnabled,
@@ -215,8 +221,10 @@ private fun SwipeSwitchStage(
     coverOffsetY: Dp,
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
-    lyricViewportTopExtend: Dp = 0.dp,
-    lyricViewportBottomExtend: Dp = 0.dp,
+    lyricViewportFrameHeight: Dp = 0.dp,
+    lyricViewportTopInset: Dp = 0.dp,
+    lyricViewportBottomInset: Dp = 0.dp,
+    lyricViewportCenterOffset: Dp = 0.dp,
     lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit,
     coverFlipEnabled: Boolean = false,
@@ -250,7 +258,7 @@ private fun SwipeSwitchStage(
 
     HorizontalPager(
         state = pagerState,
-        modifier = if (lyricViewportTopExtend > 0.dp || lyricViewportBottomExtend > 0.dp) {
+        modifier = if (lyricViewportFrameHeight > 0.dp) {
             modifier.clipStageHorizontally()
         } else {
             modifier.clipToBounds()
@@ -286,8 +294,10 @@ private fun SwipeSwitchStage(
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 bottomReserve = lyricBottomReserve,
-                viewportTopExtend = lyricViewportTopExtend,
-                viewportBottomExtend = lyricViewportBottomExtend,
+                viewportFrameHeight = lyricViewportFrameHeight,
+                viewportTopInset = lyricViewportTopInset,
+                viewportBottomInset = lyricViewportBottomInset,
+                viewportCenterOffset = lyricViewportCenterOffset,
                 viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onDismiss = null,
             )
@@ -318,8 +328,10 @@ private fun TapSwitchStage(
     coverOffsetY: Dp,
     fixedCoverSize: Dp? = null,
     lyricBottomReserve: Dp = 0.dp,
-    lyricViewportTopExtend: Dp = 0.dp,
-    lyricViewportBottomExtend: Dp = 0.dp,
+    lyricViewportFrameHeight: Dp = 0.dp,
+    lyricViewportTopInset: Dp = 0.dp,
+    lyricViewportBottomInset: Dp = 0.dp,
+    lyricViewportCenterOffset: Dp = 0.dp,
     lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit,
     coverFlipEnabled: Boolean = false,
@@ -329,7 +341,7 @@ private fun TapSwitchStage(
     Crossfade(
         targetState = showLyrics,
         animationSpec = tween(durationMillis = CoverFadeSpecMs, easing = FastOutSlowInEasing),
-        modifier = if (lyricViewportTopExtend > 0.dp || lyricViewportBottomExtend > 0.dp) {
+        modifier = if (lyricViewportFrameHeight > 0.dp) {
             modifier.clipStageHorizontally()
         } else {
             modifier.clipToBounds()
@@ -346,8 +358,10 @@ private fun TapSwitchStage(
                 lyricCentered = lyricCentered,
                 lyricInset = lyricInset,
                 bottomReserve = lyricBottomReserve,
-                viewportTopExtend = lyricViewportTopExtend,
-                viewportBottomExtend = lyricViewportBottomExtend,
+                viewportFrameHeight = lyricViewportFrameHeight,
+                viewportTopInset = lyricViewportTopInset,
+                viewportBottomInset = lyricViewportBottomInset,
+                viewportCenterOffset = lyricViewportCenterOffset,
                 viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onDismiss = { onShowLyricsChange(false) },
             )
@@ -521,16 +535,19 @@ internal fun PlayerLyricLayer(
     lyricCentered: Boolean,
     lyricInset: Dp?,
     bottomReserve: Dp = 0.dp,
-    viewportTopExtend: Dp = 0.dp,
-    viewportBottomExtend: Dp = 0.dp,
+    viewportFrameHeight: Dp = 0.dp,
+    viewportTopInset: Dp = 0.dp,
+    viewportBottomInset: Dp = 0.dp,
+    viewportCenterOffset: Dp = 0.dp,
     viewportImmersiveAlpha: State<Float>? = null,
     onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val hasLyrics = lines.isNotEmpty()
     Box(
-        modifier = modifier
-            .fillMaxSize()
+        modifier = Modifier
+            .lyricFrameViewport(viewportFrameHeight, viewportTopInset)
+            .then(modifier)
             .graphicsLayer {
                 val p = state.sheet.progress.coerceIn(0f, 1f)
                 alpha = easeOutCubic((p - 0.1f) / 0.5f)
@@ -563,8 +580,10 @@ internal fun PlayerLyricLayer(
                     modifier = Modifier.fillMaxSize(),
                     horizontalInset = lyricInset,
                     bottomReserve = bottomReserve,
-                    viewportTopExtend = viewportTopExtend,
-                    viewportBottomExtend = viewportBottomExtend,
+                    viewportFrameHeight = 0.dp,
+                    viewportTopInset = viewportTopInset,
+                    viewportBottomInset = viewportBottomInset,
+                    viewportCenterOffset = viewportCenterOffset,
                     viewportImmersiveAlpha = viewportImmersiveAlpha,
                     onDismiss = onDismiss,
                 )

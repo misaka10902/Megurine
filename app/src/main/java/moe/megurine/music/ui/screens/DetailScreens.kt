@@ -460,7 +460,9 @@ internal fun DetailPage(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = if (WallpaperManager.state.collectAsState().value.showing) {
+        containerColor = if (
+            !hideWallpaper && WallpaperManager.state.collectAsState().value.showing
+        ) {
             Color.Transparent
         } else {
             MiuixTheme.colorScheme.surface
@@ -1768,7 +1770,11 @@ fun AlbumScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
+    ) {
         DetailPage(
             title = albumTitle,
             onBack = onBack,
