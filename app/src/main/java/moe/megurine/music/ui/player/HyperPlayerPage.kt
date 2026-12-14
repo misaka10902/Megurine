@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1175,6 +1176,7 @@ private fun ImmersivePortraitPlayerUi(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = navBarPadding + 8.dp)
+                    .zIndex(if (tapLyricsMode) 1f else 0f)
                     .graphicsLayer { translationX = -lyricProgress * screenWidthPx },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -1305,13 +1307,6 @@ private fun ImmersivePortraitPlayerUi(
                         .fillMaxWidth()
                         .height(lyricsHeight)
                         .offset(y = lyricsTop)
-
-                        .clickable(
-                            enabled = coverFade < 0.5f,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onShowLyricsChange(false) },
-                        )
                         .graphicsLayer {
                             alpha = 1f - coverFade
 
