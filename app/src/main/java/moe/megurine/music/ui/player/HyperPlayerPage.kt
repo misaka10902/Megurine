@@ -136,10 +136,13 @@ import moe.megurine.music.music.currentLineIndex
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.CoverPickerSheet
 import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.LyricPickerSheet
 import moe.megurine.music.ui.components.edgeFadeMask
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
-import moe.megurine.music.ui.screens.LyricsSettingsRows
+import moe.megurine.music.ui.screens.LyricsFontRows
+import moe.megurine.music.ui.screens.LyricsPositionRows
+import moe.megurine.music.ui.screens.LyricsSwitchRow
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isCompactWindow
@@ -167,6 +170,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Translate
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 internal object PlayerPagePalette {
@@ -278,6 +282,7 @@ fun HyperPlayerPageContent(
 
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
+    var showLyricPicker by remember { mutableStateOf(false) }
     var showPlaybackSheet by remember { mutableStateOf(false) }
     var showCoverPicker by remember { mutableStateOf(false) }
 
@@ -644,18 +649,47 @@ fun HyperPlayerPageContent(
             bodyScroll = true,
         ) {
             Spacer(Modifier.height(4.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
-            ) {
-                LyricsSettingsRows(
-                    includeTranslation = false,
-                    lyricSwitchEnabled = !isLandscapeOrTablet(windowSize),
-                )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LyricsSheetCard {
+                    LyricsPositionRows(backdrop = null)
+                    LyricsSwitchRow(
+                        backdrop = null,
+                        lyricSwitchEnabled = !isLandscapeOrTablet(windowSize),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                LyricsSheetCard {
+                    LyricsFontRows()
+                }
+                Spacer(Modifier.height(8.dp))
+                LyricsSheetCard {
+                    ArrowPreference(
+                        title = "从 Lyrico 插件选择歌词",
+                        onClick = {
+                            showLyricsSheet = false
+                            scope.launch {
+                                delay(120)
+                                showLyricPicker = true
+                            }
+                        },
+                    )
+                }
             }
         }
+
+        LyricPickerSheet(
+            visible = showLyricPicker,
+            song = state.playback.song,
+            backdrop = null,
+            onDismiss = { showLyricPicker = false },
+            onPicked = { result ->
+                val target = state.playback.song
+                if (target != null) {
+                    StreamApi.setLyricOverride(target, result)
+                    PlaybackController.refreshLiveLyric()
+                }
+            },
+        )
 
         PlaybackSettingsSheet(
             visible = showPlaybackSheet,
@@ -668,6 +702,18 @@ fun HyperPlayerPageContent(
             visible = showCoverPicker,
             onDismiss = { showCoverPicker = false },
         )
+    }
+}
+
+@Composable
+private fun LyricsSheetCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = SheetCardAlpha)),
+    ) {
+        content()
     }
 }
 
