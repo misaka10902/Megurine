@@ -237,7 +237,6 @@ import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
-import moe.megurine.music.ui.components.bottomContentFade
 import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.isLargeScreen
@@ -573,7 +572,6 @@ fun HyperApp() {
     val navBackStack = remember { navBackStackOf(RootRoute) }
     var routeSeq by remember { mutableStateOf(0L) }
 
-    var bottomFadeDepth by remember { mutableIntStateOf(0) }
     val route = navBackStack.lastOrNull() as? MusicRoute
     fun pushRoute(target: MusicRoute) {
         val stamped = when (target) {
@@ -1164,23 +1162,7 @@ fun HyperApp() {
             backStack = navBackStack,
 
             modifier = navModifier
-                .graphicsLayer { alpha = 1f - searchOverlayProgress.value }
-
-                .then(
-                    if (
-                        bottomFadeDepth > 0 ||
-                        route is MusicRoute.AboutApp ||
-                        route is MusicRoute.CheckUpdate
-                    ) {
-                        Modifier
-                    } else {
-                        Modifier.bottomContentFade(
-                            startFromBottom = MiniPlayerToNavBarSpacing +
-                                (if (wideScreen) 0.dp else BottomBarAreaHeight) + 16.dp,
-                            bottomAlpha = 0.12f,
-                        )
-                    }
-                ),
+                .graphicsLayer { alpha = 1f - searchOverlayProgress.value },
 
             onBack = {
                 if (selectionActive) exitSelection() else popRoute()
@@ -1798,10 +1780,6 @@ fun HyperApp() {
             }
             entry<MusicRoute.Album> { current ->
                 NavPage { pageBackdrop ->
-                    DisposableEffect(Unit) {
-                        bottomFadeDepth++
-                        onDispose { bottomFadeDepth-- }
-                    }
                     AlbumScreen(
                         albumName = current.name,
                         artistName = current.artist,
@@ -2065,11 +2043,6 @@ fun HyperApp() {
             }
             entry<MusicRoute.AboutApp> {
                 NavPage { pageBackdrop ->
-
-                    DisposableEffect(Unit) {
-                        bottomFadeDepth++
-                        onDispose { bottomFadeDepth-- }
-                    }
                     AboutAppScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
@@ -2078,10 +2051,6 @@ fun HyperApp() {
             }
             entry<MusicRoute.CheckUpdate> {
                 NavPage { pageBackdrop ->
-                    DisposableEffect(Unit) {
-                        bottomFadeDepth++
-                        onDispose { bottomFadeDepth-- }
-                    }
                     CheckUpdateScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
@@ -2126,12 +2095,7 @@ fun HyperApp() {
             } else {
                 BottomBarAreaHeight
             },
-            modifier = Modifier
-                .bottomContentFade(
-                    startFromBottom = MiniPlayerToNavBarSpacing +
-                        (if (wideScreen) 0.dp else BottomBarAreaHeight) + 16.dp,
-                    bottomAlpha = 0.12f,
-                ),
+            modifier = Modifier,
         ) { q ->
             if (searchMode == SearchMode.Artist) {
                 ArtistSearchScreen(

@@ -47,9 +47,6 @@ import moe.megurine.music.R
 import moe.megurine.music.ui.effects.glass.AuroraBackground
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
-import moe.megurine.music.ui.player.BottomBarAreaHeight
-import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
-import moe.megurine.music.ui.components.bottomContentFade
 import moe.megurine.music.ui.utils.horizontalContentPadding
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -122,10 +119,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
         activeBackdrop = auroraBackdrop,
 
         listState = listState,
-        listModifier = Modifier.bottomContentFade(
-            startFromBottom = MiniPlayerToNavBarSpacing + BottomBarAreaHeight + 16.dp,
-            bottomAlpha = 0.12f,
-        ),
         background = {
             Box(
                 modifier = Modifier
