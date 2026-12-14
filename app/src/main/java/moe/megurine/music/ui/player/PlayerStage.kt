@@ -240,9 +240,7 @@ private fun SwipeSwitchStage(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-    val coverContentHeight =
-        (lyricViewportFrameHeight - lyricViewportTopInset - lyricViewportBottomInset)
-            .coerceAtLeast(0.dp)
+    val coverContentShift = (lyricViewportTopInset - lyricViewportBottomInset) / 2
     val pagerState = rememberPagerState(
         initialPage = if (showLyrics) LyricPage else CoverPage,
         pageCount = { if (allowLyricSwitch) 2 else 1 },
@@ -289,8 +287,7 @@ private fun SwipeSwitchStage(
                 alignment = alignment,
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
-                contentHeight = coverContentHeight,
-                contentTop = lyricViewportTopInset,
+                contentShift = coverContentShift,
                 onTap = null,
                 flipEnabled = coverFlipEnabled,
                 flipDirection = coverFlipDirection,
@@ -347,9 +344,7 @@ private fun TapSwitchStage(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-    val coverContentHeight =
-        (lyricViewportFrameHeight - lyricViewportTopInset - lyricViewportBottomInset)
-            .coerceAtLeast(0.dp)
+    val coverContentShift = (lyricViewportTopInset - lyricViewportBottomInset) / 2
     LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
     Crossfade(
         targetState = showLyrics,
@@ -385,8 +380,7 @@ private fun TapSwitchStage(
                 alignment = alignment,
                 offsetY = coverOffsetY,
                 fixedSize = fixedCoverSize,
-                contentHeight = coverContentHeight,
-                contentTop = lyricViewportTopInset,
+                contentShift = coverContentShift,
                 onTap = if (allowLyricSwitch) ({ onShowLyricsChange(true) }) else null,
                 flipEnabled = coverFlipEnabled,
                 flipDirection = coverFlipDirection,
@@ -407,8 +401,7 @@ internal fun PlayerCoverLayer(
     alignment: Alignment,
     offsetY: Dp = 0.dp,
     fixedSize: Dp? = null,
-    contentHeight: Dp = 0.dp,
-    contentTop: Dp = 0.dp,
+    contentShift: Dp = 0.dp,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
     boundsOverride: (() -> ArtworkOverride?)? = null,
@@ -420,14 +413,9 @@ internal fun PlayerCoverLayer(
     flipDirection: Int = 1,
 ) {
     BoxWithConstraints(
-        modifier = if (contentHeight > 0.dp) {
-            modifier
-                .fillMaxWidth()
-                .height(contentHeight)
-                .offset(y = contentTop)
-        } else {
-            modifier.fillMaxSize()
-        },
+        modifier = modifier
+            .fillMaxSize()
+            .offset(y = contentShift),
         contentAlignment = alignment,
     ) {
         val contentWidth = (maxWidth - contentInset * 2).coerceAtLeast(0.dp)
