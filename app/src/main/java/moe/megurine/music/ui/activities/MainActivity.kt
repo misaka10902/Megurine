@@ -2092,7 +2092,9 @@ fun HyperApp() {
         }
         }
 
-        navDisplay(Modifier.fillMaxSize())
+        key(moe.megurine.music.ui.utils.isAppDarkTheme()) {
+            navDisplay(Modifier.fillMaxSize())
+        }
         }
         }
 
