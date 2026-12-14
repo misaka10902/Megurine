@@ -1532,10 +1532,13 @@ private fun PortraitPlayerUi(
             ) {
                 val stageHeight = maxHeight
                 val titleHeight = with(density) { titleHeightPx.toDp() }
-                val lyricTopExtend = contentTopPadding + titleHeight
-                val lyricBottomExtend = (
+                val lyricViewportTop = contentTopPadding + titleHeight
+                val lyricViewportBottom = (
                     frameHeight - contentTopPadding - titleHeight - stageHeight
                     ).coerceAtLeast(0.dp)
+                val coverOffset = if (compact) 12.dp else 6.dp
+                val lyricCenterOffset =
+                    lyricViewportTop + stageHeight / 2 + coverOffset - frameHeight / 2
                 val stageInset = if (compact) 4.dp else PageSideInset
                 val stageFraction = if (compact) 0.88f else CoverSizeFraction
                 val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
@@ -1584,11 +1587,13 @@ private fun PortraitPlayerUi(
                     contentInset = stageInset,
                     modifier = Modifier.fillMaxSize(),
 
-                    lyricViewportTopExtend = lyricTopExtend,
-                    lyricViewportBottomExtend = lyricBottomExtend,
+                    lyricViewportFrameHeight = frameHeight,
+                    lyricViewportTopInset = lyricViewportTop,
+                    lyricViewportBottomInset = lyricViewportBottom,
+                    lyricViewportCenterOffset = lyricCenterOffset,
                     lyricViewportImmersiveAlpha = immersiveAlpha,
 
-                    coverOffsetY = if (compact) 12.dp else 6.dp,
+                    coverOffsetY = coverOffset,
                     fixedCoverSize = minOf(
                         stageContentWidth,
                         (lockedHeight - stageExtend).coerceAtLeast(0.dp),

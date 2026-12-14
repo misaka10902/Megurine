@@ -61,6 +61,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -84,6 +85,7 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -113,20 +115,19 @@ private fun Modifier.lyricRetentionLayout(reservePx: () -> Int): Modifier = layo
     }
 }
 
-private const val LyricEdgeFadeFraction = 0.14f
+private const val LyricEdgeFadeDp = 100f
 
-private fun Modifier.lyricViewportExtend(topExtend: Dp, bottomExtend: Dp): Modifier =
-    if (topExtend <= 0.dp && bottomExtend <= 0.dp) {
+internal fun Modifier.lyricFrameViewport(frameHeight: Dp, topInset: Dp): Modifier =
+    if (frameHeight <= 0.dp) {
         this
     } else {
         layout { measurable, constraints ->
-            val topPx = topExtend.roundToPx()
-            val bottomPx = bottomExtend.roundToPx()
-            val extended = (constraints.maxHeight + topPx + bottomPx).coerceAtLeast(0)
+            val framePx = frameHeight.roundToPx().coerceAtLeast(constraints.maxHeight)
+            val topPx = topInset.roundToPx().coerceIn(0, framePx)
             val placeable = measurable.measure(
-                constraints.copy(minHeight = extended, maxHeight = extended),
+                Constraints.fixed(constraints.maxWidth, framePx),
             )
-            layout(placeable.width, constraints.maxHeight) {
+            layout(constraints.maxWidth, constraints.maxHeight) {
                 placeable.place(0, -topPx)
             }
         }
@@ -144,12 +145,12 @@ private fun lyricViewportMask(
     height: Float,
     topInset: Float,
     bottomInset: Float,
+    fade: Float,
     immersiveAlpha: Float,
 ): Brush {
     val h = height.coerceAtLeast(1f)
     val top = topInset.coerceIn(0f, h)
     val bottom = (h - bottomInset).coerceIn(top, h)
-    val fade = h * LyricEdgeFadeFraction
     val normalBand = minOf(fade, (bottom - top) / 2f)
     val fullBand = minOf(fade, h / 2f)
     val alpha = immersiveAlpha.coerceIn(0f, 1f)
@@ -202,8 +203,10 @@ fun HyperLyricsView(
     modifier: Modifier = Modifier,
     horizontalInset: Dp? = null,
     bottomReserve: Dp = 0.dp,
-    viewportTopExtend: Dp = 0.dp,
-    viewportBottomExtend: Dp = 0.dp,
+    viewportFrameHeight: Dp = 0.dp,
+    viewportTopInset: Dp = 0.dp,
+    viewportBottomInset: Dp = 0.dp,
+    viewportCenterOffset: Dp = 0.dp,
     viewportImmersiveAlpha: State<Float>? = null,
     onDismiss: (() -> Unit)? = null,
 ) {
@@ -547,7 +550,7 @@ fun HyperLyricsView(
 
     BoxWithConstraints(
         modifier = modifier
-            .lyricViewportExtend(viewportTopExtend, viewportBottomExtend)
+            .lyricFrameViewport(viewportFrameHeight, viewportTopInset)
             .fillMaxSize()
             .onSizeChanged { viewportHeightPx = it.height }
             .then(browsingModifier),
@@ -557,8 +560,6 @@ fun HyperLyricsView(
             horizontalInset,
             centered,
             maxWidth,
-            viewportTopExtend,
-            viewportBottomExtend,
         ) {
             val sideInset = horizontalInset
                 ?: if (centered) LyricsInnerPadding else maxWidth * (1f - CoverSizeFraction) / 2f
@@ -569,10 +570,7 @@ fun HyperLyricsView(
                 override fun calculateBottomPadding() = verticalPadding()
 
                 private fun verticalPadding() = with(density) {
-                    val topPx = viewportTopExtend.toPx()
-                    val bottomPx = viewportBottomExtend.toPx()
-                    val stagePx = (viewportHeightPx - topPx - bottomPx).coerceAtLeast(0f)
-                    (topPx + stagePx / 2f + keepAliveZonePx + retainedTravelPx.roundToInt()).toDp()
+                    (viewportHeightPx / 2f + keepAliveZonePx + retainedTravelPx.roundToInt()).toDp()
                 }
             }
         }
@@ -590,8 +588,9 @@ fun HyperLyricsView(
                 )
             }
         } else {
-            val topExtendPx = with(density) { viewportTopExtend.toPx() }
-            val bottomExtendPx = with(density) { viewportBottomExtend.toPx() }
+            val topInsetPx = with(density) { viewportTopInset.toPx() }
+            val bottomInsetPx = with(density) { viewportBottomInset.toPx() }
+            val centerOffsetPx = with(density) { viewportCenterOffset.toPx() }
 
             Box(
                 modifier = Modifier
@@ -601,24 +600,30 @@ fun HyperLyricsView(
                         compositingStrategy = CompositingStrategy.Offscreen
                         alpha = revealAlpha.value
                     }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = lyricViewportMask(
-                                height = size.height,
-                                topInset = topExtendPx,
-                                bottomInset = bottomExtendPx,
-                                immersiveAlpha = viewportImmersiveAlpha?.value ?: 0f,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
+                    .drawWithCache {
+                        val fade = LyricEdgeFadeDp.dp.toPx()
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = lyricViewportMask(
+                                    height = size.height,
+                                    topInset = topInsetPx,
+                                    bottomInset = bottomInsetPx,
+                                    fade = fade,
+                                    immersiveAlpha = viewportImmersiveAlpha?.value ?: 0f,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
                     },
             ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-
+                    .graphicsLayer {
+                        translationY = centerOffsetPx * (1f - (viewportImmersiveAlpha?.value ?: 0f))
+                    }
                     .lyricRetentionLayout { keepAliveZonePx + retainedTravelPx.roundToInt() },
                 contentPadding = listContentPadding,
                 horizontalAlignment = if (centered) {
