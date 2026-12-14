@@ -16,13 +16,13 @@ import org.json.JSONObject
  * 包含六块：
  * - SongText：按音源拆多歌手
  * - SongKey：缓存键（平台 + 插件 + 条目 id）
- * - ShareApi：分享链接（仅 QQ / 网易 / 酷我）
+ * - ShareApi：分享链接（仅 QQ / 网易 / 酷我 / 汽水）
  * - CoverResolver：封面尺寸
  * - SourceArtist：歌手页（官方资料 + 插件作品）
  * - SourceAlbum：专辑页（插件作品 + 官方封面）
  *
  * 四条铁律：
- * 1. 四家（网易/QQ/酷狗/酷我）歌手 id 与官方同源，直传插件，不做同名匹配；
+ * 1. 五家（网易/QQ/酷狗/酷我/咪咕）歌手 id 与官方同源，直传插件，不做同名匹配；
  * 2. 其他音源只用插件，不走任何跨源兜底；
  * 3. 封面只按 albumId/albumMid 取，不做名称匹配；
  * 4. 分享只按原生 id 拼，不做同名搜索。
@@ -359,7 +359,7 @@ internal object SourceArtist {
     }
 
     /**
-     * 四家：官方搜索/资料 + 插件作品（id 直传，QQ 额外带 singerMID）。
+     * 五家：官方搜索/资料 + 插件作品（id 直传，QQ 额外带 singerMID）。
      * 其他：插件 artist 搜索（同名唯一）+ 插件作品。
      */
     suspend fun info(
