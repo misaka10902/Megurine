@@ -167,6 +167,10 @@ private fun Modifier.lyricViewportHitGuard(
         val upper = top * (1f - alpha)
         val lower = size.height - (size.height - bottom) * (1f - alpha)
         allowed.value = down.position.y >= upper && down.position.y <= lower
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.all { !it.pressed }) break
+        }
     }
 }
 
@@ -295,8 +299,8 @@ fun HyperLyricsView(
     val keepAliveZonePx = with(density) { LyricsKeepAliveZone.roundToPx() }
 
     val revealAlpha = remember(lines) { Animatable(0f) }
-    LaunchedEffect(positioned) {
-        if (positioned) revealAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
+    LaunchedEffect(lines) {
+        revealAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
     }
     val browsingState = rememberUpdatedState(isUserBrowsing)
     val scrollInCode = remember { mutableStateOf(false) }

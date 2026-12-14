@@ -1307,6 +1307,7 @@ private fun ImmersivePortraitPlayerUi(
                         .offset(y = lyricsTop)
 
                         .clickable(
+                            enabled = coverFade < 0.5f,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = { onShowLyricsChange(false) },
