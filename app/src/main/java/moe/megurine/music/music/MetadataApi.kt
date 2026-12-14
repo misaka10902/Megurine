@@ -15,12 +15,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 四家上游官方信息接口。
+ * 五家上游官方信息接口。
  *
  * 只做三件事：歌手搜索/歌手资料、专辑封面地址、歌曲分享链接。
  * 明确不承担：取流、歌词、评论、歌单、榜单——那些一律走插件。
  *
- * 不支持的平台（咪咕、汽水、其他自建源）在这里没有分支，调用方直接得到空结果，
+ * 不支持的平台（汽水、其他自建源）在这里没有分支，调用方直接得到空结果，
  * 不做任何跨平台或同名兜底。
  */
 internal object MetadataApi {
@@ -32,6 +32,8 @@ internal object MetadataApi {
             "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
     private const val KG_SALT = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
+
+    private const val MIGU_SINGLE_ALBUM = "2"
 
     private const val MAX_CACHE = 256
 
@@ -67,6 +69,7 @@ internal object MetadataApi {
         MusicFreePlatforms.QQ,
         MusicFreePlatforms.KUGOU,
         MusicFreePlatforms.KUWO,
+        MusicFreePlatforms.MIGU,
     )
 
     private suspend fun <T> once(key: String, block: suspend () -> T?): T? {
@@ -93,6 +96,7 @@ internal object MetadataApi {
                 MusicFreePlatforms.QQ -> qqArtists(word, cap)
                 MusicFreePlatforms.KUGOU -> kugouArtists(word, cap)
                 MusicFreePlatforms.KUWO -> kuwoArtists(word, cap)
+                MusicFreePlatforms.MIGU -> miguArtists(word, cap)
                 else -> emptyList()
             }
             list.takeIf { it.isNotEmpty() }
@@ -184,6 +188,43 @@ internal object MetadataApi {
                 albumCount = field(block, "ALBUMNUM").toIntOrNull() ?: 0,
             )
         }.take(limit)
+    }
+
+    private fun miguArtists(keyword: String, limit: Int): List<ArtistHit> {
+        val url = "https://app.c.nf.migu.cn/bmw/search/singer/v2.0?pageNo=1&text=" +
+            Uri.encode(keyword)
+        val root = json(url) ?: return emptyList()
+        val items = root.optJSONObject("data")?.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val singer = items.optJSONObject(i)?.optJSONObject("singer") ?: return@mapNotNull null
+            val id = text(singer, "singerId")
+            val name = text(singer, "singer")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            ArtistHit(
+                id = id,
+                mid = "",
+                name = name,
+                avatar = miguTopImage(singer.optJSONArray("imgs")),
+                songCount = singer.optInt("songNum", 0),
+                albumCount = singer.optInt("albumNum", 0),
+            )
+        }.take(limit)
+    }
+
+    private fun miguTopImage(items: JSONArray?): String {
+        if (items == null) return ""
+        var best = ""
+        var bestRank = -1
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val img = text(item, "img")
+            if (img.isBlank()) continue
+            val rank = text(item, "imgSizeType").toIntOrNull() ?: -1
+            if (rank <= bestRank) continue
+            bestRank = rank
+            best = img
+        }
+        return best
     }
 
     /** 酷我 r.s 的歌手结果全部落在顶层 `abslist` 数组里，必须按数组切块。 */
@@ -330,6 +371,7 @@ internal object MetadataApi {
                 MusicFreePlatforms.QQ -> qqProfile(id, mid)
                 MusicFreePlatforms.KUGOU -> kugouProfile(id)
                 MusicFreePlatforms.KUWO -> kuwoProfile(id, name)
+                MusicFreePlatforms.MIGU -> miguProfile(id)
                 else -> null
             }
         } ?: return@withContext null
@@ -517,6 +559,64 @@ internal object MetadataApi {
         .filter { it.isNotEmpty() }
         .joinToString("\n")
 
+    private fun miguProfile(id: String): ArtistProfile? {
+        val url = "https://app.c.nf.migu.cn/bmw/singer/info/v1.0?singerId=$id"
+        val root = json(url) ?: return null
+        val blocks = root.optJSONObject("data")?.optJSONArray("contents") ?: return null
+        var name = ""
+        var avatar = ""
+        var songCount = 0
+        var albumCount = 0
+        for (i in 0 until blocks.length()) {
+            val block = blocks.optJSONObject(i) ?: continue
+            val rows = block.optJSONArray("contents") ?: continue
+            when (block.optString("view")) {
+                "ZJ-SingerDetail-Scroll" -> {
+                    val item = rows.optJSONObject(0) ?: continue
+                    name = text(item, "txt")
+                    avatar = text(item, "img3", "img2", "img")
+                }
+                "ZJ-Tab-Scroll" -> {
+                    for (j in 0 until rows.length()) {
+                        val tab = rows.optJSONObject(j) ?: continue
+                        val count = text(tab, "txt2").toIntOrNull() ?: 0
+                        when (text(tab, "action")) {
+                            "song" -> songCount = count
+                            "album" -> albumCount = count
+                        }
+                    }
+                }
+            }
+        }
+        if (name.isBlank()) return null
+        return ArtistProfile(
+            id = id,
+            mid = "",
+            name = name,
+            avatar = avatar,
+            brief = miguBrief(id),
+            songCount = songCount,
+            albumCount = albumCount,
+        )
+    }
+
+    private fun miguBrief(id: String): String {
+        val url = "https://app.c.nf.migu.cn/bmw/singer/index/v1.0?singerId=$id"
+        val root = json(url) ?: return ""
+        val blocks = root.optJSONObject("data")?.optJSONArray("contents") ?: return ""
+        for (i in 0 until blocks.length()) {
+            val block = blocks.optJSONObject(i) ?: continue
+            if (block.optString("view") != "ZJ-Singer-Intro-Scroll") continue
+            val first = block.optJSONArray("contents")?.optJSONObject(0) ?: continue
+            return text(first, "txt2")
+                .split('\n')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("\n")
+        }
+        return ""
+    }
+
     // ------------------------------------------------------------------ 专辑封面
 
     /**
@@ -534,6 +634,7 @@ internal object MetadataApi {
                     MusicFreePlatforms.QQ -> if (albumMid.isBlank()) "" else
                         "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000$albumMid.jpg"
                     MusicFreePlatforms.KUGOU -> kugouAlbumCover(albumId)
+                    MusicFreePlatforms.MIGU -> miguAlbumCover(albumId)
                     else -> ""
                 }?.takeIf { it.isNotBlank() }
             } ?: return@withContext ""
@@ -564,6 +665,14 @@ internal object MetadataApi {
         return text(data, "imgurl").replace("{size}", "1200").takeIf { it.isNotBlank() }
     }
 
+    private fun miguAlbumCover(albumId: String): String? {
+        if (albumId == MIGU_SINGLE_ALBUM) return null
+        val url = "https://app.c.nf.migu.cn/MIGUM3.0/resource/album/v2.0?albumId=$albumId"
+        val root = json(url) ?: return null
+        val items = root.optJSONObject("data")?.optJSONArray("imgItems") ?: return null
+        return miguTopImage(items).takeIf { it.isNotBlank() }
+    }
+
     // ------------------------------------------------------------------ 分享
 
     /**
@@ -579,6 +688,9 @@ internal object MetadataApi {
         MusicFreePlatforms.KUWO ->
             id.takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
                 ?.let { "https://www.kuwo.cn/play_detail/$it" }
+        MusicFreePlatforms.QISHUI ->
+            id.takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
+                ?.let { "https://music.douyin.com/qishui/share/track?track_id=$it" }
         else -> null
     }
 

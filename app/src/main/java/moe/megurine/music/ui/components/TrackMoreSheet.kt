@@ -390,7 +390,9 @@ fun TrackMoreSheet(
                 .padding(contentPadding)
                 .padding(bottom = sheetBottomInset),
         ) {
-            if (!target.isLocal && !target.isCloud && !target.isNonPrimarySource) {
+            val showInfoTiles = !target.isLocal && !target.isCloud &&
+                !target.isNonPrimarySource && target.platformKey != MusicFreePlatforms.QISHUI
+            if (showInfoTiles) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
