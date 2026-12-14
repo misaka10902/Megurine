@@ -439,8 +439,14 @@ object LyricoRuntime {
 
     private fun headerJson(response: okhttp3.Response): JSONObject {
         val headers = JSONObject()
-        response.headers().names().forEach { name ->
-            headers.put(name.lowercase(), response.header(name).orEmpty())
+        val source = response.headers()
+        source.names().forEach { name ->
+            val values = source.values(name)
+            if (values.size > 1) {
+                headers.put(name.lowercase(), JSONArray(values))
+            } else {
+                headers.put(name.lowercase(), values.firstOrNull().orEmpty())
+            }
         }
         return headers
     }

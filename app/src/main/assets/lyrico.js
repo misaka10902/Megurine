@@ -71,8 +71,110 @@
     return headers;
   }
 
+  function qishuiSearch(target, options) {
+    try {
+      var query = {};
+      var index = target.indexOf("?");
+      if (index >= 0) {
+        target.slice(index + 1).split("&").forEach(function (part) {
+          if (!part) return;
+          var eq = part.indexOf("=");
+          var key = eq >= 0 ? part.slice(0, eq) : part;
+          var value = eq >= 0 ? part.slice(eq + 1) : "";
+          query[decodeURIComponent(key.replace(/\+/g, " "))] = decodeURIComponent(value.replace(/\+/g, " "));
+        });
+      }
+      var keyword = String(query.q || "").trim();
+      var cursor = Number(query.cursor || 0);
+      var count = Number(query.count || 20);
+      if (!(cursor >= 0)) cursor = 0;
+      if (!(count > 0)) count = 20;
+      var reqHeaders = {};
+      var sourceHeaders = (options && options.headers) || {};
+      for (var key in sourceHeaders) {
+        if (Object.prototype.hasOwnProperty.call(sourceHeaders, key)) reqHeaders[key] = String(sourceHeaders[key]);
+      }
+      reqHeaders.Accept = "application/json";
+      var publicUrl = "https://api-vehicle.volcengine.com/v2/search/type?keyword=" +
+        encodeURIComponent(keyword) +
+        "&search_type=music&limit=30&real_offset=0&search_source=qishui";
+      var raw = HOST.request(JSON.stringify({
+        method: "GET",
+        url: publicUrl,
+        headers: reqHeaders,
+        contentType: "",
+        body: "",
+        bodyBase64: "",
+        binary: false,
+        connectTimeoutMs: 0,
+        readTimeoutMs: 0
+      }));
+      var response = {};
+      try { response = JSON.parse(raw || "{}") || {}; } catch (e) { response = {}; }
+      var status = Number(response.code || 0);
+      if (status < 200 || status >= 300) return null;
+      var parsed = {};
+      try { parsed = JSON.parse(response.body || "{}") || {}; } catch (e) { parsed = {}; }
+      var list = parsed && parsed.data && Array.isArray(parsed.data.list) ? parsed.data.list : [];
+      var items = [];
+      var seen = {};
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        if (!item) continue;
+        if (item.media_type && item.media_type !== "music") continue;
+        var id = String(item.item_id || item.id || "");
+        var name = String(item.title || item.name || "");
+        if (!id || !name || seen[id]) continue;
+        seen[id] = true;
+        var author = item.author_info || item.author || {};
+        var artistName = "";
+        if (typeof author === "string") {
+          artistName = author;
+        } else {
+          artistName = String(author.name || author.nickname || "");
+        }
+        if (!artistName && Array.isArray(item.authors)) {
+          artistName = item.authors.map(function (a) { return (a && a.name) || ""; }).filter(Boolean).join("/");
+        }
+        var cover = String(item.cover_url || "");
+        var albumName = String(item.collection_name || item.album_name || (item.album && item.album.name) || "");
+        var duration = Number(item.duration || 0);
+        if (duration > 0 && duration < 100000) duration = duration * 1000;
+        items.push({
+          entity: {
+            track: {
+              id: id,
+              name: name,
+              artists: artistName ? [{ name: artistName }] : [],
+              album: {
+                name: albumName,
+                url_cover: cover ? { urls: [cover], uri: cover } : {}
+              },
+              duration: duration,
+              publish_time: item.publish_time || item.create_time || "",
+              tags: []
+            }
+          }
+        });
+      }
+      var start = Math.min(cursor, items.length);
+      var bodyText = JSON.stringify({
+        status_code: 0,
+        result_groups: [{ data: items.slice(start, start + count) }]
+      });
+      return { code: 200, message: "OK", headers: {}, body: bodyText, bodyBase64: "" };
+    } catch (e) {
+      return null;
+    }
+  }
+
   function performRequest(method, url, body, options, binary) {
     options = options || {};
+    var targetUrl = String(url == null ? "" : url);
+    if (method === "GET" && !binary && targetUrl.indexOf("https://api.qishui.com/luna/search/track") === 0) {
+      var adapted = qishuiSearch(targetUrl, options);
+      if (adapted) return adapted;
+    }
     var payload = {
       method: method,
       url: String(url == null ? "" : url),
