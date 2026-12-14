@@ -1184,6 +1184,10 @@ internal fun Song.toJson(): JSONObject = JSONObject().apply {
     if (songMid.isNotEmpty()) put("songMid", songMid)
     if (artistIds.isNotEmpty()) put("artistIds", JSONArray().also { a -> artistIds.forEach { a.put(it) } })
     if (popularity != 0) put("popularity", popularity)
+    if (bitrateKbps != 0) put("bitrateKbps", bitrateKbps)
+    if (sampleRateHz != 0) put("sampleRateHz", sampleRateHz)
+    if (bitDepth != 0) put("bitDepth", bitDepth)
+    if (qualityLabel.isNotEmpty()) put("qualityLabel", qualityLabel)
 }
 
 internal fun songFromJson(o: JSONObject): Song {
@@ -1223,5 +1227,9 @@ internal fun songFromJson(o: JSONObject): Song {
         localUri = localUri,
         remotePath = o.optString("remotePath"),
         folderPath = o.optString("folderPath"),
+        bitrateKbps = o.optInt("bitrateKbps", 0),
+        sampleRateHz = o.optInt("sampleRateHz", 0),
+        bitDepth = o.optInt("bitDepth", 0),
+        qualityLabel = o.optString("qualityLabel"),
     )
 }

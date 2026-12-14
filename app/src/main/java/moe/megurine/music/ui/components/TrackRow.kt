@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -201,6 +202,7 @@ fun TrackRow(
                     } else if (showLocalBadge && song.isLocal) {
                         SourceBadge(text = "本地", container = SourceColorLocal)
                     }
+                    if (song.isLocal) QualityBadge(song.qualityLabel)
                     Text(
                         text = if (showAlbum) song.subtitle else song.artistText,
                         modifier = Modifier.weight(1f),
@@ -277,6 +279,53 @@ private fun TrackNumberBadge(number: Int) {
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+private val QualityColorHiResStart = Color(0xFFFFE793)
+private val QualityColorHiResEnd = Color(0xFFF6CE5B)
+private val QualityColorHQ = Color(0xFF0D47A1)
+private val QualityColorSQ = Color(0xFF8A5ED3)
+
+@Composable
+internal fun QualityBadge(label: String, modifier: Modifier = Modifier) {
+    if (label.isEmpty()) return
+    val hiRes = label == "Hi-Res"
+    val container = when (label) {
+        "HQ" -> QualityColorHQ
+        "SQ" -> QualityColorSQ
+        else -> QualityColorHiResStart
+    }
+    Box(
+        modifier = modifier
+            .wrapContentSize()
+            .defaultMinSize(minHeight = 13.dp)
+            .then(
+                if (hiRes) {
+                    Modifier.background(
+                        brush = Brush.linearGradient(
+                            listOf(QualityColorHiResStart, QualityColorHiResEnd),
+                        ),
+                        shape = RoundedCornerShape(3.dp),
+                    )
+                } else {
+                    Modifier.background(
+                        color = container.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(3.dp),
+                    )
+                },
+            )
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (hiRes) Color(0xFF1A1A1A) else container,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

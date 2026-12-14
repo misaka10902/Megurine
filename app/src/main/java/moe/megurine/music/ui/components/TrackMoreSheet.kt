@@ -614,6 +614,7 @@ private fun TrackSummaryHeader(
                     } else if (showSourceTags) {
                         SourceBadge(text = "网易", container = SourceColorNetease)
                     }
+                    if (target.isLocal) QualityBadge(target.qualityLabel)
                     Text(
                         text = target.subtitle,
                         modifier = Modifier.weight(1f),
