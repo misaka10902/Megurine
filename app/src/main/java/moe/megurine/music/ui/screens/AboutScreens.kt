@@ -258,6 +258,13 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                             },
                         )
                         ArrowPreference(
+                            title = "Lyrico",
+                            summary = "歌词插件服务支持",
+                            onClick = {
+                                openUrl(context, "https://github.com/Replica0110/Lyrico-Plugins")
+                            },
+                        )
+                        ArrowPreference(
                             title = "Sonance",
                             summary = "高级音效算法提供",
                             onClick = {
