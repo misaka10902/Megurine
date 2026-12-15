@@ -170,18 +170,10 @@ fun SourceSettingsScreen(
 
     val dismissDelete: () -> Unit = {
         showDeleteDialog = false
-        scope.launch {
-            delay(300)
-            pendingDelete = null
-        }
     }
 
     val dismissRename: () -> Unit = {
         showRenameDialog = false
-        scope.launch {
-            delay(300)
-            renamePlugin = null
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -204,10 +196,10 @@ fun SourceSettingsScreen(
         listState = listState,
         listModifier = Modifier.dragReorderSurface(dragState, true) { pluginGeoms() },
         endAction = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppTooltipIconButton(
-                    lines = listOf("音源列表支持拖拽，列表中的首个音源将作为歌单的数据源"),
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 TopBarSlotGlassButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -221,6 +213,9 @@ fun SourceSettingsScreen(
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
+                AppTooltipIconButton(
+                    lines = listOf("音源列表支持拖拽，列表中的首个音源将作为歌单的数据源"),
+                )
             }
         },
     ) {
@@ -403,6 +398,7 @@ fun SourceSettingsScreen(
                 }
             },
             onDismiss = dismissDelete,
+            onDismissFinished = { pendingDelete = null },
             backdrop = popupBackdrop,
             destructive = true,
         )
@@ -414,6 +410,7 @@ fun SourceSettingsScreen(
             initialName = plugin.displayName,
             backdrop = popupBackdrop,
             onDismiss = dismissRename,
+            onDismissFinished = { renamePlugin = null },
             onConfirm = { name ->
                 MusicFreePluginStore.rename(plugin.id, name)
                 dismissRename()
@@ -662,6 +659,7 @@ private fun RenameSourceDialog(
     initialName: String,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
+    onDismissFinished: (() -> Unit)?,
     onConfirm: (String) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -695,6 +693,7 @@ private fun RenameSourceDialog(
             hideIme()
             onDismiss()
         },
+        onDismissFinished = onDismissFinished,
         backdrop = backdrop?.takeIf { LocalAdvancedMaterialEnabled.current },
         material = glassSurfaceMaterial(),
     ) {

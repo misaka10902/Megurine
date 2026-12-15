@@ -191,22 +191,4 @@ internal object HttpClient {
     } catch (_: Throwable) {
         -1
     }
-
-    fun finalUrl(
-        url: String,
-        connectMs: Int = DEFAULT_CONNECT_MS,
-        readMs: Int = DEFAULT_READ_MS,
-        headers: Map<String, String> = emptyMap(),
-    ): String? {
-        if (url.isBlank()) return null
-        return try {
-            val builder = Request.Builder().url(url).get()
-            headers.forEach { (k, v) -> builder.header(k, v) }
-            clientFor(connectMs, readMs).newCall(builder.build()).execute().use { response ->
-                response.request().url().toString()
-            }
-        } catch (_: Throwable) {
-            null
-        }
-    }
 }

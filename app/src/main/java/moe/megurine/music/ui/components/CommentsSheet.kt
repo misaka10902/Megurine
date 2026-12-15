@@ -97,7 +97,6 @@ fun CommentsContent(song: Song) {
         }
     }
 
-    // 换源后 commentKey 会变，评论必须跟着重载。
     val key = StreamApi.commentKey(song)
     LaunchedEffect(key) {
         loading = true

@@ -40,6 +40,8 @@ fun ConfirmDialog(
     cancelDestructive: Boolean = false,
 
     onCancel: (() -> Unit)? = null,
+
+    onDismissFinished: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -51,6 +53,7 @@ fun ConfirmDialog(
         material = glassSurfaceMaterial(),
         title = title,
         summary = summary,
+        onDismissFinished = onDismissFinished,
     ) {
         Row(
             modifier = Modifier

@@ -129,11 +129,10 @@ fun HyperPlayerLayer(
 
         val glassVisible by remember { derivedStateOf { sheet.progress < PlayerSheetSpec.HandoffEnd } }
         val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
-        val artworkAreaReady by remember(settings.immersiveCover, settings.lyricSwitchOnTap) {
+        val artworkAreaReady by remember(settings.immersiveCover) {
             derivedStateOf {
                 val lyricsPageCollapsing = sheet.isCollapsing &&
                     (sheet.pageArtworkAnchored ||
-                        (settings.immersiveCover && settings.lyricSwitchOnTap && sheet.immersiveTapLyrics) ||
                         (!settings.immersiveCover && sheet.pageOnLyricsPage))
 
                 !lyricsPageCollapsing &&

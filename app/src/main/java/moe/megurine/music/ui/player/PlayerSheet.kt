@@ -81,8 +81,6 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     var pageArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkCorner by mutableFloatStateOf(0f)
 
-    var immersiveTapLyrics by mutableStateOf(false)
-
     var pageArtworkAnchored by mutableStateOf(false)
 
     var pageOnLyricsPage by mutableStateOf(false)

@@ -44,9 +44,6 @@ object LocalLibrary {
     private val _lastScanAt = MutableStateFlow(0L)
     val lastScanAt: StateFlow<Long> = _lastScanAt
 
-    private val _hasScanned = MutableStateFlow(false)
-    val hasScanned: StateFlow<Boolean> = _hasScanned
-
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var dataGeneration = 0
 
@@ -133,7 +130,6 @@ object LocalLibrary {
             if (generation != dataGeneration) return@launch
             _songs.value = loaded.second
             _lastScanAt.value = loaded.first
-            _hasScanned.value = loaded.second.isNotEmpty()
         }
     }
 
@@ -171,7 +167,6 @@ object LocalLibrary {
 
             val list = found.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             _songs.value = list
-            _hasScanned.value = true
             _lastScanAt.value = System.currentTimeMillis()
             persist(app, list)
             list.size
@@ -184,7 +179,6 @@ object LocalLibrary {
         dataGeneration++
         _songs.value = emptyList()
         _scannedCount.value = 0
-        _hasScanned.value = false
         _lastScanAt.value = 0L
     }
 
@@ -469,10 +463,6 @@ object LocalLibrary {
     }
 }
 
-/**
- * 本地内嵌封面的懒取图：曲库扫描只写一个 `localart:` 伪 URI，真正抽图发生在
- * 封面被显示时，抽出来按 URI 摘要落盘，之后直接读缓存。
- */
 internal object LocalArtwork {
     private const val PREFIX = "localart:"
     private const val DIR = "local_art"

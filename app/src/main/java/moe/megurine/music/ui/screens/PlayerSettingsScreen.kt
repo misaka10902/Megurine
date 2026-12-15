@@ -565,10 +565,6 @@ fun LyricsSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                     LyricsPositionRows(backdrop = dropdownBackdrop)
-                    LyricsSwitchRow(
-                        backdrop = dropdownBackdrop,
-                        lyricSwitchEnabled = !isLandscapeOrTablet(rememberWindowSizeDp()),
-                    )
                 }
                 SettingsSection(title = "排版") {
                     LyricsFontRows(dropEmptyTitle = "删除空白行")

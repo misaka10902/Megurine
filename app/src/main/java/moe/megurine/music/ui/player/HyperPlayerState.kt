@@ -105,7 +105,6 @@ fun rememberHyperPlayerState(): HyperPlayerState {
     state.playback = playback
 
     val currentSong = playback.song
-    // 进播放页时按 albumId 取一次官方原图，取不到就继续用插件 artwork。
     LaunchedEffect(currentSong?.id) {
         if (currentSong != null) CoverResolver.warm(currentSong)
     }

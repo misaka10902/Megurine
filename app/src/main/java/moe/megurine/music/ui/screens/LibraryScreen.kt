@@ -547,7 +547,6 @@ fun LibraryScreen(
                                     pageListState.firstVisibleItemIndex == target &&
                                         pageListState.firstVisibleItemScrollOffset == 0
                                 },
-                                canScrollBackward = { pageListState.canScrollBackward },
                                 scrollToItem = { target -> pageListState.scrollToItem(target) },
                                 scrollBehavior = resolvedScrollBehavior,
                                 sections = alphabetSections,

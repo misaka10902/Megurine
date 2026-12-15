@@ -86,8 +86,6 @@ object MusicFreePluginStore {
         return _plugins.value.filter { it.enabled }.sortedBy { it.order }
     }
 
-    fun primaryPlugins(): List<MusicFreePlugin> = enabledPlugins()
-
     fun reorder(from: Int, to: Int) {
         load()
         val ordered = _plugins.value.sortedBy { it.order }
@@ -193,7 +191,6 @@ object MusicFreePluginStore {
         )
         if (!persist(pluginId, code, _plugins.value.filter { it.id != pluginId } + plugin)) return null
         _plugins.value = _plugins.value.filter { it.id != pluginId } + plugin
-        // 首次添加音源后推荐歌单重刷一次，其余时间只读缓存。
         StreamApi.invalidateBoards()
         return plugin
     }
@@ -332,10 +329,6 @@ object MusicFreePlatforms {
         return OTHER
     }
 
-    /**
-     * 音源显示名：已知平台走品牌短名，未收录的平台直接用音源自己声明的名字，
-     * 不再退回「在线」这种没有信息量的兜底。
-     */
     fun label(raw: String?, fallback: String = ""): String {
         val key = normalize(raw)
         if (key != OTHER) return LABELS[key] ?: key

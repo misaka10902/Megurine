@@ -191,6 +191,39 @@ fun DataSettingsScreen(
                             }
                         },
                     )
+                }
+                SettingsSection(title = "自定义") {
+                    SwitchPreference(
+                        title = "全盘扫描",
+                        checked = settings.webdavFullScan,
+                        enabled = webdavReady,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setWebDavFullScan(enabled)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "边听边存",
+                        checked = settings.webdavCacheWhileListening,
+                        enabled = webdavReady,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setWebDavCacheWhileListening(enabled)
+                            if (!enabled) {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { WebDavApi.clearOfflineCache(context) }
+                                    cloudCacheBytes = 0L
+                                    Toast.makeText(
+                                        context,
+                                        "已关闭边听边存，云端歌曲缓存已清理",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        },
+                    )
+                }
+                SettingsSection(title = "备份与恢复") {
                     ArrowPreference(
                         title = "云端备份",
                         summary = "将歌单、收藏等数据备份到云端",
@@ -231,35 +264,6 @@ fun DataSettingsScreen(
                                 } else {
                                     backupFiles = list
                                     showBackupSheet = true
-                                }
-                            }
-                        },
-                    )
-                    SwitchPreference(
-                        title = "全盘扫描",
-                        checked = settings.webdavFullScan,
-                        enabled = webdavReady,
-                        onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setWebDavFullScan(enabled)
-                        },
-                    )
-                    SwitchPreference(
-                        title = "边听边存",
-                        checked = settings.webdavCacheWhileListening,
-                        enabled = webdavReady,
-                        onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setWebDavCacheWhileListening(enabled)
-                            if (!enabled) {
-                                scope.launch {
-                                    withContext(Dispatchers.IO) { WebDavApi.clearOfflineCache(context) }
-                                    cloudCacheBytes = 0L
-                                    Toast.makeText(
-                                        context,
-                                        "已关闭边听边存，云端歌曲缓存已清理",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
                                 }
                             }
                         },

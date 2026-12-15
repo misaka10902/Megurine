@@ -96,44 +96,6 @@ internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
 }
 
 @Composable
-internal fun LyricsSwitchRow(
-    backdrop: LayerBackdrop?,
-    lyricSwitchEnabled: Boolean = true,
-) {
-    val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsState()
-    val advancedMaterial = LocalAdvancedMaterialEnabled.current
-
-    OverlayDropdownMenu(
-        title = "歌词切换方式",
-        entry = remember(settings.lyricSwitchOnTap) {
-            DropdownEntry(
-                items = listOf(
-                    DropdownItem(
-                        text = "滑动",
-                        selected = !settings.lyricSwitchOnTap,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setLyricSwitchOnTap(false)
-                        },
-                    ),
-                    DropdownItem(
-                        text = "点击",
-                        selected = settings.lyricSwitchOnTap,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setLyricSwitchOnTap(true)
-                        },
-                    ),
-                ),
-            )
-        },
-        enabled = lyricSwitchEnabled,
-        backdrop = backdrop?.takeIf { advancedMaterial },
-    )
-}
-
-@Composable
 internal fun LyricsFontRows(dropEmptyTitle: String = "删除歌词中的空白行") {
     val settings by MusicLibrary.settings.collectAsState()
 

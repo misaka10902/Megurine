@@ -96,7 +96,6 @@ private class CoverDecodeLimiter {
     }
 }
 
-/** 列表条目的取图延迟：让快滑过的行在组合阶段就被丢掉。 */
 private const val LIST_SETTLE_MS = 90L
 
 object CoverLoader {
@@ -288,7 +287,6 @@ object CoverLoader {
 }
 
 enum class CoverSize(val request: Int, val decode: Int) {
-    /** 列表缩略图：请求 150，解码留一点余量。 */
     SMALL(150, 180),
     MEDIUM(700, 620),
     LARGE(1200, 1024),
@@ -319,7 +317,6 @@ fun NetCover(
         if (!activeState.value) return@LaunchedEffect
         if (image != null || url == null) return@LaunchedEffect
 
-        // 列表快滑时先让位：条目一离开组合这段就取消，不会再去排队解码。
         if (!pinned) kotlinx.coroutines.delay(LIST_SETTLE_MS)
         if (!activeState.value) return@LaunchedEffect
 

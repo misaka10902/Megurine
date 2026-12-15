@@ -72,8 +72,9 @@ android {
 
             excludes += "META-INF/**/*.version"
             excludes += "META-INF/*.version"
-            excludes += "META-INF/version-control-info.textproto"
-            excludes += "META-INF/com/android/build/gradle/app-metadata.properties"
+
+            excludes += "META-INF/services/d8"
+            excludes += "META-INF/services/t80"
 
             excludes += "okhttp3/internal/publicsuffix/**"
         }
