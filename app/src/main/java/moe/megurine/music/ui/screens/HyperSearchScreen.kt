@@ -57,6 +57,7 @@ import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import moe.megurine.music.ui.search.SearchBarBlockHeight
 import moe.megurine.music.ui.search.SearchTabRowGap
 import moe.megurine.music.ui.utils.globalTabRowWidth
@@ -90,6 +91,7 @@ fun ColumnScope.HyperSearchScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
 
     var searchedKeyword by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -398,7 +400,13 @@ fun ColumnScope.HyperSearchScreen(
                             searchJob = scope.launch { runThreeWaySearch(kw) }
                         }
                     },
-                    onClear = { showClearHistoryDialog = true },
+                    onClear = {
+                        keyboard?.hide()
+                        scope.launch {
+                            delay(220)
+                            showClearHistoryDialog = true
+                        }
+                    },
                 )
             }
         }

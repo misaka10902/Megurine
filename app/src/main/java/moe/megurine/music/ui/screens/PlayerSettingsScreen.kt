@@ -537,7 +537,7 @@ fun LyricsSettingsScreen(
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsSection(title = "布局与交互") {
+                SettingsSection(title = "布局") {
                     OverlayDropdownMenu(
                         title = "标题位置",
                         entry = remember(settings.titleCentered) {
@@ -569,7 +569,9 @@ fun LyricsSettingsScreen(
                         backdrop = dropdownBackdrop,
                         lyricSwitchEnabled = !isLandscapeOrTablet(rememberWindowSizeDp()),
                     )
-                    LyricsFontRows()
+                }
+                SettingsSection(title = "排版") {
+                    LyricsFontRows(dropEmptyTitle = "删除空白行")
                 }
                 SettingsSection(title = "歌词翻译") {
                     LyricsTranslationRows(
