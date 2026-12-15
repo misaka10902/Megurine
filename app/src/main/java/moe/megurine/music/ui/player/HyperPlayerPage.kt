@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import moe.megurine.music.R
 import moe.megurine.music.music.CloudTags
 import moe.megurine.music.music.ListenMoeController
@@ -428,7 +429,7 @@ fun HyperPlayerPageContent(
         val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
         SystemBarsVisibilityEffect(
             activity = context as? Activity,
-            hidden = state.immersiveMode,
+            hidden = state.immersiveMode || (isLandscape && !isTablet),
             navigationBarHidden = isLandscape,
         )
         LaunchedEffect(immersiveModeAllowed) {
@@ -1241,6 +1242,7 @@ private fun ImmersiveLyricsHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .zIndex(1f)
             .padding(start = inset, end = inset, top = topInset, bottom = 8.dp)
             .height(thumbSize),
         verticalAlignment = Alignment.CenterVertically,
@@ -1739,19 +1741,19 @@ private fun SystemBarsVisibilityEffect(
             }
         }
     }
-    LaunchedEffect(controller, hidden, navigationBarHidden) {
+    fun applyHiddenState(statusBarHidden: Boolean, navBarHidden: Boolean) {
         controller?.let {
-            it.systemBarsBehavior = if (hidden || navigationBarHidden) {
+            it.systemBarsBehavior = if (statusBarHidden || navBarHidden) {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             } else {
                 originalBehavior ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             }
-            if (hidden) {
+            if (statusBarHidden) {
                 it.hide(WindowInsetsCompat.Type.statusBars())
             } else {
                 it.show(WindowInsetsCompat.Type.statusBars())
             }
-            if (navigationBarHidden) {
+            if (navBarHidden) {
                 if (navigationVisibilityToRestore == null) {
                     navigationVisibilityToRestore = window?.decorView
                         ?.let(ViewCompat::getRootWindowInsets)
@@ -1766,6 +1768,35 @@ private fun SystemBarsVisibilityEffect(
                 navigationVisibilityToRestore = null
             }
         }
+    }
+
+    fun restoreSystemBars() {
+        controller?.let {
+            it.systemBarsBehavior = originalBehavior
+                ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            it.show(WindowInsetsCompat.Type.statusBars())
+            navigationVisibilityToRestore?.let { visible ->
+                if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
+                else it.hide(WindowInsetsCompat.Type.navigationBars())
+            }
+        }
+    }
+
+    LaunchedEffect(controller, hidden, navigationBarHidden) {
+        applyHiddenState(hidden, navigationBarHidden)
+    }
+
+    val lifecycleOwner = activity as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(lifecycleOwner, controller, hidden, navigationBarHidden) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> applyHiddenState(hidden, navigationBarHidden)
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> restoreSystemBars()
+                else -> Unit
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
 }
 
