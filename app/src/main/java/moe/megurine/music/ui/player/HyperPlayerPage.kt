@@ -147,11 +147,10 @@ import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.screens.LyricsFontRows
 import moe.megurine.music.ui.screens.LyricsPositionRows
-import moe.megurine.music.ui.screens.LyricsSwitchRow
+import moe.megurine.music.ui.screens.TitlePositionRow
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isCompactWindow
-import moe.megurine.music.ui.utils.isLandscapeOrTablet
 import moe.megurine.music.ui.utils.rememberImmersiveCoverAllowed
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import kotlin.math.PI
@@ -656,11 +655,8 @@ fun HyperPlayerPageContent(
             Spacer(Modifier.height(4.dp))
             Column(modifier = Modifier.fillMaxWidth()) {
                 LyricsSheetCard {
+                    TitlePositionRow(backdrop = null)
                     LyricsPositionRows(backdrop = null)
-                    LyricsSwitchRow(
-                        backdrop = null,
-                        lyricSwitchEnabled = !isLandscapeOrTablet(windowSize),
-                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 LyricsSheetCard {
@@ -2208,8 +2204,12 @@ private fun PlayerTitle(
     direction: Int = 1,
     onLongPress: (() -> Unit)? = null,
 ) {
-    val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
-    val textAlign = if (centered) TextAlign.Center else TextAlign.Start
+    // 与歌词对齐切换使用同一条动画曲线，避免标题位置切换时发生跳变
+    val alignFraction by animateFloatAsState(
+        targetValue = if (centered) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "playerTitleAlignFraction",
+    )
 
     val density = LocalDensity.current
     val titleFontSize = with(density) { (23.sp.toPx() - 2f).toSp() }
@@ -2286,18 +2286,27 @@ private fun PlayerTitle(
                 .edgeFadeMask({ maskStrength.value }, width = 12.dp),
             label = "playerTitleTrack",
         ) { target ->
+            var titleLineWidth by remember { mutableFloatStateOf(0f) }
+            var artistLineWidth by remember { mutableFloatStateOf(0f) }
+            val textWidthPx = maxOf(titleLineWidth, artistLineWidth)
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = align,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        // 文字固定左对齐，按 alignFraction 平滑平移到居中，过渡与歌词一致
+                        translationX = ((size.width - textWidthPx) / 2f) * alignFraction
+                    },
+                horizontalAlignment = Alignment.Start,
             ) {
                 Text(
                     text = target.title,
                     color = PageTextPrimary,
                     fontSize = titleFontSize,
                     fontWeight = FontWeight.Medium,
-                    textAlign = textAlign,
+                    textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { titleLineWidth = it.getLineRight(0) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(6.dp))
@@ -2306,9 +2315,10 @@ private fun PlayerTitle(
                     color = PageTextSecondary,
                     style = MiuixTheme.textStyles.footnote1,
                     fontSize = artistFontSize,
-                    textAlign = textAlign,
+                    textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { artistLineWidth = it.getLineRight(0) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

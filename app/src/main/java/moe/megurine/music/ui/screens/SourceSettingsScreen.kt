@@ -68,6 +68,7 @@ import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
+import moe.megurine.music.ui.components.AppTooltipIconButton
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.LoadingDialog
 import moe.megurine.music.ui.components.ReorderGeom
@@ -203,18 +204,23 @@ fun SourceSettingsScreen(
         listState = listState,
         listModifier = Modifier.dragReorderSurface(dragState, true) { pluginGeoms() },
         endAction = {
-            TopBarSlotGlassButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    importing = false
-                    showImport = true
-                },
-            ) {
-                TopBarIcon(
-                    symbol = MiuixIcons.Symbol.Add,
-                    contentDescription = "获取音源",
-                    tint = MiuixTheme.colorScheme.onSurface,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppTooltipIconButton(
+                    lines = listOf("音源列表支持拖拽，列表中的首个音源将作为歌单的数据源"),
                 )
+                TopBarSlotGlassButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        importing = false
+                        showImport = true
+                    },
+                ) {
+                    TopBarIcon(
+                        symbol = MiuixIcons.Symbol.Add,
+                        contentDescription = "获取音源",
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
             }
         },
     ) {

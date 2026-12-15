@@ -54,7 +54,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
-import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
@@ -154,7 +154,7 @@ fun SettingsScreen(
                         )
                     },
                     backdrop = dropdownBackdrop,
-                    startAction = { SettingsBadge(SettingsBadgeBlue, MiuixIcons.Symbol.HomeScreen) },
+                    startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.HomeScreen) },
                 )
                 ArrowPreference(
                     title = "更换壁纸",
@@ -182,7 +182,7 @@ fun SettingsScreen(
             SettingsSection {
                 ArrowPreference(
                     title = "下载设置",
-                    startAction = { SettingsBadge(SettingsBadgeGreen, MiuixIcons.Symbol.FileDownloads) },
+                    startAction = { SettingsBadge(SettingsBadgeGreen, MiuixIcons.Symbol.ArrowDown) },
                     onClick = onOpenDownloadSettings,
                 )
                 ArrowPreference(

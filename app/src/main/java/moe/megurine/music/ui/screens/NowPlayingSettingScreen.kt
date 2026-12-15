@@ -28,6 +28,40 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
+internal fun TitlePositionRow(backdrop: LayerBackdrop?) {
+    val haptic = LocalHapticFeedback.current
+    val settings by MusicLibrary.settings.collectAsState()
+    val advancedMaterial = LocalAdvancedMaterialEnabled.current
+
+    OverlayDropdownMenu(
+        title = "标题位置",
+        entry = remember(settings.titleCentered) {
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "居中",
+                        selected = settings.titleCentered,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setTitleCentered(true)
+                        },
+                    ),
+                    DropdownItem(
+                        text = "左对齐",
+                        selected = !settings.titleCentered,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setTitleCentered(false)
+                        },
+                    ),
+                ),
+            )
+        },
+        backdrop = backdrop?.takeIf { advancedMaterial },
+    )
+}
+
+@Composable
 internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
     val haptic = LocalHapticFeedback.current
     val settings by MusicLibrary.settings.collectAsState()
@@ -100,7 +134,7 @@ internal fun LyricsSwitchRow(
 }
 
 @Composable
-internal fun LyricsFontRows() {
+internal fun LyricsFontRows(dropEmptyTitle: String = "删除歌词中的空白行") {
     val settings by MusicLibrary.settings.collectAsState()
 
     SliderPreference(
@@ -125,7 +159,7 @@ internal fun LyricsFontRows() {
         showKeyPoints = true,
     )
     SwitchPreference(
-        title = "删除歌词中的空白行",
+        title = dropEmptyTitle,
         checked = settings.dropEmptyLyricLines,
         onCheckedChange = { MusicLibrary.setDropEmptyLyricLines(it) },
     )

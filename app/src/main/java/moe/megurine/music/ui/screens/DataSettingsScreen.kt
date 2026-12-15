@@ -113,7 +113,7 @@ fun DataSettingsScreen(
     var pendingRestore by remember { mutableStateOf<BackupStore.Payload?>(null) }
     var backupFiles by remember { mutableStateOf<List<WebDavApi.CloudBackup>>(emptyList()) }
     var showBackupSheet by remember { mutableStateOf(false) }
-    val infoTooltip = rememberTooltipState()
+    val infoTooltip = rememberTooltipState(isPersistent = true)
 
     fun refreshSizes() {
         scope.launch {
@@ -205,7 +205,6 @@ fun DataSettingsScreen(
                     )
                     ArrowPreference(
                         title = "连通性检验",
-                        summary = "点击检查 WebDAV 服务器的连通性",
                         enabled = webdavReady,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -264,7 +263,6 @@ fun DataSettingsScreen(
                     )
                     SwitchPreference(
                         title = "全盘扫描",
-                        summary = "开启后扫描云端根目录下的全部歌曲，关闭后仅扫描 Megurine 文件夹",
                         checked = settings.webdavFullScan,
                         enabled = webdavReady,
                         onCheckedChange = { enabled ->
@@ -274,7 +272,6 @@ fun DataSettingsScreen(
                     )
                     SwitchPreference(
                         title = "边听边存",
-                        summary = "收听云端歌曲时，将歌曲缓存到本地",
                         checked = settings.webdavCacheWhileListening,
                         enabled = webdavReady,
                         onCheckedChange = { enabled ->

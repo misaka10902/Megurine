@@ -113,7 +113,6 @@ internal fun PlaybackSettingsSheet(
                 )
                 SwitchPreference(
                     title = "K歌模式",
-                    summary = "消除歌曲中的人声，保留伴奏",
                     checked = settings.karaokeEnabled,
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
