@@ -186,7 +186,7 @@ data class MusicSettings(
     val webdavUsername: String = "",
     val webdavPassword: String = "",
     val webdavCacheWhileListening: Boolean = false,
-    val webdavFullScan: Boolean = true,
+    val webdavFullScan: Boolean = false,
 
     val skipShortAudio: Boolean = true,
 

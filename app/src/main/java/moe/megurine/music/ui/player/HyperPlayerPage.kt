@@ -2204,13 +2204,6 @@ private fun PlayerTitle(
     direction: Int = 1,
     onLongPress: (() -> Unit)? = null,
 ) {
-    // 与歌词对齐切换使用同一条动画曲线，避免标题位置切换时发生跳变
-    val alignFraction by animateFloatAsState(
-        targetValue = if (centered) 1f else 0f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-        label = "playerTitleAlignFraction",
-    )
-
     val density = LocalDensity.current
     val titleFontSize = with(density) { (23.sp.toPx() - 2f).toSp() }
     val artistFontSize = with(density) {
@@ -2288,15 +2281,18 @@ private fun PlayerTitle(
         ) { target ->
             var titleLineWidth by remember { mutableFloatStateOf(0f) }
             var artistLineWidth by remember { mutableFloatStateOf(0f) }
-            val textWidthPx = maxOf(titleLineWidth, artistLineWidth)
+            val titleAlign by animateFloatAsState(
+                targetValue = if (centered) 1f else 0f,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                label = "playerTitleLineAlign",
+            )
+            val artistAlign by animateFloatAsState(
+                targetValue = if (centered) 1f else 0f,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                label = "playerArtistLineAlign",
+            )
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        // 文字固定左对齐，按 alignFraction 平滑平移到居中，过渡与歌词一致
-                        translationX = ((size.width - textWidthPx) / 2f) * alignFraction
-                    },
-                horizontalAlignment = Alignment.Start,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = target.title,
@@ -2307,7 +2303,12 @@ private fun PlayerTitle(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { titleLineWidth = it.getLineRight(0) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            // 每行独立测量、独立平移，左对齐/居中互不影响
+                            translationX = ((size.width - titleLineWidth) / 2f) * titleAlign
+                        },
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -2319,7 +2320,11 @@ private fun PlayerTitle(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { artistLineWidth = it.getLineRight(0) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationX = ((size.width - artistLineWidth) / 2f) * artistAlign
+                        },
                 )
             }
         }

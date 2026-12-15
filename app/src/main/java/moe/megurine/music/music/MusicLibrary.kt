@@ -265,7 +265,7 @@ object MusicLibrary {
         webdavUsername = prefs.getString(KEY_WEBDAV_USERNAME, null).orEmpty(),
         webdavPassword = prefs.getString(KEY_WEBDAV_PASSWORD, null).orEmpty(),
         webdavCacheWhileListening = prefs.getBoolean(KEY_WEBDAV_CACHE_WHILE_LISTENING, false),
-        webdavFullScan = prefs.getBoolean(KEY_WEBDAV_FULL_SCAN, true),
+        webdavFullScan = prefs.getBoolean(KEY_WEBDAV_FULL_SCAN, false),
         skipShortAudio = prefs.getBoolean(KEY_SCAN_SKIP_SHORT_AUDIO, true),
         shortAudioMinSeconds = prefs.getInt(KEY_SHORT_AUDIO_MIN_SECONDS, 30)
             .takeIf { it in SHORT_AUDIO_OPTIONS } ?: 30,
