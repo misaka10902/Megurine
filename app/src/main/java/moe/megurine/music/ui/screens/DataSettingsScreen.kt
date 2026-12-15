@@ -49,6 +49,7 @@ import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.ui.components.AppTooltip
 import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.GlassDialog
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.SheetCard
 import moe.megurine.music.ui.components.SheetHeader
@@ -70,7 +71,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton

@@ -85,7 +85,7 @@ fun EqualizerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 0.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingsSection(

@@ -220,7 +220,7 @@ private fun parseLyricLines(
         val ttml = parseTtml(raw.orEmpty())
         if (ttml.isNotEmpty()) {
             return if (dropEmptyLines) {
-                ttml.filter { it.text.isNotBlank() || it.translation.isNotBlank() }
+                ttml.filter { it.text.isNotBlank() }
             } else {
                 ttml
             }
@@ -257,7 +257,7 @@ private fun parseLyricLines(
         LyricLine(time, original, text, romanText, words, romanWords)
     }
     return if (dropEmptyLines) {
-        lines.filter { it.text.isNotBlank() || it.translation.isNotBlank() }
+        lines.filter { it.text.isNotBlank() }
     } else {
         lines
     }
