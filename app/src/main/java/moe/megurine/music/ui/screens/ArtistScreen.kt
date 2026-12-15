@@ -29,7 +29,9 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -282,6 +284,7 @@ fun ArtistScreen(
     val contentEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
         containerColor = Color.Transparent,
         topBar = {
             ArtistTopBar(
@@ -343,7 +346,7 @@ fun ArtistScreen(
                             start = GlassTopAppBarDefaults.HorizontalPadding,
                             end = GlassTopAppBarDefaults.HorizontalPadding,
                             top = topBarHeight + ArtistHeaderGap,
-                            bottom = WindowInsets.navigationBars
+                            bottom = WindowInsets.navigationBarsIgnoringVisibility
                                 .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -402,7 +405,7 @@ fun ArtistScreen(
                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                         contentPadding = PaddingValues(
                             top = topBarHeight + ArtistHeaderGap,
-                            bottom = WindowInsets.navigationBars
+                            bottom = WindowInsets.navigationBarsIgnoringVisibility
                                 .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
                         ),
                     ) {

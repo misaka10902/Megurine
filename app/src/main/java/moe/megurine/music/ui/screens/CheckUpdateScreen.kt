@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -71,6 +73,8 @@ import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
+import moe.megurine.music.ui.components.StableTopAppBarInset
+import moe.megurine.music.ui.components.stableTopAppBarHorizontalInsets
 import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.MarkdownText
 import moe.megurine.music.ui.effects.glass.AuroraBackground
@@ -213,6 +217,7 @@ fun CheckUpdateScreen(
     )
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
         containerColor = scheme.surface,
         topBar = {
             GlassTopBarBandHost(
@@ -220,12 +225,16 @@ fun CheckUpdateScreen(
                 advanced = LocalAdvancedMaterialEnabled.current,
                 strength = { 1f },
             ) {
+                StableTopAppBarInset {
                 GlassTopAppBar(
                     title = if (available != null) "发现新版本" else "",
                     largeTitle = if (available != null) "发现新版本" else "",
-                    contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
+                    contentModifier = Modifier
+                        .stableTopAppBarHorizontalInsets()
+                        .padding(start = LocalRailContentInset.current()),
                     subtitle = "",
                     expandable = true,
+                    defaultWindowInsetsPadding = false,
                     isContentScrolled = false,
                     scrollBehavior = scrollBehavior,
                     backdrop = backdrop,
@@ -263,6 +272,7 @@ fun CheckUpdateScreen(
                         }
                     },
                 )
+                }
             }
         },
     ) { padding ->

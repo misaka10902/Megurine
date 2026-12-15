@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +63,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import moe.megurine.music.ui.components.StableTopAppBarInset
+import moe.megurine.music.ui.components.stableTopAppBarHorizontalInsets
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.player.ShuffleIcon
 import moe.megurine.music.ui.components.SheetCardAlpha
@@ -464,6 +468,7 @@ internal fun DetailPage(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
         containerColor = if (
             !hideWallpaper && WallpaperManager.state.collectAsState().value.showing
         ) {
@@ -492,13 +497,17 @@ internal fun DetailPage(
             ) {
                 CompositionLocalProvider(LocalTabRowCollapse provides tabCollapsed) {
             if (glassTabBar) {
+                StableTopAppBarInset {
                 GlassTopAppBar(
                     title = shownTitle,
                     largeTitle = shownTitle,
-                    contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
+                    contentModifier = Modifier
+                        .stableTopAppBarHorizontalInsets()
+                        .padding(start = LocalRailContentInset.current()),
                     subtitle = "",
 
                     expandable = !compactTitle && !isWideScreen,
+                    defaultWindowInsetsPadding = false,
                     isContentScrolled = pageScrolled,
                     backdrop = backdrop,
                     progressiveBlur = false,
@@ -513,16 +522,21 @@ internal fun DetailPage(
                     actions = barActions,
                     bottomContent = topBarBottomContent,
                 )
+                }
             } else {
+                StableTopAppBarInset {
                 GlassTopAppBar(
                     title = shownTitle,
                     largeTitle = shownTitle,
 
-                    contentModifier = Modifier.padding(start = LocalRailContentInset.current()),
+                    contentModifier = Modifier
+                        .stableTopAppBarHorizontalInsets()
+                        .padding(start = LocalRailContentInset.current()),
 
                     subtitle = if (isWideScreen) "" else subtitle.orEmpty(),
 
                     expandable = !compactTitle && !isWideScreen,
+                    defaultWindowInsetsPadding = false,
                     backdrop = backdrop,
                     progressiveBlur = false,
                     bandBrush = GlassTopBarBandDefaults.TransparentBrush,
@@ -542,6 +556,7 @@ internal fun DetailPage(
                     actions = barActions,
                     bottomContent = topBarBottomContent,
                 )
+                }
             }
             }
             }

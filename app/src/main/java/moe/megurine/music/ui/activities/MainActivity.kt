@@ -147,6 +147,8 @@ import moe.megurine.music.music.MediaCache
 import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.music.MeloxBridge
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.ui.components.StableTopAppBarInset
+import moe.megurine.music.ui.components.stableTopAppBarHorizontalInsets
 import moe.megurine.music.ui.components.AppPickerKind
 import moe.megurine.music.ui.components.AppPickerSheet
 import moe.megurine.music.ui.components.CommentsSheet
@@ -1389,17 +1391,19 @@ fun HyperApp() {
                 else -> 0.dp
             },
         ) {
+        StableTopAppBarInset {
         GlassTopAppBar(
             title = shownTitle,
             largeTitle = shownTitle,
             contentModifier = Modifier
-
+                .stableTopAppBarHorizontalInsets()
                 .windowInsetsPadding(railNavInsets)
                 .glassSearchBarTransition(searchExpanded) { 1f },
             expandable = !wideScreen,
             subtitle = "",
             backdrop = if (advancedMaterial) glassBackdrop else null,
             progressiveBlur = false,
+            defaultWindowInsetsPadding = false,
             bandBrush = GlassTopBarBandDefaults.TransparentBrush,
             bandOverhang = 0.dp,
             scrollBehavior = pageScrollBehavior,
@@ -1456,6 +1460,7 @@ fun HyperApp() {
                 }
             },
         )
+        }
         }
     }
 

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -86,7 +86,7 @@ fun LyricPickerSheet(
 
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.75f
     val listBottomPadding =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+        WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 12.dp
 
     LaunchedEffect(visible) {
         if (visible) {
