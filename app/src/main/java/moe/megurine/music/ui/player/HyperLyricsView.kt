@@ -81,6 +81,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -783,6 +786,13 @@ private fun LyricRow(
         (isCurrent || alpha > LyricRowRestingAlpha + 0.002f)
     val drawsRomanWords = drawsWords && hasRomanAbove && line.romanWords.isNotEmpty() &&
         romanLayout != null
+    val rubyTokens = remember(mainLayout, line.words, line.romanWords, hasRomanAbove) {
+        if (hasRomanAbove && mainLayout != null && line.words.isNotEmpty() && line.romanWords.isNotEmpty()) {
+            buildRubyTokens(mainLayout!!, line.words, line.romanWords)
+        } else {
+            null
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -836,39 +846,53 @@ private fun LyricRow(
                         )
                     },
             ) {
-                Text(
-                    text = romanAbove,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animatedTextAlignment(romanLayout, alignFraction)
-                        .graphicsLayer { this.alpha = if (drawsRomanWords) 0f else 1f }
-                        .then(
-                            if (romanOpacity == 0f) {
-                                Modifier.clearAndSetSemantics { }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
-                    fontSize = translationSize,
-                    fontWeight = translationWeight,
-                    textAlign = TextAlign.Start,
-                    lineHeight = translationLineHeight,
-                    onTextLayout = { romanLayout = it },
-                )
-                if (drawsRomanWords && romanLayout != null) {
-                    WordRevealCanvas(
-                        layout = romanLayout,
-                        words = line.romanWords,
-                        position = wordPosition,
-                        color = PlayerPagePalette.primary,
-                        rowAlpha = alpha * 0.78f,
-                        focused = isCurrent,
-                        liftStrength = liftStrength,
+                val ruby = rubyTokens
+                if (ruby != null && mainLayout != null) {
+                    RubyRomanRow(
+                        tokens = ruby,
+                        layout = mainLayout!!,
                         alignFraction = alignFraction,
-                        fontSizePx = with(density) { translationSize.toPx() },
-                        modifier = Modifier.fillMaxWidth(),
+                        color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                        fontSize = translationSize,
+                        fontWeight = translationWeight,
+                        lineHeight = translationLineHeight,
+                        modifier = Modifier.graphicsLayer { this.alpha = romanOpacity },
                     )
+                } else {
+                    Text(
+                        text = romanAbove,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animatedTextAlignment(romanLayout, alignFraction)
+                            .graphicsLayer { this.alpha = if (drawsRomanWords) 0f else 1f }
+                            .then(
+                                if (romanOpacity == 0f) {
+                                    Modifier.clearAndSetSemantics { }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                        fontSize = translationSize,
+                        fontWeight = translationWeight,
+                        textAlign = TextAlign.Start,
+                        lineHeight = translationLineHeight,
+                        onTextLayout = { romanLayout = it },
+                    )
+                    if (drawsRomanWords && romanLayout != null) {
+                        WordRevealCanvas(
+                            layout = romanLayout,
+                            words = line.romanWords,
+                            position = wordPosition,
+                            color = PlayerPagePalette.primary,
+                            rowAlpha = alpha * 0.78f,
+                            focused = isCurrent,
+                            liftStrength = liftStrength,
+                            alignFraction = alignFraction,
+                            fontSizePx = with(density) { translationSize.toPx() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -1076,6 +1100,141 @@ private fun prepareWordRaster(
         drawText(layout, color = color, topLeft = Offset(padding.toFloat(), padding.toFloat()), shadow = Shadow.None)
     }
     return WordRaster(image, padding)
+}
+
+private data class RubyToken(
+    val text: String,
+    val left: Float,
+    val right: Float,
+)
+
+/**
+ * 原文与音译都带逐字时间戳时，把每个音译片段按时间重叠对应到原文字块，
+ * 映射到同一原文字块的多个音译片段按长度瓜分该字块宽度，实现 ruby 式上下对齐。
+ * 原文非单行或文本与逐字片段拼接不一致时返回 null，交由调用方回退到普通音译行。
+ */
+private fun buildRubyTokens(
+    layout: TextLayoutResult,
+    words: List<LyricWord>,
+    romanWords: List<LyricWord>,
+): List<RubyToken>? {
+    if (layout.lineCount != 1 || words.isEmpty() || romanWords.isEmpty()) return null
+    val fullText = layout.layoutInput.text.text
+    val rebuilt = buildString {
+        words.forEach { word ->
+            append(word.text)
+            if (word.hasTrailingSpace) append(' ')
+        }
+    }
+    if (rebuilt != fullText) return null
+
+    data class Anchor(val word: LyricWord, val left: Float, val right: Float)
+
+    val anchors = ArrayList<Anchor>(words.size)
+    var cursor = 0
+    val textLength = fullText.length
+    words.forEach { word ->
+        val start = cursor
+        val end = start + word.text.length
+        cursor = end + if (word.hasTrailingSpace) 1 else 0
+        if (start >= textLength || end <= start) return@forEach
+        val left = layout.getHorizontalPosition(start, true)
+        val right = if (end >= textLength) {
+            layout.getLineRight(0)
+        } else {
+            layout.getHorizontalPosition(end, true).takeIf { it > left } ?: layout.getLineRight(0)
+        }
+        if (right > left) anchors += Anchor(word, left, right)
+    }
+    if (anchors.isEmpty()) return null
+
+    val groups = Array(anchors.size) { ArrayList<LyricWord>() }
+    romanWords.forEach { romanWord ->
+        var bestIndex = -1
+        var bestOverlap = 0L
+        anchors.forEachIndexed { index, anchor ->
+            val overlap = minOf(romanWord.endTimeMs, anchor.word.endTimeMs) -
+                maxOf(romanWord.startTimeMs, anchor.word.startTimeMs)
+            if (overlap > bestOverlap) {
+                bestOverlap = overlap
+                bestIndex = index
+            }
+        }
+        if (bestIndex < 0) {
+            val center = (romanWord.startTimeMs + romanWord.endTimeMs) / 2.0
+            var bestDistance = Double.MAX_VALUE
+            anchors.forEachIndexed { index, anchor ->
+                val wordCenter = (anchor.word.startTimeMs + anchor.word.endTimeMs) / 2.0
+                val distance = kotlin.math.abs(center - wordCenter)
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    bestIndex = index
+                }
+            }
+        }
+        if (bestIndex >= 0) groups[bestIndex] += romanWord
+    }
+
+    val tokens = ArrayList<RubyToken>(romanWords.size)
+    anchors.forEachIndexed { index, anchor ->
+        val group = groups[index]
+        if (group.isEmpty()) return@forEachIndexed
+        val span = anchor.right - anchor.left
+        if (span <= 0f) return@forEachIndexed
+        val totalWeight = group.sumOf { it.text.length.coerceAtLeast(1).toDouble() }.toFloat()
+        if (totalWeight <= 0f) return@forEachIndexed
+        var x = anchor.left
+        group.forEach { romanWord ->
+            val weight = romanWord.text.length.coerceAtLeast(1)
+            val width = span * (weight / totalWeight)
+            tokens += RubyToken(romanWord.text, x, x + width)
+            x += width
+        }
+    }
+    return tokens.ifEmpty { null }
+}
+
+@Composable
+private fun RubyRomanRow(
+    tokens: List<RubyToken>,
+    layout: TextLayoutResult,
+    alignFraction: State<Float>,
+    color: Color,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    lineHeight: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight)
+    val measured = remember(tokens, style, density) {
+        tokens.map { token ->
+            token to measurer.measure(
+                text = token.text,
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+    val heightPx = with(density) { lineHeight.toPx() }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(with(density) { lineHeight.toDp() }),
+    ) {
+        val lineLeft = layout.getLineLeft(0)
+        val lineRight = layout.getLineRight(0)
+        val lineWidth = (lineRight - lineLeft).coerceAtLeast(1f)
+        val alignOffset = ((size.width - lineWidth) / 2f - lineLeft) * alignFraction.value
+        measured.forEach { (token, result) ->
+            val center = (token.left + token.right) / 2f
+            val x = center - result.size.width / 2f + alignOffset
+            val y = (heightPx - result.size.height) / 2f
+            drawText(result, topLeft = Offset(x, y))
+        }
+    }
 }
 
 private fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>): List<WordLine> {
