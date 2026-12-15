@@ -380,6 +380,10 @@ fun HyperPlayerPageContent(
 
     val chromeVisible = !state.immersiveMode
 
+    val playerFullyExpanded by remember(state.sheet) {
+        derivedStateOf { state.sheet.progress >= 0.96f }
+    }
+
     val artworkState = remember {
         mutableStateOf<Pair<ImageBitmap?, AlbumPalette?>>(
             PlayerArtwork.peek(track.coverUrl) ?: (null to null),
@@ -431,8 +435,8 @@ fun HyperPlayerPageContent(
         val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
         SystemBarsVisibilityEffect(
             activity = context as? Activity,
-            hidden = state.immersiveMode || (isLandscape && !isTablet),
-            navigationBarHidden = isLandscape,
+            hidden = state.immersiveMode || (isLandscape && !isTablet && playerFullyExpanded),
+            navigationBarHidden = isLandscape && !isTablet && playerFullyExpanded,
         )
         LaunchedEffect(immersiveModeAllowed) {
             if (!immersiveModeAllowed && state.immersiveMode) {
@@ -1743,6 +1747,27 @@ private fun SystemBarsVisibilityEffect(
             }
         }
     }
+    fun hideNavigationBar() {
+        controller?.let {
+            if (navigationVisibilityToRestore == null) {
+                navigationVisibilityToRestore = window?.decorView
+                    ?.let(ViewCompat::getRootWindowInsets)
+                    ?.isVisible(WindowInsetsCompat.Type.navigationBars()) ?: true
+            }
+            it.hide(WindowInsetsCompat.Type.navigationBars())
+        }
+    }
+
+    fun restoreNavigationBar() {
+        controller?.let {
+            navigationVisibilityToRestore?.let { visible ->
+                if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
+                else it.hide(WindowInsetsCompat.Type.navigationBars())
+            }
+            navigationVisibilityToRestore = null
+        }
+    }
+
     fun applyHiddenState(statusBarHidden: Boolean, navBarHidden: Boolean) {
         controller?.let {
             it.systemBarsBehavior = if (statusBarHidden || navBarHidden) {
@@ -1751,23 +1776,11 @@ private fun SystemBarsVisibilityEffect(
                 originalBehavior ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             }
             if (statusBarHidden) {
+                if (navBarHidden) hideNavigationBar()
                 it.hide(WindowInsetsCompat.Type.statusBars())
             } else {
                 it.show(WindowInsetsCompat.Type.statusBars())
-            }
-            if (navBarHidden) {
-                if (navigationVisibilityToRestore == null) {
-                    navigationVisibilityToRestore = window?.decorView
-                        ?.let(ViewCompat::getRootWindowInsets)
-                        ?.isVisible(WindowInsetsCompat.Type.navigationBars()) ?: true
-                }
-                it.hide(WindowInsetsCompat.Type.navigationBars())
-            } else {
-                navigationVisibilityToRestore?.let { visible ->
-                    if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
-                    else it.hide(WindowInsetsCompat.Type.navigationBars())
-                }
-                navigationVisibilityToRestore = null
+                if (navBarHidden) hideNavigationBar() else restoreNavigationBar()
             }
         }
     }
