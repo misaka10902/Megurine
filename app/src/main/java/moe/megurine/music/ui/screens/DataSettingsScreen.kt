@@ -142,7 +142,7 @@ fun DataSettingsScreen(
         endAction = {
             if (cloudOnly) {
             AppTooltip(
-                text = "配置服务前，建议先在服务器根目录创建 Megurine 文件夹，以正常与云端同步",
+                text = "配置服务前，为保证应用正常与云端同步，建议先在根目录创建 Megurine 文件夹",
                 state = infoTooltip,
             ) {
                 GlassIconButton(
