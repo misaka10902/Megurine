@@ -10,8 +10,8 @@ import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.LyricoPlugins
 import moe.megurine.music.music.MusicFreePluginStore
 import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.SuperIslandNotifier
-import moe.megurine.music.music.TrendStore
 
 class HyperApp : Application() {
     override fun onCreate() {
@@ -20,11 +20,11 @@ class HyperApp : Application() {
         MusicLibrary.init(this)
 
         MusicFreePluginStore.load()
+        StreamApi.restorePreferredSources(this)
         LyricoPlugins.load()
 
         LocalLibrary.init(this)
         HiddenLibrary.init(this)
-        TrendStore.init(this)
         CoverOverrideStore.init(this)
         AudioFocusMonitor.init(this)
         FairMemoryGuard.init(this)

@@ -322,7 +322,6 @@ private sealed interface MusicRoute : NavKey {
     data class OnlinePlaylist(
         val playlistId: String,
         val playlistName: String,
-        val fromTrendRanking: Boolean = false,
         override val navId: Long = 0L,
     ) : MusicRoute
     data class Favorites(override val navId: Long = 0L) : MusicRoute
@@ -1541,26 +1540,6 @@ fun HyperApp() {
                                         playList(list, index, hapticFeedback = false)
                                     },
                                     onMore = { song -> openMore(song, null, "删除歌曲") },
-                                    onOpenArtist = { name, id ->
-                                        pushRoute(
-                                            MusicRoute.Artist(
-                                                name,
-                                                id,
-                                                StreamApi.selectedSearchPlugin()?.id.orEmpty(),
-                                            ),
-                                        )
-                                    },
-                                    onOpenAlbum = { name, artist, id ->
-                                        pushRoute(
-                                            MusicRoute.Album(
-                                                name = name,
-                                                artist = artist,
-                                                albumId = id,
-                                                pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
-                                            ),
-                                        )
-                                    },
-                                    onOpenFavorites = { navigateFromPlayer(MusicRoute.Favorites()) },
                                     onOpenPlaylist = { item ->
                                         navigateFromPlayer(
                                             MusicRoute.OnlinePlaylist(
@@ -1903,7 +1882,6 @@ fun HyperApp() {
                     OnlinePlaylistScreen(
                         playlistId = current.playlistId,
                         playlistName = current.playlistName,
-                        fromTrendRanking = current.fromTrendRanking,
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },

@@ -522,7 +522,7 @@ fun LyricsSettingsScreen(
                 else -> "版本号 v$version | 更新于 $date"
             }
         }
-        else -> "点击从云端下载插件数据"
+        else -> "点击从云端下载插件"
     }
     DetailPage(
         title = "歌词设置",
@@ -592,7 +592,7 @@ fun LyricsSettingsScreen(
                         },
                     )
                     ArrowPreference(
-                        title = "清理插件缓存",
+                        title = "移除歌词插件",
                         titleColor = lyricErrorTitleColors(),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)

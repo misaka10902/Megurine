@@ -33,18 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupPositionProvider
 import moe.megurine.music.music.AppCache
 import moe.megurine.music.music.MediaCache
 import moe.megurine.music.music.BackupStore
@@ -70,10 +64,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
-import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -106,9 +96,11 @@ fun DataSettingsScreen(
     val webdavReady = settings.webdavUrl.isNotBlank()
 
     var cacheBytes by remember { mutableLongStateOf(0L) }
+    var matchedDataBytes by remember { mutableLongStateOf(0L) }
     var maxCacheMb by remember { mutableStateOf(AppCache.maxCacheMb(context)) }
     var cloudCacheBytes by remember { mutableLongStateOf(0L) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
+    var showClearMatchedDataDialog by remember { mutableStateOf(false) }
     var showClearCloudCacheDialog by remember { mutableStateOf(false) }
     var showWebDavDialog by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
@@ -117,15 +109,11 @@ fun DataSettingsScreen(
     var backupFiles by remember { mutableStateOf<List<WebDavApi.CloudBackup>>(emptyList()) }
     var showBackupSheet by remember { mutableStateOf(false) }
     val infoTooltip = rememberTooltipState(isPersistent = true)
-    NavigationBackHandler(
-        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = infoTooltip.isVisible,
-        onBackCompleted = { infoTooltip.dismiss() },
-    )
 
     fun refreshSizes() {
         scope.launch {
             cacheBytes = withContext(Dispatchers.IO) { AppCache.usageBytes(context) }
+            matchedDataBytes = withContext(Dispatchers.IO) { AppCache.matchedDataBytes() }
             cloudCacheBytes = withContext(Dispatchers.IO) { WebDavApi.offlineCacheSize(context) }
         }
     }
@@ -153,31 +141,8 @@ fun DataSettingsScreen(
         header = {},
         endAction = {
             if (cloudOnly) {
-            val density = LocalDensity.current
-            val tooltipProvider = remember(density) {
-                object : PopupPositionProvider {
-                    override fun calculatePosition(
-                        anchorBounds: IntRect,
-                        windowSize: IntSize,
-                        layoutDirection: LayoutDirection,
-                        popupContentSize: IntSize,
-                    ): IntOffset {
-                        val marginPx = with(density) { 6.dp.roundToPx() }
-                        val spacingPx = with(density) { 8.dp.roundToPx() }
-                        val x = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(0)
-                        val y = anchorBounds.bottom + spacingPx
-                        return IntOffset(x, y.coerceAtLeast(0))
-                    }
-                }
-            }
-            TooltipBox(
-                positionProvider = tooltipProvider,
-                tooltip = {
-                    AppTooltip(
-                        lines = listOf("配置服务前，建议先在服务器根目录创建 Megurine 文件夹，以正常与云端同步"),
-                        maxWidth = 300.dp,
-                    )
-                },
+            AppTooltip(
+                text = "配置服务前，建议先在服务器根目录创建 Megurine 文件夹，以正常与云端同步",
                 state = infoTooltip,
             ) {
                 GlassIconButton(
@@ -192,7 +157,8 @@ fun DataSettingsScreen(
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
-            }            }
+            }
+            }
         },
     ) {
         item {
@@ -374,7 +340,22 @@ fun DataSettingsScreen(
                         },
                     )
                     ArrowPreference(
-                        title = "清理缓存",
+                        title = "清理匹配数据缓存",
+                        titleColor = errorTitleColors(),
+                        endActions = {
+                            Text(
+                                text = formatCacheSize(matchedDataBytes),
+                                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            )
+                        },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            showClearMatchedDataDialog = true
+                        },
+                    )
+                    ArrowPreference(
+                        title = "清理其他缓存",
                         titleColor = errorTitleColors(),
                         endActions = {
                             Text(
@@ -411,7 +392,7 @@ fun DataSettingsScreen(
 
     ConfirmDialog(
         show = showClearCacheDialog,
-        title = "清理缓存",
+        title = "清理其他缓存",
         summary = "是否清理本地缓存？",
         confirmText = "清理",
         onConfirm = {
@@ -428,6 +409,23 @@ fun DataSettingsScreen(
             }
         },
         onDismiss = { showClearCacheDialog = false },
+        backdrop = backdrop,
+    )
+
+    ConfirmDialog(
+        show = showClearMatchedDataDialog,
+        title = "清理匹配数据缓存",
+        summary = "是否清理所有手动为歌曲匹配的专辑封面、歌词等元数据缓存？",
+        confirmText = "清理",
+        onConfirm = {
+            showClearMatchedDataDialog = false
+            scope.launch {
+                withContext(Dispatchers.IO) { AppCache.clearMatchedData(context) }
+                refreshSizes()
+                Toast.makeText(context, "匹配数据缓存已清理", Toast.LENGTH_SHORT).show()
+            }
+        },
+        onDismiss = { showClearMatchedDataDialog = false },
         backdrop = backdrop,
     )
 

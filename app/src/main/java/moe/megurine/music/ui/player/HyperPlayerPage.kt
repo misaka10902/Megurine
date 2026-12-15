@@ -660,7 +660,7 @@ fun HyperPlayerPageContent(
                 }
                 Spacer(Modifier.height(8.dp))
                 LyricsSheetCard {
-                    LyricsFontRows()
+                    LyricsFontRows(dropEmptyTitle = "删除空白行")
                 }
                 Spacer(Modifier.height(8.dp))
                 LyricsSheetCard {

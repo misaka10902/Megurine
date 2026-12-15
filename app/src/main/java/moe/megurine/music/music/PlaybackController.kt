@@ -367,7 +367,7 @@ object PlaybackController {
         watchSuppressUntilMs = watchAtMs + POSITION_JUMP_SUPPRESS_MS
     }
 
-    private fun invalidateCurrentCache(p: Player) {
+    private fun invalidateCurrentCache(p: Player, dropCachedBytes: Boolean = false) {
         val uri = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
         if (!uri.contains("types=url", ignoreCase = true)) return
         val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return
@@ -375,9 +375,10 @@ object PlaybackController {
         val br = parsed.getQueryParameter("br")?.toIntOrNull()
         val source = parsed.getQueryParameter("source")
         if (id.isNullOrBlank() || br == null || source.isNullOrBlank()) return
-        MediaCache.removeVirtualKey(HyperApp.instance, uri)
-
-        MediaCache.markSuspect(HyperApp.instance, uri)
+        if (dropCachedBytes) {
+            MediaCache.removeVirtualKey(HyperApp.instance, uri)
+            MediaCache.markSuspect(HyperApp.instance, uri)
+        }
         StreamApi.invalidateStreamUrl(id, br, source)
     }
 
@@ -433,7 +434,7 @@ object PlaybackController {
     private suspend fun recoverPlaybackFailure(p: Player, song: Song) {
         val resumeAt = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
         if (MusicLibrary.settings.value.fallbackSourceOnFailure) {
-            invalidateCurrentCache(p)
+            invalidateCurrentCache(p, dropCachedBytes = true)
             val matched = StreamApi.fallbackPlaybackSource(song, currentBr)
             if (matched != null) {
                 // 与手动换源同一条路径：队列、播放页、bottomsheet、评论一起换。

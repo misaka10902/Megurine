@@ -126,6 +126,7 @@ object LocalLibrary {
                 val arr = root.optJSONArray("songs") ?: JSONArray()
                 val list = (0 until arr.length()).mapNotNull { i ->
                     arr.optJSONObject(i)?.let { songFromJson(it) }
+                        ?.takeIf { song -> song.id.isNotBlank() && song.localUri.isNotBlank() && song.source == "local" }
                 }
                 root.optLong("savedAt", 0L) to list
             }.getOrNull() ?: return@launch
@@ -457,7 +458,13 @@ object LocalLibrary {
                 .put("version", CACHE_VERSION)
                 .put("savedAt", System.currentTimeMillis())
                 .put("songs", JSONArray().also { arr -> list.forEach { arr.put(it.toJson()) } })
-            File(app.filesDir, CACHE_FILE).writeText(root.toString())
+            val target = File(app.filesDir, CACHE_FILE)
+            val temp = File(app.filesDir, "$CACHE_FILE.tmp")
+            temp.writeText(root.toString())
+            if (!temp.renameTo(target)) {
+                target.delete()
+                temp.renameTo(target)
+            }
         }
     }
 }

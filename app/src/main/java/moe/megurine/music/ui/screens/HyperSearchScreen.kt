@@ -405,7 +405,7 @@ fun ColumnScope.HyperSearchScreen(
                         keyboard?.hide()
                         SearchImeBridge.hide?.invoke()
                         scope.launch {
-                            delay(220)
+                            delay(60)
                             showClearHistoryDialog = true
                         }
                     },

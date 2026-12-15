@@ -24,51 +24,52 @@ object Downloader {
 
         val tempFile = File(context.cacheDir, "dl_${System.nanoTime()}.tmp")
         val taggedFile = File(context.cacheDir, "tg_${System.nanoTime()}.tmp")
-        val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
-        var code = HttpClient.downloadTo(info.url, tempFile, 15_000, 30_000, headers)
-        if (code !in 200..299) {
-            tempFile.delete()
-            val fresh = StreamApi.resolveStream(song, br, force = true)
-            if (fresh != null) {
-                code = HttpClient.downloadTo(fresh.url, tempFile, 15_000, 30_000, headers)
+        try {
+            val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
+            var code = HttpClient.downloadTo(info.url, tempFile, 15_000, 30_000, headers)
+            if (code !in 200..299) {
+                val fresh = StreamApi.resolveStream(song, br, force = true)
+                if (fresh != null) {
+                    code = HttpClient.downloadTo(fresh.url, tempFile, 15_000, 30_000, headers)
+                }
             }
-        }
-        if (code !in 200..299) {
+            if (code !in 200..299) {
+                val msg = if (code < 0) "下载失败" else "下载失败（HTTP $code）"
+                return@withContext Result.Failure(msg)
+            }
+
+            val format = probeAudio(tempFile)
+            val isFlac = format == AudioFormat.FLAC
+            val ext = if (isFlac) ".flac" else ".mp3"
+            val mime = if (isFlac) "audio/flac" else "audio/mpeg"
+
+            val baseName = when (settings.downloadNamePattern) {
+                MusicSettings.DOWNLOAD_NAME_ARTIST_SONG -> "${song.artistText} - ${song.name}"
+                MusicSettings.DOWNLOAD_NAME_SONG -> song.name
+                else -> "${song.name} - ${song.artistText}"
+            }
+            val fileName = (baseName + ext).replace(Regex("[\\\\/:*?\"<>|]"), "_")
+
+            val meta = if (settings.downloadMetadata) {
+                runCatching { gatherDownloadMeta(song) }.getOrNull()
+            } else {
+                null
+            }
+            val useTagged = buildTaggedAudio(tempFile, taggedFile, format, meta)
+            val source = if (useTagged) taggedFile else tempFile
+
+            val treeUri = settings.downloadTreeUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+            val result = if (treeUri != null) {
+                writeToPickedDir(context, treeUri, fileName, mime, source)
+            } else {
+                writeToMediaStore(context, song, fileName, mime, source, settings.downloadMetadata)
+            }
+            if (result is Result.Success) LocalSongs.notifyChanged()
+            result
+        } finally {
             tempFile.delete()
-            val msg = if (code < 0) "下载失败" else "下载失败（HTTP $code）"
-            return@withContext Result.Failure(msg)
+            taggedFile.delete()
         }
-
-        val format = probeAudio(tempFile)
-        val isFlac = format == AudioFormat.FLAC
-        val ext = if (isFlac) ".flac" else ".mp3"
-        val mime = if (isFlac) "audio/flac" else "audio/mpeg"
-
-        val baseName = when (settings.downloadNamePattern) {
-            MusicSettings.DOWNLOAD_NAME_ARTIST_SONG -> "${song.artistText} - ${song.name}"
-            MusicSettings.DOWNLOAD_NAME_SONG -> song.name
-            else -> "${song.name} - ${song.artistText}"
-        }
-        val fileName = (baseName + ext).replace(Regex("[\\\\/:*?\"<>|]"), "_")
-
-        val meta = if (settings.downloadMetadata) {
-            runCatching { gatherDownloadMeta(song) }.getOrNull()
-        } else {
-            null
-        }
-        val useTagged = buildTaggedAudio(tempFile, taggedFile, format, meta)
-        val source = if (useTagged) taggedFile else tempFile
-
-        val treeUri = settings.downloadTreeUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
-        val result = if (treeUri != null) {
-            writeToPickedDir(context, treeUri, fileName, mime, source)
-        } else {
-            writeToMediaStore(context, song, fileName, mime, source, settings.downloadMetadata)
-        }
-        tempFile.delete()
-        taggedFile.delete()
-        if (result is Result.Success) LocalSongs.notifyChanged()
-        result
     }
 
     private fun writeToPickedDir(

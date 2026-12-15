@@ -26,6 +26,7 @@ object AppCache {
             .edit()
             .putInt(KEY_MAX_CACHE_MB, value)
             .apply()
+        MediaCache.setLimit(context, value * 1024L * 1024L)
     }
 
     fun maxBytes(context: Context): Long = maxCacheMb(context) * 1024L * 1024L
@@ -44,7 +45,15 @@ object AppCache {
     internal const val LYRIC_DIR = "lyric_cache"
     internal const val ARTWORK_DIR = "hyper_artwork"
 
-    fun usageBytes(context: Context): Long = dirSize(context.applicationContext.cacheDir)
+    fun usageBytes(context: Context): Long = MediaCache.usageBytes(context.applicationContext)
+
+    fun matchedDataBytes(): Long = StreamApi.lyricOverrideBytes() + CoverOverrideStore.storedBytes()
+
+    fun clearMatchedData(context: Context) {
+        CoverOverrideStore.clear()
+        StreamApi.clearLyricOverrides()
+        ListenMoeController.clearMatchCache()
+    }
 
     fun clear(context: Context) {
         val app = context.applicationContext
@@ -68,11 +77,5 @@ object AppCache {
 
     internal fun deleteDir(dir: File) {
         val _ = runCatching { dir.deleteRecursively() }
-    }
-
-    private fun dirSize(file: File): Long = when {
-        !file.exists() -> 0L
-        file.isFile -> file.length()
-        else -> file.listFiles()?.sumOf { dirSize(it) } ?: 0L
     }
 }
