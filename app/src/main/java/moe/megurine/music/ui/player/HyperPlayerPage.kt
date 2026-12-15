@@ -81,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInParent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -140,7 +142,6 @@ import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.components.CoverPickerSheet
 import moe.megurine.music.ui.components.HyperSheet
 import moe.megurine.music.ui.components.LyricPickerSheet
-import moe.megurine.music.ui.components.edgeFadeMask
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.screens.LyricsFontRows
@@ -2151,103 +2152,132 @@ private fun PlayerTitle(
     ) {
         val sideInset = PlayerSpacing.ProgressSideInset
         val header = PlayerTitleContent(
-            key = track.coverUrl ?: (track.title + "\u0000" + track.artist),
+            key = trackTitleKey(track),
             title = track.title,
             artist = track.artist,
             direction = direction,
         )
 
-        var maskOn by remember { mutableStateOf(false) }
-        var maskArmed by remember { mutableStateOf(false) }
-        LaunchedEffect(header.key) {
-            if (!maskArmed) {
-                maskArmed = true
-                return@LaunchedEffect
-            }
-            maskOn = true
-            delay(PlayerTitleSlideMs.toLong())
-            maskOn = false
-        }
-        val maskStrength = animateFloatAsState(
-            targetValue = if (maskOn) 1f else 0f,
-            animationSpec = tween(if (maskOn) 90 else 160),
-            label = "playerTitleEdgeMask",
-        )
-        AnimatedContent(
-            targetState = header,
-            contentKey = { it.key },
-            transitionSpec = {
-                slideInHorizontally(tween(PlayerTitleSlideMs)) {
-                    it * targetState.direction
-                }.togetherWith(
-                    slideOutHorizontally(tween(PlayerTitleSlideMs)) {
-                        -it * targetState.direction
-                    },
-                ).using(null)
-            },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = sideInset)
-                .clipToBounds()
-                .edgeFadeMask({ maskStrength.value }, width = 12.dp),
-            label = "playerTitleTrack",
-        ) { target ->
-            var titleLineWidth by remember { mutableFloatStateOf(0f) }
-            var artistLineWidth by remember { mutableFloatStateOf(0f) }
-            val titleAlign by animateFloatAsState(
-                targetValue = if (centered) 1f else 0f,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                label = "playerTitleLineAlign",
-            )
-            val artistAlign by animateFloatAsState(
-                targetValue = if (centered) 1f else 0f,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                label = "playerArtistLineAlign",
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
+                .padding(horizontal = sideInset),
+        ) {
+            Box(
+                modifier = Modifier
+                    .expandLeftForMarquee(PlayerTitleEdgeFadeWidth)
+                    .fillMaxWidth()
+                    .playerHeaderEdgeMask(),
             ) {
-                Text(
-                    text = target.title,
-                    color = PageTextPrimary,
-                    fontSize = titleFontSize,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { titleLineWidth = it.getLineRight(0) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            translationX = ((size.width - titleLineWidth) / 2f) * titleAlign
-                        },
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = target.artist,
-                    color = PageTextSecondary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontSize = artistFontSize,
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { artistLineWidth = it.getLineRight(0) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            translationX = ((size.width - artistLineWidth) / 2f) * artistAlign
-                        },
-                )
+                AnimatedContent(
+                    targetState = header,
+                    contentKey = { it.key },
+                    transitionSpec = {
+                        slideInHorizontally(tween(PlayerTitleSlideMs)) {
+                            it * targetState.direction
+                        }.togetherWith(
+                            slideOutHorizontally(tween(PlayerTitleSlideMs)) {
+                                -it * targetState.direction
+                            },
+                        ).using(null)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "playerTitleTrack",
+                ) { target ->
+                    var titleLineWidth by remember { mutableFloatStateOf(0f) }
+                    var artistLineWidth by remember { mutableFloatStateOf(0f) }
+                    val titleAlign by animateFloatAsState(
+                        targetValue = if (centered) 1f else 0f,
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                        label = "playerTitleLineAlign",
+                    )
+                    val artistAlign by animateFloatAsState(
+                        targetValue = if (centered) 1f else 0f,
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                        label = "playerArtistLineAlign",
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = target.title,
+                            color = PageTextPrimary,
+                            fontSize = titleFontSize,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Start,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { titleLineWidth = it.getLineRight(0) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = PlayerTitleEdgeFadeWidth)
+                                .graphicsLayer {
+                                    translationX = ((size.width - titleLineWidth) / 2f) * titleAlign
+                                },
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = target.artist,
+                            color = PageTextSecondary,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontSize = artistFontSize,
+                            textAlign = TextAlign.Start,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { artistLineWidth = it.getLineRight(0) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = PlayerTitleEdgeFadeWidth)
+                                .graphicsLayer {
+                                    translationX = ((size.width - artistLineWidth) / 2f) * artistAlign
+                                },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 private const val PlayerTitleSlideMs = 400
+private val PlayerTitleEdgeFadeWidth = 12.dp
+
+private fun trackTitleKey(track: PlayerTrack): String = track.title + "\u0000" + track.artist
+
+private fun Modifier.playerHeaderEdgeMask(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val fadeWidth = PlayerTitleEdgeFadeWidth.toPx()
+        val edgeFraction = (
+            fadeWidth / size.width.coerceAtLeast(1f)
+        ).coerceIn(0f, 0.18f)
+        val edgeMask = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            edgeFraction to Color.Black,
+            1f - edgeFraction to Color.Black,
+            1f to Color.Transparent,
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(edgeMask, blendMode = BlendMode.DstIn)
+        }
+    }
+
+private fun Modifier.expandLeftForMarquee(extra: Dp): Modifier = layout { measurable, constraints ->
+    val extraPx = extra.roundToPx()
+    val expandedConstraints = constraints.copy(
+        minWidth = constraints.minWidth + extraPx,
+        maxWidth = constraints.maxWidth + extraPx,
+    )
+    val placeable = measurable.measure(expandedConstraints)
+    layout(constraints.maxWidth, placeable.height) {
+        placeable.placeRelative(-extraPx, 0)
+    }
+}
 
 @Composable
 private fun rememberTrackSwitchFreeze(track: PlayerTrack): Boolean {
-    val key = remember(track) { track.coverUrl ?: (track.title + "\u0000" + track.artist) }
+    val key = remember(track) { trackTitleKey(track) }
     var switching by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(key) {
