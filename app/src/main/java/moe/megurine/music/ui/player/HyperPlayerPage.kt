@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -244,6 +245,7 @@ fun HyperPlayerPageContent(
     val settings by MusicLibrary.settings.collectAsState()
 
     val playerSafePadding = WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.captionBar)
         .union(WindowInsets.displayCutout).asPaddingValues()
     val statusBarPadding = playerSafePadding.calculateTopPadding().coerceAtLeast(26.dp)
     val navBarPadding = playerSafePadding.calculateBottomPadding().coerceAtLeast(16.dp)
@@ -1770,18 +1772,6 @@ private fun SystemBarsVisibilityEffect(
         }
     }
 
-    fun restoreSystemBars() {
-        controller?.let {
-            it.systemBarsBehavior = originalBehavior
-                ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            it.show(WindowInsetsCompat.Type.statusBars())
-            navigationVisibilityToRestore?.let { visible ->
-                if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
-                else it.hide(WindowInsetsCompat.Type.navigationBars())
-            }
-        }
-    }
-
     LaunchedEffect(controller, hidden, navigationBarHidden) {
         applyHiddenState(hidden, navigationBarHidden)
     }
@@ -1791,7 +1781,6 @@ private fun SystemBarsVisibilityEffect(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_START -> applyHiddenState(hidden, navigationBarHidden)
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> restoreSystemBars()
                 else -> Unit
             }
         }

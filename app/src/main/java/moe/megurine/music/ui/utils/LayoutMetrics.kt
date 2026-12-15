@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -34,6 +35,7 @@ data class WindowSizeDp(val width: Dp, val height: Dp)
 @Composable
 fun searchTopInsets(): WindowInsets =
     WindowInsets.statusBarsIgnoringVisibility
+        .union(WindowInsets.captionBar)
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top)
 
