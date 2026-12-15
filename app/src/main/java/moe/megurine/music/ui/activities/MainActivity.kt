@@ -36,6 +36,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -118,6 +119,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -245,6 +248,7 @@ import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.isLargeScreen
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
+import moe.megurine.music.ui.utils.WindowFocusState
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -394,6 +398,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureOpenIntent(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        WindowFocusState.focused = hasFocus
+        super.onWindowFocusChanged(hasFocus)
     }
 
     @Suppress("DEPRECATION")
@@ -960,6 +969,12 @@ fun HyperApp() {
         initial = WallpaperManager.display(),
     )
 
+    val animatedWallpaperBgColor by animateColorAsState(
+        targetValue = if (wallpaperDisplay.hasImage) Color.Transparent else backgroundColor,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "wallpaperBgColor",
+    )
+
     val wallpaperBackdrop = key(wideScreen) {
         rememberLayerBackdrop(backgroundColor = backgroundColor)
     }
@@ -1193,7 +1208,7 @@ fun HyperApp() {
 
                 cornerClipRadius = if (wideScreen) 0.dp else navCornerRadius,
                 dimAmount = 0.5f,
-                backdropColor = if (wallpaperDisplay.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
+                backdropColor = animatedWallpaperBgColor,
             ),
         ) {
             entry<RootRoute> {
@@ -1467,7 +1482,7 @@ fun HyperApp() {
                 Scaffold(
                     modifier = Modifier
                         .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-                    containerColor = if (wallpaperDisplay.hasImage) Color.Transparent else MiuixTheme.colorScheme.surface,
+                    containerColor = animatedWallpaperBgColor,
                 ) { _ ->
                     Box(
                         modifier = Modifier
@@ -1477,9 +1492,7 @@ fun HyperApp() {
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .background(
-                                    if (wallpaperDisplay.hasImage) Color.Transparent else backgroundColor,
-                                ),
+                                .background(animatedWallpaperBgColor),
                         )
 
                         CompositionLocalProvider(LocalOverscrollFactory provides null) {
@@ -1535,7 +1548,7 @@ fun HyperApp() {
                                                 },
                                             )
                                         } else {
-                                            Modifier.background(backgroundColor)
+                                            Modifier.background(animatedWallpaperBgColor)
                                         },
                                     ),
                             )

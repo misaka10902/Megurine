@@ -294,7 +294,7 @@ fun DataSettingsScreen(
                         showKeyPoints = true,
                     )
                 }
-                SettingsSection(title = "备份和恢复") {
+                SettingsSection(title = "备份与恢复") {
                     ArrowPreference(
                         title = "导出数据",
                         summary = if (exporting) "正在导出…" else "支持备份歌单、收藏、历史与应用设置",

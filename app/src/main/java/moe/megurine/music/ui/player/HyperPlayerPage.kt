@@ -133,6 +133,7 @@ import moe.megurine.music.music.LocalLyrics
 import moe.megurine.music.music.LyricLine
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.ui.components.FavoriteHeartRed
+import moe.megurine.music.ui.utils.WindowFocusState
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import moe.megurine.music.music.MusicSettings
@@ -1785,8 +1786,9 @@ private fun SystemBarsVisibilityEffect(
         }
     }
 
-    LaunchedEffect(controller, hidden, navigationBarHidden) {
-        applyHiddenState(hidden, navigationBarHidden)
+    val windowFocused = WindowFocusState.focused
+    LaunchedEffect(controller, hidden, navigationBarHidden, windowFocused) {
+        if (windowFocused) applyHiddenState(hidden, navigationBarHidden)
     }
 
     val lifecycleOwner = activity as? androidx.lifecycle.LifecycleOwner
