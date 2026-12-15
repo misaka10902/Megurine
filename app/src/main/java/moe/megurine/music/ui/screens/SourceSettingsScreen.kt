@@ -70,6 +70,7 @@ import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import moe.megurine.music.ui.components.AppTooltipIconButton
 import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.GlassDialog
 import moe.megurine.music.ui.components.LoadingDialog
 import moe.megurine.music.ui.components.ReorderGeom
 import moe.megurine.music.ui.components.TopBarIcon
@@ -92,7 +93,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -333,7 +333,7 @@ fun SourceSettingsScreen(
                 }
         }
         item {
-            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 0.dp)) {
                 SettingsSection(title = "更多选项") {
                     val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
                     SliderPreference(
