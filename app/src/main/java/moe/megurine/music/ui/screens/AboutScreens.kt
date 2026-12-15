@@ -87,15 +87,17 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
         264.dp
     }
     val collapseSpace = headerSpace + 126.dp
-    val collapsePx = with(density) { collapseSpace.toPx() }
-    val scrollProgress by remember(listState, collapsePx) {
+    val scrollProgress by remember(listState) {
         derivedStateOf {
-            val scrolled = if (listState.firstVisibleItemIndex > 0) {
-                collapsePx
+            val info = listState.layoutInfo
+            val spacer = info.visibleItemsInfo.firstOrNull { it.key == "logoSpacer" }
+            if (spacer != null && spacer.size > 0) {
+                val scrolled = -spacer.offset
+                (scrolled.toFloat() / spacer.size).coerceIn(0f, 1f)
             } else {
-                listState.firstVisibleItemScrollOffset.toFloat()
+                val passed = info.visibleItemsInfo.lastOrNull()?.index ?: listState.firstVisibleItemIndex
+                if (passed > 1) 1f else 0f
             }
-            (scrolled / collapsePx).coerceIn(0f, 1f)
         }
     }
 
@@ -121,9 +123,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
         },
         header = {},
         overlay = {
-            val versionT = ((scrollProgress - 0.05f) / 0.15f).coerceIn(0f, 1f)
-            val titleT = ((scrollProgress - 0.20f) / 0.15f).coerceIn(0f, 1f)
-            val iconT = ((scrollProgress - 0.35f) / 0.15f).coerceIn(0f, 1f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,16 +134,17 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     modifier = Modifier
                         .size(88.dp)
                         .graphicsLayer {
+                            val iconProgress = ((scrollProgress - 0.35f) / 0.15f).coerceIn(0f, 1f)
                             clip = true
                             shape = RoundedCornerShape(24.dp)
-                            alpha = 1f - iconT
-                            scaleX = 1f - iconT * 0.05f
-                            scaleY = 1f - iconT * 0.05f
+                            alpha = 1f - iconProgress
+                            scaleX = 1f - iconProgress * 0.05f
+                            scaleY = 1f - iconProgress * 0.05f
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     AboutLogoIcon(
-                        modifier = Modifier.size(74.dp),
+                        modifier = Modifier.size(82.dp),
                         backdrop = auroraBackdrop,
                     )
                 }
@@ -154,9 +154,10 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     modifier = Modifier
                         .padding(top = 12.dp, bottom = 5.dp)
                         .graphicsLayer {
-                            alpha = 1f - titleT
-                            scaleX = 1f - titleT * 0.05f
-                            scaleY = 1f - titleT * 0.05f
+                            val titleProgress = ((scrollProgress - 0.20f) / 0.15f).coerceIn(0f, 1f)
+                            alpha = 1f - titleProgress
+                            scaleX = 1f - titleProgress * 0.05f
+                            scaleY = 1f - titleProgress * 0.05f
                         },
                 )
                 Text(
@@ -167,15 +168,16 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            alpha = 1f - versionT
-                            scaleX = 1f - versionT * 0.05f
-                            scaleY = 1f - versionT * 0.05f
+                            val versionProgress = ((scrollProgress - 0.05f) / 0.15f).coerceIn(0f, 1f)
+                            alpha = 1f - versionProgress
+                            scaleX = 1f - versionProgress * 0.05f
+                            scaleY = 1f - versionProgress * 0.05f
                         },
                 )
             }
         },
         list = {
-            item { Spacer(Modifier.height(collapseSpace)) }
+            item(key = "logoSpacer") { Spacer(Modifier.height(collapseSpace)) }
             item {
                 Box(Modifier.padding(horizontal = horizontalPadding)) {
                     AboutSection(title = "项目", backdrop = auroraBackdrop) {

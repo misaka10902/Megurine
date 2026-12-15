@@ -53,15 +53,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -102,6 +102,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInParent
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -109,7 +110,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -242,10 +242,10 @@ fun HyperPlayerPageContent(
     val track = state.track
     val settings by MusicLibrary.settings.collectAsState()
 
-    val statusBarPadding = WindowInsets.statusBarsIgnoringVisibility
-        .asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
-    val navBarPadding = WindowInsets.navigationBarsIgnoringVisibility
-        .asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+    val playerSafePadding = WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout).asPaddingValues()
+    val statusBarPadding = playerSafePadding.calculateTopPadding().coerceAtLeast(26.dp)
+    val navBarPadding = playerSafePadding.calculateBottomPadding().coerceAtLeast(16.dp)
     val contentTopPadding = statusBarPadding + 26.dp
 
     val flowMode = settings.playerBackground == "flow"
@@ -421,48 +421,23 @@ fun HyperPlayerPageContent(
         val windowSize = rememberWindowSizeDp()
         val isLandscape = maxWidth > maxHeight
 
-        val systemView = LocalView.current
-
-        fun applySystemBars(hidden: Boolean) {
-            val window = (systemView.context as? Activity)?.window ?: return
-            val controller = WindowCompat.getInsetsController(window, systemView)
-            val bars =
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars()
-            if (hidden) {
-                controller.hide(bars)
-                controller.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
-                controller.show(bars)
-            }
-        }
-
-        DisposableEffect(systemView) {
-            val window = (systemView.context as? Activity)?.window
-            val controller = window?.let { WindowCompat.getInsetsController(it, systemView) }
-            val bars =
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars()
-            onDispose { controller?.show(bars) }
-        }
-        LaunchedEffect(isLandscape, state.immersiveMode) {
-            applySystemBars(isLandscape || state.immersiveMode)
-        }
-
         val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
 
         val immersiveModeAllowed = !isLandscape && !isTablet
 
         val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
+        SystemBarsVisibilityEffect(
+            activity = context as? Activity,
+            hidden = state.immersiveMode,
+            navigationBarHidden = isLandscape,
+        )
         LaunchedEffect(immersiveModeAllowed) {
             if (!immersiveModeAllowed && state.immersiveMode) {
                 state.exitImmersiveMode()
-                applySystemBars(isLandscape)
             }
         }
         val toggleImmersiveHere: () -> Unit = {
             if (immersiveModeAllowed) {
-                val entering = !state.immersiveMode
-                applySystemBars(entering)
                 if (state.toggleImmersiveMode()) {
                     systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     Toast.makeText(context, "沉浸模式", Toast.LENGTH_SHORT).show()
@@ -724,13 +699,23 @@ private fun TabletPlayerUi(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
-    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+    val layoutDirection = LocalLayoutDirection.current
+    val safePadding = WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout).asPaddingValues()
+    val safeStart = safePadding.calculateStartPadding(layoutDirection)
+    val safeEnd = safePadding.calculateEndPadding(layoutDirection)
+    val statusTop = safePadding.calculateTopPadding().coerceAtLeast(26.dp)
+    val navBottom = safePadding.calculateBottomPadding().coerceAtLeast(16.dp)
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = PlayerSideMargin, end = PlayerSideMargin, top = statusTop, bottom = navBottom),
+            .padding(
+                start = PlayerSideMargin + safeStart,
+                end = PlayerSideMargin + safeEnd,
+                top = statusTop,
+                bottom = navBottom,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(
@@ -1594,12 +1579,13 @@ private fun LandscapePlayerUi(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
-    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
-    val cutout = WindowInsets.displayCutout.asPaddingValues()
-
-    val cutoutStart = cutout.calculateStartPadding(LayoutDirection.Ltr)
-    val cutoutEnd = cutout.calculateEndPadding(LayoutDirection.Ltr)
+    val layoutDirection = LocalLayoutDirection.current
+    val safePadding = WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout).asPaddingValues()
+    val safeStart = safePadding.calculateStartPadding(layoutDirection)
+    val safeEnd = safePadding.calculateEndPadding(layoutDirection)
+    val statusTop = safePadding.calculateTopPadding().coerceAtLeast(26.dp)
+    val navBottom = safePadding.calculateBottomPadding().coerceAtLeast(16.dp)
 
     LaunchedEffect(Unit) { state.sheet.pageProgress = 0f }
     var chromeRevealed by remember { mutableStateOf(false) }
@@ -1611,8 +1597,8 @@ private fun LandscapePlayerUi(
         modifier = Modifier
             .fillMaxSize()
             .padding(
-                start = LandscapeSideInset + cutoutStart,
-                end = LandscapeSideInset + cutoutEnd,
+                start = LandscapeSideInset + safeStart,
+                end = LandscapeSideInset + safeEnd,
                 top = statusTop,
                 bottom = navBottom,
             ),
@@ -1717,6 +1703,67 @@ private fun LandscapePlayerUi(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemBarsVisibilityEffect(
+    activity: Activity?,
+    hidden: Boolean,
+    navigationBarHidden: Boolean = false,
+) {
+    val window = activity?.window
+    val controller = remember(window) {
+        window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+    }
+    val originalBehavior = remember(controller) { controller?.systemBarsBehavior }
+    var navigationVisibilityToRestore by remember(controller) { mutableStateOf<Boolean?>(null) }
+    DisposableEffect(window, controller) {
+        val originallyVisible = window?.decorView?.let(ViewCompat::getRootWindowInsets)
+            ?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
+        onDispose {
+            controller?.let {
+                it.systemBarsBehavior = originalBehavior
+                    ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                if (originallyVisible) {
+                    it.show(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    it.hide(WindowInsetsCompat.Type.statusBars())
+                }
+                navigationVisibilityToRestore?.let { visible ->
+                    if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
+                    else it.hide(WindowInsetsCompat.Type.navigationBars())
+                }
+            }
+        }
+    }
+    LaunchedEffect(controller, hidden, navigationBarHidden) {
+        controller?.let {
+            it.systemBarsBehavior = if (hidden || navigationBarHidden) {
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                originalBehavior ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            }
+            if (hidden) {
+                it.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                it.show(WindowInsetsCompat.Type.statusBars())
+            }
+            if (navigationBarHidden) {
+                if (navigationVisibilityToRestore == null) {
+                    navigationVisibilityToRestore = window?.decorView
+                        ?.let(ViewCompat::getRootWindowInsets)
+                        ?.isVisible(WindowInsetsCompat.Type.navigationBars()) ?: true
+                }
+                it.hide(WindowInsetsCompat.Type.navigationBars())
+            } else {
+                navigationVisibilityToRestore?.let { visible ->
+                    if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
+                    else it.hide(WindowInsetsCompat.Type.navigationBars())
+                }
+                navigationVisibilityToRestore = null
             }
         }
     }
