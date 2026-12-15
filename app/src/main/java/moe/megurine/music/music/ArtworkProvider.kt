@@ -68,7 +68,6 @@ class ArtworkProvider : ContentProvider() {
             return digest.joinToString("") { "%02x".format(it) }
         }
 
-
         private fun download(url: String, timeoutMs: Int = 15_000): ByteArray? =
             HttpClient.bytes(
                 url, timeoutMs, timeoutMs,

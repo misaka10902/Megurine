@@ -393,14 +393,6 @@ object WebDavApi {
                 .build(),
         ).execute()
 
-    suspend fun checkPlayable(context: Context, song: Song): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!song.isCloud) return@runCatching true
-            offlineFile(context, song).takeIf { it.length() > 0L }?.let { return@runCatching true }
-            request("HEAD", remoteUrl(song)).use { response -> response.isSuccessful }
-        }.getOrDefault(false)
-    }
-
     private fun relativePath(href: String): String {
         val raw = href.substringBefore('?')
         val decodedPath = runCatching {

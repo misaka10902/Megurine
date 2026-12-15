@@ -139,8 +139,6 @@ import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.Card
 
-internal val SectionGap = 12.dp
-
 internal val PlayBarTopReserve = 133.dp
 
 private const val BoardCardCount = 60
@@ -179,7 +177,6 @@ fun ExploreScreen(
 
             .filterNot { it.isRadio }
     }
-    // 推荐池只用本地已有歌曲，不跨音源搜索补量（无兜底）。
     val recommendPool = remember(localPool) { localPool.distinctBy { it.id } }
     val poolById = remember(recommendPool) { recommendPool.associateBy { it.id } }
 
@@ -197,7 +194,6 @@ fun ExploreScreen(
     var boardPool by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
     var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
 
-    // 推荐歌单永远跟着「设置里排第一的启用音源」，换源/换顺序就重新取这批缓存。
     val plugins by MusicFreePluginStore.plugins.collectAsState()
     val primarySourceId = remember(plugins) {
         plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
@@ -221,7 +217,6 @@ fun ExploreScreen(
         refreshing = true
         refreshScope.launch {
             if (boards.isEmpty()) {
-                // 首启没拉到过，下拉时补一次联网，否则首页永远是空的。
                 val fresh = runCatching { StreamApi.refreshBoards() }.getOrDefault(emptyList())
                 if (fresh.isNotEmpty()) {
                     boardPool = fresh

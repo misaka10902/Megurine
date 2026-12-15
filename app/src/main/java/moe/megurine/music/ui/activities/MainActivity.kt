@@ -429,6 +429,9 @@ fun HyperApp() {
     LaunchedEffect(Unit) {
         val window = (screenView.context as? android.app.Activity)?.window
         AnimationBooster.initialize(context, window)
+        launch(Dispatchers.IO) {
+            val _ = runCatching { StreamApi.rankingBoards() }
+        }
     }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -2543,7 +2546,7 @@ fun HyperApp() {
                     }
                 },
                 onDelete = moreDelete,
-                onHide = { song -> hideSongsConfirm = listOf(song) },
+                onHide = if (moreFromPlayer) null else { song -> hideSongsConfirm = listOf(song) },
                 deleteLabel = moreDeleteLabel,
                 deleteIcon = moreDeleteIcon,
                 onUploadToCloud = { song ->
@@ -2845,7 +2848,6 @@ fun HyperApp() {
                         if (matched == null) {
                             Toast.makeText(context, "未找到可用的音源", Toast.LENGTH_SHORT).show()
                         } else {
-                            // 只改本次播放的队列，不动收藏与歌单里的原条目。
                             val replaced = request.songs.toMutableList()
                                 .also { it[request.index] = matched }
                             playList(replaced, request.index)

@@ -437,7 +437,6 @@ object PlaybackController {
             invalidateCurrentCache(p, dropCachedBytes = true)
             val matched = StreamApi.fallbackPlaybackSource(song, currentBr)
             if (matched != null) {
-                // 与手动换源同一条路径：队列、播放页、bottomsheet、评论一起换。
                 applySourceSwitch(song.id, StreamApi.adoptSourceMetadata(song, matched))
                 bufferWatchSongId = song.id
                 bufferWatchStartMs = SystemClock.elapsedRealtime()

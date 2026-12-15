@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.megurine.music.HyperApp
@@ -43,6 +45,7 @@ object MusicFreeRuntime {
     private val seq = AtomicLong(0L)
     private val pending = ConcurrentHashMap<String, CompletableDeferred<String?>>()
     private val loadedIds = ConcurrentHashMap.newKeySet<String>()
+    private val loadLock = Mutex()
 
     @Volatile
     private var webView: WebView? = null
@@ -345,7 +348,8 @@ object MusicFreeRuntime {
         return result
     }
 
-    suspend fun loadPlugin(plugin: MusicFreePlugin): Boolean {
+    suspend fun loadPlugin(plugin: MusicFreePlugin): Boolean = loadLock.withLock {
+        if (plugin.id in loadedIds) return@withLock true
         val script = buildString {
             append("(function(){")
             append("var module={exports:{}};var exports=module.exports;")
@@ -358,7 +362,7 @@ object MusicFreeRuntime {
         }
         val ok = eval(script)?.let { it == "true" } ?: false
         if (ok) loadedIds += plugin.id
-        return ok
+        ok
     }
 
     suspend fun reloadAll(): Int {

@@ -63,7 +63,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -100,7 +99,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -297,7 +295,6 @@ fun HyperPlayerPageContent(
 
     val dropEmptyLyricLines = settings.dropEmptyLyricLines
 
-    // 歌词身份跟着音源走：换源后同一个 song.id 也要重新取一份歌词。
     val lyricKey = lyricSong
         ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
         .orEmpty()
@@ -894,15 +891,12 @@ private fun ImmersivePortraitPlayerUi(
         label = "immersiveCoverGlowAlpha",
     )
 
-    val tapLyricsMode = settings.lyricSwitchOnTap
-
-    val inlineLyricActions = !tapLyricsMode && !radioMode
+    val inlineLyricActions = !radioMode
 
     var lyricProgress by remember {
-        mutableFloatStateOf(if (showLyrics && !tapLyricsMode) 1f else 0f)
+        mutableFloatStateOf(if (showLyrics) 1f else 0f)
     }
 
-    var controlsTopPx by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     var draggingLyrics by remember { mutableStateOf(false) }
     var dragStartProgress by remember { mutableFloatStateOf(if (showLyrics) 1f else 0f) }
@@ -929,7 +923,7 @@ private fun ImmersivePortraitPlayerUi(
     }
 
     LaunchedEffect(showLyrics) {
-        if (!tapLyricsMode && !draggingLyrics) {
+        if (!draggingLyrics) {
             val target = if (showLyrics) 1f else 0f
 
             if (settleTarget != target && abs(lyricProgress - target) > 0.002f) {
@@ -938,27 +932,11 @@ private fun ImmersivePortraitPlayerUi(
         }
     }
 
-    LaunchedEffect(tapLyricsMode) {
-        settleJob?.cancel()
-        draggingLyrics = false
-        val target = if (showLyrics && !tapLyricsMode) 1f else 0f
-        settleTarget = target
-        lyricProgress = target
-    }
-
     val sheet = state.sheet
     val density = LocalDensity.current
 
     val titleAlpha by playerChromeAlpha(chromeVisible)
 
-    val coverFade by animateFloatAsState(
-        targetValue = if (tapLyricsMode && showLyrics) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = if (showLyrics) 260 else 340,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "immersiveCoverTapFade",
-    )
     val coverTap: (() -> Unit)? = if (radioMode) {
         null
     } else {
@@ -969,7 +947,7 @@ private fun ImmersivePortraitPlayerUi(
     }
 
     val lyricsFadeOf: () -> Float = {
-        if (tapLyricsMode) 1f - coverFade else easeOutCubic(lyricProgress)
+        easeOutCubic(lyricProgress)
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1022,12 +1000,11 @@ private fun ImmersivePortraitPlayerUi(
             )
         }
 
-        LaunchedEffect(showLyrics, tapLyricsMode, radioMode) {
-            sheet.immersiveTapLyrics = tapLyricsMode && showLyrics && !radioMode
-            if (tapLyricsMode || radioMode) {
+        LaunchedEffect(showLyrics, radioMode) {
+            if (radioMode) {
                 settleJob?.cancel()
                 sheet.pageArtworkAnchored = false
-                sheet.pageProgress = if (tapLyricsMode && showLyrics && !radioMode) 1f else 0f
+                sheet.pageProgress = 0f
                 val target = immersiveArtworkTarget(0f, 0f)
                 sheet.pageArtworkBounds = target.first
                 sheet.pageArtworkCorner = target.second
@@ -1035,10 +1012,10 @@ private fun ImmersivePortraitPlayerUi(
         }
 
         LaunchedEffect(
-            tapLyricsMode, radioMode, screenWidthPx, coverSidePx,
+            radioMode, screenWidthPx, coverSidePx,
             thumbSizePx, thumbCornerPx, thumbCenterX, thumbCenterY,
         ) {
-            if (tapLyricsMode || radioMode) return@LaunchedEffect
+            if (radioMode) return@LaunchedEffect
             snapshotFlow { lyricProgress to sheet.progress }.collect { (page, progress) ->
                 val target = immersiveArtworkTarget(page, sheet.contentDriftY(progress))
                 sheet.pageProgress = page
@@ -1055,11 +1032,10 @@ private fun ImmersivePortraitPlayerUi(
                 sheet.pageArtworkBounds = Rect.Zero
                 sheet.pageArtworkCorner = 0f
                 sheet.pageProgress = 0f
-                sheet.immersiveTapLyrics = false
             }
         }
 
-        val swipe = if (tapLyricsMode || radioMode) {
+        val swipe = if (radioMode) {
             Modifier
         } else {
             Modifier.draggable(
@@ -1126,16 +1102,11 @@ private fun ImmersivePortraitPlayerUi(
                 alpha = {
                     val p = sheet.progress.coerceIn(0f, 1f)
                     val visible = if (p < 0.02f) 0f else 1f
-
-                    if (tapLyricsMode) {
-                        visible * coverFade
-                    } else {
-                        visible * (1f - lyricsFadeOf())
-                    }
+                    visible * (1f - lyricsFadeOf())
                 },
             )
 
-            if (!tapLyricsMode) Column(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1172,7 +1143,6 @@ private fun ImmersivePortraitPlayerUi(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = navBarPadding + 8.dp)
-                    .zIndex(if (tapLyricsMode) 1f else 0f)
                     .graphicsLayer { translationX = -lyricProgress * screenWidthPx },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -1191,8 +1161,7 @@ private fun ImmersivePortraitPlayerUi(
                     topSpacer = 0.dp,
 
                     modifier = Modifier
-                        .padding(horizontal = PageSideInset)
-                        .onGloballyPositioned { controlsTopPx = it.positionInParent().y },
+                        .padding(horizontal = PageSideInset),
                     radioMode = radioMode,
                     onFetchOnline = onFetchOnline,
                     fetchingOnline = fetchingOnline,
@@ -1242,19 +1211,13 @@ private fun ImmersivePortraitPlayerUi(
                         )
                         clip = true
 
-                        alpha = coverFade
-
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
 
                     .drawWithContent {
                         drawContent()
 
-                        val feather = if (tapLyricsMode) {
-                            ImmersiveCoverFeather
-                        } else {
-                            ImmersiveCoverFeather * (1f - lyricsFadeOf())
-                        }
+                        val feather = ImmersiveCoverFeather * (1f - lyricsFadeOf())
                         if (feather > 0.001f) {
                             drawRect(
                                 brush = immersiveFeatherBrush(feather),
@@ -1291,37 +1254,6 @@ private fun ImmersivePortraitPlayerUi(
                         ArtworkOverride(bounds = target.first, corner = target.second)
                     },
                 )
-            }
-
-            if (tapLyricsMode && (showLyrics || coverFade < 0.999f)) {
-                val lyricsTop = statusTop + 8.dp
-                val lyricsBottom = with(density) { controlsTopPx.toDp() } - 8.dp
-                val lyricsHeight = (lyricsBottom - lyricsTop).coerceAtLeast(0.dp)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(lyricsHeight)
-                        .offset(y = lyricsTop)
-                        .graphicsLayer {
-                            alpha = 1f - coverFade
-
-                            translationY = sheet.contentDriftY(sheet.progress.coerceIn(0f, 1f))
-                        },
-                ) {
-                    PlayerLyricLayer(
-                        state = state,
-                        lines = lyrics,
-                        currentIndex = lyricIndex,
-                        lyricsLoading = lyricsLoading,
-                        showTranslation = settings.showLyricsTranslation,
-                        lyricCentered = settings.lyricCentered,
-                        lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
-                        bottomReserve = 0.dp,
-                        onDismiss = { onShowLyricsChange(false) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
             }
         }
     }
@@ -1571,7 +1503,6 @@ private fun PortraitPlayerUi(
                     lyricsLoading = lyricsLoading,
                     showTranslation = settings.showLyricsTranslation,
                     lyricCentered = settings.lyricCentered,
-                    lyricSwitchOnTap = settings.lyricSwitchOnTap,
                     allowLyricSwitch = !radioMode,
 
                     lyricInset = PageSideInset + PlayerSpacing.ProgressSideInset,
@@ -2306,7 +2237,6 @@ private fun PlayerTitle(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            // 每行独立测量、独立平移，左对齐/居中互不影响
                             translationX = ((size.width - titleLineWidth) / 2f) * titleAlign
                         },
                 )

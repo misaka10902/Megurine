@@ -73,7 +73,6 @@ internal fun AlphabetSideBar(
     itemCount: Int,
     scrollStateKey: Any,
     isAtTarget: (Int) -> Boolean,
-    canScrollBackward: () -> Boolean,
     scrollToItem: suspend (Int) -> Unit,
     modifier: Modifier = Modifier,
     scrollBehavior: ScrollBehavior? = null,
@@ -96,7 +95,6 @@ internal fun AlphabetSideBar(
     val currentSectionIndexMap by rememberUpdatedState(sectionIndexMap)
     val currentSections by rememberUpdatedState(sections)
     val currentIsAtTarget by rememberUpdatedState(isAtTarget)
-    val currentCanScrollBackward by rememberUpdatedState(canScrollBackward)
     val scrollTopVisible by remember {
         derivedStateOf { currentItemCount > 0 && !currentIsAtTarget(0) }
     }

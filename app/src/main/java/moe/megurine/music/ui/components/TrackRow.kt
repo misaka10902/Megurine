@@ -103,7 +103,6 @@ fun TrackRow(
     showCloudBadge: Boolean = true,
     showSourceTag: Boolean = true,
 
-    /** 搜索页/歌手页/专辑页强制显示音源标签，不受「显示音源标签」总开关影响。 */
     forceSourceTag: Boolean = false,
     showAlbum: Boolean = true,
     trackNumber: Int? = null,

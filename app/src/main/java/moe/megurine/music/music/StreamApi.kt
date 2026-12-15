@@ -10,21 +10,16 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.megurine.music.HyperApp
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 在线音源入口。
- *
- * 边界：搜索/取流/歌词/评论/歌单/榜单走插件；歌手资料与专辑封面走 MetadataApi；
- * 歌手作品与专辑详情在 MetadataSolver；分享在 ShareApi。
- */
-
-/** MusicFree 插件调用与数据映射。 */
 internal class MediaSource(
     val url: String,
     val size: Long,
@@ -53,7 +48,6 @@ internal object SourceApi {
     suspend fun call(plugin: MusicFreePlugin, method: String, vararg args: Any?): JSONObject? =
         asObject(MusicFreeRuntime.call(plugin.id, method, *args))
 
-    /** getTopLists 直接返回数组，和返回对象的那些方法分开解析。 */
     suspend fun callArray(plugin: MusicFreePlugin, method: String, vararg args: Any?): JSONArray? {
         val raw = MusicFreeRuntime.call(plugin.id, method, *args) ?: return null
         return raw.takeIf { it.trimStart().startsWith("[") }
@@ -71,7 +65,6 @@ internal object SourceApi {
         if (albumMid.isNotBlank()) items[keyOf(plugin.id, "album:" + albumMid)] = raw
     }
 
-    /** 只有原始 JSON 落盘过（推荐歌单缓存）时才用得到。 */
     fun rememberRaw(plugin: MusicFreePlugin, raw: String) {
         val item = asObject(raw) ?: return
         rememberItem(plugin, item)
@@ -131,7 +124,6 @@ internal object SourceApi {
                     .takeIf { it.isNotBlank() },
             ),
             popularity = textOf(item, "playCount").toIntOrNull() ?: 0,
-            // QQ 的专辑字段是全小写 albumid / albummid，必须一起匹配，否则专辑页恒空。
             albumId = textOf(item, "albumId", "albumid", "albumID", "albumMID"),
             albumMid = textOf(item, "albumMid", "albummid", "albumMID"),
             songMid = textOf(item, "songmid", "songMid", "mid"),
@@ -145,8 +137,6 @@ internal object SourceApi {
         val arr = obj.optJSONArray("data") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val item = arr.optJSONObject(i) ?: return@mapNotNull null
-            // 歌单/专辑/歌手详情都靠条目内部字段（`_ssrc`/`_asrc`/`_rsrc`），
-            // 搜索结果直接进详情页时必须能拿到整条原始数据。
             rememberItem(plugin, item)
             item
         }
@@ -232,6 +222,8 @@ object StreamApi {
 
     private const val TOP_PREFIX = "#top:"
 
+    private const val RANKING_ID = "#ranking"
+
     private const val MATCH_DURATION_TOLERANCE_MS = 3000L
 
     data class SearchArtist(
@@ -279,6 +271,12 @@ object StreamApi {
         val digest: String = "",
     )
 
+    data class DiscoverTab(
+        val id: String,
+        val title: String,
+        val digest: String = "",
+    )
+
     data class ArtistInfo(
         val id: String,
         val name: String,
@@ -311,12 +309,9 @@ object StreamApi {
         val mid: String = "",
     )
 
-    // ---------------------------------------------------------------- 当前音源
-
     @Volatile
     private var activePluginId: String = ""
 
-    /** 记录「当前音源」：最近一次搜索或播放命中的插件，歌手页/专辑页据此取数。 */
     fun setActivePlugin(pluginId: String) {
         if (pluginId.isNotBlank()) activePluginId = pluginId
     }
@@ -329,10 +324,6 @@ object StreamApi {
         return enabled.firstOrNull { it.id == activePluginId } ?: enabled.firstOrNull()
     }
 
-    /**
-     * 严格选源：只返回设置里选定的那个。没选或已被删除就返回 null，
-     * 由界面提示用户去选，不静默切到别的音源。
-     */
     fun selectedSearchPlugin(): MusicFreePlugin? {
         val enabled = MusicFreePluginStore.enabledPlugins()
         if (enabled.isEmpty()) return null
@@ -346,8 +337,6 @@ object StreamApi {
         MusicFreeRuntime.prepare()
         return if (pluginId.isBlank()) activePlugin() else SourceApi.enabled(pluginId)
     }
-
-    // ---------------------------------------------------------------- 搜索
 
     suspend fun searchSongs(
         keyword: String,
@@ -363,15 +352,10 @@ object StreamApi {
         return result
     }
 
-    /**
-     * 歌手搜索：四家用官方结果（id/mid/头像都来自上游），其余音源走插件。
-     * 不做「官方没搜到就回插件找」这类兜底。
-     */
     suspend fun searchArtists(keyword: String, limit: Int = 20): List<SearchArtist> {
         val target = selectedSearchPlugin() ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         if (MetadataApi.supports(platform)) {
-            // 酷狗/QQ 的搜索结果本身没有作品数，这里按 id 补齐后再映射。
             val hits = MetadataApi.enrichArtists(platform, MetadataApi.searchArtists(platform, keyword, limit))
             return hits.map { hit ->
                 SearchArtist(
@@ -401,7 +385,6 @@ object StreamApi {
         val target = selectedSearchPlugin() ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         val items = SourceApi.search(target, keyword, "album", 1).take(limit)
-        // QQ 搜索条目没有 worksNum，官方专辑搜索一次带回全部 song_count，按 albumMID 对回去。
         val qqCounts = if (platform == MusicFreePlatforms.QQ) {
             MetadataApi.qqAlbumCounts(keyword, limit)
         } else {
@@ -425,10 +408,6 @@ object StreamApi {
         }
     }
 
-    /**
-     * 歌手页内搜索：固定用歌手页所属音源，结果按歌手字段收敛到本人。
-     * 官方接口只用来补规范名，不做跨源取数。
-     */
     suspend fun searchArtistSongs(
         pluginId: String,
         artistName: String,
@@ -527,32 +506,47 @@ object StreamApi {
         }
     }
 
-    // ---------------------------------------------------------------- 发现页
+    private val tabCache = ConcurrentHashMap<String, List<DiscoverTab>>()
 
-    /** 首页推荐池：内存一份、磁盘一份，重启后先拿磁盘立刻显示。 */
     private val boardPoolCache = ConcurrentHashMap<String, List<TrendItem>>()
     private val boardDiskLock = Mutex()
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
 
-    /** 歌单条目原样留一份：聚合源的 getMusicSheetInfo 只认整条 `_ssrc`，只给 id 必抛错。 */
     private val sheetRawCache = ConcurrentHashMap<String, String>()
 
-    /** 榜单页：进程内每个音源只联网一次，重启后首次进页刷新；离线回同源磁盘缓存。 */
     private val rankingCache = ConcurrentHashMap<String, List<TrendItem>>()
+    private val rankingLock = Mutex()
     private const val RANKING_CACHE_FILE = "ranking_boards.json"
     private const val RANKING_LIMIT = 50
 
-    /** 榜单条目原样留一份，进详情时交给插件，避免只给 id 导致插件取不到。 */
     private val topListItems = LruCacheMap<String, JSONObject>(256)
 
-    /**
-     * 首页推荐歌单：只读缓存，不联网。首次调用若磁盘有上一轮的池，直接返回。
-     */
-    /**
-     * 首页推荐歌单：内存 → 磁盘 → 只有完全没有缓存时才联网。
-     * 冷启动不再自动刷新，重启后看到的就是上一次那批。
-     */
+    suspend fun discoverTabs(): List<DiscoverTab> = withContext(Dispatchers.IO) {
+        val target = primaryPlugin() ?: return@withContext emptyList()
+        tabCache[target.id]?.let { return@withContext it }
+        val tabs = ArrayList<DiscoverTab>()
+        tabs += DiscoverTab(RANKING_ID, "排行榜")
+        val root = SourceApi.call(target, "getRecommendSheetTags") ?: return@withContext tabs
+        val groups = root.optJSONArray("data")
+        if (groups != null) {
+            for (i in 0 until groups.length()) {
+                val group = groups.optJSONObject(i) ?: continue
+                val list = group.optJSONArray("data") ?: continue
+                for (k in 0 until list.length()) {
+                    val tag = list.optJSONObject(k) ?: continue
+                    val id = SourceApi.textOf(tag, "id")
+                    val title = SourceApi.textOf(tag, "title")
+                    if (id.isBlank() || title.isBlank()) continue
+                    if (tabs.any { it.id == id }) continue
+                    tabs += DiscoverTab(id, title, SourceApi.textOf(tag, "digest"))
+                }
+            }
+        }
+        tabCache[target.id] = tabs
+        tabs
+    }
+
     suspend fun recommendBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
         boardPoolCache[target.id]?.let { return@withContext it }
@@ -563,7 +557,6 @@ object StreamApi {
         fetchBoardPool(target)
     }
 
-    /** 手动下拉刷新：强制联网一次并落盘。 */
     suspend fun refreshBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
         val fresh = fetchBoardPool(target)
@@ -571,22 +564,20 @@ object StreamApi {
         boardPoolCache[target.id] ?: readBoardCache(target.id).orEmpty()
     }
 
-    /**
-     * 榜单页数据源：设置里排第一的启用音源。
-     *
-     * 无手动刷新：本进程内每个音源只联网一次，重启后第一次进页重新拉一遍；
-     * 拉不到才回落到「同一音源」上一次写入的磁盘缓存，不跨源取数。
-     */
     suspend fun rankingBoards(limit: Int = RANKING_LIMIT): List<TrendItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
         rankingCache[target.id]?.let { return@withContext it.take(limit) }
-        val fresh = fetchRanking(target)
-        if (fresh.isNotEmpty()) {
-            rankingCache[target.id] = fresh
-            writeRankingCache(target.id, fresh)
-            return@withContext fresh.take(limit)
+        rankingLock.withLock {
+            rankingCache[target.id]?.let { return@withLock it.take(limit) }
+            val fresh = fetchRanking(target)
+            if (fresh.isNotEmpty()) {
+                rankingCache[target.id] = fresh
+                writeRankingCache(target.id, fresh)
+                fresh.take(limit)
+            } else {
+                readRankingCache(target.id).orEmpty().take(limit)
+            }
         }
-        readRankingCache(target.id).orEmpty().take(limit)
     }
 
     private suspend fun fetchRanking(target: MusicFreePlugin): List<TrendItem> {
@@ -613,7 +604,6 @@ object StreamApi {
         return out.values.toList()
     }
 
-    /** 首次添加音源后调用：丢掉旧缓存，下次进首页只刷一次。 */
     fun invalidateBoards() {
         boardPoolCache.clear()
         rankingCache.clear()
@@ -623,12 +613,36 @@ object StreamApi {
     }
 
     private suspend fun fetchBoardPool(target: MusicFreePlugin): List<TrendItem> {
-        val boards = fetchRanking(target)
-        if (boards.isEmpty()) return emptyList()
-        boards.forEach { board ->
-            topListItems[board.id]?.let { raw -> sheetRawCache[board.id] = raw.toString() }
+        val tabs = discoverTabs().filterNot { it.id == RANKING_ID }
+        if (tabs.isEmpty()) return emptyList()
+        val pool = java.util.Collections.synchronizedMap(LinkedHashMap<String, TrendItem>())
+        val gates = kotlinx.coroutines.sync.Semaphore(4)
+        coroutineScope {
+            tabs.forEach { tab ->
+                launch {
+                    gates.withPermit {
+                        val tag = JSONObject()
+                            .put("id", tab.id)
+                            .put("title", tab.title)
+                            .put("digest", tab.digest)
+                        val root = SourceApi.call(target, "getRecommendSheetsByTag", tag, 1)
+                            ?: return@withPermit
+                        val data = root.optJSONArray("data")
+                        sheetItems(target, data).forEach { pool[it.id] = it }
+                        if (data != null) {
+                            for (i in 0 until data.length()) {
+                                val raw = data.optJSONObject(i) ?: continue
+                                val sid = SourceApi.textOf(raw, "id")
+                                if (sid.isNotBlank()) sheetRawCache[sid] = raw.toString()
+                            }
+                        }
+                    }
+                }
+            }
         }
-        val picked = boards.shuffled().take(BOARD_POOL_SIZE)
+        val all = pool.values.toList()
+        if (all.isEmpty()) return emptyList()
+        val picked = all.shuffled().take(BOARD_POOL_SIZE)
         boardPoolCache[target.id] = picked
         writeBoardCache(target.id, picked)
         return picked
@@ -638,7 +652,6 @@ object StreamApi {
 
     private fun rankingCacheFile(): File = File(HyperApp.instance.filesDir, RANKING_CACHE_FILE)
 
-    /** 缓存只认同一个音源：换了音源就是没缓存，必须重新拉。 */
     private suspend fun readBoardCache(sourceId: String): List<TrendItem>? =
         withContext(Dispatchers.IO) {
             boardDiskLock.withLock {
@@ -750,6 +763,23 @@ object StreamApi {
         }
     }
 
+    private fun sheetItems(plugin: MusicFreePlugin, arr: JSONArray?): List<TrendItem> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = SourceApi.textOf(item, "id")
+            val title = SourceApi.textOf(item, "title")
+            if (id.isBlank() || title.isBlank()) return@mapNotNull null
+            SourceApi.rememberItem(plugin, item)
+            TrendItem(
+                id = id,
+                name = title,
+                cover = CoverUrls.fromSource(SourceApi.textOf(item, "artwork", "coverImg")),
+                trackCount = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: 0,
+            )
+        }
+    }
+
     private suspend fun playlistInfo(plugin: MusicFreePlugin, id: String, pages: Int): OnlinePlaylistInfo {
         val songs = ArrayList<Song>()
         var name = ""
@@ -779,10 +809,6 @@ object StreamApi {
         )
     }
 
-    /**
-     * 插件 `getMusicSheetInfo` 只认条目里的 `_ssrc`；从搜索结果、榜单或重启后的列表进来时
-     * 手里只有 `<platform>~pl~<raw>`，这里按平台语义补一份，避免整页空白。
-     */
     private fun playlistPayload(plugin: MusicFreePlugin, id: String): JSONObject {
         val payload = SourceApi.itemFor(id, plugin)
         val platform = SourceApi.textOf(payload, "platform").ifBlank {
@@ -807,7 +833,6 @@ object StreamApi {
         playlistInfo(target, id, 8)
     }
 
-    /** 排行榜详情走 getTopListDetail，与普通歌单接口不同。 */
     private suspend fun topListInfo(
         plugin: MusicFreePlugin,
         id: String,
@@ -878,8 +903,6 @@ object StreamApi {
         )
     }
 
-    // ---------------------------------------------------------------- 歌手 / 专辑
-
     suspend fun artistInfo(
         artistId: String,
         artistName: String = "",
@@ -910,8 +933,6 @@ object StreamApi {
         albumName: String = "",
         artistName: String = "",
     ): AlbumInfo? = SourceAlbum.info(albumId, albumMid, pluginId, albumName, artistName)
-
-    // ---------------------------------------------------------------- 播放地址
 
     private class AutoState(var order: List<String>, var index: Int)
 
@@ -982,7 +1003,6 @@ object StreamApi {
         if (media.size > 0L) resolvedSizeCache[key] = media.size
     }
 
-    /** 取流地址对应的请求头（部分音源靠 Referer 防盗链）。 */
     fun streamHeaders(id: String, br: Int, source: String): Map<String, String> =
         headerCache[urlKey(id, br, source)].orEmpty()
 
@@ -992,10 +1012,6 @@ object StreamApi {
 
     fun actualPlatform(songId: String): String = actualPlatforms[songId].orEmpty()
 
-    /**
-     * 播放页/详情弹窗用：这首歌此刻真正在用的音源。
-     * 列表（搜索结果等）不走这里，仍然显示歌曲自己来自哪个音源。
-     */
     fun playingPlatformKey(song: Song): String =
         actualPlatforms[song.id]?.takeIf { it.isNotBlank() } ?: song.platformKey
 
@@ -1036,7 +1052,6 @@ object StreamApi {
         return if (preferred != null) listOf(preferred) + base.filterNot { it == preferred } else base
     }
 
-    /** 智能换源：按插件顺序取搜索结果第一条，不做任何打分。 */
     private suspend fun pick(
         pluginId: String,
         title: String,
@@ -1203,10 +1218,6 @@ object StreamApi {
         return null
     }
 
-    /**
-     * 播放失败自动换源：返回匹配到的歌曲本体，由调用方走与手动换源相同的
-     * applySourceSwitch，保证播放页、bottomsheet、评论一起更新。
-     */
     suspend fun fallbackPlaybackSource(song: Song, br: Int): Song? = withContext(Dispatchers.IO) {
         if (!song.isOnline) return@withContext null
         MusicFreePluginStore.load()
@@ -1446,22 +1457,15 @@ object StreamApi {
         misses.clear()
         preferredPlugins.clear()
         persistPreferredSources()
-        // 音源顺序一改，当前这首歌该用哪个源就变了，歌词得跟着重取。
         clearLyricCache()
         PlaybackController.refreshLiveLyric()
     }
-
-    // ---------------------------------------------------------------- 歌词
 
     private val lyricCache = LruCacheMap<String, LyricResult>(64)
     private val lyricTags = LruCacheMap<String, String>(64)
     private val lyricOverrides = ConcurrentHashMap<String, LyricResult>()
     private val lyricOverrideScanned = ConcurrentHashMap.newKeySet<String>()
 
-    /**
-     * 歌词身份：同一首歌换源后必须跟着换歌词，所以键里要带真正在用的音源与条目 id，
-     * 只按 song.id 记就会一直读到上一个音源那份。
-     */
     fun lyricTag(song: Song): String {
         val base = if (song.isLocal || song.isCloud || song.isRadio) {
             song.lyricId.ifBlank { song.id }
@@ -1604,8 +1608,6 @@ object StreamApi {
             .getOrDefault(0L)
     }
 
-    // ---------------------------------------------------------------- 评论
-
     private val commentPlugins = ConcurrentHashMap<String, String>()
     private val commentSeen = LruCacheMap<String, MutableSet<Long>>(64)
 
@@ -1631,7 +1633,6 @@ object StreamApi {
         result.copy(endReached = result.endReached || fresh == 0)
     }
 
-    /** 评论归属键：换源后必须变化，界面据此重载评论。 */
     fun commentKey(song: Song): String {
         val entry = entrySong(song)
         val pluginId = commentPlugin(song).orEmpty()
@@ -1646,8 +1647,6 @@ object StreamApi {
         return null
     }
 
-    // ---------------------------------------------------------------- 封面 / 分享
-
     fun coverUrl(song: Song, size: Int = CoverResolver.THUMB): String =
         CoverResolver.forSong(song, size)
 
@@ -1655,8 +1654,6 @@ object StreamApi {
         CoverResolver.forUrl(url, size)
 
     suspend fun warmShareUrl(song: Song): String? = ShareApi.link(song)
-
-    // ---------------------------------------------------------------- 清理
 
     fun clearCaches() {
         SourceApi.clear()
@@ -1666,6 +1663,7 @@ object StreamApi {
         MetadataApi.clear()
         commentPlugins.clear()
         commentSeen.clear()
+        tabCache.clear()
         boardPoolCache.clear()
         rankingCache.clear()
         topListItems.clear()

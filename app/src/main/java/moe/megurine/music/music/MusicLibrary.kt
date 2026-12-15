@@ -27,7 +27,6 @@ object MusicLibrary {
     private const val KEY_COVER_CIRCLE = "cover_circle"
     private const val KEY_COVER_ROTATE = "cover_rotate"
     private const val KEY_LYRIC_CENTERED = "lyric_centered"
-    private const val KEY_LYRIC_SWITCH_TAP = "lyric_switch_tap"
     private const val KEY_IMMERSIVE_COVER = "immersive_cover"
     private const val KEY_COVER_FLIP = "cover_flip_animation"
     private const val KEY_PLAYER_BACKGROUND = "player_background"
@@ -197,7 +196,6 @@ object MusicLibrary {
         coverCircular = prefs.getBoolean(KEY_COVER_CIRCLE, false),
         coverRotate = prefs.getBoolean(KEY_COVER_ROTATE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
-        lyricSwitchOnTap = prefs.getBoolean(KEY_LYRIC_SWITCH_TAP, false),
         immersiveCover = prefs.getBoolean(KEY_IMMERSIVE_COVER, false),
         coverFlipAnimation = prefs.getBoolean(KEY_COVER_FLIP, false),
         playerBackground = prefs.getString(KEY_PLAYER_BACKGROUND, "blur") ?: "blur",
@@ -518,11 +516,6 @@ object MusicLibrary {
             .putString(KEY_DOWNLOAD_TREE_URI, uri)
             .putString(KEY_DOWNLOAD_PATH, normalized)
             .apply()
-    }
-
-    fun setLyricSwitchOnTap(onTap: Boolean) {
-        _settings.value = _settings.value.copy(lyricSwitchOnTap = onTap)
-        prefs.edit().putBoolean(KEY_LYRIC_SWITCH_TAP, onTap).apply()
     }
 
     fun setImmersiveCover(enabled: Boolean) {
@@ -948,15 +941,6 @@ object MusicLibrary {
         prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
     }
 
-    fun reorderFavorites(from: Int, to: Int) {
-        val list = _favorites.value.toMutableList()
-        if (from == to || from !in list.indices || to !in list.indices) return
-        list.add(to, list.removeAt(from))
-        setFavorites(list)
-        prefs.edit().putString(KEY_FAVORITES, encodeSongs(list)).apply()
-    }
-
-
     fun applyFavoriteOrder(ordered: List<Song>) {
         if (ordered.isEmpty()) return
         val current = _favorites.value
@@ -1065,23 +1049,6 @@ object MusicLibrary {
         setPlaylists(merged)
         persistPlaylists(merged)
     }
-
-    fun reorderPlaylistSongs(playlistId: String, from: Int, to: Int) {
-        if (from == to) return
-        var changed = false
-        val list = _playlists.value.map { p ->
-            val songs = p.songs.toMutableList()
-            if (p.id == playlistId && from in songs.indices && to in songs.indices) {
-                songs.add(to, songs.removeAt(from))
-                changed = true
-                p.copy(songs = songs)
-            } else p
-        }
-        if (!changed) return
-        setPlaylists(list)
-        persistPlaylists(list)
-    }
-
 
     fun applyPlaylistOrder(playlistId: String, ordered: List<Song>) {
         if (ordered.isEmpty()) return
@@ -1213,7 +1180,6 @@ internal fun songFromJson(o: JSONObject): Song {
         lyricId = o.optString("lyricId"),
         durationMs = o.optLong("duration", 0L),
         source = source,
-        // 本地曲库的封面统一改走懒抽图，旧缓存里的 content:// 专辑图地址在这里一并换掉。
         cover = if (source == "local" && localUri.isNotBlank()) {
             LocalArtwork.uriFor(localUri)
         } else {

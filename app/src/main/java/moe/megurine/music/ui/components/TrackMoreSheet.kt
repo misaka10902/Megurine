@@ -335,7 +335,6 @@ fun TrackMoreSheet(
 ) {
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
-    // 换源后队列里这首歌已换成新音源的元数据，弹窗跟着走；列表里的音源标不受影响。
     val playbackSong = PlaybackController.state.collectAsState().value.song
     val shownSong = playbackSong?.takeIf { it.id == (song ?: lastSong)?.id } ?: song ?: lastSong
     val scheme = MiuixTheme.colorScheme

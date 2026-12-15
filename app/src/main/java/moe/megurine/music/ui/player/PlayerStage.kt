@@ -1,7 +1,6 @@
 package moe.megurine.music.ui.player
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -96,7 +95,6 @@ internal fun PlayerStage(
     lyricsLoading: Boolean = false,
     showTranslation: Boolean,
     lyricCentered: Boolean,
-    lyricSwitchOnTap: Boolean,
     allowLyricSwitch: Boolean = true,
     lyricInset: Dp?,
     modifier: Modifier = Modifier,
@@ -129,82 +127,46 @@ internal fun PlayerStage(
         modifier
     }
 
-    Crossfade(
-        targetState = lyricSwitchOnTap,
-
-        modifier = stageModifier.graphicsLayer {
-            translationY = state.sheet.contentDriftY(
-                state.sheet.progress.coerceIn(0f, 1f),
-            )
-        },
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "lyricSwitchImplementation",
-    ) { tapMode ->
-        if (tapMode) {
-            TapSwitchStage(
-                state = state,
-                track = track,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverFraction = coverFraction,
-                coverScale = coverScale,
-                showLyrics = showLyrics,
-                onShowLyricsChange = onShowLyricsChange,
-                lines = lines,
-                currentIndex = currentIndex,
-                lyricsLoading = lyricsLoading,
-                showTranslation = showTranslation,
-                lyricCentered = lyricCentered,
-                allowLyricSwitch = allowLyricSwitch,
-                lyricInset = lyricInset,
-                modifier = Modifier.fillMaxSize(),
-                alignment = alignment,
-                contentInset = contentInset,
-                coverOffsetY = coverOffsetY,
-                fixedCoverSize = fixedCoverSize,
-                lyricBottomReserve = lyricBottomReserve,
-                lyricViewportFrameHeight = lyricViewportFrameHeight,
-                lyricViewportTopInset = lyricViewportTopInset,
-                lyricViewportBottomInset = lyricViewportBottomInset,
-                lyricViewportCenterOffset = lyricViewportCenterOffset,
-                lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
-                onPageProgress = onPageProgress,
-                coverFlipEnabled = coverFlipEnabled,
-                coverFlipDirection = coverFlipDirection,
-            )
-        } else {
-            SwipeSwitchStage(
-                state = state,
-                track = track,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverFraction = coverFraction,
-                coverScale = coverScale,
-                showLyrics = showLyrics,
-                onShowLyricsChange = onShowLyricsChange,
-                lines = lines,
-                currentIndex = currentIndex,
-                lyricsLoading = lyricsLoading,
-                showTranslation = showTranslation,
-                lyricCentered = lyricCentered,
-                allowLyricSwitch = allowLyricSwitch,
-                lyricInset = lyricInset,
-                modifier = Modifier.fillMaxSize(),
-                alignment = alignment,
-                contentInset = contentInset,
-                coverOffsetY = coverOffsetY,
-                fixedCoverSize = fixedCoverSize,
-                lyricBottomReserve = lyricBottomReserve,
-                lyricViewportFrameHeight = lyricViewportFrameHeight,
-                lyricViewportTopInset = lyricViewportTopInset,
-                lyricViewportBottomInset = lyricViewportBottomInset,
-                lyricViewportCenterOffset = lyricViewportCenterOffset,
-                lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
-                onPageProgress = onPageProgress,
-                coverFlipEnabled = coverFlipEnabled,
-                coverFlipDirection = coverFlipDirection,
-            )
-        }
+    Box(
+        modifier = stageModifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = state.sheet.contentDriftY(
+                    state.sheet.progress.coerceIn(0f, 1f),
+                )
+            },
+    ) {
+        SwipeSwitchStage(
+            state = state,
+            track = track,
+            circular = circular,
+            pageCorner = pageCorner,
+            coverFraction = coverFraction,
+            coverScale = coverScale,
+            showLyrics = showLyrics,
+            onShowLyricsChange = onShowLyricsChange,
+            lines = lines,
+            currentIndex = currentIndex,
+            lyricsLoading = lyricsLoading,
+            showTranslation = showTranslation,
+            lyricCentered = lyricCentered,
+            allowLyricSwitch = allowLyricSwitch,
+            lyricInset = lyricInset,
+            modifier = Modifier.fillMaxSize(),
+            alignment = alignment,
+            contentInset = contentInset,
+            coverOffsetY = coverOffsetY,
+            fixedCoverSize = fixedCoverSize,
+            lyricBottomReserve = lyricBottomReserve,
+            lyricViewportFrameHeight = lyricViewportFrameHeight,
+            lyricViewportTopInset = lyricViewportTopInset,
+            lyricViewportBottomInset = lyricViewportBottomInset,
+            lyricViewportCenterOffset = lyricViewportCenterOffset,
+            lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
+            onPageProgress = onPageProgress,
+            coverFlipEnabled = coverFlipEnabled,
+            coverFlipDirection = coverFlipDirection,
+        )
     }
 }
 
@@ -307,83 +269,6 @@ private fun SwipeSwitchStage(
                 viewportCenterOffset = lyricViewportCenterOffset,
                 viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
                 onDismiss = null,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TapSwitchStage(
-    state: HyperPlayerState,
-    track: PlayerTrack,
-    circular: Boolean,
-    pageCorner: Dp,
-    coverFraction: Float,
-    coverScale: Float,
-    showLyrics: Boolean,
-    onShowLyricsChange: (Boolean) -> Unit,
-    lines: List<LyricLine>,
-    currentIndex: Int,
-    lyricsLoading: Boolean = false,
-    showTranslation: Boolean,
-    lyricCentered: Boolean,
-    allowLyricSwitch: Boolean,
-    lyricInset: Dp?,
-    modifier: Modifier,
-    alignment: Alignment,
-    contentInset: Dp,
-    coverOffsetY: Dp,
-    fixedCoverSize: Dp? = null,
-    lyricBottomReserve: Dp = 0.dp,
-    lyricViewportFrameHeight: Dp = 0.dp,
-    lyricViewportTopInset: Dp = 0.dp,
-    lyricViewportBottomInset: Dp = 0.dp,
-    lyricViewportCenterOffset: Dp = 0.dp,
-    lyricViewportImmersiveAlpha: State<Float>? = null,
-    onPageProgress: (Float) -> Unit,
-    coverFlipEnabled: Boolean = false,
-    coverFlipDirection: Int = 1,
-) {
-    val coverContentShift = (lyricViewportTopInset - lyricViewportBottomInset) / 2
-    LaunchedEffect(showLyrics) { onPageProgress(if (showLyrics) 1f else 0f) }
-    Crossfade(
-        targetState = showLyrics,
-        animationSpec = tween(durationMillis = CoverFadeSpecMs, easing = FastOutSlowInEasing),
-        modifier = modifier.clipToBounds(),
-        label = "playerStageFade",
-    ) { lyrics ->
-        if (lyrics) {
-            PlayerLyricLayer(
-                state = state,
-                lines = lines,
-                currentIndex = currentIndex,
-                lyricsLoading = lyricsLoading,
-                showTranslation = showTranslation,
-                lyricCentered = lyricCentered,
-                lyricInset = lyricInset,
-                bottomReserve = lyricBottomReserve,
-                viewportTopInset = lyricViewportTopInset,
-                viewportBottomInset = lyricViewportBottomInset,
-                viewportCenterOffset = lyricViewportCenterOffset,
-                viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
-                onDismiss = { onShowLyricsChange(false) },
-            )
-        } else {
-            PlayerCoverLayer(
-                state = state,
-                track = track,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverFraction = coverFraction,
-                coverScale = coverScale,
-                contentInset = contentInset,
-                alignment = alignment,
-                offsetY = coverOffsetY,
-                fixedSize = fixedCoverSize,
-                contentShift = coverContentShift,
-                onTap = if (allowLyricSwitch) ({ onShowLyricsChange(true) }) else null,
-                flipEnabled = coverFlipEnabled,
-                flipDirection = coverFlipDirection,
             )
         }
     }

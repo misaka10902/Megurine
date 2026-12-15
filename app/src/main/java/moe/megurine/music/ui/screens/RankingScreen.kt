@@ -55,15 +55,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/** 榜单页最多展示这么多个；上游不足就显示上游给的全部。 */
 private const val RankingLimit = 50
 
-/**
- * 榜单页：只取设置里排第一的启用音源的 getTopLists。
- *
- * 没有下拉刷新，也没有上滑加载：进页一次拿全；进程内每源只联网一次，
- * 重启后首次进页重新拉一遍。封面按需加载，只有页面可见时才发起解码。
- */
 @Composable
 fun RankingScreen(
     onOpenBoard: (StreamApi.TrendItem) -> Unit,
@@ -108,7 +101,6 @@ fun RankingScreen(
             artistAlbumColumns()
         }
 
-        // 内容与 topbar 的间距固定 12dp。
         val contentPadding = PaddingValues(
             start = 20.dp + contentStartInset,
             end = 20.dp + contentEndInset,

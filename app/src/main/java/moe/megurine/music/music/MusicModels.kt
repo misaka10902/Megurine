@@ -15,10 +15,8 @@ data class Song(
 
     val albumId: String = "",
 
-    /** QQ 用 albummid 打开专辑；其余音源为空。 */
     val albumMid: String = "",
 
-    /** QQ 分享/详情用 songmid；其余音源为空。 */
     val songMid: String = "",
 
     val localUri: String = "",
@@ -125,7 +123,6 @@ data class MusicSettings(
     val immersiveCover: Boolean = false,
     val coverFlipAnimation: Boolean = false,
 
-    val lyricSwitchOnTap: Boolean = false,
     val playerBackground: String = "blur",
     val flowStyle: String = "system",
     val lyricFontSize: Float = 24f,

@@ -10,26 +10,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/**
- * 元数据求解层：所有「不是取流本身」的在线信息都在这里收口。
- *
- * 包含六块：
- * - SongText：按音源拆多歌手
- * - SongKey：缓存键（平台 + 插件 + 条目 id）
- * - ShareApi：分享链接（仅 QQ / 网易 / 酷我 / 汽水）
- * - CoverResolver：封面尺寸
- * - SourceArtist：歌手页（官方资料 + 插件作品）
- * - SourceAlbum：专辑页（插件作品 + 官方封面）
- *
- * 四条铁律：
- * 1. 五家（网易/QQ/酷狗/酷我/咪咕）歌手 id 与官方同源，直传插件，不做同名匹配；
- * 2. 其他音源只用插件，不走任何跨源兜底；
- * 3. 封面只按 albumId/albumMid 取，不做名称匹配；
- * 4. 分享只按原生 id 拼，不做同名搜索。
- */
-
-// ---------------------------------------------------------------------- 多歌手
-
 internal object SongText {
     private val UNICODE_ESCAPE = Regex("""\\+u([0-9a-fA-F]{4})""")
 
@@ -44,12 +24,10 @@ internal object SongText {
     private val NETEASE_AMP = Regex("""(?<! )&(?! )""")
     private val NETEASE_AMP_WIDE = Regex("""(?<! )＆(?! )""")
 
-    /** 半角逗号 + 空格；逗号前有空格的不拆（酷我「伍佰 , China Blue」）。 */
     private val COMMA_SPACE = Regex("""(?<!\s),(?=\s)""")
 
     private val SLASH = Regex("""[/／]""")
 
-    /** 本地文件/云端文件名没有平台信息，保留旧行为，避免把已有标签拆坏。 */
     private val LEGACY = Regex("""[/／、,，;；]""")
 
     fun splitArtists(raw: String, platform: String = ""): List<String> {
@@ -81,7 +59,6 @@ internal object SongText {
         return sb.toString()
     }
 
-    /** 同名判定：只做全半角归一与去空白，不做任何模糊相似度。 */
     fun sameTitle(left: String, right: String): Boolean {
         val a = fold(left)
         return a.isNotEmpty() && a == fold(right)
@@ -94,8 +71,6 @@ internal object SongText {
         return a.any { it in b }
     }
 }
-
-// ---------------------------------------------------------------------- 缓存键
 
 internal data class SongKey(
     val platform: String,
@@ -116,9 +91,6 @@ internal data class SongKey(
     }
 }
 
-// ---------------------------------------------------------------------- 封面
-
-/** 上游有的给秒（网易）有的给毫秒（酷我），统一成毫秒再格式化。 */
 internal fun epochMillis(raw: String): Long {
     val value = raw.toLongOrNull() ?: return 0L
     if (value <= 0L) return 0L
@@ -129,7 +101,6 @@ internal object CoverUrls {
     fun isHttp(url: String): Boolean =
         url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
 
-    /** 本地文件与本地抽图走原样 URI，交给 CoverLoader 读盘；只有网络图才做协议补全。 */
     fun isLocal(url: String): Boolean =
         url.startsWith("file://") || url.startsWith("content://") ||
             url.startsWith("localart:") || url.startsWith("/")
@@ -169,10 +140,6 @@ internal object CoverResolver {
         return rewrite(platform, entry.cover, size)
     }
 
-    fun forArtwork(platform: String, artwork: String, size: Int): String =
-        rewrite(platform, artwork, size)
-
-    /** 没有平台信息时按图片域名反推，歌单封面/专辑瓦片都靠这个。 */
     fun forUrl(url: String, size: Int): String {
         val raw = CoverUrls.of(url)
         if (raw.isBlank() || CoverUrls.isLocal(raw) || !CoverUrls.isHttp(raw)) return raw
@@ -190,12 +157,6 @@ internal object CoverResolver {
     fun forArtist(platform: String, url: String, size: Int): String =
         rewrite(platform, url, size, artist = true)
 
-    fun cachedOfficial(song: Song): String? = official[SongKey.of(song).toString()]
-
-    /**
-     * 播放页/专辑页进页时调一次：按 albumId 取官方原图并缓存。
-     * 取不到就保持插件 artwork，不做别的请求。
-     */
     suspend fun warm(song: Song) {
         if (!song.isOnline) return
         val entry = StreamApi.entrySong(song)
@@ -223,7 +184,6 @@ internal object CoverResolver {
         misses.clear()
     }
 
-    /** 尺寸改写：QQ 走白名单，网易封顶 800，其余按路径段替换。 */
     private fun rewrite(
         platform: String,
         raw: String,
@@ -245,7 +205,6 @@ internal object CoverResolver {
     private fun coerce(size: Int, platform: String, artist: Boolean): Int {
         val target = size.coerceIn(64, 1200)
         val cap = when (platform) {
-            // 网易专辑图源本身只有 800，歌手头像能到 1200。
             MusicFreePlatforms.NETEASE -> if (artist) 1200 else 800
             else -> 1200
         }
@@ -280,8 +239,6 @@ internal object CoverResolver {
     }
 }
 
-// ---------------------------------------------------------------------- 分享
-
 internal object ShareApi {
     private val cache = ConcurrentHashMap<String, String>()
 
@@ -301,8 +258,6 @@ internal object ShareApi {
 
     fun clear() = cache.clear()
 }
-
-// ---------------------------------------------------------------------- 歌手
 
 internal object SourceArtist {
     private class Handle(val id: String, val mid: String, val name: String)
@@ -337,7 +292,6 @@ internal object SourceArtist {
         if (name.isNotBlank()) artistItems[nameKey(pluginId, name)] = item
     }
 
-    /** 只有「无官方接口」的音源才走这一步：同名里取作品数最多的那条。 */
     private suspend fun resolvePluginArtist(
         plugin: MusicFreePlugin,
         name: String,
@@ -358,10 +312,6 @@ internal object SourceArtist {
         return item
     }
 
-    /**
-     * 五家：官方搜索/资料 + 插件作品（id 直传，QQ 额外带 singerMID）。
-     * 其他：插件 artist 搜索（同名唯一）+ 插件作品。
-     */
     suspend fun info(
         artistId: String,
         artistName: String = "",
@@ -403,7 +353,6 @@ internal object SourceArtist {
         }
         var play = handle ?: return@withContext null
 
-        // 官方分支只拿到数字 id/mid；插件详情仍要靠它自己的条目（`_rsrc`）才有数据源。
         if (item == null && name.isNotBlank()) {
             item = runCatching { resolvePluginArtist(target, name) }.getOrNull()
                 ?: runCatching { resolvePluginArtist(target, artistStem(name)) }.getOrNull()
@@ -450,12 +399,6 @@ internal object SourceArtist {
         )
     }
 
-    /**
-     * 名字反查官方 id：只认同名项，多条同名时取作品数最多的那条。
-     *
-     * 不能要求「同名且唯一」——网易对「王菲」会返回 3 个同名歌手，
-     * 唯一性校验会直接判失败，歌手页因此整页空白。也不做模糊匹配或跨平台。
-     */
     private fun pickByName(hits: List<MetadataApi.ArtistHit>, name: String): MetadataApi.ArtistHit? {
         val same = hits.filter { SongText.sameTitle(it.name, name) }
         if (same.isNotEmpty()) return same.maxByOrNull { it.songCount } ?: same.first()
@@ -468,7 +411,6 @@ internal object SourceArtist {
     private fun blankName(item: JSONObject?): String =
         item?.let { SourceApi.textOf(it, "name", "title") }.orEmpty()
 
-    /** 「伍佰 & China Blue」这类带合作者的写法，退化成主名字再比一次。 */
     private fun artistStem(raw: String): String =
         raw.substringBefore("&").substringBefore("＆").trim()
 
@@ -513,12 +455,6 @@ internal object SourceArtist {
         return out
     }
 
-    /**
-     * padao 这组插件只认它自己写进条目里的内部源字段（`_rsrc` / `_arsrc`），
-     * 缺了就直接抛「该条目无可用的歌手详情源」，歌手页因此整页空白。
-     * 官方接口只给数字 id/mid，所以这里按平台语义补一份，
-     * 平台内部键名以插件真实返回为准：网易 `id`、酷狗 `singerid`、酷我 `artistid`、QQ `singerMID`。
-     */
     private fun ensureArtistSource(out: JSONObject, platform: String, handle: Handle) {
         if (out.has("_rsrc") || out.has("_arsrc")) return
         if (platform.isBlank()) return
@@ -632,7 +568,6 @@ internal object SourceArtist {
         albums to !root.optBoolean("isEnd", false)
     }
 
-    /** 网易/QQ 的插件专辑条目不带宽高，按歌手 id 或专辑名检索补歌曲数。 */
     private suspend fun albumSongCounts(platform: String, handle: Handle): Map<String, Int> =
         when (platform) {
             MusicFreePlatforms.NETEASE -> MetadataApi.neteaseAlbumSizes(handle.id)
@@ -650,12 +585,9 @@ internal object SourceArtist {
     }
 }
 
-// ---------------------------------------------------------------------- 专辑
-
 internal object SourceAlbum {
     private val metas = ConcurrentHashMap<String, JSONObject>()
 
-    /** 专辑搜索结果/歌手页专辑条目在这里留一份，进专辑页时才能拿到 albumMID。 */
     fun rememberItem(pluginId: String, albumId: String, item: JSONObject) {
         if (pluginId.isBlank() || albumId.isBlank()) return
         if (metas.size > 512) metas.clear()
@@ -665,10 +597,6 @@ internal object SourceAlbum {
     private fun cachedMeta(pluginId: String, albumId: String): JSONObject? =
         metas["$pluginId\u0001$albumId"]
 
-    /**
-     * QQ 的专辑字段全小写（albumid/albummid），插件 getAlbumInfo 只认 albummid；
-     * 其余三家认 albumId。这里四种键一起给，且值严格按平台语义分开。
-     */
     fun payload(meta: JSONObject?, albumId: String, albumMid: String, platform: String = ""): JSONObject {
         val out = JSONObject()
         if (meta != null) {
@@ -691,11 +619,6 @@ internal object SourceAlbum {
         return out
     }
 
-    /**
-     * 同歌手页：插件 `getAlbumInfo` 需要条目里的 `_asrc`，
-     * 只有数字 id 时会返回 null 或抛「该条目无可用的专辑详情源」。
-     * 平台内部键名以插件真实返回为准：网易 `id`、酷狗/酷我 `albumid`、QQ `mid`。
-     */
     private fun ensureAlbumSource(
         out: JSONObject,
         platform: String,
@@ -730,10 +653,6 @@ internal object SourceAlbum {
             ?: SourceApi.cachedItem(pluginId, keyId)
     }
 
-    /**
-     * 歌曲条目只有专辑名、没有专辑 id（酷我这类聚合源都这样），
-     * 进专辑页时必须先按「专辑名 + 歌手」搜一次，拿到带 `_asrc` 的完整条目。
-     */
     private suspend fun resolveAlbumItem(
         plugin: MusicFreePlugin,
         platform: String,

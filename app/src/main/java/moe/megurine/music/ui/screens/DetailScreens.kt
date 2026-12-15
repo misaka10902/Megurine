@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -292,6 +293,9 @@ internal fun DetailPage(
     val isWideScreen = LocalIsWideScreen.current
     val railObstructionStart = LocalRailObstructionStart.current()
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
+    val wallpaperDisplay by WallpaperManager.displayFlow.collectAsState(
+        initial = WallpaperManager.display(),
+    )
 
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
@@ -433,13 +437,13 @@ internal fun DetailPage(
                 align = Alignment.CenterEnd,
                 normal = {
                     Box(
-                        modifier = Modifier.width(endActionWidth),
+                        modifier = Modifier.widthIn(min = endActionWidth),
                         contentAlignment = Alignment.Center,
                     ) { endAction?.invoke() }
                 },
                 selectingContent = {
                     Box(
-                        modifier = Modifier.width(endActionWidth),
+                        modifier = Modifier.widthIn(min = endActionWidth),
                         contentAlignment = Alignment.Center,
                     ) { endActionSelecting?.invoke() }
                 },
@@ -552,7 +556,7 @@ internal fun DetailPage(
 
                         .layerBackdrop(backdrop),
                 ) {
-                    if (!hideWallpaper && fixedWallpaperBackdrop != null) {
+                    if (!hideWallpaper && fixedWallpaperBackdrop != null && wallpaperDisplay.hasImage) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -565,7 +569,7 @@ internal fun DetailPage(
                                 .matchParentSize()
                                 .background(MiuixTheme.colorScheme.surface),
                         )
-                        if (!hideWallpaper) {
+                        if (!hideWallpaper && wallpaperDisplay.hasImage) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1261,7 +1265,6 @@ fun FolderSongsScreen(
                         listState.firstVisibleItemIndex == target &&
                             listState.firstVisibleItemScrollOffset == 0
                     },
-                    canScrollBackward = { listState.canScrollBackward },
                     scrollToItem = { target -> listState.scrollToItem(target) },
                     sections = alphabetSections,
                     modifier = Modifier
@@ -1778,7 +1781,6 @@ fun AlbumScreen(
         if (info != null) {
             songs = info.songs
             albumTitle = info.name.ifBlank { albumName }
-            // 专辑页固定用官方原图；没有官方接口的音源由 CoverResolver 改写尺寸段。
             cover = CoverResolver.forUrl(info.cover, CoverResolver.DETAIL).ifBlank { null }
             albumArtist = info.artist
             publishDate = info.publishDate
@@ -2381,4 +2383,3 @@ fun OnlinePlaylistScreen(
         }
     }
 }
-

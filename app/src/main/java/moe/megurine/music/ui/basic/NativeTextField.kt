@@ -82,11 +82,6 @@ class NativeTextFieldHandle {
     }
 }
 
-
-/**
- * 供搜索内容区（HyperSearchScreen）收起原生输入框焦点与软键盘的桥接。
- * 由 GlassSearchOverlay 注册当前搜索框的 hideIme 实现。
- */
 object SearchImeBridge {
     @Volatile
     var hide: (() -> Unit)? = null

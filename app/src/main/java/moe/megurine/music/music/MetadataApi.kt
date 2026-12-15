@@ -14,15 +14,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 五家上游官方信息接口。
- *
- * 只做三件事：歌手搜索/歌手资料、专辑封面地址、歌曲分享链接。
- * 明确不承担：取流、歌词、评论、歌单、榜单——那些一律走插件。
- *
- * 不支持的平台（汽水、其他自建源）在这里没有分支，调用方直接得到空结果，
- * 不做任何跨平台或同名兜底。
- */
 internal object MetadataApi {
     private const val CONNECT_MS = 8_000
     private const val READ_MS = 12_000
@@ -79,8 +70,6 @@ internal object MetadataApi {
         val lock = locks.computeIfAbsent(key) { Mutex() }
         return lock.withLock { block() }
     }
-
-    // ------------------------------------------------------------------ 歌手搜索
 
     suspend fun searchArtists(
         platform: String,
@@ -229,7 +218,6 @@ internal object MetadataApi {
         return best
     }
 
-    /** 酷我 r.s 的歌手结果全部落在顶层 `abslist` 数组里，必须按数组切块。 */
     private fun kuwoArtistBlocks(keyword: String, limit: Int): List<String> {
         val url = "http://search.kuwo.cn/r.s?client=kt&all=" + Uri.encode(keyword) +
             "&pn=0&rn=$limit&ft=artist&rformat=json&encoding=utf8"
@@ -248,10 +236,6 @@ internal object MetadataApi {
         return base + path
     }
 
-    /**
-     * 搜索结果补作品数：网易/酷我上游已带，酷狗和 QQ 只能按 id 逐个查。
-     * 带并发上限与按 id 缓存；查不到就保持 0，界面据此隐藏这一行。
-     */
     suspend fun enrichArtists(platform: String, list: List<ArtistHit>): List<ArtistHit> =
         withContext(Dispatchers.IO) {
             when (platform) {
@@ -299,10 +283,6 @@ internal object MetadataApi {
         }
     }
 
-    /**
-     * QQ 的歌手搜索不带作品数：只能按 singerMID 查 GetSingerSongList 的 totalNum。
-     * 只在歌手 tab 拉一次，带并发上限与按 mid 缓存，不做「查不到就填 0 之外」的花样。
-     */
     suspend fun qqArtistCounts(mids: List<String>): Map<String, Int> = withContext(Dispatchers.IO) {
         val wanted = mids.filter { it.isNotBlank() }.distinct()
         if (wanted.isEmpty()) return@withContext emptyMap()
@@ -329,7 +309,6 @@ internal object MetadataApi {
         out.toMap()
     }
 
-    /** QQ 专辑搜索结果自带 song_count，按 albumMID 直接对回插件条目。 */
     suspend fun qqAlbumCounts(keyword: String, limit: Int = 30): Map<String, Int> =
         withContext(Dispatchers.IO) {
             val word = keyword.trim()
@@ -355,8 +334,6 @@ internal object MetadataApi {
             }
             map
         }
-
-    // ------------------------------------------------------------------ 歌手资料
 
     suspend fun artistProfile(
         platform: String,
@@ -492,7 +469,6 @@ internal object MetadataApi {
             ?.optInt("total", 0) ?: 0
     }
 
-    /** 网易歌手页专辑条目不带歌曲数，按歌手 id 拉一次列表补 size。 */
     suspend fun neteaseAlbumSizes(artistId: String, limit: Int = 50): Map<String, Int> =
         withContext(Dispatchers.IO) {
             if (artistId.isBlank()) return@withContext emptyMap()
@@ -551,7 +527,6 @@ internal object MetadataApi {
         )
     }
 
-    /** 简介里用 `\\\n;` 分句、实体转义混排，显示前压成普通换行。 */
     private fun kuwoBrief(raw: String): String = raw
         .replace("\\n", "\n")
         .replace("\n;", "\n")
@@ -619,12 +594,6 @@ internal object MetadataApi {
         return ""
     }
 
-    // ------------------------------------------------------------------ 专辑封面
-
-    /**
-     * 按 albumId 取官方专辑原图（未指定尺寸）。酷我没有可用的 albumId 接口，
-     * 返回空串，由 CoverResolver 对插件 artwork 做尺寸段改写。
-     */
     suspend fun albumCover(platform: String, albumId: String, albumMid: String = ""): String =
         withContext(Dispatchers.IO) {
             if (albumId.isBlank() || !supports(platform)) return@withContext ""
@@ -675,11 +644,6 @@ internal object MetadataApi {
         return miguTopImage(items).takeIf { it.isNotBlank() }
     }
 
-    /**
-     * 咪咕专辑页的曲目由插件的 `queryAlbumSong` 映射而来，该接口的时长字段是 `length`（`00:03:54`），
-     * 插件只读 `duration`，映射出来恒为 0；歌手页走的接口本身带秒数 `duration`，所以只有专辑页缺时长。
-     * 这里按专辑 id 取一次曲目表，用 contentId 对齐后由调用方回填。
-     */
     private fun parseMiguDuration(raw: String): Long {
         if (raw.isBlank()) return 0L
         raw.toLongOrNull()?.let { return it }
@@ -715,12 +679,6 @@ internal object MetadataApi {
         out
     }
 
-    // ------------------------------------------------------------------ 分享
-
-    /**
-     * 分享链接只按「平台 + 原生 id」直出，不做同名搜索、不做跨平台转换。
-     * 酷狗没有稳定的网页单曲页，不提供分享。
-     */
     fun shareLink(platform: String, id: String, mid: String = ""): String? = when (platform) {
         MusicFreePlatforms.NETEASE ->
             id.takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
@@ -735,8 +693,6 @@ internal object MetadataApi {
                 ?.let { "https://music.douyin.com/qishui/share/track?track_id=$it" }
         else -> null
     }
-
-    // ------------------------------------------------------------------ 工具
 
     fun clear() {
         profiles.clear()
@@ -767,7 +723,6 @@ internal object MetadataApi {
         return ""
     }
 
-    /** 酷我 r.s 返回单引号伪 JSON：定位顶层数组，按括号深度切出每个对象块。 */
     private fun lenientArray(raw: String, key: String): List<String> {
         val keyAt = raw.indexOf("'$key':")
         if (keyAt < 0) return emptyList()

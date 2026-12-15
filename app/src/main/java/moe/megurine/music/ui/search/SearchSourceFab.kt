@@ -69,7 +69,6 @@ internal fun BoxScope.SearchSourceMenu(
 
     val enabled = remember(plugins) { MusicFreePluginStore.enabledPlugins() }
     if (enabled.isEmpty()) return
-    // 不静默切源：没选就一个都不选中，由搜索页提示用户去选。
     val currentId = settings.searchPluginId.takeIf { id -> enabled.any { it.id == id } }.orEmpty()
 
     val upwardAnchor = anchorBounds.copy(
