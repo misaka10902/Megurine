@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TooltipBox
@@ -101,6 +104,11 @@ fun AppTooltipIconButton(
             }
         }
     }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = tooltipState.isVisible,
+        onBackCompleted = { tooltipState.dismiss() },
+    )
     TooltipBox(
         positionProvider = positionProvider,
         tooltip = { AppTooltip(lines = lines, maxWidth = maxWidth) },
