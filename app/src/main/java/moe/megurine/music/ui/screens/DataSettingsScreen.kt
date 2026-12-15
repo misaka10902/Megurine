@@ -70,6 +70,9 @@ import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.basic.Text
@@ -114,6 +117,11 @@ fun DataSettingsScreen(
     var backupFiles by remember { mutableStateOf<List<WebDavApi.CloudBackup>>(emptyList()) }
     var showBackupSheet by remember { mutableStateOf(false) }
     val infoTooltip = rememberTooltipState(isPersistent = true)
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = infoTooltip.isVisible,
+        onBackCompleted = { infoTooltip.dismiss() },
+    )
 
     fun refreshSizes() {
         scope.launch {

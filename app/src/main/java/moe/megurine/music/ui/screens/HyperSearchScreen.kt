@@ -58,6 +58,7 @@ import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import moe.megurine.music.ui.basic.SearchImeBridge
 import moe.megurine.music.ui.search.SearchBarBlockHeight
 import moe.megurine.music.ui.search.SearchTabRowGap
 import moe.megurine.music.ui.utils.globalTabRowWidth
@@ -402,6 +403,7 @@ fun ColumnScope.HyperSearchScreen(
                     },
                     onClear = {
                         keyboard?.hide()
+                        SearchImeBridge.hide?.invoke()
                         scope.launch {
                             delay(220)
                             showClearHistoryDialog = true

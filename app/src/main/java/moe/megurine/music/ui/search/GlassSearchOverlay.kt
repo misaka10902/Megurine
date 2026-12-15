@@ -72,7 +72,9 @@ import top.yukonga.miuix.kmp.basic.FabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import moe.megurine.music.ui.basic.NativeTextField
+import moe.megurine.music.ui.basic.SearchImeBridge
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
+import androidx.compose.runtime.DisposableEffect
 import moe.megurine.music.ui.utils.searchTopInsets
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -194,6 +196,10 @@ internal fun GlassSearchOverlay(
         label = "glassSearchCancelMaterial",
     ) { if (it) 1f else 0f }
     val fieldHandle = rememberNativeTextFieldHandle()
+    DisposableEffect(fieldHandle) {
+        SearchImeBridge.hide = { fieldHandle.hideIme() }
+        onDispose { if (SearchImeBridge.hide != null) SearchImeBridge.hide = null }
+    }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
