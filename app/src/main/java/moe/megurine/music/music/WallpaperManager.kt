@@ -265,8 +265,10 @@ object WallpaperManager {
         shownVersion = -1
         _state.value = _state.value.copy(
             hasImage = false,
+            enabled = true,
             version = _state.value.version + 1,
         )
+        if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_ENABLED, true).apply()
     }
 
     fun loadBitmap(): ImageBitmap? = synchronized(this) {

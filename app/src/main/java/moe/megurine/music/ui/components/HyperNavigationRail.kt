@@ -1,5 +1,12 @@
-﻿package moe.megurine.music.ui.components
+package moe.megurine.music.ui.components
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -70,6 +77,12 @@ internal fun HyperNavigationRail(
         },
         backdrop = backdrop,
         state = state,
-        modifier = modifier,
+        modifier = modifier
+            .windowInsetsPadding(
+                WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top),
+            )
+            .consumeWindowInsets(
+                WindowInsets.statusBars.only(WindowInsetsSides.Top),
+            ),
     )
 }

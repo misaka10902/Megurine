@@ -297,9 +297,6 @@ internal fun DetailPage(
     val isWideScreen = LocalIsWideScreen.current
     val railObstructionStart = LocalRailObstructionStart.current()
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
-    val wallpaperDisplay by WallpaperManager.displayFlow.collectAsState(
-        initial = WallpaperManager.display(),
-    )
 
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
@@ -571,7 +568,7 @@ internal fun DetailPage(
 
                         .layerBackdrop(backdrop),
                 ) {
-                    if (!hideWallpaper && fixedWallpaperBackdrop != null && wallpaperDisplay.hasImage) {
+                    if (!hideWallpaper && fixedWallpaperBackdrop != null) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -584,7 +581,7 @@ internal fun DetailPage(
                                 .matchParentSize()
                                 .background(MiuixTheme.colorScheme.surface),
                         )
-                        if (!hideWallpaper && wallpaperDisplay.hasImage) {
+                        if (!hideWallpaper) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
