@@ -112,7 +112,6 @@ import moe.megurine.music.music.LocalLibrary
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.PlaylistCoverStore
-import moe.megurine.music.music.TrendStore
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.music.WallpaperManager
@@ -2199,7 +2198,6 @@ internal suspend fun addOnlinePlaylistToLibrary(
 fun OnlinePlaylistScreen(
     playlistId: String,
     playlistName: String,
-    fromTrendRanking: Boolean = false,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
@@ -2226,10 +2224,6 @@ fun OnlinePlaylistScreen(
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover
         songs = info.songs
-
-        if (fromTrendRanking && info.songs.isNotEmpty()) {
-            TrendStore.markRankingSongs(info.songs.map { it.id })
-        }
         loading = false
     }
 

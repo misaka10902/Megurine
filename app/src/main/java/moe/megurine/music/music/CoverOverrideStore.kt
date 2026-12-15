@@ -72,6 +72,11 @@ object CoverOverrideStore {
         persist()
     }
 
+    fun storedBytes(): Long = runCatching {
+        if (!::prefs.isInitialized) init(HyperApp.instance)
+        prefs.getString(KEY_ITEMS, null)?.length?.toLong() ?: 0L
+    }.getOrDefault(0L)
+
     private fun persist() {
         val obj = org.json.JSONObject()
         for ((k, v) in items) obj.put(k, v)

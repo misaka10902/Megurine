@@ -122,7 +122,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
-import moe.megurine.music.music.TrendStore
 import moe.megurine.music.ui.utils.contentFraction
 import moe.megurine.music.ui.utils.responsiveColumnCount
 import moe.megurine.music.ui.utils.songColumns
@@ -154,9 +153,6 @@ private object RecommendStore {
 fun ExploreScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
-    onOpenArtist: (String, String) -> Unit,
-    onOpenAlbum: (String, String, String) -> Unit,
-    onOpenFavorites: () -> Unit,
     onOpenPlaylist: (StreamApi.TrendItem) -> Unit = {},
     onOpenRadio: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -177,13 +173,11 @@ fun ExploreScreen(
     val playlists by MusicLibrary.playlists.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
 
-    val excludedRankingIds by TrendStore.rankingExclusions.collectAsState()
-    val localPool = remember(history, playlists, favorites, excludedRankingIds) {
+    val localPool = remember(history, playlists, favorites) {
         (history + favorites + playlists.flatMap { it.songs })
             .distinctBy { it.id }
 
             .filterNot { it.isRadio }
-            .filterNot { it.id in excludedRankingIds }
     }
     // 推荐池只用本地已有歌曲，不跨音源搜索补量（无兜底）。
     val recommendPool = remember(localPool) { localPool.distinctBy { it.id } }

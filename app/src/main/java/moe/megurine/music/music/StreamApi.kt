@@ -1,5 +1,7 @@
 package moe.megurine.music.music
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import java.io.File
 import java.security.MessageDigest
@@ -8,11 +10,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.megurine.music.HyperApp
 import org.json.JSONArray
@@ -33,7 +32,7 @@ internal class MediaSource(
 )
 
 internal object SourceApi {
-    private val items = ConcurrentHashMap<String, String>()
+    private val items = LruCacheMap<String, String>(3000)
 
     private fun keyOf(pluginId: String, songId: String) = "$pluginId\u0001$songId"
 
@@ -64,7 +63,6 @@ internal object SourceApi {
     fun rememberItem(plugin: MusicFreePlugin, item: JSONObject) {
         val id = textOf(item, "id")
         if (id.isBlank()) return
-        if (items.size > 3000) items.clear()
         val raw = item.toString()
         items[keyOf(plugin.id, id)] = raw
         val albumId = textOf(item, "albumId", "albumid", "albumID", "albumMID")
@@ -232,8 +230,6 @@ object StreamApi {
 
     const val AUTO_SOURCE = "mfauto"
 
-    private const val RANKING_ID = "#ranking"
-
     private const val TOP_PREFIX = "#top:"
 
     private const val MATCH_DURATION_TOLERANCE_MS = 3000L
@@ -280,12 +276,6 @@ object StreamApi {
         val name: String,
         val cover: String,
         val trackCount: Int = 0,
-        val digest: String = "",
-    )
-
-    data class DiscoverTab(
-        val id: String,
-        val title: String,
         val digest: String = "",
     )
 
@@ -539,8 +529,6 @@ object StreamApi {
 
     // ---------------------------------------------------------------- 发现页
 
-    private val tabCache = ConcurrentHashMap<String, List<DiscoverTab>>()
-
     /** 首页推荐池：内存一份、磁盘一份，重启后先拿磁盘立刻显示。 */
     private val boardPoolCache = ConcurrentHashMap<String, List<TrendItem>>()
     private val boardDiskLock = Mutex()
@@ -556,32 +544,7 @@ object StreamApi {
     private const val RANKING_LIMIT = 50
 
     /** 榜单条目原样留一份，进详情时交给插件，避免只给 id 导致插件取不到。 */
-    private val topListItems = ConcurrentHashMap<String, JSONObject>()
-
-    suspend fun discoverTabs(): List<DiscoverTab> = withContext(Dispatchers.IO) {
-        val target = primaryPlugin() ?: return@withContext emptyList()
-        tabCache[target.id]?.let { return@withContext it }
-        val tabs = ArrayList<DiscoverTab>()
-        tabs += DiscoverTab(RANKING_ID, "排行榜")
-        val root = SourceApi.call(target, "getRecommendSheetTags") ?: return@withContext tabs
-        val groups = root.optJSONArray("data")
-        if (groups != null) {
-            for (i in 0 until groups.length()) {
-                val group = groups.optJSONObject(i) ?: continue
-                val list = group.optJSONArray("data") ?: continue
-                for (k in 0 until list.length()) {
-                    val tag = list.optJSONObject(k) ?: continue
-                    val id = SourceApi.textOf(tag, "id")
-                    val title = SourceApi.textOf(tag, "title")
-                    if (id.isBlank() || title.isBlank()) continue
-                    if (tabs.any { it.id == id }) continue
-                    tabs += DiscoverTab(id, title, SourceApi.textOf(tag, "digest"))
-                }
-            }
-        }
-        tabCache[target.id] = tabs
-        tabs
-    }
+    private val topListItems = LruCacheMap<String, JSONObject>(256)
 
     /**
      * 首页推荐歌单：只读缓存，不联网。首次调用若磁盘有上一轮的池，直接返回。
@@ -638,7 +601,6 @@ object StreamApi {
                 val name = SourceApi.textOf(item, "title", "name")
                 if (rawId.isBlank() || name.isBlank()) continue
                 val id = TOP_PREFIX + rawId
-                if (topListItems.size > 256) topListItems.clear()
                 topListItems[id] = item
                 out[id] = TrendItem(
                     id = id,
@@ -661,38 +623,12 @@ object StreamApi {
     }
 
     private suspend fun fetchBoardPool(target: MusicFreePlugin): List<TrendItem> {
-        val tabs = discoverTabs().filterNot { it.id == RANKING_ID }
-        if (tabs.isEmpty()) return emptyList()
-        val pool = java.util.Collections.synchronizedMap(LinkedHashMap<String, TrendItem>())
-        // 分类动辄几十个，全部并发等于给 WebView 桥同时灌几十个请求，主线程被挤爆。
-        val gates = kotlinx.coroutines.sync.Semaphore(4)
-        coroutineScope {
-            tabs.forEach { tab ->
-                launch {
-                    gates.withPermit {
-                        val tag = JSONObject()
-                            .put("id", tab.id)
-                            .put("title", tab.title)
-                            .put("digest", tab.digest)
-                        val root = SourceApi.call(target, "getRecommendSheetsByTag", tag, 1)
-                            ?: return@withPermit
-                        val data = root.optJSONArray("data")
-                        sheetItems(target, data).forEach { pool[it.id] = it }
-                        if (data != null) {
-                            for (i in 0 until data.length()) {
-                                val raw = data.optJSONObject(i) ?: continue
-                                val sid = SourceApi.textOf(raw, "id")
-                                if (sid.isNotBlank()) sheetRawCache[sid] = raw.toString()
-                            }
-                        }
-                    }
-                }
-            }
+        val boards = fetchRanking(target)
+        if (boards.isEmpty()) return emptyList()
+        boards.forEach { board ->
+            topListItems[board.id]?.let { raw -> sheetRawCache[board.id] = raw.toString() }
         }
-        val all = pool.values.toList()
-        if (all.isEmpty()) return emptyList()
-        // 顺序只在联网这一刻定下来并落盘，重启后看到的是同一批。
-        val picked = all.shuffled().take(BOARD_POOL_SIZE)
+        val picked = boards.shuffled().take(BOARD_POOL_SIZE)
         boardPoolCache[target.id] = picked
         writeBoardCache(target.id, picked)
         return picked
@@ -813,24 +749,6 @@ object StreamApi {
             }
         }
     }
-
-    private fun sheetItems(plugin: MusicFreePlugin, arr: JSONArray?): List<TrendItem> {
-        if (arr == null) return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
-            val item = arr.optJSONObject(i) ?: return@mapNotNull null
-            val id = SourceApi.textOf(item, "id")
-            val title = SourceApi.textOf(item, "title")
-            if (id.isBlank() || title.isBlank()) return@mapNotNull null
-            SourceApi.rememberItem(plugin, item)
-            TrendItem(
-                id = id,
-                name = title,
-                cover = CoverUrls.fromSource(SourceApi.textOf(item, "artwork", "coverImg")),
-                trackCount = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: 0,
-            )
-        }
-    }
-
 
     private suspend fun playlistInfo(plugin: MusicFreePlugin, id: String, pages: Int): OnlinePlaylistInfo {
         val songs = ArrayList<Song>()
@@ -1002,11 +920,52 @@ object StreamApi {
     private val autoStates = ConcurrentHashMap<String, AutoState>()
     private val pinnedOrders = ConcurrentHashMap<String, List<String>>()
     private val preferredPlugins = ConcurrentHashMap<String, String>()
-    private val misses = ConcurrentHashMap.newKeySet<String>()
+    private val misses = LruCacheMap<String, Boolean>(2048)
     private val actualPlatforms = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private val streamPlugins = ConcurrentHashMap<String, String>()
     private val streamItemIds = ConcurrentHashMap<String, String>()
     private val sourceOverrides = ConcurrentHashMap<String, SourceOverride>()
+
+    private const val PREFERRED_PREFS = "preferred_source"
+    private const val PREFERRED_KEY = "plugins"
+    @Volatile private var preferredPrefs: SharedPreferences? = null
+    private val preferredLock = Any()
+
+    private fun preferredPrefs(): SharedPreferences {
+        preferredPrefs?.let { return it }
+        synchronized(preferredLock) {
+            preferredPrefs?.let { return it }
+            val created = HyperApp.instance.applicationContext
+                .getSharedPreferences(PREFERRED_PREFS, Context.MODE_PRIVATE)
+            preferredPrefs = created
+            return created
+        }
+    }
+
+    fun restorePreferredSources(context: Context) {
+        val prefs = context.applicationContext
+            .getSharedPreferences(PREFERRED_PREFS, Context.MODE_PRIVATE)
+        preferredPrefs = prefs
+        val raw = prefs.getString(PREFERRED_KEY, null).orEmpty()
+        if (raw.isBlank()) return
+        val _ = runCatching {
+            val obj = JSONObject(raw)
+            val names = obj.names() ?: return@runCatching
+            for (i in 0 until names.length()) {
+                val songId = names.optString(i)
+                val pluginId = obj.optString(songId)
+                if (songId.isNotBlank() && pluginId.isNotBlank()) preferredPlugins[songId] = pluginId
+            }
+        }
+    }
+
+    private fun persistPreferredSources() {
+        val obj = JSONObject()
+        preferredPlugins.forEach { (songId, pluginId) -> obj.put(songId, pluginId) }
+        val _ = runCatching {
+            preferredPrefs().edit().putString(PREFERRED_KEY, obj.toString()).apply()
+        }
+    }
 
     private class UrlEntry(val url: String, val at: Long)
 
@@ -1112,8 +1071,7 @@ object StreamApi {
     }
 
     private fun rememberMiss(pluginId: String, title: String, artist: String) {
-        if (misses.size > 2048) misses.clear()
-        misses.add("$pluginId@$title@$artist")
+        misses.put("$pluginId@$title@$artist", true)
     }
 
     suspend fun resolveAutoStreamUrl(
@@ -1171,7 +1129,8 @@ object StreamApi {
         if (!force) cachedStreamUrl(id, br, source)?.let { return@withContext it }
         val override = sourceOverrides[id]
         val originalPlugin = MusicFreeRuntime.parseSource(source)?.second
-        val preferred = preferredPlugin.takeIf {
+        val chosen = preferredPlugin.ifBlank { preferredPlugins[id].orEmpty() }
+        val preferred = chosen.takeIf {
             it.isNotBlank() && it != originalPlugin && override == null && SourceApi.enabled(it) != null
         }
         if (preferred != null && title.isNotBlank()) {
@@ -1379,6 +1338,7 @@ object StreamApi {
         val songId = song.id
         if (songId.isBlank() || pluginId.isBlank()) return
         preferredPlugins[songId] = pluginId
+        persistPreferredSources()
         if (song.isMusicFree && matched != null) {
             sourceOverrides[songId] = SourceOverride(pluginId, matched)
             streamPlugins[songId] = pluginId
@@ -1410,8 +1370,9 @@ object StreamApi {
     fun preferFirstAutoSource(songId: String, br: Int) {
         if (songId.isBlank()) return
         val seed = MusicFreePluginStore.enabledPlugins().map { it.id }
-        if (seed.isNotEmpty()) pinnedOrders[songId] = seed
+        if (seed.isNotEmpty())         pinnedOrders[songId] = seed
         preferredPlugins.remove(songId)
+        persistPreferredSources()
         sourceOverrides.remove(songId)
         autoStates.remove(autoKey(songId, br))
         streamPlugins.remove(songId)
@@ -1473,23 +1434,18 @@ object StreamApi {
         resolvedSizeCache.keys.removeIf { it.contains(marker) }
     }
 
-    fun clearStreamCache() {
+    fun clearHttpCache() {
         urlCache.clear()
+        headerCache.clear()
         resolvedSizeCache.clear()
-        autoStates.clear()
-        pinnedOrders.clear()
-        preferredPlugins.clear()
-        misses.clear()
-        actualPlatforms.clear()
-        streamPlugins.clear()
-        streamItemIds.clear()
-        sourceOverrides.clear()
     }
 
     fun invalidateAutoOrder() {
         autoStates.clear()
         pinnedOrders.clear()
         misses.clear()
+        preferredPlugins.clear()
+        persistPreferredSources()
         // 音源顺序一改，当前这首歌该用哪个源就变了，歌词得跟着重取。
         clearLyricCache()
         PlaybackController.refreshLiveLyric()
@@ -1497,8 +1453,8 @@ object StreamApi {
 
     // ---------------------------------------------------------------- 歌词
 
-    private val lyricCache = ConcurrentHashMap<String, LyricResult>()
-    private val lyricTags = ConcurrentHashMap<String, String>()
+    private val lyricCache = LruCacheMap<String, LyricResult>(64)
+    private val lyricTags = LruCacheMap<String, String>(64)
     private val lyricOverrides = ConcurrentHashMap<String, LyricResult>()
     private val lyricOverrideScanned = ConcurrentHashMap.newKeySet<String>()
 
@@ -1511,7 +1467,7 @@ object StreamApi {
             song.lyricId.ifBlank { song.id }
         } else {
             val plugin = streamPluginId(song).orEmpty()
-            val item = streamItemIds[song.id] ?: song.lyricId.ifBlank { song.id }
+            val item = song.lyricId.ifBlank { song.id }
             if (plugin.isBlank()) item else "$plugin@$item"
         }
         val override = lyricOverrides[lyricOverrideKey(song)] ?: return base
@@ -1530,7 +1486,13 @@ object StreamApi {
                 .put("lyric", result.lyric)
                 .put("translation", result.translation)
                 .put("roman", result.roman)
-            lyricOverrideFile(song).writeText(payload.toString())
+            val file = lyricOverrideFile(song)
+            val temp = File(file.parentFile, "${file.name}.tmp")
+            temp.writeText(payload.toString())
+            if (!temp.renameTo(file)) {
+                file.delete()
+                temp.renameTo(file)
+            }
         }
     }
 
@@ -1587,10 +1549,6 @@ object StreamApi {
     }
 
     private fun putLyricMemory(song: Song, result: LyricResult) {
-        if (lyricCache.size > 64) {
-            lyricCache.clear()
-            lyricTags.clear()
-        }
         lyricCache[lyricTag(song)] = result
         lyricTags[song.id] = lyricTag(song)
     }
@@ -1633,10 +1591,23 @@ object StreamApi {
         val _ = runCatching { AppCache.deleteDir(lyricDiskDir()) }
     }
 
+    fun clearLyricOverrides() {
+        lyricOverrides.clear()
+        lyricOverrideScanned.clear()
+        val _ = runCatching { AppCache.deleteDir(lyricOverrideDir()) }
+    }
+
+    fun lyricOverrideBytes(): Long {
+        val dir = File(HyperApp.instance.filesDir, "lyric_override")
+        if (!dir.isDirectory) return 0L
+        return runCatching { dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L }
+            .getOrDefault(0L)
+    }
+
     // ---------------------------------------------------------------- 评论
 
     private val commentPlugins = ConcurrentHashMap<String, String>()
-    private val commentSeen = ConcurrentHashMap<String, MutableSet<Long>>()
+    private val commentSeen = LruCacheMap<String, MutableSet<Long>>(64)
 
     suspend fun comments(song: Song, page: Int): CommentPage = withContext(Dispatchers.IO) {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) {
@@ -1650,7 +1621,6 @@ object StreamApi {
         val item = SourceApi.itemFor(streamItemIds[song.id] ?: song.id, target, song.name, song.artistText)
         val result = SourceApi.comments(target, item, safePage)
         if (safePage <= 1) {
-            if (commentSeen.size > 64) commentSeen.clear()
             commentSeen[song.id] = HashSet()
             result.comments.forEach { commentSeen[song.id]?.add(it.commentId) }
             if (result.comments.isNotEmpty()) commentPlugins[song.id] = target.id
@@ -1696,12 +1666,12 @@ object StreamApi {
         MetadataApi.clear()
         commentPlugins.clear()
         commentSeen.clear()
-        tabCache.clear()
         boardPoolCache.clear()
         rankingCache.clear()
         topListItems.clear()
         val _ = runCatching { boardCacheFile().delete() }
+        val _ = runCatching { rankingCacheFile().delete() }
         clearLyricCache()
-        clearStreamCache()
+        clearHttpCache()
     }
 }

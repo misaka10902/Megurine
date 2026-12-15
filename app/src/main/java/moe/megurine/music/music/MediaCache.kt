@@ -12,10 +12,15 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.megurine.music.HyperApp
 
@@ -27,7 +32,9 @@ object MediaCache {
 
     @Volatile private var cache: SimpleCache? = null
     @Volatile private var appContext: Context? = null
-    @Volatile private var builtLimitBytes: Long = 0L
+    @Volatile private var evictor: MutableLruCacheEvictor? = null
+    private val trimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val trimScheduled = AtomicBoolean(false)
 
     private fun ensureContext(context: Context) {
         if (appContext == null) appContext = context.applicationContext
@@ -38,26 +45,41 @@ object MediaCache {
         cache?.let { return it }
         val dir = File(context.applicationContext.cacheDir, DIR_NAME)
         val limit = AppCache.maxBytes(context)
+        val createdEvictor = MutableLruCacheEvictor(limit)
         val created = SimpleCache(
             dir,
-            LeastRecentlyUsedCacheEvictor(limit),
+            createdEvictor,
             StandaloneDatabaseProvider(context.applicationContext),
         )
-        builtLimitBytes = limit
+        evictor = createdEvictor
         cache = created
         return created
     }
 
-    fun reloadForNewLimit(context: Context) {
+    fun setLimit(context: Context, bytes: Long) {
         ensureContext(context)
-        if (PlaybackController.state.value.song != null) return
+        evictor?.setLimit(bytes)
+        if (!trimScheduled.compareAndSet(false, true)) return
+        trimScope.launch {
+            delay(300)
+            val _ = runCatching { trimToLimit(context.applicationContext) }
+            trimScheduled.set(false)
+        }
+    }
+
+    fun reloadForNewLimit(context: Context) = setLimit(context, AppCache.maxBytes(context))
+
+    private fun trimToLimit(context: Context) {
+        val current = cache(context)
         val limit = AppCache.maxBytes(context)
-        synchronized(this) {
-            val current = cache ?: return
-            if (builtLimitBytes == limit) return
-            val _ = runCatching { current.release() }
-            cache = null
-            builtLimitBytes = 0L
+        val spans = runCatching { current.keys.flatMap { key -> current.getCachedSpans(key) } }
+            .getOrDefault(emptyList())
+        var total = spans.sumOf { it.length }
+        if (total <= limit) return
+        spans.sortedBy { it.lastTouchTimestamp }.forEach { span ->
+            if (total <= limit) return@forEach
+            val _ = runCatching { current.removeSpan(span) }
+            total -= span.length
         }
     }
 
@@ -111,7 +133,7 @@ object MediaCache {
             c.keys.toList().forEach { key -> c.removeResource(key) }
         }
         clearSuspects(context)
-        StreamApi.clearStreamCache()
+        StreamApi.clearHttpCache()
     }
 
     fun removeVirtualKey(context: Context, key: String) {
