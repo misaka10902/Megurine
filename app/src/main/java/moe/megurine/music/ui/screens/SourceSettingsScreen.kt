@@ -222,7 +222,7 @@ fun SourceSettingsScreen(
         item {
             SmallTitle(
                 text = "已导入的音源",
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 0.dp),
             )
         }
         if (plugins.isEmpty()) {
