@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
@@ -588,7 +588,7 @@ private fun RadioQueuePage(
 private val QueueListVerticalPadding = 4.dp
 
 private val QueueListBottomPadding
-    @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    @Composable get() = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 12.dp
 
 private enum class QueueMoveAction { Up, Down }
 

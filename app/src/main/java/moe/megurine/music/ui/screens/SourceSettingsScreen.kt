@@ -333,7 +333,7 @@ fun SourceSettingsScreen(
                 }
         }
         item {
-            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 0.dp)) {
+            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                 SettingsSection(title = "更多选项") {
                     val waitOptions = MusicSettings.BUFFER_WAIT_OPTIONS
                     SliderPreference(

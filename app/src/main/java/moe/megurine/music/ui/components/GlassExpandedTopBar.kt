@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -89,10 +89,10 @@ fun GlassExpandedTopBar(
     Layout(
         modifier = modifier
             .windowInsetsPadding(
-                WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                WindowInsets.displayCutout.union(WindowInsets.navigationBarsIgnoringVisibility)
                     .only(WindowInsetsSides.Horizontal),
             )
-            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)),
         content = {
             Box(Modifier.padding(start = ExpandedBarHorizontalPadding)) { navigationIcon() }
             Row(

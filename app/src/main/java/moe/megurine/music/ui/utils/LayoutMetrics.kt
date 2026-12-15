@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
@@ -33,7 +33,7 @@ data class WindowSizeDp(val width: Dp, val height: Dp)
 
 @Composable
 fun searchTopInsets(): WindowInsets =
-    WindowInsets.systemBars
+    WindowInsets.statusBarsIgnoringVisibility
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top)
 
@@ -179,7 +179,7 @@ private const val LimitedTabRowWidthFraction = 2f / 3f
 fun isTabRowWidthLimited(): Boolean {
     val size = rememberWindowSizeDp()
     if (size.width <= size.height) return false
-    val insets = WindowInsets.navigationBars
+    val insets = WindowInsets.navigationBarsIgnoringVisibility
     val density = LocalDensity.current
     val sideInsets = with(density) {
         insets.getLeft(this, LayoutDirection.Ltr) + insets.getRight(this, LayoutDirection.Ltr)

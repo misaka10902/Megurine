@@ -4,9 +4,6 @@ import androidx.compose.runtime.setValue
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,7 +26,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -88,9 +84,9 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
     val headerSpace = if (headerHeightPx > 0) {
         with(density) { headerHeightPx.toDp() }
     } else {
-        216.dp
+        264.dp
     }
-    val collapseSpace = headerSpace + 96.dp
+    val collapseSpace = headerSpace + 126.dp
     val collapsePx = with(density) { collapseSpace.toPx() }
     val scrollProgress by remember(listState, collapsePx) {
         derivedStateOf {
@@ -102,11 +98,6 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
             (scrolled / collapsePx).coerceIn(0f, 1f)
         }
     }
-    val collapseProgress by animateFloatAsState(
-        targetValue = scrollProgress,
-        animationSpec = tween(durationMillis = 180, easing = LinearEasing),
-        label = "aboutHeaderCollapse",
-    )
 
     DetailPage(
         title = "关于",
@@ -130,48 +121,55 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
         },
         header = {},
         overlay = {
-            val versionT = ((collapseProgress - 0.05f) / 0.25f).coerceIn(0f, 1f)
-            val titleT = ((collapseProgress - 0.30f) / 0.25f).coerceIn(0f, 1f)
-            val iconT = ((collapseProgress - 0.55f) / 0.27f).coerceIn(0f, 1f)
+            val versionT = ((scrollProgress - 0.05f) / 0.15f).coerceIn(0f, 1f)
+            val titleT = ((scrollProgress - 0.20f) / 0.15f).coerceIn(0f, 1f)
+            val iconT = ((scrollProgress - 0.35f) / 0.15f).coerceIn(0f, 1f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 36.dp)
-                    .onSizeChanged { headerHeightPx = it.height },
+                    .onSizeChanged { headerHeightPx = it.height }
+                    .padding(top = 92.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AboutLogoIcon(
+                Box(
                     modifier = Modifier
-                        .size(96.dp)
-                        .alpha(1f - iconT)
+                        .size(88.dp)
                         .graphicsLayer {
-                            scaleX = 1f - iconT * 0.07f
-                            scaleY = 1f - iconT * 0.07f
+                            clip = true
+                            shape = RoundedCornerShape(24.dp)
+                            alpha = 1f - iconT
+                            scaleX = 1f - iconT * 0.05f
+                            scaleY = 1f - iconT * 0.05f
                         },
-                    backdrop = auroraBackdrop,
-                )
-                Spacer(Modifier.height(18.dp))
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AboutLogoIcon(
+                        modifier = Modifier.size(74.dp),
+                        backdrop = auroraBackdrop,
+                    )
+                }
                 AboutLogoTitle(
                     text = "寻音",
                     backdrop = auroraBackdrop,
                     modifier = Modifier
-                        .alpha(1f - titleT)
+                        .padding(top = 12.dp, bottom = 5.dp)
                         .graphicsLayer {
-                            scaleX = 1f - titleT * 0.07f
-                            scaleY = 1f - titleT * 0.07f
+                            alpha = 1f - titleT
+                            scaleX = 1f - titleT * 0.05f
+                            scaleY = 1f - titleT * 0.05f
                         },
                 )
-                Spacer(Modifier.height(5.dp))
                 Text(
                     text = "版本 $versionName",
                     fontSize = 14.sp,
                     color = scheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .alpha(1f - versionT)
+                        .fillMaxWidth()
                         .graphicsLayer {
-                            scaleX = 1f - versionT * 0.07f
-                            scaleY = 1f - versionT * 0.07f
+                            alpha = 1f - versionT
+                            scaleX = 1f - versionT * 0.05f
+                            scaleY = 1f - versionT * 0.05f
                         },
                 )
             }

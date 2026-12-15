@@ -56,12 +56,12 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -217,25 +217,6 @@ private const val LandscapeCoverFraction = 0.92f
 
 internal const val ChromeFadeMs = 220
 
-@Composable
-private fun rememberStableBarInsets(): Pair<Dp, Dp> {
-    val stable = remember { mutableStateOf(0.dp to 0.dp) }
-    BarInsetsProbe { top, bottom ->
-        val (knownTop, knownBottom) = stable.value
-        if (top > knownTop || bottom > knownBottom) {
-            stable.value = maxOf(top, knownTop) to maxOf(bottom, knownBottom)
-        }
-    }
-    return stable.value
-}
-
-@Composable
-private fun BarInsetsProbe(onSample: (Dp, Dp) -> Unit) {
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    SideEffect { onSample(top, bottom) }
-}
-
 private const val FlingVelocityThreshold = 240f
 
 data class PlayerReveal(
@@ -260,9 +241,10 @@ fun HyperPlayerPageContent(
     val track = state.track
     val settings by MusicLibrary.settings.collectAsState()
 
-    val (stableTopInset, stableBottomInset) = rememberStableBarInsets()
-    val statusBarPadding = stableTopInset.coerceAtLeast(26.dp)
-    val navBarPadding = stableBottomInset.coerceAtLeast(16.dp)
+    val statusBarPadding = WindowInsets.statusBarsIgnoringVisibility
+        .asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
+    val navBarPadding = WindowInsets.navigationBarsIgnoringVisibility
+        .asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
     val contentTopPadding = statusBarPadding + 26.dp
 
     val flowMode = settings.playerBackground == "flow"
@@ -741,8 +723,8 @@ private fun TabletPlayerUi(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
+    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
 
     Row(
         modifier = Modifier
@@ -1611,8 +1593,8 @@ private fun LandscapePlayerUi(
     coverFlipEnabled: Boolean = false,
     coverFlipDirection: Int = 1,
 ) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().coerceAtLeast(26.dp)
+    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
     val cutout = WindowInsets.displayCutout.asPaddingValues()
 
     val cutoutStart = cutout.calculateStartPadding(LayoutDirection.Ltr)
