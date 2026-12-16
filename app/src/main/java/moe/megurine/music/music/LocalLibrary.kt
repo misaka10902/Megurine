@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.security.MessageDigest
@@ -124,12 +125,45 @@ object LocalLibrary {
                 val list = (0 until arr.length()).mapNotNull { i ->
                     arr.optJSONObject(i)?.let { songFromJson(it) }
                         ?.takeIf { song -> song.id.isNotBlank() && song.localUri.isNotBlank() && song.source == "local" }
+                        ?.let { song -> restoreLocalFileMetadata(app, song) }
                 }
                 root.optLong("savedAt", 0L) to list
             }.getOrNull() ?: return@launch
             if (generation != dataGeneration) return@launch
             _songs.value = loaded.second
             _lastScanAt.value = loaded.first
+            persist(app, loaded.second)
+        }
+    }
+
+    private fun restoreLocalFileMetadata(app: Context, song: Song): Song {
+        if (song.fileSizeBytes > 0L && song.addedAtMs > 0L) return song
+        val uri = runCatching { Uri.parse(song.localUri) }.getOrNull() ?: return song
+        var size = song.fileSizeBytes
+        var added = song.addedAtMs
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            val file = uri.path?.let(::File)
+            if (size <= 0L && file?.isFile == true) size = file.length()
+            if (added <= 0L && file != null) added = file.lastModified()
+        } else {
+            val _ = runCatching {
+                app.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    if (!c.moveToFirst()) return@use
+                    val sizeCol = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (size <= 0L && sizeCol >= 0 && !c.isNull(sizeCol)) {
+                        size = c.getLong(sizeCol)
+                    }
+                    val addedCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                    if (added <= 0L && addedCol >= 0 && !c.isNull(addedCol)) {
+                        added = c.getLong(addedCol) * 1000L
+                    }
+                }
+            }
+        }
+        return if (size == song.fileSizeBytes && added == song.addedAtMs) {
+            song
+        } else {
+            song.copy(fileSizeBytes = size, addedAtMs = added)
         }
     }
 
