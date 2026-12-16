@@ -1,4 +1,4 @@
-﻿package moe.megurine.music.ui.player
+package moe.megurine.music.ui.player
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -102,7 +102,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.positionInParent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
