@@ -11,6 +11,23 @@ enum class LibrarySortKey(val label: String) {
     DURATION("时长"),
 }
 
+enum class LibrarySortTarget {
+    LOCAL,
+    CLOUD,
+    FOLDER,
+}
+
+data class LibrarySortSelection(
+    val key: LibrarySortKey = LibrarySortKey.TITLE,
+    val descending: Boolean = false,
+)
+
+data class LibrarySortState(
+    val local: LibrarySortSelection = LibrarySortSelection(),
+    val cloud: LibrarySortSelection = LibrarySortSelection(),
+    val folder: LibrarySortSelection = LibrarySortSelection(),
+)
+
 fun List<Song>.sortedForLibrary(
     key: LibrarySortKey,
     descending: Boolean,
