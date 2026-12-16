@@ -1,4 +1,4 @@
-﻿package moe.megurine.music.ui.screens
+package moe.megurine.music.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -62,8 +62,6 @@ import moe.megurine.music.ui.utils.ThemeModeKey
 import moe.megurine.music.ui.utils.ThemeModeLight
 import moe.megurine.music.ui.utils.ThemeModeSystem
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
-import moe.megurine.music.ui.utils.isLandscapeOrTablet
-import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import moe.megurine.music.ui.utils.resolveDarkTheme
 import moe.megurine.music.ui.utils.savedThemeMode
 import moe.megurine.music.ui.utils.themePreferences

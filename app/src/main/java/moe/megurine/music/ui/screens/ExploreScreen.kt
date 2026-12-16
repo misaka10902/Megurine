@@ -74,6 +74,7 @@ import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.Song
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -96,7 +97,6 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Album2
@@ -119,7 +119,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.squircle.squircleClip
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -133,7 +132,6 @@ import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import moe.megurine.music.ui.components.CardInfoAction
 import moe.megurine.music.ui.components.CardInfoSection
@@ -142,7 +140,6 @@ import moe.megurine.music.ui.components.SectionSpacing
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
-import top.yukonga.miuix.kmp.basic.Card
 
 internal val PlayBarTopReserve = 133.dp
 
@@ -193,6 +190,7 @@ fun ExploreScreen(
     val preferenceEnabled = settings.playlistPreferenceEnabled
     val preferences = settings.playlistPreferences
     LaunchedEffect(localPool, followedArtists, preferenceEnabled, preferences) {
+        if (RecommendStore.ids.value != null) return@LaunchedEffect
         val expanded = SongRecommender.recommend(
             seeds = localPool,
             followed = followedArtists,
@@ -276,6 +274,7 @@ fun ExploreScreen(
     }
 
     LaunchedEffect(recommendPool) {
+        if (RecommendStore.ids.value != null) return@LaunchedEffect
         if (recommendPool.isEmpty() || recommendSongs.isNotEmpty()) return@LaunchedEffect
         RecommendStore.ids.value = recommendPool.shuffled().take(10).map { it.id }
     }
@@ -540,6 +539,12 @@ private fun RadioModeCard(
                 onClick = onOpen,
             ),
     ) {
+        Image(
+            painter = painterResource(R.drawable.radio_mode_card_bg),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop,
+        )
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -765,7 +770,7 @@ internal fun ArtistResultRow(
                 interactionSource = remember { MutableInteractionSource() },
                 onClick = onClick,
             )
-            .padding(start = 16.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NetCover(

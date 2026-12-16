@@ -508,7 +508,7 @@ object StreamApi {
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
 
-    // 不同平台对偏好标签的命名不一致（如酷我用“电子/嘻哈”，缺少“电音/说唱”）。
+    
     private val PreferenceTagAliases = mapOf(
         "电音" to listOf("电音", "电子", "DJ"),
         "说唱" to listOf("说唱", "嘻哈", "Rap", "Hip-Hop"),

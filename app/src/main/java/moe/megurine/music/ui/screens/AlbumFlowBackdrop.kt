@@ -62,10 +62,10 @@ internal fun rememberAlbumArtwork(cover: String?): AlbumArtwork? {
     return artwork
 }
 
-/**
- * 专辑页背景：直接使用专辑封面生成模糊背景，并以封面取出的颜色叠加柔和色罩，
- * 不再使用随时间变化的深浅流光。
- */
+
+
+
+
 @Composable
 internal fun AlbumBlurBackdrop(
     artwork: AlbumArtwork?,
@@ -108,10 +108,10 @@ internal fun AlbumBlurBackdrop(
     }
 }
 
-/**
- * 专辑页控件独立取色：以专辑封面提取的颜色派生整套明暗配色，
- * 不读取全局动态取色、壁纸卡片透明度/模糊等开关。
- */
+
+
+
+
 internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val accentRaw = palette?.accent ?: base.primary

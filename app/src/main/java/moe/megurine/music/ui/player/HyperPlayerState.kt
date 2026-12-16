@@ -1,4 +1,4 @@
-﻿package moe.megurine.music.ui.player
+package moe.megurine.music.ui.player
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -12,7 +12,6 @@ import moe.megurine.music.music.CoverResolver
 import moe.megurine.music.music.PlayMode
 import moe.megurine.music.music.PlaybackController
 import moe.megurine.music.music.PlaybackUiState
-import moe.megurine.music.music.StreamApi
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CoroutineScope
 

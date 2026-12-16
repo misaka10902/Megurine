@@ -1,5 +1,4 @@
-﻿package moe.megurine.music.ui.screens
-import moe.megurine.music.ui.effects.ContentFadeMillis
+package moe.megurine.music.ui.screens
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue

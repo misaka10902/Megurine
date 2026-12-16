@@ -1,8 +1,6 @@
 package moe.megurine.music.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
 import kotlinx.coroutines.launch
-import moe.megurine.music.ui.effects.ContentFadeMillis
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
 
 import androidx.compose.runtime.getValue
@@ -13,17 +11,12 @@ import androidx.compose.runtime.setValue
 import android.widget.Toast
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.takeOrElse
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,7 +63,6 @@ import moe.megurine.music.ui.player.ShuffleIcon
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.components.LocalSheetContentBottomInset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -86,11 +78,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -106,7 +95,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
@@ -138,9 +126,7 @@ import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.toTopBarVector
 import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.ConfirmDialog
-import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuOption
-import moe.megurine.music.ui.components.GlassMenuPopup
 import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
@@ -168,7 +154,6 @@ import moe.megurine.music.ui.utils.hasAlphabetSections
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.songColumns
 import moe.megurine.music.ui.utils.sortedForLibraryIndexed
-import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -188,7 +173,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.Item
-import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -208,7 +192,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.animateTo
-import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
 import moe.megurine.music.ui.player.BottomBarAreaHeight
 import moe.megurine.music.ui.player.smoothstep
@@ -1895,12 +1878,17 @@ fun AlbumScreen(
             overlay = {
                 val loadingAlpha = rememberLoadingAlpha(loading, label = "albumLoadingAlpha")
                 if (loadingAlpha > 0.001f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .graphicsLayer { alpha = loadingAlpha },
+                    CompositionLocalProvider(
+                        moe.megurine.music.ui.theme.miuixLocalColors provides albumListScheme,
+                        LocalCardGlassStyle provides albumListCardStyle,
                     ) {
-                        RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .graphicsLayer { alpha = loadingAlpha },
+                        ) {
+                            RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
+                        }
                     }
                 }
             },

@@ -55,8 +55,8 @@ internal object SongRecommender {
     ): List<Song> {
         for (plugin in plugins) {
             val platform = MusicFreePlatforms.normalize(plugin.name)
-            // 酷我搜索对“偏好吗 + 歌曲”这种拼接词会把限定词冲淡成热门结果，
-            // 直接使用偏好词本身才能检索到对应风格。
+            
+            
             val query = if (platform == MusicFreePlatforms.KUWO) keyword.raw else keyword.query
             val songs = runCatching { SourceApi.songs(plugin, query, 1) }.getOrDefault(emptyList())
             if (songs.isNotEmpty()) return songs

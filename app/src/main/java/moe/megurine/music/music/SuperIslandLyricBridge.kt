@@ -12,7 +12,6 @@ import android.graphics.Paint
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.ui.graphics.toArgb
 import com.xzakota.hyper.notification.focus.FocusNotification
 import com.xzakota.hyper.notification.island.model.TextInfo
