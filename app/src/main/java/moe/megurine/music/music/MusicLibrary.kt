@@ -1208,6 +1208,8 @@ internal fun Song.toJson(): JSONObject = JSONObject().apply {
     if (sampleRateHz != 0) put("sampleRateHz", sampleRateHz)
     if (bitDepth != 0) put("bitDepth", bitDepth)
     if (qualityLabel.isNotEmpty()) put("qualityLabel", qualityLabel)
+    if (fileSizeBytes > 0L) put("fileSizeBytes", fileSizeBytes)
+    if (addedAtMs > 0L) put("addedAtMs", addedAtMs)
 }
 
 internal fun songFromJson(o: JSONObject): Song {
@@ -1250,5 +1252,7 @@ internal fun songFromJson(o: JSONObject): Song {
         sampleRateHz = o.optInt("sampleRateHz", 0),
         bitDepth = o.optInt("bitDepth", 0),
         qualityLabel = o.optString("qualityLabel"),
+        fileSizeBytes = o.optLong("fileSizeBytes", 0L),
+        addedAtMs = o.optLong("addedAtMs", 0L),
     )
 }
