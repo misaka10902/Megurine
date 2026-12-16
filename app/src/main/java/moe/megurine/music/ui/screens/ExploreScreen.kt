@@ -62,11 +62,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.R
+import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.Song
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -122,6 +125,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import moe.megurine.music.music.SearchHistoryStore
 import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.SongRecommender
 import moe.megurine.music.ui.utils.contentFraction
 import moe.megurine.music.ui.utils.responsiveColumnCount
 import moe.megurine.music.ui.utils.songColumns
@@ -171,6 +175,7 @@ fun ExploreScreen(
     val history by MusicLibrary.history.collectAsState()
     val playlists by MusicLibrary.playlists.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
+    val followedArtists by MusicLibrary.followedArtists.collectAsState()
     val settings by MusicLibrary.settings.collectAsState()
 
     val localPool = remember(history, playlists, favorites) {
@@ -179,8 +184,27 @@ fun ExploreScreen(
 
             .filterNot { it.isRadio }
     }
-    val recommendPool = remember(localPool) { localPool.distinctBy { it.id } }
+    var expandedPool by remember { mutableStateOf<List<Song>>(emptyList()) }
+    val recommendPool = remember(localPool, expandedPool) {
+        (localPool + expandedPool).distinctBy { it.id }
+    }
     val poolById = remember(recommendPool) { recommendPool.associateBy { it.id } }
+
+    val preferenceEnabled = settings.playlistPreferenceEnabled
+    val preferences = settings.playlistPreferences
+    LaunchedEffect(localPool, followedArtists, preferenceEnabled, preferences) {
+        val expanded = SongRecommender.recommend(
+            seeds = localPool,
+            followed = followedArtists,
+            preferences = preferences,
+            preferenceEnabled = preferenceEnabled,
+        )
+        expandedPool = expanded
+        if (expanded.isNotEmpty()) {
+            RecommendStore.ids.value = (localPool + expanded).distinctBy { it.id }
+                .shuffled().take(10).map { it.id }
+        }
+    }
 
     val recommendedIds by RecommendStore.ids.collectAsState()
     val recommendSongs: List<Song> = remember(recommendedIds, poolById) {
@@ -215,7 +239,10 @@ fun ExploreScreen(
     fun refreshRecommend() {
         if (refreshing) return
 
-        val snapshot = recommendPool
+        val seeds = localPool
+        val followed = followedArtists
+        val preferenceOn = preferenceEnabled
+        val prefs = preferences
         val boards = boardPool
         refreshing = true
         refreshScope.launch {
@@ -228,9 +255,17 @@ fun ExploreScreen(
                 refreshing = false
                 return@launch
             }
+            val expanded = SongRecommender.recommend(
+                seeds = seeds,
+                followed = followed,
+                preferences = prefs,
+                preferenceEnabled = preferenceOn,
+            )
+            if (expanded.isNotEmpty()) expandedPool = expanded
             delay(420)
-            if (snapshot.isNotEmpty()) {
-                RecommendStore.ids.value = snapshot.shuffled().take(10).map { it.id }
+            val pool = (seeds + expanded).distinctBy { it.id }
+            if (pool.isNotEmpty()) {
+                RecommendStore.ids.value = pool.shuffled().take(10).map { it.id }
             }
 
             if (boards.isNotEmpty()) {
@@ -369,7 +404,6 @@ fun ExploreScreen(
                         LazyRow(
                             state = recommendRowState,
                             modifier = Modifier
-                                .overScrollHorizontal()
                                 .layout { measurable, constraints ->
                                     val start = contentStartInset.roundToPx()
                                     val end = contentEndInset.roundToPx()
@@ -385,7 +419,8 @@ fun ExploreScreen(
                                     layout(slot, placeable.height) {
                                         placeable.placeRelative(-start, 0)
                                     }
-                                },
+                                }
+                                .overScrollHorizontal(),
                             contentPadding = PaddingValues(
                                 start = cardPad + contentStartInset,
                                 end = cardPad + contentEndInset,
@@ -544,7 +579,7 @@ internal fun SearchResults(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onOpenArtist: (String, String) -> Unit,
-    onOpenAlbum: (String, String, String) -> Unit,
+    onOpenAlbum: (String, String, String, String) -> Unit,
     onOpenPlaylist: (SearchPlaylist) -> Unit,
     onAddPlaylist: (SearchPlaylist) -> Unit,
     addingPlaylistIds: Set<String>,
@@ -553,6 +588,7 @@ internal fun SearchResults(
     onLoadMorePlaylists: () -> Unit,
     loadingMorePlaylists: Boolean,
     sourceMissing: Boolean = false,
+    searchPluginId: String = "",
 ) {
     val contentPadding = PaddingValues(
         top = topPadding,
@@ -589,7 +625,11 @@ internal fun SearchResults(
                     contentPadding = contentPadding,
                 ) {
                     items(artists, key = { it.id }) { a ->
-                        ArtistResultRow(artist = a, onClick = { onOpenArtist(a.name, a.id) })
+                        ArtistResultRow(
+                            artist = a,
+                            pluginId = searchPluginId,
+                            onClick = { onOpenArtist(a.name, a.id) },
+                        )
                     }
                 }
             }
@@ -607,7 +647,7 @@ internal fun SearchResults(
                     contentPadding = contentPadding,
                 ) {
                     items(albums, key = { it.id }) { al ->
-                        AlbumResultRow(album = al, onClick = { onOpenAlbum(al.name, al.artist, al.id) })
+                        AlbumResultRow(album = al, onClick = { onOpenAlbum(al.name, al.artist, al.id, al.mid) })
                     }
                 }
             }
@@ -709,8 +749,15 @@ internal fun SongResultList(
 }
 
 @Composable
-internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
+internal fun ArtistResultRow(
+    artist: SearchArtist,
+    pluginId: String,
+    onClick: () -> Unit,
+) {
     val scheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val followedArtists by MusicLibrary.followedArtists.collectAsState()
+    val isFollowed = followedArtists.any { it.name == artist.name && it.pluginId == pluginId }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -748,6 +795,20 @@ internal fun ArtistResultRow(artist: SearchArtist, onClick: () -> Unit) {
                 )
             }
         }
+        ArtistFollowAction(
+            isFollowed = isFollowed,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                MusicLibrary.toggleFollowedArtist(
+                    FollowedArtist(
+                        name = artist.name,
+                        id = artist.id,
+                        pluginId = pluginId,
+                        avatar = artist.avatar,
+                    ),
+                )
+            },
+        )
     }
 }
 

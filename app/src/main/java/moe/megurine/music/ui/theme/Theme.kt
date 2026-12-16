@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -246,8 +247,9 @@ fun HyperTheme(
         }
     }
 
+    val animatedColors = miuixLocalColors
     val themedContent: @Composable () -> Unit = {
-        MiuixTheme(colors = displayColors, content = content)
+        CompositionLocalProvider(animatedColors provides displayColors, content = content)
     }
     MiuixTheme(controller = themeController, content = themedContent)
 }

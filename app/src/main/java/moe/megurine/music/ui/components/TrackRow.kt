@@ -60,7 +60,28 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 
 internal val TrackCoverSize = 48.dp
 
-private val TrackTrailingSlot = 40.dp
+internal val TrackTrailingSlot = 40.dp
+
+@Composable
+internal fun TrackRowTrailingAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(TrackTrailingSlot)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = contentAlignment,
+    ) {
+        content()
+    }
+}
 
 internal val SourceColorNetease = Color(0xFFE53935)
 internal val SourceColorCloud = Color(0xFF2196F3)
@@ -242,14 +263,8 @@ fun TrackRow(
                         )
                     }
                 } else if (showMoreButton) {
-                    Box(
-                        modifier = Modifier
-                            .size(TrackTrailingSlot)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onMore,
-                            ),
+                    TrackRowTrailingAction(
+                        onClick = onMore,
                         contentAlignment = if (moreAlignEnd) Alignment.CenterEnd else Alignment.Center,
                     ) {
                         androidx.compose.foundation.Image(

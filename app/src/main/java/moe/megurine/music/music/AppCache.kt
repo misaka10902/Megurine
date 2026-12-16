@@ -63,6 +63,7 @@ object AppCache {
         ArtworkProvider.clearFailures()
         StreamApi.clearCaches()
         ListenMoeController.clearMatchCache()
+        FollowedArtistAvatarCache.clear(app)
 
         if (!MusicLibrary.settings.value.webdavCacheWhileListening) {
             WebDavApi.clearOfflineCache(app)

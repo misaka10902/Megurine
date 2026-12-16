@@ -95,6 +95,7 @@ import moe.megurine.music.ui.components.rememberGlassTopBarBandStrength
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
+import moe.megurine.music.ui.components.TrackRowTrailingAction
 import moe.megurine.music.ui.effects.ContentFadeState
 import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -142,7 +143,7 @@ fun ArtistScreen(
     backdrop: LayerBackdrop,
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
-    onOpenAlbum: (String, String) -> Unit,
+    onOpenAlbum: (String, String, String) -> Unit,
     onSearch: () -> Unit,
 ) {
     val columns = songColumns()
@@ -397,7 +398,7 @@ fun ArtistScreen(
                                 val album = albums[index]
                                 AlbumGridCell(
                                     album = album,
-                                    onClick = { onOpenAlbum(album.name, album.id) },
+                                    onClick = { onOpenAlbum(album.name, album.id, album.mid) },
                                     modifier = Modifier
                                         .animateItem()
                                         .graphicsLayer { this.alpha = itemAlpha(index) },
@@ -676,35 +677,40 @@ private fun ArtistHeader(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onToggleFollow,
+        ArtistFollowAction(
+            isFollowed = isFollowed,
+            onClick = onToggleFollow,
+        )
+    }
+}
+
+@Composable
+internal fun ArtistFollowAction(
+    isFollowed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TrackRowTrailingAction(
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        AnimatedContent(
+            targetState = isFollowed,
+            transitionSpec = { artistFavoriteIconTransition() },
+            label = "artistFavoriteHeart",
+        ) { liked ->
+            Image(
+                imageVector = if (liked) {
+                    MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold)
+                } else {
+                    MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold)
+                },
+                contentDescription = if (liked) "取消关注" else "关注歌手",
+                modifier = Modifier.size(24.dp),
+                colorFilter = ColorFilter.tint(
+                    if (liked) FavoriteHeartRed else MiuixTheme.colorScheme.onSurface,
                 ),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = isFollowed,
-                transitionSpec = { artistFavoriteIconTransition() },
-                label = "artistFavoriteHeart",
-            ) { liked ->
-                Image(
-                    imageVector = if (liked) {
-                        MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold)
-                    } else {
-                        MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold)
-                    },
-                    contentDescription = if (liked) "取消关注" else "关注歌手",
-                    modifier = Modifier.size(24.dp),
-                    colorFilter = ColorFilter.tint(
-                        if (liked) FavoriteHeartRed else scheme.onSurface,
-                    ),
-                )
-            }
+            )
         }
     }
 }

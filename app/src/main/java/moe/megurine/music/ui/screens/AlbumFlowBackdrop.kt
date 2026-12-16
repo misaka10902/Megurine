@@ -1,149 +1,221 @@
 package moe.megurine.music.ui.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.megurine.music.music.CoverLoader
 import moe.megurine.music.music.CoverSize
+import moe.megurine.music.ui.effects.miuix.CardGlassStyle
 import moe.megurine.music.ui.player.AlbumPalette
 import moe.megurine.music.ui.player.AlbumPaletteExtractor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
 
-private const val AlbumFlowCycleSeconds = 26f
+internal data class AlbumArtwork(
+    val bitmap: ImageBitmap,
+    val palette: AlbumPalette?,
+)
 
 @Composable
-internal fun rememberAlbumPalette(cover: String?): AlbumPalette? {
-    var palette by remember { mutableStateOf<AlbumPalette?>(null) }
+internal fun rememberAlbumArtwork(cover: String?): AlbumArtwork? {
+    var artwork by remember { mutableStateOf<AlbumArtwork?>(null) }
     LaunchedEffect(cover) {
-        val url = cover?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        palette = null
+        val url = cover?.takeIf { it.isNotBlank() }
+        if (url == null) {
+            artwork = null
+            return@LaunchedEffect
+        }
+        artwork = null
         val bitmap = runCatching {
             withContext(Dispatchers.Default) {
                 CoverLoader.load(url, maxSize = CoverSize.LARGE.decode, foreground = true)
             }
         }.getOrNull() ?: return@LaunchedEffect
-        palette = withContext(Dispatchers.Default) {
+        val palette = withContext(Dispatchers.Default) {
             runCatching { AlbumPaletteExtractor.paletteOf(bitmap.asAndroidBitmap()) }.getOrNull()
         }
+        artwork = AlbumArtwork(bitmap = bitmap, palette = palette)
     }
-    return palette
+    return artwork
 }
 
+/**
+ * 专辑页背景：直接使用专辑封面生成模糊背景，并以封面取出的颜色叠加柔和色罩，
+ * 不再使用随时间变化的深浅流光。
+ */
 @Composable
-internal fun AlbumFlowBackdrop(
-    palette: AlbumPalette?,
-    dark: Boolean,
-    depth: Float,
+internal fun AlbumBlurBackdrop(
+    artwork: AlbumArtwork?,
     modifier: Modifier = Modifier,
 ) {
-    val surface = MiuixTheme.colorScheme.surface
-    val fade = tween<Color>(durationMillis = 420, easing = FastOutSlowInEasing)
-    val topTint by animateColorAsState(
-        targetValue = palette?.let { tintOf(it.top, dark) } ?: surface,
-        animationSpec = fade,
-        label = "albumFlowTop",
-    )
-    val midTint by animateColorAsState(
-        targetValue = palette?.let { tintOf(it.middle, dark) } ?: surface,
-        animationSpec = fade,
-        label = "albumFlowMiddle",
-    )
-    val bottomTint by animateColorAsState(
-        targetValue = palette?.let { tintOf(it.bottom, dark) } ?: surface,
-        animationSpec = fade,
-        label = "albumFlowBottom",
-    )
-    val glowTint by animateColorAsState(
-        targetValue = palette?.let {
-            if (dark) it.accent else lerp(it.accent, Color.White, 0.42f)
-        } ?: Color.Transparent,
-        animationSpec = fade,
-        label = "albumFlowGlow",
-    )
+    val palette = artwork?.palette
+    val dominant = palette?.dominant ?: Color(0xFF2B2930)
+    val base = remember(dominant) { lerp(dominant, Color.Black, 0.72f) }
+    val topWash = remember(dominant) { lerp(dominant, Color.Black, 0.35f).copy(alpha = 0.46f) }
+    val bottomWash = Color.Black.copy(alpha = 0.72f)
+    val blurPx = with(LocalDensity.current) { 64.dp.toPx() }
 
-    val glowAlpha = if (dark) 0.20f else 0.15f
-    val strength = depth.coerceIn(0.35f, 1.2f)
-
-    var phase by remember { mutableFloatStateOf(0.4f) }
-    LaunchedEffect(palette) {
-        if (palette == null) return@LaunchedEffect
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            phase += (now - last) / 1_000_000_000f * (2f * PI.toFloat() / AlbumFlowCycleSeconds)
-            last = now
+    Box(modifier = modifier.fillMaxSize().background(base)) {
+        val bitmap = artwork?.bitmap
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.38f
+                        scaleY = 1.38f
+                        renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                    },
+            )
         }
-    }
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = surface)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to topTint.copy(alpha = (if (dark) 0.94f else 0.88f) * strength),
-                0.40f to midTint.copy(alpha = (if (dark) 0.86f else 0.80f) * strength),
-                1f to bottomTint.copy(alpha = (if (dark) 0.86f else 0.80f) * strength),
-            ),
-        )
-
-        if (glowAlpha > 0.001f) {
-            val w = size.width
-            val h = size.height
-            val firstRadius = w * 0.86f
-            val firstCenter = Offset(
-                x = w * (0.24f + 0.10f * sin(phase)),
-                y = h * (0.60f + 0.07f * cos(phase * 0.8f + 0.7f)),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowTint.copy(alpha = glowAlpha * strength), Color.Transparent),
-                    center = firstCenter,
-                    radius = firstRadius,
-                ),
-                radius = firstRadius,
-                center = firstCenter,
-            )
-
-            val secondRadius = w * 0.72f
-            val secondCenter = Offset(
-                x = w * (0.82f + 0.08f * cos(phase * 1.1f + 1.9f)),
-                y = h * (0.34f + 0.06f * sin(phase * 0.9f + 2.6f)),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        glowTint.copy(alpha = glowAlpha * 0.72f * strength),
-                        Color.Transparent,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to topWash,
+                        0.45f to Color.Transparent,
+                        1f to bottomWash,
                     ),
-                    center = secondCenter,
-                    radius = secondRadius,
                 ),
-                radius = secondRadius,
-                center = secondCenter,
-            )
-        }
+        )
     }
 }
 
-private fun tintOf(color: Color, dark: Boolean): Color =
-    if (dark) color else lerp(color, Color.White, 0.78f)
+/**
+ * 专辑页控件独立取色：以专辑封面提取的颜色派生整套明暗配色，
+ * 不读取全局动态取色、壁纸卡片透明度/模糊等开关。
+ */
+internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val accentRaw = palette?.accent ?: base.primary
+    val primary = if (dark) accentRaw else lerp(accentRaw, Color.Black, 0.22f)
+    val dominant = palette?.dominant ?: accentRaw
+    val surface = if (dark) {
+        lerp(base.surface, dominant, 0.08f)
+    } else {
+        lerp(base.surface, dominant, 0.05f)
+    }
+    val surfaceVariant = if (dark) {
+        lerp(base.surfaceVariant, dominant, 0.18f)
+    } else {
+        lerp(base.surfaceVariant, dominant, 0.12f)
+    }
+    val surfaceContainer = if (dark) {
+        lerp(base.surfaceContainer, dominant, 0.15f)
+    } else {
+        lerp(base.surfaceContainer, dominant, 0.10f)
+    }
+    val surfaceContainerHigh = if (dark) {
+        lerp(base.surfaceContainerHigh, dominant, 0.18f)
+    } else {
+        lerp(base.surfaceContainerHigh, dominant, 0.12f)
+    }
+    val surfaceContainerHighest = if (dark) {
+        lerp(base.surfaceContainerHighest, dominant, 0.22f)
+    } else {
+        lerp(base.surfaceContainerHighest, dominant, 0.14f)
+    }
+    val onAccent = if (primary.luminance() > 0.55f) Color.Black else Color.White
+    val primaryContainer = if (dark) {
+        lerp(primary, surfaceContainer, 0.58f)
+    } else {
+        lerp(primary, Color.White, 0.80f)
+    }
+    val secondary = if (dark) {
+        lerp(primary, surfaceContainer, 0.38f)
+    } else {
+        lerp(primary, surface, 0.36f)
+    }
+    val secondaryContainer = if (dark) {
+        lerp(dominant, surfaceContainer, 0.60f)
+    } else {
+        lerp(dominant, Color.White, 0.74f)
+    }
+    val tertiaryContainer = if (dark) {
+        lerp(primary, surface, 0.68f)
+    } else {
+        lerp(primary, Color.White, 0.82f)
+    }
+
+    return base.copy(
+        primary = primary,
+        onPrimary = onAccent,
+        primaryVariant = lerp(primary, Color.Black, 0.14f),
+        onPrimaryVariant = onAccent,
+        disabledPrimary = lerp(primary, surface, 0.62f),
+        disabledOnPrimary = lerp(primary, surface, 0.85f),
+        disabledPrimaryButton = lerp(primary, surface, 0.62f),
+        disabledOnPrimaryButton = lerp(primary, surface, 0.85f),
+        disabledPrimarySlider = lerp(primary, surface, 0.48f),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = if (dark) Color.White else lerp(primary, Color.Black, 0.18f),
+        secondary = secondary,
+        onSecondary = Color.White,
+        secondaryVariant = lerp(secondary, Color.Black, 0.14f),
+        onSecondaryVariant = Color.White,
+        disabledSecondary = lerp(secondary, surface, 0.62f),
+        disabledOnSecondary = lerp(secondary, surface, 0.85f),
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = base.onSurfaceContainer,
+        secondaryContainerVariant = lerp(secondaryContainer, surface, 0.35f),
+        onSecondaryContainerVariant = base.onSurfaceContainerVariant,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = primary,
+        tertiaryContainerVariant = lerp(tertiaryContainer, surface, 0.35f),
+        background = surface,
+        onBackground = base.onBackground,
+        onBackgroundVariant = base.onBackgroundVariant,
+        surface = surface,
+        onSurface = base.onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceSecondary = base.onSurfaceSecondary,
+        onSurfaceVariantSummary = base.onSurfaceVariantSummary,
+        onSurfaceVariantActions = base.onSurfaceVariantActions,
+        disabledOnSurface = base.disabledOnSurface,
+        surfaceContainer = surfaceContainer,
+        onSurfaceContainer = base.onSurfaceContainer,
+        onSurfaceContainerVariant = base.onSurfaceContainerVariant,
+        surfaceContainerHigh = surfaceContainerHigh,
+        onSurfaceContainerHigh = base.onSurfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        onSurfaceContainerHighest = base.onSurfaceContainerHighest,
+        outline = lerp(base.outline, dominant, 0.20f),
+        dividerLine = lerp(base.dividerLine, dominant, 0.12f),
+        sliderKeyPoint = primary,
+        sliderKeyPointForeground = lerp(primary, if (dark) Color.White else Color.Black, 0.14f),
+        sliderBackground = lerp(base.sliderBackground, dominant, 0.15f),
+    )
+}
+
+internal fun albumControlCardStyle(dark: Boolean): CardGlassStyle = CardGlassStyle(
+    enabled = true,
+    alpha = if (dark) 0.58f else 0.64f,
+    blurPx = 28f,
+)

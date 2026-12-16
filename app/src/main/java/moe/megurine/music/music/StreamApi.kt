@@ -57,12 +57,7 @@ internal object SourceApi {
     fun rememberItem(plugin: MusicFreePlugin, item: JSONObject) {
         val id = textOf(item, "id")
         if (id.isBlank()) return
-        val raw = item.toString()
-        items[keyOf(plugin.id, id)] = raw
-        val albumId = textOf(item, "albumId", "albumid", "albumID", "albumMID")
-        if (albumId.isNotBlank()) items[keyOf(plugin.id, "album:" + albumId)] = raw
-        val albumMid = textOf(item, "albumMid", "albummid", "albumMID")
-        if (albumMid.isNotBlank()) items[keyOf(plugin.id, "album:" + albumMid)] = raw
+        items[keyOf(plugin.id, id)] = item.toString()
     }
 
     fun rememberRaw(plugin: MusicFreePlugin, raw: String) {
@@ -513,6 +508,13 @@ object StreamApi {
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
 
+    // 不同平台对偏好标签的命名不一致（如酷我用“电子/嘻哈”，缺少“电音/说唱”）。
+    private val PreferenceTagAliases = mapOf(
+        "电音" to listOf("电音", "电子", "DJ"),
+        "说唱" to listOf("说唱", "嘻哈", "Rap", "Hip-Hop"),
+        "粤语" to listOf("粤语", "港乐"),
+    )
+
     private val sheetRawCache = ConcurrentHashMap<String, String>()
 
     private val rankingCache = ConcurrentHashMap<String, List<TrendItem>>()
@@ -528,19 +530,24 @@ object StreamApi {
         val tabs = ArrayList<DiscoverTab>()
         tabs += DiscoverTab(RANKING_ID, "排行榜")
         val root = SourceApi.call(target, "getRecommendSheetTags") ?: return@withContext tabs
+        fun addTag(tag: JSONObject?) {
+            if (tag == null) return
+            val id = SourceApi.textOf(tag, "id")
+            val title = SourceApi.textOf(tag, "title")
+            if (id.isBlank() || title.isBlank()) return
+            if (tabs.any { it.id == id }) return
+            tabs += DiscoverTab(id, title, SourceApi.textOf(tag, "digest"))
+        }
+        val pinned = root.optJSONArray("pinned")
+        if (pinned != null) {
+            for (i in 0 until pinned.length()) addTag(pinned.optJSONObject(i))
+        }
         val groups = root.optJSONArray("data")
         if (groups != null) {
             for (i in 0 until groups.length()) {
                 val group = groups.optJSONObject(i) ?: continue
                 val list = group.optJSONArray("data") ?: continue
-                for (k in 0 until list.length()) {
-                    val tag = list.optJSONObject(k) ?: continue
-                    val id = SourceApi.textOf(tag, "id")
-                    val title = SourceApi.textOf(tag, "title")
-                    if (id.isBlank() || title.isBlank()) continue
-                    if (tabs.any { it.id == id }) continue
-                    tabs += DiscoverTab(id, title, SourceApi.textOf(tag, "digest"))
-                }
+                for (k in 0 until list.length()) addTag(list.optJSONObject(k))
             }
         }
         tabCache[target.id] = tabs
@@ -620,7 +627,10 @@ object StreamApi {
         val tabs = if (settings.playlistPreferenceEnabled && selected.isNotEmpty()) {
             val matched = allTabs.filter { tab ->
                 selected.any { pref ->
-                    tab.title.contains(pref, ignoreCase = true) || pref.contains(tab.title, ignoreCase = true)
+                    PreferenceTagAliases[pref].orEmpty().ifEmpty { listOf(pref) }.any { key ->
+                        tab.title.contains(key, ignoreCase = true) ||
+                            key.contains(tab.title, ignoreCase = true)
+                    }
                 }
             }
             matched.ifEmpty { allTabs }

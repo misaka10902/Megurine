@@ -2,6 +2,9 @@
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
 import moe.megurine.music.music.FollowedArtist
+import moe.megurine.music.music.FollowedArtistAvatarCache
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.StreamApi
@@ -48,6 +57,7 @@ import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.CardInfoAction
 import moe.megurine.music.ui.components.CardInfoSection
+import moe.megurine.music.ui.components.EmptyState
 import moe.megurine.music.ui.components.SectionHeading
 import moe.megurine.music.ui.components.SectionHeadingBottomPadding
 import moe.megurine.music.ui.components.SectionHeadingTopPadding
@@ -55,6 +65,7 @@ import moe.megurine.music.ui.components.SectionSpacing
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
+import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.playlistColumns
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -69,6 +80,8 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 
 private val ProfilePlayBarReserve = 133.dp
 
@@ -78,6 +91,7 @@ fun ProfileScreen(
     onOpenPlaylists: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
     onOpenArtist: (FollowedArtist) -> Unit,
+    onOpenFollowedArtists: () -> Unit,
     onImportPlaylist: () -> Unit,
     onCreatePlaylist: () -> Unit,
     modifier: Modifier = Modifier,
@@ -92,6 +106,9 @@ fun ProfileScreen(
 
     val recentPlaylists = remember(playlists) {
         playlists.sortedByDescending { it.createdAt }.take(12)
+    }
+    val profileFollowedArtists = remember(followedArtists) {
+        followedArtists.asReversed().take(15)
     }
     val playlistCols = playlistColumns()
 
@@ -213,10 +230,10 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(SectionSpacing))
 
-            SectionHeading(
-                text = "关注歌手",
+            ProfileFollowedArtistsHeading(
                 startPadding = titleStart,
                 endPadding = titleEnd,
+                onClick = onOpenFollowedArtists,
             )
             if (followedArtists.isEmpty()) {
                 Card(
@@ -244,7 +261,7 @@ fun ProfileScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(
-                        followedArtists,
+                        profileFollowedArtists,
                         key = { index, artist ->
                             "${artist.pluginId}\u0000${artist.name}\u0000${artist.id}\u0000$index"
                         },
@@ -267,9 +284,15 @@ private fun ProfileFollowedArtistItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interaction)
+    val context = LocalContext.current
+    var avatarPath by remember(artist) { mutableStateOf(FollowedArtistAvatarCache.path(context, artist)) }
+    LaunchedEffect(artist) {
+        FollowedArtistAvatarCache.ensure(context, artist)
+        avatarPath = FollowedArtistAvatarCache.path(context, artist)
+    }
     Column(
         modifier = Modifier
-            .width(68.dp)
+            .width(76.dp)
             .chipBounce(bounce)
             .clickable(
                 interactionSource = interaction,
@@ -279,9 +302,9 @@ private fun ProfileFollowedArtistItem(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         NetCover(
-            url = artist.avatar.ifBlank { null },
+            url = avatarPath ?: artist.avatar.ifBlank { null },
             modifier = Modifier
-                .size(56.dp)
+                .size(64.dp)
                 .clip(CircleShape),
             corner = 100.dp,
             maxSize = CoverSize.SMALL.decode,
@@ -290,11 +313,154 @@ private fun ProfileFollowedArtistItem(
         Text(
             text = artist.name,
             color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun ProfileFollowedArtistsHeading(
+    startPadding: Dp,
+    endPadding: Dp,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(
+                start = startPadding,
+                end = endPadding,
+                top = SectionHeadingTopPadding,
+                bottom = SectionHeadingBottomPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "关注歌手",
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+            contentDescription = "查看关注的歌手",
+            modifier = Modifier.size(18.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+        )
+    }
+}
+
+@Composable
+fun FollowedArtistsScreen(
+    onOpenArtist: (FollowedArtist) -> Unit,
+    onBack: () -> Unit,
+    backdrop: LayerBackdrop,
+    modifier: Modifier = Modifier,
+) {
+    val followedArtists by MusicLibrary.followedArtists.collectAsState()
+    val artists = remember(followedArtists) { followedArtists.asReversed() }
+    val columns = artistAlbumColumns()
+
+    DetailPage(
+        title = "关注歌手",
+        onBack = onBack,
+        backdrop = backdrop,
+        header = {},
+        body = { topInset, scrollBehavior ->
+            if (artists.isEmpty()) {
+                EmptyState(
+                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                    text = "暂无关注歌手",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overScrollVertical(onOffsetChanged = { offset ->
+                            scrollBehavior.state.overscrollOffset = offset
+                        })
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topInset,
+                        bottom = secondaryBottomInset(),
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(artists, key = { "${it.pluginId}\u0000${it.name}\u0000${it.id}" }) { artist ->
+                        FollowedArtistGridItem(
+                            artist = artist,
+                            onClick = { onOpenArtist(artist) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun FollowedArtistGridItem(
+    artist: FollowedArtist,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interactionSource)
+    val context = LocalContext.current
+    var avatarPath by remember(artist) { mutableStateOf(FollowedArtistAvatarCache.path(context, artist)) }
+    LaunchedEffect(artist) {
+        FollowedArtistAvatarCache.ensure(context, artist)
+        avatarPath = FollowedArtistAvatarCache.path(context, artist)
+    }
+    Column(
+        modifier = modifier
+            .chipBounce(bounce)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        NetCover(
+            url = avatarPath ?: artist.avatar.ifBlank { null },
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(CircleShape),
+            corner = 100.dp,
+            maxSize = CoverSize.MEDIUM.decode,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = artist.name,
+            modifier = Modifier.fillMaxWidth(),
+            color = MiuixTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

@@ -824,6 +824,9 @@ private fun TabletPlayerUi(
     }
 }
 
+private val ImmersiveCoverTitleGap = 4.dp
+private val ImmersiveCoverAnchorLift = 40.dp
+
 @Composable
 private fun ImmersivePortraitPlayerUi(
     state: HyperPlayerState,
@@ -926,8 +929,11 @@ private fun ImmersivePortraitPlayerUi(
         easeOutCubic(lyricProgress)
     }
 
+    var transportHeightPx by remember { mutableFloatStateOf(0f) }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenWidthPx = constraints.maxWidth.toFloat()
+        val screenHeightPx = constraints.maxHeight.toFloat()
 
         val screenHeight = maxHeight
         val coverSide = maxOf(maxWidth, screenHeight * 0.5f)
@@ -943,13 +949,28 @@ private fun ImmersivePortraitPlayerUi(
         val thumbCornerPx = with(density) { thumbCorner.toPx() }
         val thumbCenterX = with(density) { (thumbLeft + thumbSize / 2).toPx() }
         val thumbCenterY = with(density) { (thumbTop + thumbSize / 2).toPx() }
+        val titleGapPx = with(density) { ImmersiveCoverTitleGap.toPx() }
+        val anchorLiftPx = with(density) { ImmersiveCoverAnchorLift.toPx() }
+        val titleTopPx = if (transportHeightPx > 0f) {
+            screenHeightPx -
+                with(density) { (navBarPadding + 8.dp).toPx() } -
+                transportHeightPx -
+                with(density) { 6.dp.toPx() }
+        } else {
+            0f
+        }
+        val coverTopPx = if (titleTopPx > 0f) {
+            (titleTopPx - titleGapPx - coverSidePx - anchorLiftPx).coerceAtLeast(0f)
+        } else {
+            0f
+        }
 
         fun immersiveArtworkTarget(p: Float, driftY: Float): Pair<Rect, Float> {
             val bounded = p.coerceIn(0f, 1f)
             val scale = lerpF(1f, thumbSizePx / coverSidePx, bounded).coerceAtLeast(0.0001f)
             val side = coverSidePx * scale
             val tx = lerpF(0f, thumbCenterX - screenWidthPx / 2f, bounded)
-            val ty = lerpF(0f, thumbCenterY - coverSidePx / 2f, bounded) + driftY * bounded
+            val ty = lerpF(coverTopPx, thumbCenterY - coverSidePx / 2f, bounded) + driftY * bounded
             val left = (screenWidthPx - coverSidePx) / 2f + (coverSidePx - side) / 2f + tx
             val top = (coverSidePx - side) / 2f + ty
             return Rect(left, top, left + side, top + side) to lerpF(0f, thumbCornerPx, bounded)
@@ -976,7 +997,7 @@ private fun ImmersivePortraitPlayerUi(
             )
         }
 
-        LaunchedEffect(showLyrics, radioMode) {
+        LaunchedEffect(showLyrics, radioMode, coverTopPx) {
             if (radioMode) {
                 settleJob?.cancel()
                 sheet.pageArtworkAnchored = false
@@ -989,7 +1010,7 @@ private fun ImmersivePortraitPlayerUi(
 
         LaunchedEffect(
             radioMode, screenWidthPx, coverSidePx,
-            thumbSizePx, thumbCornerPx, thumbCenterX, thumbCenterY,
+            thumbSizePx, thumbCornerPx, thumbCenterX, thumbCenterY, coverTopPx,
         ) {
             if (radioMode) return@LaunchedEffect
             snapshotFlow { lyricProgress to sheet.progress }.collect { (page, progress) ->
@@ -1137,7 +1158,8 @@ private fun ImmersivePortraitPlayerUi(
                     topSpacer = 0.dp,
 
                     modifier = Modifier
-                        .padding(horizontal = PageSideInset),
+                        .padding(horizontal = PageSideInset)
+                        .onSizeChanged { transportHeightPx = it.height.toFloat() },
                     radioMode = radioMode,
                     onFetchOnline = onFetchOnline,
                     fetchingOnline = fetchingOnline,
@@ -1179,7 +1201,7 @@ private fun ImmersivePortraitPlayerUi(
                         val glide = p
                         translationX = lerpF(0f, thumbCenterX - screenWidthPx / 2f, glide)
 
-                        translationY = lerpF(0f, thumbCenterY - coverSidePx / 2f, glide) +
+                        translationY = lerpF(coverTopPx, thumbCenterY - coverSidePx / 2f, glide) +
                             sheet.contentDriftY(sheet.progress.coerceIn(0f, 1f)) * p
 
                         shape = RoundedCornerShape(

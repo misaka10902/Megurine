@@ -88,6 +88,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -144,6 +145,7 @@ import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
 import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.miuix.LocalCardGlassStyle
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
@@ -297,6 +299,7 @@ internal fun DetailPage(
     val isWideScreen = LocalIsWideScreen.current
     val railObstructionStart = LocalRailObstructionStart.current()
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
+    val wallpaperState by WallpaperManager.state.collectAsState()
 
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
@@ -467,7 +470,7 @@ internal fun DetailPage(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
         containerColor = if (
-            !hideWallpaper && WallpaperManager.state.collectAsState().value.showing
+            !hideWallpaper && wallpaperState.showing
         ) {
             Color.Transparent
         } else {
@@ -568,27 +571,25 @@ internal fun DetailPage(
 
                         .layerBackdrop(backdrop),
                 ) {
-                    if (!hideWallpaper && fixedWallpaperBackdrop != null) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(MiuixTheme.colorScheme.surface),
+                    )
+                    if (!hideWallpaper && wallpaperState.showing && fixedWallpaperBackdrop != null) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .layerBackdrop(wallpaperBackdrop)
                                 .fixedWallpaperRegion(fixedWallpaperBackdrop),
                         )
-                    } else {
+                    } else if (!hideWallpaper) {
                         Box(
                             modifier = Modifier
-                                .matchParentSize()
-                                .background(MiuixTheme.colorScheme.surface),
-                        )
-                        if (!hideWallpaper) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .layerBackdrop(wallpaperBackdrop),
-                            ) {
-                                WallpaperBackground()
-                            }
+                                .fillMaxSize()
+                                .layerBackdrop(wallpaperBackdrop),
+                        ) {
+                            WallpaperBackground()
                         }
                     }
                     Box(Modifier.matchParentSize()) { background() }
@@ -1783,14 +1784,20 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
-    val settings by MusicLibrary.settings.collectAsState()
     val darkTheme = isAppDarkTheme()
-    val flowDepth = when (settings.flowStyle) {
-        "dark" -> if (darkTheme) 1.12f else 0.55f
-        "light" -> if (darkTheme) 0.55f else 1.06f
-        else -> 0.94f
+    val albumArtwork = rememberAlbumArtwork(cover)
+    val albumScheme = remember(albumArtwork?.palette, darkTheme) {
+        albumControlColors(albumArtwork?.palette, darkTheme)
     }
-    val flowPalette = rememberAlbumPalette(cover)
+    val albumCardStyle = rememberUpdatedState(
+        remember(darkTheme) { albumControlCardStyle(darkTheme) },
+    )
+    val albumListScheme = remember(albumArtwork?.palette) {
+        albumControlColors(albumArtwork?.palette, dark = true)
+    }
+    val albumListCardStyle = rememberUpdatedState(
+        remember { albumControlCardStyle(dark = true) },
+    )
     val albumBackdrop = rememberLayerBackdrop()
 
     LaunchedEffect(albumId, albumMid, pluginId, albumName, artistName) {
@@ -1807,7 +1814,7 @@ fun AlbumScreen(
             songs = info.songs
             albumTitle = info.name.ifBlank { albumName }
             cover = CoverResolver.forUrl(info.cover, CoverResolver.DETAIL).ifBlank { null }
-            albumArtist = info.artist
+            albumArtist = info.artist.ifBlank { artistName }
             publishDate = info.publishDate
             albumWiki = info.description
         }
@@ -1832,12 +1839,18 @@ fun AlbumScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
+    CompositionLocalProvider(
+        moe.megurine.music.ui.theme.miuixLocalColors provides albumScheme,
+        LocalCardGlassStyle provides albumCardStyle,
+        LocalActiveBackdrop provides albumBackdrop,
+        LocalAdvancedMaterialEnabled provides true,
     ) {
-        DetailPage(
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(albumScheme.surface),
+        ) {
+            DetailPage(
             title = albumTitle,
             onBack = onBack,
             backdrop = backdrop,
@@ -1853,10 +1866,8 @@ fun AlbumScreen(
                         .fillMaxSize()
                         .layerBackdrop(albumBackdrop),
                 ) {
-                    AlbumFlowBackdrop(
-                        palette = flowPalette,
-                        dark = darkTheme,
-                        depth = flowDepth,
+                    AlbumBlurBackdrop(
+                        artwork = albumArtwork,
                     )
                 }
             },
@@ -1895,28 +1906,40 @@ fun AlbumScreen(
             },
         ) {
             if (!loading) when {
-                songs.isEmpty() -> item { EmptyHint("暂无歌曲") }
+                songs.isEmpty() -> item {
+                    CompositionLocalProvider(
+                        moe.megurine.music.ui.theme.miuixLocalColors provides albumListScheme,
+                        LocalCardGlassStyle provides albumListCardStyle,
+                    ) {
+                        EmptyHint("暂无歌曲")
+                    }
+                }
                 else -> itemsIndexed(songs.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
-                    SongPairRow(
-                        pair = group,
-                        startIndex = groupIndex * columns,
-                        columns = columns,
-                    ) { index, song ->
-                        TrackRow(
-                            song = song,
-                            onClick = { onPlay(songs, index) },
-                            onMore = { onMore(song) },
-                            highlightCurrentSong = true,
-                            showCover = false,
-                            showAlbum = false,
-                            forceSourceTag = true,
-                            trackNumber = index + 1,
-                            contentPadding = if (columns == 2) {
-                                PaddingValues(vertical = 8.dp)
-                            } else {
-                                PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
-                            },
-                        )
+                    CompositionLocalProvider(
+                        moe.megurine.music.ui.theme.miuixLocalColors provides albumListScheme,
+                        LocalCardGlassStyle provides albumListCardStyle,
+                    ) {
+                        SongPairRow(
+                            pair = group,
+                            startIndex = groupIndex * columns,
+                            columns = columns,
+                        ) { index, song ->
+                            TrackRow(
+                                song = song,
+                                onClick = { onPlay(songs, index) },
+                                onMore = { onMore(song) },
+                                highlightCurrentSong = true,
+                                showCover = false,
+                                showAlbum = false,
+                                forceSourceTag = true,
+                                trackNumber = index + 1,
+                                contentPadding = if (columns == 2) {
+                                    PaddingValues(vertical = 8.dp)
+                                } else {
+                                    PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1926,6 +1949,7 @@ fun AlbumScreen(
             onDismiss = { showWiki = false },
             text = albumWiki,
         )
+        }
     }
 }
 

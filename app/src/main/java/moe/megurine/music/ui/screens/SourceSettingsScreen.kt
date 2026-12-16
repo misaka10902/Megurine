@@ -362,6 +362,7 @@ fun SourceSettingsScreen(
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                         ) {
                             val columns = if (maxWidth >= PreferenceTileMinWidth * 6 + PreferenceTileGap * 5) 6 else 3
+                            val tileWidth = (maxWidth - PreferenceTileGap * (columns - 1)) / columns.toFloat()
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(PreferenceTileGap),
@@ -379,7 +380,7 @@ fun SourceSettingsScreen(
                                                     title = name,
                                                     selected = name in settings.playlistPreferences,
                                                     enabled = settings.playlistPreferenceEnabled,
-                                                    modifier = Modifier.weight(1f),
+                                                    modifier = Modifier.width(tileWidth),
                                                     onClick = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                                         val next = if (name in settings.playlistPreferences) {

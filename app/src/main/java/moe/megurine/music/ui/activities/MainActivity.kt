@@ -97,8 +97,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
@@ -213,6 +215,7 @@ import moe.megurine.music.ui.screens.LabSettingsScreen
 import moe.megurine.music.ui.screens.LibraryScreen
 import moe.megurine.music.ui.screens.LibrarySearchScreen
 import moe.megurine.music.ui.screens.ProfileScreen
+import moe.megurine.music.ui.screens.FollowedArtistsScreen
 import moe.megurine.music.ui.screens.ExploreScreen
 import moe.megurine.music.ui.screens.RankingScreen
 import moe.megurine.music.ui.screens.FavoritesScreen
@@ -235,7 +238,7 @@ import moe.megurine.music.ui.screens.PlayerSettingsScreen
 import moe.megurine.music.ui.screens.SourceSettingsScreen
 import moe.megurine.music.ui.screens.DownloadSettingsScreen
 import moe.megurine.music.ui.screens.PlaybackSettingsScreen
-import moe.megurine.music.ui.glass.GlassContextBridge
+import moe.megurine.music.ui.glass.localGlassTopAppBarContext
 import moe.megurine.music.ui.screens.SettingsScreen
 import moe.megurine.music.ui.screens.WallpaperScreen
 import moe.megurine.music.ui.theme.HyperTheme
@@ -300,6 +303,9 @@ import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 private val TAB_TITLES = listOf("首页", "榜单", "曲库", "我的")
 private val LIBRARY_TAB_TITLES = listOf("本地", "云端", "文件夹")
 
+private const val PlayerPageShrink = 0.15f
+private const val PlayerPageMaxBlurPx = 36f
+
 private sealed interface MusicRoute : NavKey {
     val navId: Long
     data class Artist(
@@ -332,6 +338,7 @@ private sealed interface MusicRoute : NavKey {
         override val navId: Long = 0L,
     ) : MusicRoute
     data class Favorites(override val navId: Long = 0L) : MusicRoute
+    data class FollowedArtists(override val navId: Long = 0L) : MusicRoute
 
     data class HiddenSongs(override val navId: Long = 0L) : MusicRoute
     data class HiddenFolders(override val navId: Long = 0L) : MusicRoute
@@ -598,6 +605,7 @@ fun HyperApp() {
             is MusicRoute.SettingsHome -> target.copy(navId = ++routeSeq)
             is MusicRoute.OnlinePlaylist -> target.copy(navId = ++routeSeq)
             is MusicRoute.Favorites -> target.copy(navId = ++routeSeq)
+            is MusicRoute.FollowedArtists -> target.copy(navId = ++routeSeq)
             is MusicRoute.HiddenSongs -> target.copy(navId = ++routeSeq)
             is MusicRoute.HiddenFolders -> target.copy(navId = ++routeSeq)
             is MusicRoute.Wallpaper -> target.copy(navId = ++routeSeq)
@@ -1189,6 +1197,31 @@ fun HyperApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = playerState.sheet.progress }
+                .background(MiuixTheme.colorScheme.surface),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val scale = 1f - PlayerPageShrink * playerState.sheet.progress
+                    scaleX = scale
+                    scaleY = scale
+                    clip = scale < 1f
+                    shape = RoundedCornerShape(if (clip) navCornerRadius / scale else 0.dp)
+                },
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val blur = if (advancedMaterial) PlayerPageMaxBlurPx * playerState.sheet.progress else 0f
+                    renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Clamp) else null
+                },
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
                 .layerBackdrop(wallpaperBackdrop),
         ) {
             WallpaperBackground()
@@ -1450,7 +1483,7 @@ fun HyperApp() {
             bottomContent = {
                 if (tab == 2) {
                     @Suppress("UNCHECKED_CAST")
-                    val barContext = GlassContextBridge.localGlassTopAppBarContext()
+                    val barContext = localGlassTopAppBarContext
                             as ProvidableCompositionLocal<Any?>
                     CompositionLocalProvider(barContext provides null) {
                         GlassSegmentedTabRow(
@@ -1675,6 +1708,9 @@ fun HyperApp() {
                                         ),
                                     )
                                 },
+                                onOpenFollowedArtists = {
+                                    navigateFromPlayer(MusicRoute.FollowedArtists())
+                                },
 
                                 onImportPlaylist = {
                                     linkImportBusy = false
@@ -1785,13 +1821,14 @@ fun HyperApp() {
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
-                        onOpenAlbum = { album, id ->
+                        onOpenAlbum = { album, id, mid ->
                             pushRoute(
                                 MusicRoute.Album(
                                     name = album,
                                     artist = current.name,
                                     albumId = id,
                                     pluginId = current.pluginId,
+                                    albumMid = mid,
                                 ),
                             )
                         },
@@ -2038,6 +2075,23 @@ fun HyperApp() {
                     )
                 }
             }
+            entry<MusicRoute.FollowedArtists> {
+                NavPage { pageBackdrop ->
+                    FollowedArtistsScreen(
+                        onOpenArtist = { artist ->
+                            pushRoute(
+                                MusicRoute.Artist(
+                                    name = artist.name,
+                                    id = artist.id,
+                                    pluginId = artist.pluginId,
+                                ),
+                            )
+                        },
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
+                    )
+                }
+            }
             entry<MusicRoute.Favorites> {
                 NavPage { pageBackdrop ->
                     FavoritesScreen(
@@ -2107,6 +2161,8 @@ fun HyperApp() {
         }
         }
         }
+        }
+        }
 
         GlassSearchOverlay(
             expanded = searchExpanded,
@@ -2152,7 +2208,7 @@ fun HyperApp() {
                         searchExpanded = false
                     },
                     onMore = { song -> openMore(song, null, "删除歌曲") },
-                    onOpenAlbum = { name, artist, id ->
+                    onOpenAlbum = { name, artist, id, mid ->
                         searchExpanded = false
                         navigateFromPlayer(
                             MusicRoute.Album(
@@ -2160,6 +2216,7 @@ fun HyperApp() {
                                 artist = artist,
                                 albumId = id,
                                 pluginId = searchArtistPluginId,
+                                albumMid = mid,
                             ),
                         )
                     },
@@ -2236,7 +2293,7 @@ fun HyperApp() {
                         ),
                     )
                 },
-                onOpenAlbum = { name, artist, id ->
+                onOpenAlbum = { name, artist, id, mid ->
                     searchExpanded = false
                     navigateFromPlayer(
                         MusicRoute.Album(
@@ -2244,6 +2301,7 @@ fun HyperApp() {
                             artist = artist,
                             albumId = id,
                             pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                            albumMid = mid,
                         ),
                     )
                 },
