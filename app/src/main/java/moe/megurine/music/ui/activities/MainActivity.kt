@@ -243,6 +243,7 @@ import moe.megurine.music.ui.utils.BottomDockInset
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.LibrarySortKey
+import moe.megurine.music.ui.utils.LibrarySortTarget
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
@@ -746,10 +747,11 @@ fun HyperApp() {
     val addMenuAnchor = rememberGlassPopupAnchor()
 
     var libraryTab by rememberSaveable { mutableIntStateOf(0) }
-    var libraryLocalSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
-    var libraryLocalSortDescending by rememberSaveable { mutableStateOf(false) }
-    var libraryCloudSortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
-    var libraryCloudSortDescending by rememberSaveable { mutableStateOf(false) }
+    val librarySort by MusicLibrary.librarySort.collectAsState()
+    val libraryLocalSortKey = librarySort.local.key
+    val libraryLocalSortDescending = librarySort.local.descending
+    val libraryCloudSortKey = librarySort.cloud.key
+    val libraryCloudSortDescending = librarySort.cloud.descending
     val librarySortAnchor = rememberGlassPopupAnchor()
     var librarySortMenuExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(selectedTab.intValue, selectionActive) {
@@ -2666,11 +2668,16 @@ fun HyperApp() {
                                 label = key.label,
                                 selected = key == libraryCurrentSortKey,
                             ) {
-                                if (libraryTab == 0) {
-                                    libraryLocalSortKey = key
+                                val target = if (libraryTab == 0) {
+                                    LibrarySortTarget.LOCAL
                                 } else {
-                                    libraryCloudSortKey = key
+                                    LibrarySortTarget.CLOUD
                                 }
+                                MusicLibrary.setLibrarySort(
+                                    target = target,
+                                    key = key,
+                                    descending = libraryCurrentSortDescending,
+                                )
                             }
                         },
                     ),
@@ -2680,11 +2687,16 @@ fun HyperApp() {
                                 label = "倒序",
                                 selected = libraryCurrentSortDescending,
                             ) {
-                                if (libraryTab == 0) {
-                                    libraryLocalSortDescending = !libraryLocalSortDescending
+                                val target = if (libraryTab == 0) {
+                                    LibrarySortTarget.LOCAL
                                 } else {
-                                    libraryCloudSortDescending = !libraryCloudSortDescending
+                                    LibrarySortTarget.CLOUD
                                 }
+                                MusicLibrary.setLibrarySort(
+                                    target = target,
+                                    key = libraryCurrentSortKey,
+                                    descending = !libraryCurrentSortDescending,
+                                )
                             },
                         ),
                     ),

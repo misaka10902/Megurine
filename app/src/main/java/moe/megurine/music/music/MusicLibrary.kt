@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import moe.megurine.music.ui.utils.LibrarySortKey
+import moe.megurine.music.ui.utils.LibrarySortSelection
+import moe.megurine.music.ui.utils.LibrarySortState
+import moe.megurine.music.ui.utils.LibrarySortTarget
 import moe.megurine.music.ui.utils.ThemePrefsFile
 import kotlin.math.roundToInt
 
@@ -44,6 +48,12 @@ object MusicLibrary {
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
+    private const val KEY_SORT_LOCAL_KEY = "library_sort_local_key"
+    private const val KEY_SORT_LOCAL_DESCENDING = "library_sort_local_descending"
+    private const val KEY_SORT_CLOUD_KEY = "library_sort_cloud_key"
+    private const val KEY_SORT_CLOUD_DESCENDING = "library_sort_cloud_descending"
+    private const val KEY_SORT_FOLDER_KEY = "library_sort_folder_key"
+    private const val KEY_SORT_FOLDER_DESCENDING = "library_sort_folder_descending"
     private const val KEY_ADVANCED_MATERIAL_MODE = "advanced_material_mode"
     private const val KEY_EQUALIZER_BAND_PREFIX = "equalizer_band_"
     private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
@@ -144,6 +154,9 @@ object MusicLibrary {
     private val _defaultHomeTab = MutableStateFlow(0)
     val defaultHomeTab: StateFlow<Int> = _defaultHomeTab
 
+    private val _librarySort = MutableStateFlow(LibrarySortState())
+    val librarySort: StateFlow<LibrarySortState> = _librarySort
+
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var dataGeneration = 0
 
@@ -154,6 +167,7 @@ object MusicLibrary {
 
         _settings.value = loadSettings()
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
+        _librarySort.value = loadLibrarySort()
 
         val generation = ++dataGeneration
         initScope.launch {
@@ -164,6 +178,44 @@ object MusicLibrary {
             _history.value = history
             _playlists.value = playlists
             _favorites.value = favorites
+        }
+    }
+
+    private fun loadLibrarySort(): LibrarySortState = LibrarySortState(
+        local = loadLibrarySortSelection(KEY_SORT_LOCAL_KEY, KEY_SORT_LOCAL_DESCENDING),
+        cloud = loadLibrarySortSelection(KEY_SORT_CLOUD_KEY, KEY_SORT_CLOUD_DESCENDING),
+        folder = loadLibrarySortSelection(KEY_SORT_FOLDER_KEY, KEY_SORT_FOLDER_DESCENDING),
+    )
+
+    private fun loadLibrarySortSelection(
+        keyName: String,
+        descendingName: String,
+    ): LibrarySortSelection {
+        val key = runCatching {
+            LibrarySortKey.valueOf(prefs.getString(keyName, null).orEmpty())
+        }.getOrNull() ?: LibrarySortKey.TITLE
+        return LibrarySortSelection(key, prefs.getBoolean(descendingName, false))
+    }
+
+    fun setLibrarySort(
+        target: LibrarySortTarget,
+        key: LibrarySortKey,
+        descending: Boolean,
+    ) {
+        val (keyName, descendingName) = when (target) {
+            LibrarySortTarget.LOCAL -> KEY_SORT_LOCAL_KEY to KEY_SORT_LOCAL_DESCENDING
+            LibrarySortTarget.CLOUD -> KEY_SORT_CLOUD_KEY to KEY_SORT_CLOUD_DESCENDING
+            LibrarySortTarget.FOLDER -> KEY_SORT_FOLDER_KEY to KEY_SORT_FOLDER_DESCENDING
+        }
+        prefs.edit()
+            .putString(keyName, key.name)
+            .putBoolean(descendingName, descending)
+            .apply()
+        val selection = LibrarySortSelection(key, descending)
+        _librarySort.value = when (target) {
+            LibrarySortTarget.LOCAL -> _librarySort.value.copy(local = selection)
+            LibrarySortTarget.CLOUD -> _librarySort.value.copy(cloud = selection)
+            LibrarySortTarget.FOLDER -> _librarySort.value.copy(folder = selection)
         }
     }
 
@@ -301,6 +353,7 @@ object MusicLibrary {
         SearchHistoryStore.reload()
         _settings.value = loadSettings()
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
+        _librarySort.value = loadLibrarySort()
         WallpaperManager.reloadSettings()
     }
 

@@ -1,6 +1,7 @@
 package moe.megurine.music.music
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -57,7 +58,14 @@ internal class SuperIslandLyricService : Service() {
     }
     private var foregroundStarted = false
 
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannel()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        serviceRunning = true
+        ensureForeground()
         when (intent?.action) {
             ACTION_PUBLISH -> pendingNotification?.let(::publish)
             ACTION_STOP -> stopLyricForeground()
@@ -65,19 +73,40 @@ internal class SuperIslandLyricService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun publish(notification: Notification) {
-        if (!foregroundStarted) {
-            val started = runCatching {
-                startForegroundWithType(notification)
-                foregroundStarted = true
-            }.isSuccess
-            if (started) return
-            val _ = runCatching {
-                startForegroundWithType(buildWarmNotification())
-                foregroundStarted = true
-            }
+    private fun ensureForeground() {
+        if (foregroundStarted) return
+        val candidate = pendingNotification
+        val started = if (candidate != null) {
+            runCatching { startForegroundWithType(candidate) }.isSuccess ||
+                runCatching { startForegroundWithType(buildWarmNotification()) }.isSuccess
+        } else {
+            runCatching { startForegroundWithType(buildWarmNotification()) }.isSuccess
         }
-        notificationManager.notify(SuperIslandLyricBridge.NOTIFICATION_ID, notification)
+        foregroundStarted = started
+    }
+
+    private fun publish(notification: Notification) {
+        ensureForeground()
+        val _ = runCatching {
+            notificationManager.notify(SuperIslandLyricBridge.NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun ensureChannel() {
+        if (notificationManager.getNotificationChannel(SuperIslandLyricBridge.CHANNEL_ID) != null) return
+        notificationManager.createNotificationChannel(
+            NotificationChannel(
+                SuperIslandLyricBridge.CHANNEL_ID,
+                "小米超级岛歌词",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "HyperOS Super Island lyric updates"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+        )
     }
 
     private fun startForegroundWithType(notification: Notification) {
@@ -108,10 +137,13 @@ internal class SuperIslandLyricService : Service() {
             .build()
 
     private fun stopLyricForeground() {
+        val wasForeground = foregroundStarted
         foregroundStarted = false
         serviceRunning = false
         pendingNotification = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (wasForeground) {
+            val _ = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        }
         stopSelf()
     }
 

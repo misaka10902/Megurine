@@ -88,7 +88,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -162,6 +161,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import moe.megurine.music.ui.utils.AlphabetSections
 import moe.megurine.music.ui.utils.LibrarySortKey
+import moe.megurine.music.ui.utils.LibrarySortTarget
 import moe.megurine.music.ui.utils.hasAlphabetSections
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.songColumns
@@ -1098,8 +1098,9 @@ fun FolderSongsScreen(
     LaunchedEffect(isCloud) {
         if (isCloud) cloudFolderSongs = WebDavApi.listSongs().getOrNull().orEmpty()
     }
-    var sortKey by rememberSaveable { mutableStateOf(LibrarySortKey.TITLE) }
-    var sortDescending by rememberSaveable { mutableStateOf(false) }
+    val folderSort by MusicLibrary.librarySort.collectAsState()
+    val sortKey = folderSort.folder.key
+    val sortDescending = folderSort.folder.descending
 
     val indexedSongs = remember(folderSongs, sortKey, sortDescending) {
         folderSongs.sortedForLibraryIndexed(sortKey, sortDescending)
@@ -1392,7 +1393,13 @@ fun FolderSongsScreen(
                     GlassMenuOption(
                         label = key.label,
                         selected = key == sortKey,
-                    ) { sortKey = key }
+                    ) {
+                        MusicLibrary.setLibrarySort(
+                            target = LibrarySortTarget.FOLDER,
+                            key = key,
+                            descending = sortDescending,
+                        )
+                    }
                 },
             ),
             GlassMenuSection(
@@ -1400,7 +1407,13 @@ fun FolderSongsScreen(
                     GlassMenuOption(
                         label = "倒序",
                         selected = sortDescending,
-                    ) { sortDescending = !sortDescending },
+                    ) {
+                        MusicLibrary.setLibrarySort(
+                            target = LibrarySortTarget.FOLDER,
+                            key = sortKey,
+                            descending = !sortDescending,
+                        )
+                    },
                 ),
             ),
         ),
