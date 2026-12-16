@@ -5,12 +5,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,6 +55,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +77,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.LocalRailContentInset
+import moe.megurine.music.music.MusicLibrary
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.WallpaperBackground
@@ -74,6 +87,7 @@ import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
+import moe.megurine.music.ui.components.FavoriteHeartRed
 import moe.megurine.music.ui.components.GlassExpandedTopBar
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.TopBarIcon
@@ -105,8 +119,11 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -132,6 +149,8 @@ fun ArtistScreen(
     val albumColumns = artistAlbumColumns()
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val followedArtists by MusicLibrary.followedArtists.collectAsState()
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -293,6 +312,18 @@ fun ArtistScreen(
                 albumCount = albumTotal,
                 cover = cover,
                 hasWiki = hasWiki,
+                isFollowed = followedArtists.any { it.name == artistName && it.pluginId == pluginId },
+                onToggleFollow = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    MusicLibrary.toggleFollowedArtist(
+                        FollowedArtist(
+                            name = artistName,
+                            id = resolvedId,
+                            pluginId = pluginId,
+                            avatar = artistPic,
+                        ),
+                    )
+                },
                 selectedTab = pagerState.currentPage,
                 onSelectTab = { index ->
                     scope.launch { pagerState.animateScrollToPage(index) }
@@ -451,6 +482,8 @@ private fun ArtistTopBar(
     albumCount: Int,
     cover: String?,
     hasWiki: Boolean,
+    isFollowed: Boolean,
+    onToggleFollow: () -> Unit,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     onBack: () -> Unit,
@@ -581,6 +614,8 @@ private fun ArtistTopBar(
                     artistPic = cover,
                     songCount = songCount,
                     albumCount = albumCount,
+                    isFollowed = isFollowed,
+                    onToggleFollow = onToggleFollow,
                 )
             },
         )
@@ -593,6 +628,8 @@ private fun ArtistHeader(
     artistPic: String?,
     songCount: Int,
     albumCount: Int,
+    isFollowed: Boolean,
+    onToggleFollow: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     Row(
@@ -639,8 +676,50 @@ private fun ArtistHeader(
                 )
             }
         }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onToggleFollow,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = isFollowed,
+                transitionSpec = { artistFavoriteIconTransition() },
+                label = "artistFavoriteHeart",
+            ) { liked ->
+                Image(
+                    imageVector = if (liked) {
+                        MiuixIcons.Symbol.FavoritesFill.toImageVector(SymbolWeights.Demibold)
+                    } else {
+                        MiuixIcons.Symbol.Favorites.toImageVector(SymbolWeights.Demibold)
+                    },
+                    contentDescription = if (liked) "取消关注" else "关注歌手",
+                    modifier = Modifier.size(24.dp),
+                    colorFilter = ColorFilter.tint(
+                        if (liked) FavoriteHeartRed else scheme.onSurface,
+                    ),
+                )
+            }
+        }
     }
 }
+
+private fun <S> AnimatedContentTransitionScope<S>.artistFavoriteIconTransition() =
+    (
+        fadeIn(tween(180, delayMillis = 130, easing = LinearOutSlowInEasing)) +
+            scaleIn(
+                tween(180, delayMillis = 130, easing = LinearOutSlowInEasing),
+                initialScale = 0.6f,
+            )
+        ).togetherWith(
+        fadeOut(tween(120, delayMillis = 20, easing = LinearEasing)) +
+            scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
+    )
 
 private fun LazyListScope.songsContent(
     songs: List<Song>,

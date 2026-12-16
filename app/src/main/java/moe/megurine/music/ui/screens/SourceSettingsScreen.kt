@@ -13,10 +13,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +50,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +94,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -214,7 +221,7 @@ fun SourceSettingsScreen(
                     )
                 }
                 AppTooltipIconButton(
-                    lines = listOf("音源列表支持拖拽，列表中的首个音源将作为歌单的数据源"),
+                    lines = listOf("音源列表支持拖拽排序，切换音源时将遵循该列表的排序，列表中的首个音源将作为歌单的数据源"),
                 )
             }
         },
@@ -331,6 +338,66 @@ fun SourceSettingsScreen(
                     },
                     )
                 }
+        }
+        item {
+            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                SettingsSection(title = "歌单偏好") {
+                    SwitchPreference(
+                        title = "启用偏好",
+                        summary = "对部分音源可能无效",
+                        checked = settings.playlistPreferenceEnabled,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            MusicLibrary.setPlaylistPreferenceEnabled(it)
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (settings.playlistPreferenceEnabled) 1f else PreferenceDisabledAlpha),
+                    ) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                        ) {
+                            val columns = if (maxWidth >= PreferenceTileMinWidth * 6 + PreferenceTileGap * 5) 6 else 3
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(PreferenceTileGap),
+                            ) {
+                                MusicSettings.PLAYLIST_PREFERENCES.indices
+                                    .chunked(columns)
+                                    .forEach { indices ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(PreferenceTileGap),
+                                        ) {
+                                            indices.forEach { index ->
+                                                val name = MusicSettings.PLAYLIST_PREFERENCES[index]
+                                                PreferenceTile(
+                                                    title = name,
+                                                    selected = name in settings.playlistPreferences,
+                                                    enabled = settings.playlistPreferenceEnabled,
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                        val next = if (name in settings.playlistPreferences) {
+                                                            settings.playlistPreferences - name
+                                                        } else {
+                                                            settings.playlistPreferences + name
+                                                        }
+                                                        MusicLibrary.setPlaylistPreferences(next)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                }
+            }
         }
         item {
             Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
@@ -538,6 +605,40 @@ private fun PluginCard(
                 imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                 description = "删除",
                 onClick = onDelete,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreferenceTile(
+    title: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier.aspectRatio(2f),
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) colors.primary else colors.secondaryContainer,
+        contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.subtitle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
             )
         }
     }
@@ -767,6 +868,10 @@ private class ImportTally {
         failed++
     }
 }
+
+private val PreferenceDisabledAlpha = 0.35f
+private val PreferenceTileGap = 8.dp
+private val PreferenceTileMinWidth = 92.dp
 
 private const val SourceImportItemTimeoutMs = 90_000L
 private const val SourceImportBudgetMs = 150_000L
