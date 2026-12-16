@@ -470,6 +470,7 @@ fun DataSettingsScreen(
                     PlaybackController.setPlaybackSpeed(restored.playbackSpeed)
                     PlaybackController.applyAudioFocus()
                 }
+                MusicLibrary.replaceFollowedArtists(payload.followedArtists)
                 Toast.makeText(context, "恢复成功", Toast.LENGTH_SHORT).show()
             }
         },

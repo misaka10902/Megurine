@@ -84,7 +84,7 @@ fun ColumnScope.HyperSearchScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onOpenArtist: (String, String) -> Unit,
-    onOpenAlbum: (String, String, String) -> Unit,
+    onOpenAlbum: (String, String, String, String) -> Unit,
     onOpenPlaylist: (SearchPlaylist) -> Unit,
     active: Boolean,
     onScrollStrengthChange: (Float) -> Unit = {},
@@ -496,6 +496,7 @@ fun ColumnScope.HyperSearchScreen(
                             onLoadMorePlaylists = { loadMorePlaylists() },
                             loadingMorePlaylists = loadingMorePlaylists,
                             sourceMissing = sourceMissing,
+                            searchPluginId = searchPluginId,
                         )
                     }
                 }

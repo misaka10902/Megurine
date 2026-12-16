@@ -26,3 +26,13 @@
 -keep class moe.megurine.music.music.PrivilegedServiceImpl { *; }
 -keep interface moe.megurine.music.music.IPrivilegedService { *; }
 -keep class moe.megurine.music.music.IPrivilegedService$Stub { *; }
+
+# 反射读取 Miuix 的 internal LocalColors
+-keep class top.yukonga.miuix.kmp.theme.ColorsKt {
+    public static androidx.compose.runtime.ProvidableCompositionLocal getLocalColors();
+}
+
+# 反射读取 Miuix 的 internal LocalGlassHeaderContext
+-keep class top.yukonga.miuix.kmp.glass.internal.GlassHeaderContextKt {
+    public static androidx.compose.runtime.ProvidableCompositionLocal getLocalGlassHeaderContext();
+}

@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -45,7 +43,6 @@ import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.utils.artistAlbumColumns
-import moe.megurine.music.ui.utils.responsiveColumnCount
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -85,21 +82,9 @@ fun RankingScreen(
     }
 
     val gridState = rememberLazyGridState()
-    val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val columns = if (landscape) {
-            responsiveColumnCount(
-                availableWidth = maxWidth,
-                horizontalPadding = 40.dp + contentStartInset + contentEndInset,
-                minimumCellWidth = 150.dp,
-                spacing = 12.dp,
-                minimumColumns = 3,
-                maximumColumns = 6,
-            )
-        } else {
-            artistAlbumColumns()
-        }
+    Box(modifier = modifier.fillMaxSize()) {
+        val columns = artistAlbumColumns()
 
         val contentPadding = PaddingValues(
             start = 20.dp + contentStartInset,

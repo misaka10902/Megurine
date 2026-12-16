@@ -127,12 +127,23 @@ internal fun immersiveFeatherBrush(
     startY: Float = 0f,
     endY: Float = Float.POSITIVE_INFINITY,
 ): Brush {
-    val start = (1f - feather).coerceIn(0f, 1f)
-    val stops = Array(TailStopCount) { index ->
-        val t = index / (TailStopCount - 1f)
-        val eased = t * t * (3f - 2f * t)
-        (start + (1f - start) * t) to Color.Black.copy(alpha = 1f - eased)
+    val edge = feather.coerceIn(0f, 0.5f)
+    if (edge <= 0.001f) {
+        return Brush.verticalGradient(
+            0f to Color.Black,
+            1f to Color.Black,
+            startY = startY,
+            endY = endY,
+        )
     }
-
-    return Brush.verticalGradient(*stops, startY = startY, endY = endY)
+    val stops = ArrayList<Pair<Float, Color>>(TailStopCount * 2)
+    for (index in 0 until TailStopCount) {
+        val t = index / (TailStopCount - 1f)
+        stops += (edge * t) to Color.Black.copy(alpha = smoothstep(t))
+    }
+    for (index in 0 until TailStopCount) {
+        val t = index / (TailStopCount - 1f)
+        stops += ((1f - edge) + edge * t) to Color.Black.copy(alpha = 1f - smoothstep(t))
+    }
+    return Brush.verticalGradient(*stops.toTypedArray(), startY = startY, endY = endY)
 }

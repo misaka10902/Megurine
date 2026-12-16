@@ -245,6 +245,18 @@ object MusicLibrary {
     private fun setFollowedArtists(list: List<FollowedArtist>) {
         dataGeneration++
         _followedArtists.value = list
+        if (::appContext.isInitialized) {
+            val context = appContext
+            initScope.launch {
+                list.forEach { artist -> FollowedArtistAvatarCache.ensure(context, artist) }
+                FollowedArtistAvatarCache.prune(context, list)
+            }
+        }
+    }
+
+    fun replaceFollowedArtists(list: List<FollowedArtist>) {
+        setFollowedArtists(list)
+        prefs.edit().putString(KEY_FOLLOWED_ARTISTS, encodeFollowedArtists(list)).apply()
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
@@ -312,7 +324,7 @@ object MusicLibrary {
         playlistPreferenceEnabled = prefs.getBoolean(KEY_PLAYLIST_PREFERENCE_ENABLED, false),
         playlistPreferences = prefs.getString(KEY_PLAYLIST_PREFERENCES, null)
             ?.split('\n')
-            ?.map { if (it == "VOCOLOID") "VOCALOID" else it }
+            ?.map { if (it == "VOCOLOID" || it == "VOCALOID") "网络" else it }
             ?.filter { it in MusicSettings.PLAYLIST_PREFERENCES }
             ?.distinct()
             ?: emptyList(),

@@ -224,7 +224,7 @@ data class MusicSettings(
             "韩语",
             "流行",
             "ACG",
-            "VOCALOID",
+            "网络",
             "影视",
             "民谣",
             "电音",

@@ -77,7 +77,7 @@ fun ColumnScope.ArtistSearchScreen(
     active: Boolean,
     onPlaySongs: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
-    onOpenAlbum: (String, String, String) -> Unit,
+    onOpenAlbum: (String, String, String, String) -> Unit,
     onScrollStrengthChange: (Float) -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -313,7 +313,7 @@ fun ColumnScope.ArtistSearchScreen(
                                                 AlbumResultRow(
                                                     album = album,
                                                     onClick = {
-                                                        onOpenAlbum(album.name, album.artist, album.id)
+                                                        onOpenAlbum(album.name, album.artist, album.id, album.mid)
                                                     },
                                                 )
                                             }

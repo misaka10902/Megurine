@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -186,6 +187,7 @@ fun EqualizerScreen(
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                         ) {
                             val columns = if (maxWidth >= EffectTileMinWidth * 6 + EffectTileGap * 5) 6 else 3
+                            val tileWidth = (maxWidth - EffectTileGap * (columns - 1)) / columns.toFloat()
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(EffectTileGap),
@@ -202,7 +204,7 @@ fun EqualizerScreen(
                                                     title = MusicSettings.ADVANCED_EFFECT_TITLES[index],
                                                     selected = settings.advancedEffect == index,
                                                     enabled = settings.advancedEffectsEnabled,
-                                                    modifier = Modifier.weight(1f),
+                                                    modifier = Modifier.width(tileWidth),
                                                     onClick = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                                         MusicLibrary.setAdvancedEffect(index)
