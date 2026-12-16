@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -30,10 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.StreamApi
@@ -56,10 +62,12 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.MyServices
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private val ProfilePlayBarReserve = 133.dp
@@ -69,6 +77,7 @@ fun ProfileScreen(
     onOpenFavorites: () -> Unit,
     onOpenPlaylists: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
+    onOpenArtist: (FollowedArtist) -> Unit,
     onImportPlaylist: () -> Unit,
     onCreatePlaylist: () -> Unit,
     modifier: Modifier = Modifier,
@@ -79,6 +88,7 @@ fun ProfileScreen(
 ) {
     val favorites by MusicLibrary.favorites.collectAsState()
     val playlists by MusicLibrary.playlists.collectAsState()
+    val followedArtists by MusicLibrary.followedArtists.collectAsState()
 
     val recentPlaylists = remember(playlists) {
         playlists.sortedByDescending { it.createdAt }.take(12)
@@ -200,7 +210,92 @@ fun ProfileScreen(
                     }
                 }
             }
+
+            Spacer(Modifier.height(SectionSpacing))
+
+            SectionHeading(
+                text = "关注歌手",
+                startPadding = titleStart,
+                endPadding = titleEnd,
+            )
+            if (followedArtists.isEmpty()) {
+                Card(
+                    cornerRadius = 20.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = cardStart, end = cardEnd)
+                        .cardGlass(cardShape),
+
+                    insideMargin = PaddingValues(0.dp),
+                    colors = cardColors,
+                ) {
+                    CardInfoSection(
+                        icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                        title = "还没有关注歌手",
+                        subtitle = "你喜欢的歌手将显示在这里",
+                    )
+                }
+            } else {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .overScrollHorizontal(),
+                    contentPadding = PaddingValues(start = cardStart, end = cardEnd),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(
+                        followedArtists,
+                        key = { index, artist ->
+                            "${artist.pluginId}\u0000${artist.name}\u0000${artist.id}\u0000$index"
+                        },
+                    ) { _, artist ->
+                        ProfileFollowedArtistItem(
+                            artist = artist,
+                            onClick = { onOpenArtist(artist) },
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun ProfileFollowedArtistItem(
+    artist: FollowedArtist,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val bounce = rememberChipBounce(interaction)
+    Column(
+        modifier = Modifier
+            .width(68.dp)
+            .chipBounce(bounce)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        NetCover(
+            url = artist.avatar.ifBlank { null },
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape),
+            corner = 100.dp,
+            maxSize = CoverSize.SMALL.decode,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = artist.name,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

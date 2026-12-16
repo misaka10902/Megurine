@@ -613,8 +613,20 @@ object StreamApi {
     }
 
     private suspend fun fetchBoardPool(target: MusicFreePlugin): List<TrendItem> {
-        val tabs = discoverTabs().filterNot { it.id == RANKING_ID }
-        if (tabs.isEmpty()) return emptyList()
+        val allTabs = discoverTabs().filterNot { it.id == RANKING_ID }
+        if (allTabs.isEmpty()) return emptyList()
+        val settings = MusicLibrary.settings.value
+        val selected = settings.playlistPreferences
+        val tabs = if (settings.playlistPreferenceEnabled && selected.isNotEmpty()) {
+            val matched = allTabs.filter { tab ->
+                selected.any { pref ->
+                    tab.title.contains(pref, ignoreCase = true) || pref.contains(tab.title, ignoreCase = true)
+                }
+            }
+            matched.ifEmpty { allTabs }
+        } else {
+            allTabs
+        }
         val pool = java.util.Collections.synchronizedMap(LinkedHashMap<String, TrendItem>())
         val gates = kotlinx.coroutines.sync.Semaphore(4)
         coroutineScope {

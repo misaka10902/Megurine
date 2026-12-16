@@ -99,6 +99,13 @@ data class Playlist(
     val cover: String = "",
 )
 
+data class FollowedArtist(
+    val name: String,
+    val id: String = "",
+    val pluginId: String = "",
+    val avatar: String = "",
+)
+
 enum class AudioQuality(val br: Int, val label: String, val bitrateText: String) {
     STANDARD(128, "标准", "128Kbps"),
     HIGH(192, "高品", "192Kbps"),
@@ -171,6 +178,8 @@ data class MusicSettings(
 
     val fallbackSourceOnFailure: Boolean = true,
     val skipShortPreview: Boolean = false,
+    val playlistPreferenceEnabled: Boolean = false,
+    val playlistPreferences: List<String> = emptyList(),
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
     val downloadMetadata: Boolean = true,
     val downloadNamePattern: String = DOWNLOAD_NAME_SONG_ARTIST,
@@ -206,6 +215,24 @@ data class MusicSettings(
         )
         val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
         const val DEFAULT_BUFFER_WAIT_SECONDS = 15
+
+        val PLAYLIST_PREFERENCES = listOf(
+            "华语",
+            "粤语",
+            "欧美",
+            "日语",
+            "韩语",
+            "流行",
+            "ACG",
+            "VOCALOID",
+            "影视",
+            "民谣",
+            "电音",
+            "摇滚",
+            "说唱",
+            "校园",
+            "怀旧",
+        )
 
         const val EQUALIZER_BAND_COUNT = 10
         const val EQUALIZER_GAIN_LIMIT = 6f

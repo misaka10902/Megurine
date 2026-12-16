@@ -23,6 +23,7 @@ object MusicLibrary {
     private const val KEY_HISTORY = "history"
     private const val KEY_PLAYLISTS = "playlists"
     private const val KEY_FAVORITES = "favorites"
+    private const val KEY_FOLLOWED_ARTISTS = "followed_artists"
     private const val KEY_QUALITY = "quality"
     private const val KEY_VOLUME = "volume"
     private const val KEY_PLAYBACK_SPEED = "playback_speed"
@@ -80,6 +81,8 @@ object MusicLibrary {
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
     private const val KEY_SKIP_SHORT_PREVIEW = "skip_short_preview"
+    private const val KEY_PLAYLIST_PREFERENCE_ENABLED = "playlist_preference_enabled"
+    private const val KEY_PLAYLIST_PREFERENCES = "playlist_preferences"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
     private const val KEY_DOWNLOAD_METADATA = "download_metadata"
     private const val KEY_DOWNLOAD_NAME_PATTERN = "download_name_pattern"
@@ -148,6 +151,9 @@ object MusicLibrary {
     private val _favorites = MutableStateFlow<List<Song>>(emptyList())
     val favorites: StateFlow<List<Song>> = _favorites
 
+    private val _followedArtists = MutableStateFlow<List<FollowedArtist>>(emptyList())
+    val followedArtists: StateFlow<List<FollowedArtist>> = _followedArtists
+
     private val _settings = MutableStateFlow(MusicSettings())
     val settings: StateFlow<MusicSettings> = _settings
 
@@ -174,10 +180,12 @@ object MusicLibrary {
             val history = decodeSongs(prefs.getString(KEY_HISTORY, null))
             val playlists = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
             val favorites = decodeSongs(prefs.getString(KEY_FAVORITES, null))
+            val followedArtists = decodeFollowedArtists(prefs.getString(KEY_FOLLOWED_ARTISTS, null))
             if (generation != dataGeneration) return@launch
             _history.value = history
             _playlists.value = playlists
             _favorites.value = favorites
+            _followedArtists.value = followedArtists
         }
     }
 
@@ -232,6 +240,11 @@ object MusicLibrary {
     private fun setPlaylists(list: List<Playlist>) {
         dataGeneration++
         _playlists.value = list
+    }
+
+    private fun setFollowedArtists(list: List<FollowedArtist>) {
+        dataGeneration++
+        _followedArtists.value = list
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
@@ -296,6 +309,13 @@ object MusicLibrary {
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
         skipShortPreview = prefs.getBoolean(KEY_SKIP_SHORT_PREVIEW, false),
+        playlistPreferenceEnabled = prefs.getBoolean(KEY_PLAYLIST_PREFERENCE_ENABLED, false),
+        playlistPreferences = prefs.getString(KEY_PLAYLIST_PREFERENCES, null)
+            ?.split('\n')
+            ?.map { if (it == "VOCOLOID") "VOCALOID" else it }
+            ?.filter { it in MusicSettings.PLAYLIST_PREFERENCES }
+            ?.distinct()
+            ?: emptyList(),
         downloadQuality = AudioQuality.entries.firstOrNull {
             it.br == prefs.getInt(KEY_DOWNLOAD_QUALITY, 128)
         } ?: AudioQuality.STANDARD,
@@ -354,6 +374,7 @@ object MusicLibrary {
         _settings.value = loadSettings()
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
         _librarySort.value = loadLibrarySort()
+        _followedArtists.value = decodeFollowedArtists(prefs.getString(KEY_FOLLOWED_ARTISTS, null))
         WallpaperManager.reloadSettings()
     }
 
@@ -688,6 +709,19 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_SKIP_SHORT_PREVIEW, enabled).apply()
     }
 
+    fun setPlaylistPreferenceEnabled(enabled: Boolean) {
+        _settings.value = _settings.value.copy(playlistPreferenceEnabled = enabled)
+        prefs.edit().putBoolean(KEY_PLAYLIST_PREFERENCE_ENABLED, enabled).apply()
+        StreamApi.invalidateBoards()
+    }
+
+    fun setPlaylistPreferences(values: List<String>) {
+        val normalized = values.filter { it in MusicSettings.PLAYLIST_PREFERENCES }.distinct()
+        _settings.value = _settings.value.copy(playlistPreferences = normalized)
+        prefs.edit().putString(KEY_PLAYLIST_PREFERENCES, normalized.joinToString("\n")).apply()
+        StreamApi.invalidateBoards()
+    }
+
     fun setDownloadNamePattern(pattern: String) {
         val normalized = pattern.takeIf { it in MusicSettings.DOWNLOAD_NAME_PATTERNS }
             ?: MusicSettings.DOWNLOAD_NAME_SONG_ARTIST
@@ -978,6 +1012,22 @@ object MusicLibrary {
 
     fun isFavorite(songId: String): Boolean = _favorites.value.any { it.id == songId }
 
+    fun isFollowedArtist(name: String, pluginId: String): Boolean =
+        _followedArtists.value.any { it.name == name && it.pluginId == pluginId }
+
+    fun toggleFollowedArtist(artist: FollowedArtist): Boolean {
+        val current = _followedArtists.value
+        val exists = current.any { it.name == artist.name && it.pluginId == artist.pluginId }
+        val list = if (exists) {
+            current.filterNot { it.name == artist.name && it.pluginId == artist.pluginId }
+        } else {
+            current + artist
+        }
+        setFollowedArtists(list)
+        prefs.edit().putString(KEY_FOLLOWED_ARTISTS, encodeFollowedArtists(list)).apply()
+        return !exists
+    }
+
     fun toggleFavorite(song: Song): Boolean {
         val current = _favorites.value
         val added = current.none { it.id == song.id }
@@ -1161,6 +1211,39 @@ object MusicLibrary {
             )
         }
         return arr.toString()
+    }
+
+    private fun encodeFollowedArtists(list: List<FollowedArtist>): String {
+        val arr = JSONArray()
+        list.forEach { artist ->
+            arr.put(
+                JSONObject().apply {
+                    put("name", artist.name)
+                    if (artist.id.isNotBlank()) put("id", artist.id)
+                    if (artist.pluginId.isNotBlank()) put("pluginId", artist.pluginId)
+                    if (artist.avatar.isNotBlank()) put("avatar", artist.avatar)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeFollowedArtists(raw: String?): List<FollowedArtist> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val name = o.optString("name")
+                if (name.isBlank()) return@mapNotNull null
+                FollowedArtist(
+                    name = name,
+                    id = o.optString("id").orEmpty(),
+                    pluginId = o.optString("pluginId").orEmpty(),
+                    avatar = o.optString("avatar").orEmpty(),
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun decodePlaylists(raw: String?): List<Playlist> {

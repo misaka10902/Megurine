@@ -1666,6 +1666,15 @@ fun HyperApp() {
                                 onOpenPlaylist = { playlist ->
                                     navigateFromPlayer(MusicRoute.PlaylistDetail(playlistId = playlist.id))
                                 },
+                                onOpenArtist = { artist ->
+                                    navigateFromPlayer(
+                                        MusicRoute.Artist(
+                                            name = artist.name,
+                                            id = artist.id,
+                                            pluginId = artist.pluginId,
+                                        ),
+                                    )
+                                },
 
                                 onImportPlaylist = {
                                     linkImportBusy = false

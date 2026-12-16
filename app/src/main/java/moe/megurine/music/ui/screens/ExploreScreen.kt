@@ -125,6 +125,7 @@ import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.utils.contentFraction
 import moe.megurine.music.ui.utils.responsiveColumnCount
 import moe.megurine.music.ui.utils.songColumns
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -170,6 +171,7 @@ fun ExploreScreen(
     val history by MusicLibrary.history.collectAsState()
     val playlists by MusicLibrary.playlists.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
+    val settings by MusicLibrary.settings.collectAsState()
 
     val localPool = remember(history, playlists, favorites) {
         (history + favorites + playlists.flatMap { it.songs })
@@ -198,7 +200,8 @@ fun ExploreScreen(
     val primarySourceId = remember(plugins) {
         plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
     }
-    LaunchedEffect(primarySourceId) {
+    val preferenceKey = if (settings.playlistPreferenceEnabled) settings.playlistPreferences.joinToString("\n") else ""
+    LaunchedEffect(primarySourceId, preferenceKey) {
         boardPool = emptyList()
         recommendBoards = emptyList()
         if (primarySourceId.isBlank()) return@LaunchedEffect
@@ -366,6 +369,7 @@ fun ExploreScreen(
                         LazyRow(
                             state = recommendRowState,
                             modifier = Modifier
+                                .overScrollHorizontal()
                                 .layout { measurable, constraints ->
                                     val start = contentStartInset.roundToPx()
                                     val end = contentEndInset.roundToPx()
