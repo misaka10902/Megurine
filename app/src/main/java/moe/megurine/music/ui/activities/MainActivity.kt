@@ -219,6 +219,8 @@ import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
 import moe.megurine.music.ui.theme.HyperTheme
+import moe.megurine.music.ui.theme.PopupPaletteOverride
+import moe.megurine.music.ui.theme.miuixLocalColors
 import moe.megurine.music.ui.utils.AnimationBooster
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
@@ -263,6 +265,7 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
@@ -1113,6 +1116,7 @@ fun HyperApp() {
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { ThemedPopupHost() },
     ) { _ ->
     Box(modifier = Modifier.fillMaxSize().background(backgroundColor)) {
         val noPredictiveBackOwner = remember {
@@ -1466,6 +1470,7 @@ fun HyperApp() {
                     modifier = Modifier
                         .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
                     containerColor = animatedWallpaperBgColor,
+                    popupHost = { ThemedPopupHost() },
                 ) { _ ->
                     Box(
                         modifier = Modifier
@@ -1499,6 +1504,7 @@ fun HyperApp() {
                                 ),
                                 containerColor = Color.Transparent,
                                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                popupHost = { ThemedPopupHost() },
 
                                 topBar = { key(tab) { HomeTopBar(tab, pageGlassBackdrop) } },
                                 bottomBar = {
@@ -2969,5 +2975,15 @@ fun HyperApp() {
             },
         )
     }
+    }
+}
+
+@Composable
+private fun ThemedPopupHost() {
+    val base = MiuixTheme.colorScheme
+    CompositionLocalProvider(
+        miuixLocalColors provides (PopupPaletteOverride.colors ?: base),
+    ) {
+        MiuixPopupUtils.MiuixPopupHost()
     }
 }
