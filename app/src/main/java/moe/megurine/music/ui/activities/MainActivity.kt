@@ -398,7 +398,7 @@ fun HyperApp() {
         }
     }
 
-    val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 2)) }
+    val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 3)) }
 
     val windowSize = rememberWindowSizeDp()
     val wideScreen = isLargeScreen(windowSize)
@@ -437,7 +437,7 @@ fun HyperApp() {
     val navCornerRadius = rememberNavSystemCornerRadius()
 
     val pagerState = rememberPagerState(
-        initialPage = MusicLibrary.defaultHomeTab.value.coerceIn(0, 2),
+        initialPage = MusicLibrary.defaultHomeTab.value.coerceIn(0, 3),
         pageCount = { 4 },
     )
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
