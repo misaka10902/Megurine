@@ -130,6 +130,7 @@ import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.StereoSpeaker
 import top.yukonga.miuix.kmp.icon.symbol.Stopwatch
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -161,6 +162,8 @@ fun HyperSheet(
     backdrop: Backdrop? = null,
 
     progressiveBlur: Boolean = false,
+
+    material: GlassMaterial? = null,
 
     onDismissFinished: (() -> Unit)? = null,
 
@@ -213,7 +216,7 @@ fun HyperSheet(
         endAction = endAction,
         headerBottomContent = headerBottomContent ?: {},
         cornerRadius = 32.dp,
-        material = glassSurfaceMaterial(),
+        material = material ?: glassSurfaceMaterial(),
         insideMargin = insideMargin,
         outsideMargin = DpSize(0.dp, 0.dp),
 
