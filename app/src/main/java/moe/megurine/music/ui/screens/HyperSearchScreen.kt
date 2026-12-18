@@ -121,8 +121,17 @@ fun ColumnScope.HyperSearchScreen(
     val sourcePlugins = remember(enabledPlugins) {
         MusicFreePluginStore.enabledPlugins()
     }
-    val sourceMissing = remember(searchPluginId, enabledPlugins) {
-        enabledPlugins.none { it.enabled && it.id == searchPluginId }
+    val activeSearchPluginId = remember(searchPluginId, sourcePlugins) {
+        sourcePlugins.firstOrNull { it.id == searchPluginId }?.id
+            ?: sourcePlugins.firstOrNull()?.id.orEmpty()
+    }
+    val sourceMissing = remember(sourcePlugins) {
+        sourcePlugins.isEmpty()
+    }
+    LaunchedEffect(searchPluginId, sourcePlugins) {
+        if (sourcePlugins.isNotEmpty() && sourcePlugins.none { it.id == searchPluginId }) {
+            MusicLibrary.setSearchPluginId(sourcePlugins.first().id)
+        }
     }
     val wallpaperState by WallpaperManager.state.collectAsState()
 
@@ -484,7 +493,7 @@ fun ColumnScope.HyperSearchScreen(
                             onLoadMorePlaylists = { loadMorePlaylists() },
                             loadingMorePlaylists = loadingMorePlaylists,
                             sourceMissing = sourceMissing,
-                            searchPluginId = searchPluginId,
+                            searchPluginId = activeSearchPluginId,
                         )
                     }
                 }
@@ -515,7 +524,7 @@ fun ColumnScope.HyperSearchScreen(
                     )
                     if (sourcePlugins.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(SearchTabRowGap))
-                        val selectedSource = sourcePlugins.indexOfFirst { it.id == searchPluginId }
+                        val selectedSource = sourcePlugins.indexOfFirst { it.id == activeSearchPluginId }
                             .coerceAtLeast(0)
                         val sourceRowContentPadding = if (tabRowWidthLimited) {
                             PaddingValues(start = 0.dp, end = horizontalPadding)
@@ -547,7 +556,7 @@ fun ColumnScope.HyperSearchScreen(
                             selectedIndex = selectedSource,
                             onSelect = { index ->
                                 val plugin = sourcePlugins.getOrNull(index)
-                                if (plugin != null && plugin.id != searchPluginId) {
+                                if (plugin != null && plugin.id != activeSearchPluginId) {
                                     MusicLibrary.setSearchPluginId(plugin.id)
                                 }
                             },

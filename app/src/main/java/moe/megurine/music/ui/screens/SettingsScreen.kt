@@ -148,6 +148,11 @@ fun SettingsScreen(
                                     selected = homeTab == 2,
                                     onClick = { MusicLibrary.setDefaultHomeTab(2) },
                                 ),
+                                DropdownItem(
+                                    text = "我的",
+                                    selected = homeTab == 3,
+                                    onClick = { MusicLibrary.setDefaultHomeTab(3) },
+                                ),
                             ),
                         )
                     },

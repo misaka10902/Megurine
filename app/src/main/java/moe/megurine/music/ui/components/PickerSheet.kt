@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val PickerSheetCardShape = RoundedCornerShape(20.dp)
@@ -82,6 +83,7 @@ internal fun PickerSheet(
     title: String,
     onDismiss: () -> Unit,
     backdrop: Backdrop? = null,
+    material: GlassMaterial? = null,
     state: PickerSheetState = rememberPickerSheetState(),
     scrollState: ScrollState? = null,
     endAction: (@Composable () -> Unit)? = null,
@@ -93,6 +95,7 @@ internal fun PickerSheet(
         visible = visible,
         onDismiss = onDismiss,
         backdrop = backdrop,
+        material = material,
         title = title,
         insideMargin = DpSize(0.dp, 0.dp),
         progressiveBlur = true,

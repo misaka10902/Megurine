@@ -70,12 +70,12 @@ import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.LocalCardGlassStyle
 import moe.megurine.music.ui.effects.miuix.cardGlass
+import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import moe.megurine.music.ui.player.ShuffleIcon
 import moe.megurine.music.ui.player.smoothstep
 import moe.megurine.music.ui.theme.lerpColors
 import moe.megurine.music.ui.theme.miuixLocalColors
-import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -86,6 +86,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -124,10 +125,9 @@ fun AlbumScreen(
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
 
-    val appDark = isAppDarkTheme()
     val albumArtwork = rememberAlbumArtwork(cover)
     val dominant = albumArtwork?.palette?.dominant
-    val albumDark = dominant?.let { it.luminance() < 0.38f } ?: appDark
+    val albumDark = dominant?.let { it.luminance() < 0.38f } ?: true
     val targetScheme = remember(albumArtwork?.palette, albumDark) {
         val base = albumControlColors(albumArtwork?.palette, albumDark)
         val surface = dominant?.let(::musicArtworkSurface) ?: base.surface
@@ -148,12 +148,6 @@ fun AlbumScreen(
     }
     val albumCardStyle = rememberUpdatedState(
         remember(albumDark) { albumControlCardStyle(albumDark) },
-    )
-    val albumListScheme = remember(albumArtwork?.palette) {
-        albumControlColors(albumArtwork?.palette, dark = true)
-    }
-    val albumListCardStyle = rememberUpdatedState(
-        remember { albumControlCardStyle(dark = true) },
     )
     val albumBackdrop = rememberLayerBackdrop(backgroundColor = albumScheme.surface)
 
@@ -314,56 +308,41 @@ fun AlbumScreen(
             overlay = {
                 val loadingAlpha = rememberLoadingAlpha(loading, label = "albumLoadingAlpha")
                 if (loadingAlpha > 0.001f) {
-                    CompositionLocalProvider(
-                        miuixLocalColors provides albumListScheme,
-                        LocalCardGlassStyle provides albumListCardStyle,
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer { alpha = loadingAlpha },
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .graphicsLayer { alpha = loadingAlpha },
-                        ) {
-                            RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
-                        }
+                        RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
                     }
                 }
             },
         ) {
             if (!loading) when {
                 songs.isEmpty() -> item {
-                    CompositionLocalProvider(
-                        miuixLocalColors provides albumListScheme,
-                        LocalCardGlassStyle provides albumListCardStyle,
-                    ) {
-                        EmptyHint("暂无歌曲")
-                    }
+                    EmptyHint("暂无歌曲")
                 }
                 else -> itemsIndexed(songs.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
-                    CompositionLocalProvider(
-                        miuixLocalColors provides albumListScheme,
-                        LocalCardGlassStyle provides albumListCardStyle,
-                    ) {
-                        SongPairRow(
-                            pair = group,
-                            startIndex = groupIndex * columns,
-                            columns = columns,
-                        ) { index, song ->
-                            TrackRow(
-                                song = song,
-                                onClick = { onPlay(songs, index) },
-                                onMore = { onMore(song) },
-                                highlightCurrentSong = true,
-                                showCover = false,
-                                showAlbum = false,
-                                forceSourceTag = true,
-                                trackNumber = index + 1,
-                                contentPadding = if (columns == 2) {
-                                    PaddingValues(vertical = 8.dp)
-                                } else {
-                                    PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
-                                },
-                            )
-                        }
+                    SongPairRow(
+                        pair = group,
+                        startIndex = groupIndex * columns,
+                        columns = columns,
+                    ) { index, song ->
+                        TrackRow(
+                            song = song,
+                            onClick = { onPlay(songs, index) },
+                            onMore = { onMore(song) },
+                            highlightCurrentSong = true,
+                            showCover = false,
+                            showAlbum = false,
+                            forceSourceTag = true,
+                            trackNumber = index + 1,
+                            contentPadding = if (columns == 2) {
+                                PaddingValues(vertical = 8.dp)
+                            } else {
+                                PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                            },
+                        )
                     }
                 }
             }
@@ -372,6 +351,8 @@ fun AlbumScreen(
             visible = showWiki,
             onDismiss = { showWiki = false },
             text = albumWiki,
+            scheme = albumScheme,
+            dark = albumDark,
         )
         }
     }
@@ -382,20 +363,24 @@ internal fun AlbumWikiSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
     text: String,
+    scheme: Colors,
+    dark: Boolean,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    PickerSheet(
-        visible = visible,
-        title = "专辑百科",
-        onDismiss = onDismiss,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-            color = scheme.onSurfaceSecondary,
-            fontSize = 15.sp,
-            lineHeight = 24.sp,
-        )
+    CompositionLocalProvider(miuixLocalColors provides scheme) {
+        PickerSheet(
+            visible = visible,
+            title = "专辑百科",
+            onDismiss = onDismiss,
+            material = glassSurfaceMaterial(dark),
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                color = scheme.onSurfaceSecondary,
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
+            )
+        }
     }
 }
 

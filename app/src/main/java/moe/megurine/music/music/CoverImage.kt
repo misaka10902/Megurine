@@ -3,7 +3,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -329,17 +328,7 @@ fun NetCover(
     }
     val fallback = sourcePreview ?: cachedAlternative ?: retained.takeIf { retainedUrl != null }
     val visibleImage = image ?: fallback
-    val fadeFromCache = cachedInitial != null || fallback != null
-    val coverAlpha = remember(url, maxSize, pinned, fadeFromCache, fadeIn) {
-        Animatable(if (fadeFromCache || !fadeIn) 1f else 0f)
-    }
     val activeState = rememberUpdatedState(active)
-    LaunchedEffect(visibleImage, coverAlpha, fadeIn) {
-        if (visibleImage != null) {
-            if (fadeIn) coverAlpha.animateTo(1f, tween(350, easing = FastOutSlowInEasing))
-            else coverAlpha.snapTo(1f)
-        }
-    }
     LaunchedEffect(url, maxSize, pinned, active, sourcePreview, cachedAlternative) {
         if (!activeState.value) return@LaunchedEffect
         if (url == null) {
@@ -388,15 +377,31 @@ fun NetCover(
                 corner = radius,
             )
         }
-        visibleImage?.let {
-            Image(
-                bitmap = it,
-                contentDescription = contentDescription,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = coverAlpha.value },
-                contentScale = ContentScale.Crop,
-            )
+        if (fadeIn) {
+            Crossfade(
+                targetState = visibleImage,
+                modifier = Modifier.fillMaxSize(),
+                animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                label = "netCoverFade",
+            ) { bitmap ->
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        } else {
+            visibleImage?.let { bitmap ->
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         }
     }
 }

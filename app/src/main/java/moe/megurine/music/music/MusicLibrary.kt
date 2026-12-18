@@ -174,7 +174,7 @@ object MusicLibrary {
         HomeRecommendStore.load()
 
         _settings.value = loadSettings()
-        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
+        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 3)
         _librarySort.value = loadLibrarySort()
 
         val generation = ++dataGeneration
@@ -398,7 +398,7 @@ object MusicLibrary {
         importPrefsJson(SETTINGS_SEARCH_HISTORY_PREFS, json.optJSONObject(SETTINGS_SEARCH_HISTORY_PREFS))
         SearchHistoryStore.reload()
         _settings.value = loadSettings()
-        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 2)
+        _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 3)
         _librarySort.value = loadLibrarySort()
         _followedArtists.value = decodeFollowedArtists(prefs.getString(KEY_FOLLOWED_ARTISTS, null))
         _favoriteAlbums.value = decodeFavoriteAlbums(prefs.getString(KEY_FAVORITE_ALBUMS, null))
@@ -773,7 +773,7 @@ object MusicLibrary {
     }
 
     fun setDefaultHomeTab(tab: Int) {
-        val normalized = tab.coerceIn(0, 2)
+        val normalized = tab.coerceIn(0, 3)
         _defaultHomeTab.value = normalized
         prefs.edit().putInt(KEY_DEFAULT_HOME_TAB, normalized).apply()
     }

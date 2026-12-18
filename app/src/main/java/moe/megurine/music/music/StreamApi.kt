@@ -132,8 +132,7 @@ object StreamApi {
         val enabled = MusicFreePluginStore.enabledPlugins()
         if (enabled.isEmpty()) return null
         val preferred = MusicLibrary.settings.value.searchPluginId
-        if (preferred.isBlank()) return null
-        return enabled.firstOrNull { it.id == preferred }
+        return enabled.firstOrNull { it.id == preferred } ?: enabled.firstOrNull()
     }
 
     internal suspend fun resolvePlugin(pluginId: String): MusicFreePlugin? {
