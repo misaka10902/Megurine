@@ -227,7 +227,12 @@ fun PlaylistDetailScreen(
     val endActionWidth = 44.dp
 
     val searchAction: @Composable () -> Unit = {
-        TopBarSlotGlassButton(onClick = { onOpenSearch(songs) }) {
+        TopBarSlotGlassButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                onOpenSearch(songs)
+            },
+        ) {
             TopBarIcon(
                 symbol = MiuixIcons.Symbol.Search,
                 contentDescription = "搜索歌单歌曲",
