@@ -82,6 +82,7 @@ internal fun PickerSheet(
     visible: Boolean,
     title: String,
     onDismiss: () -> Unit,
+    onDismissFinished: (() -> Unit)? = null,
     backdrop: Backdrop? = null,
     material: GlassMaterial? = null,
     state: PickerSheetState = rememberPickerSheetState(),
@@ -94,6 +95,7 @@ internal fun PickerSheet(
     HyperSheet(
         visible = visible,
         onDismiss = onDismiss,
+        onDismissFinished = onDismissFinished,
         backdrop = backdrop,
         material = material,
         title = title,
