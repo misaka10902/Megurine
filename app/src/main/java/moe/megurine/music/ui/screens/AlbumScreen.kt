@@ -20,7 +20,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +76,7 @@ import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import moe.megurine.music.ui.player.ShuffleIcon
 import moe.megurine.music.ui.player.smoothstep
+import moe.megurine.music.ui.theme.PopupPaletteOverride
 import moe.megurine.music.ui.theme.lerpColors
 import moe.megurine.music.ui.theme.miuixLocalColors
 import moe.megurine.music.ui.utils.songColumns
@@ -353,7 +356,6 @@ fun AlbumScreen(
             text = albumWiki,
             scheme = albumScheme,
             dark = albumDark,
-            backdrop = albumBackdrop,
         )
         }
     }
@@ -366,24 +368,25 @@ internal fun AlbumWikiSheet(
     text: String,
     scheme: Colors,
     dark: Boolean,
-    backdrop: LayerBackdrop,
 ) {
-    CompositionLocalProvider(miuixLocalColors provides scheme) {
-        PickerSheet(
-            visible = visible,
-            title = "专辑百科",
-            onDismiss = onDismiss,
-            backdrop = backdrop,
-            material = glassSurfaceMaterial(dark),
-        ) {
-            Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                color = scheme.onSurfaceSecondary,
-                fontSize = 15.sp,
-                lineHeight = 24.sp,
-            )
-        }
+    SideEffect { if (visible) PopupPaletteOverride.colors = scheme }
+    DisposableEffect(Unit) {
+        onDispose { PopupPaletteOverride.colors = null }
+    }
+    PickerSheet(
+        visible = visible,
+        title = "专辑百科",
+        onDismiss = onDismiss,
+        onDismissFinished = { PopupPaletteOverride.colors = null },
+        material = glassSurfaceMaterial(dark),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+            color = scheme.onSurfaceSecondary,
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+        )
     }
 }
 
