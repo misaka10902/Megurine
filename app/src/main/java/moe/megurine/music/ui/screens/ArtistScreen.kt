@@ -330,7 +330,10 @@ fun ArtistScreen(
                     scope.launch { pagerState.animateScrollToPage(index) }
                 },
                 onBack = onBack,
-                onSearch = onSearch,
+                onSearch = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onSearch()
+                },
                 backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
                 bandStrength = bandStrength,

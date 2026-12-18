@@ -255,15 +255,16 @@ object StreamApi {
             SearchAlbum(
                 id = id,
                 name = name,
-                artist = SourceApi.textOf(item, "artist"),
+                artist = SourceApi.textOf(item, "artist", "singer", "artistName", "singerName", "author"),
                 cover = CoverUrls.fromSource(SourceApi.textOf(item, "artwork", "coverImg")),
                 size = SourceApi.textOf(item, "worksNum").toIntOrNull()
                     ?: counts[mid] ?: 0,
                 mid = mid,
             )
         }
-        val filtered = mapped.filter { belongsToArtist(it.artist, platform, names) }
-        return filtered.ifEmpty { mapped }
+        return mapped
+            .filter { belongsToArtist(it.artist, platform, names) }
+            .distinctBy { it.id }
     }
 
     private suspend fun artistMatchNames(platform: String, artistName: String): Set<String> {
@@ -281,9 +282,19 @@ object StreamApi {
 
     private fun belongsToArtist(field: String, platform: String, names: Set<String>): Boolean {
         if (names.isEmpty()) return true
-        if (field.isBlank()) return true
-        return SongText.splitArtists(field, platform)
-            .any { part -> names.any { SongText.sameTitle(part, it) } }
+        if (field.isBlank()) return false
+        val targets = names.map { SongText.fold(it) }.filter { it.isNotEmpty() }.toSet()
+        if (targets.isEmpty()) return true
+        val parts = (SongText.splitArtists(field, platform) + SongText.splitArtists(field, "")).distinct()
+        if (parts.any { part -> SongText.fold(part) in targets }) return true
+        val foldedField = SongText.fold(field)
+        if (foldedField.isEmpty()) return false
+        return targets.any { target ->
+            foldedField == target ||
+                foldedField.startsWith(target) ||
+                foldedField.endsWith(target) ||
+                (target.length >= 3 && target.any { it.code > 0x2E7F } && foldedField.contains(target))
+        }
     }
 
     suspend fun platformOfPlugin(pluginId: String): String =

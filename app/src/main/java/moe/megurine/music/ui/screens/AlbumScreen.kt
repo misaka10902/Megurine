@@ -353,6 +353,7 @@ fun AlbumScreen(
             text = albumWiki,
             scheme = albumScheme,
             dark = albumDark,
+            backdrop = albumBackdrop,
         )
         }
     }
@@ -365,12 +366,14 @@ internal fun AlbumWikiSheet(
     text: String,
     scheme: Colors,
     dark: Boolean,
+    backdrop: LayerBackdrop,
 ) {
     CompositionLocalProvider(miuixLocalColors provides scheme) {
         PickerSheet(
             visible = visible,
             title = "专辑百科",
             onDismiss = onDismiss,
+            backdrop = backdrop,
             material = glassSurfaceMaterial(dark),
         ) {
             Text(
