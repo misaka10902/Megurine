@@ -194,8 +194,15 @@ fun PlayerPageContent(
                 1f
             }
 
+            val compactArtwork = compactArtworkSize(maxWidth)
             val coverScale by animateFloatAsState(
-                targetValue = if (state.isPlaying) 1f else if (compact) 0.95f else 0.85f,
+                targetValue = if (state.isPlaying) {
+                    1f
+                } else if (compact) {
+                    compactArtworkPausedScale(compactArtwork)
+                } else {
+                    0.85f
+                },
                 animationSpec = spring(
                     dampingRatio = 0.6f,
                     stiffness = 200f,
