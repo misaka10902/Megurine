@@ -81,7 +81,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.takeOrElse
@@ -143,6 +142,8 @@ import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.BottomScrim
 import moe.megurine.music.ui.components.CommentsSheet
 import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.DockMotion
+import moe.megurine.music.ui.components.dockPresenceLayer
 import moe.megurine.music.ui.components.GlassMenuOption
 import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
@@ -155,6 +156,8 @@ import moe.megurine.music.ui.components.PlaylistLinkImportDialog
 import moe.megurine.music.ui.components.PlaylistPickerSheet
 import moe.megurine.music.ui.components.SelectionActionBar
 import moe.megurine.music.ui.components.SelectionBarState
+import moe.megurine.music.ui.components.rememberActionBarMotion
+import moe.megurine.music.ui.components.rememberDockPresence
 import moe.megurine.music.ui.components.SleepTimerSheet
 import moe.megurine.music.ui.components.SourceSwitchSheet
 import moe.megurine.music.ui.components.StableTopAppBarInset
@@ -540,8 +543,11 @@ fun MegurineApp() {
     var showSleepTimer by remember { mutableStateOf(false) }
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
+    val selectionDock = rememberDockPresence(!selectionActive)
+    val dockFullyShown by remember(selectionDock) { derivedStateOf { selectionDock.value >= 0.999f } }
 
-    val homeDockActive = route == null && !searchExpanded && !selectionActive && !wideScreen
+    val dockBarVisible = route == null && !searchExpanded && !wideScreen
+    val homeDockActive = dockBarVisible && !selectionActive
     val dockTracking = homeDockActive && !playerState.isExpanded
 
     val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
@@ -610,7 +616,7 @@ fun MegurineApp() {
     val dockTransitioning = dockProgress != dockTarget || dockBarProgress != dockBarTarget
 
     val dockPresence by animateFloatAsState(
-        targetValue = if (homeDockActive) 1f else 0f,
+        targetValue = if (dockBarVisible) 1f else 0f,
         animationSpec = tween(300, easing = FastOutSlowInEasing),
         label = "homeDockPresence",
     )
@@ -2174,49 +2180,52 @@ fun MegurineApp() {
                 (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockBarShrink
 
             AnimatedVisibility(
-                visible = !selectionActive && route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
+                visible = route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-
-                        .padding(start = cutoutStart, end = cutoutEnd)
-
-                        .windowInsetsPadding(railNavInsets),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    MiniPlayer(
-                        state = playerState,
-                        backdrop = activeBackdrop,
-                        touchEnabled = !dockTransitioning,
-                        onExpand = {
-                            if (playerState.track.hasSong) {
-                                playerState.expand()
-                            } else {
-                                Toast.makeText(context, "当前播放列表为空", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onOpenQueue = { showQueueSheet = true },
-                        widthFraction = MiniPlayerWidthFraction,
-                        width = if (!wideScreen) dockMiniWidth else null,
-                        queueExpand = { 1f - dockBarShrink },
+                if (selectionDock.visible) {
+                    Box(
                         modifier = Modifier
-                            .offset(
-                                x = if (!wideScreen) dockMiniOffsetX else 0.dp,
-                                y = miniPlayerShift,
-                            )
-                            .padding(
-                                bottom = if (wideScreen) {
-                                    MiniPlayerToNavBarSpacing + 12.dp
+                            .fillMaxWidth()
+
+                            .padding(start = cutoutStart, end = cutoutEnd)
+
+                            .windowInsetsPadding(railNavInsets),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        MiniPlayer(
+                            state = playerState,
+                            backdrop = activeBackdrop,
+                            touchEnabled = !dockTransitioning && !selectionActive && dockFullyShown,
+                            onExpand = {
+                                if (playerState.track.hasSong) {
+                                    playerState.expand()
                                 } else {
-                                    bottomBarAreaHeight() + MiniPlayerToNavBarSpacing -
-                                        (BottomFloatingHeight + MiniPlayerToNavBarSpacing) * dockDrop
-                                },
-                            ),
-                    )
+                                    Toast.makeText(context, "当前播放列表为空", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onOpenQueue = { showQueueSheet = true },
+                            widthFraction = MiniPlayerWidthFraction,
+                            width = if (!wideScreen) dockMiniWidth else null,
+                            queueExpand = { 1f - dockBarShrink },
+                            modifier = Modifier
+                                .offset(
+                                    x = if (!wideScreen) dockMiniOffsetX else 0.dp,
+                                    y = miniPlayerShift,
+                                )
+                                .padding(
+                                    bottom = if (wideScreen) {
+                                        MiniPlayerToNavBarSpacing + 12.dp
+                                    } else {
+                                        bottomBarAreaHeight() + MiniPlayerToNavBarSpacing -
+                                            (BottomFloatingHeight + MiniPlayerToNavBarSpacing) * dockDrop
+                                    },
+                                )
+                                .dockPresenceLayer { selectionDock.value },
+                        )
+                    }
                 }
             }
 
@@ -2225,42 +2234,44 @@ fun MegurineApp() {
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedVisibility(
-                    visible = route == null && !selectionActive && !searchExpanded && !wideScreen,
+                    visible = dockBarVisible,
 
                     enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeIn(tween(220)),
                     exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeOut(tween(160)),
                 ) {
-                    DockSlot(
-                        selectedTab = selectedTab,
-                        onTabSelected = selectTab,
-                        onExpandCollapsed = { homeDockCollapsed = false },
-                        backdrop = activeBackdrop,
-                        widthFraction = dockFraction,
-                        width = if (!wideScreen) dockWidth else null,
-                        dockInset = dockInset,
-                        shrink = dockShrink,
-                        searchFraction = dockSearchFraction,
-                        searchSize = dockSearchSize,
-                        gap = dockGap,
-                        navCollapsedWidth = dockNavCollapsedWidth,
-                        presence = dockPresence,
-                        offsetY = {
-                            val sheet = playerState.sheet
-                            val bounds = sheet.barBounds
-                            if (bounds.height > 0f) {
-                                sheet.containerRect(sheet.progress).bottom - bounds.bottom
-                            } else {
-                                0f
-                            }
-                        },
-                        onSearch = {
-                            searchMode = SearchMode.Online
-                            searchExpanded = true
-                        },
-                        searchBackdrop = if (advancedMaterial) activeBackdrop else null,
-                    )
+                    if (selectionDock.visible) {
+                        DockSlot(
+                            selectedTab = selectedTab,
+                            onTabSelected = selectTab,
+                            onExpandCollapsed = { homeDockCollapsed = false },
+                            backdrop = activeBackdrop,
+                            widthFraction = dockFraction,
+                            width = if (!wideScreen) dockWidth else null,
+                            dockInset = dockInset,
+                            shrink = dockShrink,
+                            searchFraction = dockSearchFraction,
+                            searchSize = dockSearchSize,
+                            gap = dockGap,
+                            navCollapsedWidth = dockNavCollapsedWidth,
+                            presence = { selectionDock.value },
+                            offsetY = {
+                                val sheet = playerState.sheet
+                                val bounds = sheet.barBounds
+                                if (bounds.height > 0f) {
+                                    sheet.containerRect(sheet.progress).bottom - bounds.bottom
+                                } else {
+                                    0f
+                                }
+                            },
+                            onSearch = {
+                                searchMode = SearchMode.Online
+                                searchExpanded = true
+                            },
+                            searchBackdrop = if (advancedMaterial) activeBackdrop else null,
+                        )
+                    }
                 }
 
                 var barCache by remember { mutableStateOf<SelectionBarState?>(null) }
@@ -2269,19 +2280,9 @@ fun MegurineApp() {
                 }
                 val barSnapshot = selectionBar ?: barCache
                 val barVisible = selectionActive && barSnapshot != null
-                var barRendered by remember { mutableStateOf(false) }
-                val barAnim = remember { Animatable(0f) }
-                LaunchedEffect(barVisible) {
-                    if (barVisible) {
-                        barRendered = true
-                        barAnim.snapTo(0f)
-                        barAnim.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-                    } else if (barRendered) {
-                        barAnim.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
-                        barRendered = false
-                    }
-                }
-                if (barRendered && barSnapshot != null) {
+                val barMotion = rememberActionBarMotion(barVisible)
+                val sinkPx = with(LocalDensity.current) { DockMotion.ActionSinkDp.dp.toPx() }
+                if (barMotion.rendered && barSnapshot != null) {
                     SelectionActionBar(
                         state = barSnapshot,
                         backdrop = activeBackdrop,
@@ -2295,12 +2296,16 @@ fun MegurineApp() {
                                 },
                             )
                             .graphicsLayer {
-                                val p = barAnim.value
-                                val s = 0.88f + 0.12f * p
-                                scaleX = s
-                                scaleY = s
-                                alpha = p
-                                transformOrigin = TransformOrigin.Center
+                                val o = barMotion.offset
+                                val f = barMotion.fade.coerceIn(0f, 1f)
+                                translationY = (1f - o) * sinkPx
+                                alpha = f
+                                val blur = (1f - f) * DockMotion.MaxBlurPx
+                                renderEffect = if (blur > 0.5f) {
+                                    BlurEffect(blur, blur, TileMode.Decal)
+                                } else {
+                                    null
+                                }
                             },
                         widthFraction = BottomFloatingWidthFraction,
                     )
