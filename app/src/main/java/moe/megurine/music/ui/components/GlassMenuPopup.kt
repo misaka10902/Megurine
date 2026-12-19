@@ -55,7 +55,7 @@ internal fun GlassPopupHost(
 
     val advanced = LocalAdvancedMaterialEnabled.current
     val haptic = LocalHapticFeedback.current
-    val show = rememberMenuShow(expanded)
+    val show = remember { mutableStateOf(false) }
 
     PopupLayout(
         visible = mounted,
@@ -66,6 +66,9 @@ internal fun GlassPopupHost(
         renderInRootScaffold = true,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            LaunchedEffect(expanded) {
+                show.value = expanded
+            }
             GlassTransformPopup(
                 show = show.value,
                 onDismissRequest = onDismiss,
@@ -139,14 +142,6 @@ internal fun GlassMenuSectionsPopup(
             }
         }
     }
-}
-
-@Composable
-private fun rememberMenuShow(expanded: Boolean): MutableState<Boolean> {
-    val show = remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { show.value = true }
-    LaunchedEffect(expanded) { if (!expanded) show.value = false }
-    return show
 }
 
 @Composable
