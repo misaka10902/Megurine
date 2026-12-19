@@ -191,15 +191,6 @@ fun PlayerSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                     SwitchPreference(
-                        title = "高级材质",
-                        summary = "开启后会同时启用歌词模糊",
-                        checked = settings.advancedMaterial,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions.library.setAdvancedMaterial(it)
-                        },
-                    )
-                    SwitchPreference(
                         title = "动态取色",
                         summary = "根据来源调整应用配色",
                         checked = settings.dynamicColor,
@@ -233,6 +224,15 @@ fun PlayerSettingsScreen(
                             backdrop = dropdownBackdrop,
                         )
                     }
+                    SwitchPreference(
+                        title = "高级材质",
+                        summary = "开启后会同时启用歌词模糊",
+                        checked = settings.advancedMaterial,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            appActions.library.setAdvancedMaterial(it)
+                        },
+                    )
                 }
 
                 SettingsSection(title = "播放界面") {
@@ -552,6 +552,7 @@ fun LyricsSettingsScreen(
                     ArrowPreference(
                         title = "移除歌词插件",
                         titleColor = lyricErrorTitleColors(),
+                        enabled = lyricPlugins.installed,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             showRemoveLyricPlugins = true
