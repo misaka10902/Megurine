@@ -45,10 +45,9 @@ internal fun Modifier.floatingBarGlass(
 
 @Composable
 internal fun Modifier.floatingBarShadow(progress: Float = 1f): Modifier {
-    val shadowAlpha = if (isAppDarkTheme()) 0.2f else 0.1f
     return this.glassShadow(
         shape = GlassCapsule(),
-        shadow = GlassShadows.Float.copy(color = AppColors.Black),
-        alpha = shadowAlpha * progress.coerceIn(0f, 1f),
+        shadow = GlassShadows.Float,
+        alpha = progress.coerceIn(0f, 1f),
     )
 }

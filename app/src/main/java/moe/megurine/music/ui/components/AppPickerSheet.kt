@@ -89,7 +89,6 @@ import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.MetadataEditBridge
 import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
@@ -104,7 +103,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
@@ -113,13 +111,11 @@ import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
-import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.NewWindow
 import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.Share
@@ -129,17 +125,13 @@ import top.yukonga.miuix.kmp.icon.symbol.Stopwatch
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 
-enum class AppPickerKind { OpenWith, Metadata }
-
 @Composable
 fun AppPickerSheet(
     visible: Boolean,
-    kind: AppPickerKind,
     song: Song?,
     onDismiss: () -> Unit,
 ) {
@@ -151,55 +143,22 @@ fun AppPickerSheet(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         val target = song
-        when (kind) {
-            AppPickerKind.OpenWith -> {
-                AppEntry(
-                    icon = MiuixIcons.Symbol.OverseasMusic.toImageVector(),
-                    text = "Melox",
-                    iconSize = AppIconSize * 1.18f,
-                ) {
-                    onDismiss()
-                    if (target != null) launchInApp(context, target, PlayerBridge.PACKAGE, "Melox")
-                }
-                AppEntry(painterResource(R.drawable.ic_app_halcyon), "Halcyon") {
-                    onDismiss()
-                    if (target != null) launchInApp(context, target, PlayerBridge.HALCYON_PACKAGE, "Halcyon")
-                }
-                AppEntry(painterResource(R.drawable.ic_app_megurine_music), "椒盐音乐", iconSize = 20.dp) {
-                    onDismiss()
-                    if (target != null) launchInApp(context, target, PlayerBridge.SALT_PACKAGE, "椒盐音乐")
-                }
-            }
-
-            AppPickerKind.Metadata -> {
-                AppEntry(painterResource(R.drawable.ic_app_lyrico), "Lyrico") {
-                    onDismiss()
-                    target?.let { launchEditor(context, it, MetadataEditBridge.Target.LYRICO, "Lyrico") }
-                }
-                AppEntry(painterResource(R.drawable.ic_app_music_tags), "音乐标签") {
-                    onDismiss()
-                    target?.let { launchEditor(context, it, MetadataEditBridge.Target.MUSIC_TAGS, "音乐标签") }
-                }
-                AppEntry(painterResource(R.drawable.ic_app_salt_analysis), "椒盐音频分析") {
-                    onDismiss()
-                    target?.let { launchEditor(context, it, MetadataEditBridge.Target.SALT_ANALYSIS, "椒盐音频分析") }
-                }
-                AppEntry(painterResource(R.drawable.ic_app_musictagger), "音签 MusicTagger") {
-                    onDismiss()
-                    target?.let { launchEditor(context, it, MetadataEditBridge.Target.MUSIC_TAGGER, "音签 MusicTagger") }
-                }
-            }
+        AppEntry(painterResource(R.drawable.ic_app_lyrico), "Lyrico") {
+            onDismiss()
+            target?.let { launchEditor(context, it, MetadataEditBridge.Target.LYRICO, "Lyrico") }
         }
-    }
-}
-
-private fun launchInApp(context: Context, song: Song, packageName: String, label: String) {
-    when (PlayerBridge.play(context, song, packageName)) {
-        PlayerBridge.Result.NotInstalled ->
-            Toast.makeText(context, "还没有安装$label", Toast.LENGTH_SHORT).show()
-        PlayerBridge.Result.Failed ->
-            Toast.makeText(context, "无法在${label}中打开", Toast.LENGTH_SHORT).show()
-        PlayerBridge.Result.Launched -> Unit
+        AppEntry(painterResource(R.drawable.ic_app_music_tags), "音乐标签") {
+            onDismiss()
+            target?.let { launchEditor(context, it, MetadataEditBridge.Target.MUSIC_TAGS, "音乐标签") }
+        }
+        AppEntry(painterResource(R.drawable.ic_app_salt_analysis), "椒盐音频分析") {
+            onDismiss()
+            target?.let { launchEditor(context, it, MetadataEditBridge.Target.SALT_ANALYSIS, "椒盐音频分析") }
+        }
+        AppEntry(painterResource(R.drawable.ic_app_musictagger), "音签 MusicTagger") {
+            onDismiss()
+            target?.let { launchEditor(context, it, MetadataEditBridge.Target.MUSIC_TAGGER, "音签 MusicTagger") }
+        }
     }
 }
 

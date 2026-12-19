@@ -1,11 +1,7 @@
 package moe.megurine.music.ui.effects.miuix
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,10 +16,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import moe.megurine.music.music.store.WallpaperManager
-import moe.megurine.music.music.store.WallpaperState
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.blur.blur
@@ -40,64 +32,13 @@ data class CardGlassStyle(
     val blurPx: Float,
 )
 
-private fun cardGlassStyleOf(state: WallpaperState): CardGlassStyle = if (!state.showing) {
-    CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f)
-} else {
-    CardGlassStyle(
-        enabled = true,
-        alpha = state.cardOpacity.coerceIn(WallpaperManager.MIN_CARD_OPACITY, 1f),
-        blurPx = state.cardBlur.coerceIn(0f, WallpaperManager.MAX_CARD_BLUR),
-    )
-}
-
 val LocalCardGlassStyle = staticCompositionLocalOf<State<CardGlassStyle>> {
     mutableStateOf(CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f))
 }
 
 @Composable
-fun rememberCardGlassStyleState(): State<CardGlassStyle> {
-    val style = remember { mutableStateOf(cardGlassStyleOf(WallpaperManager.state.value)) }
-    val alpha = remember { Animatable(style.value.alpha) }
-    val blur = remember { Animatable(style.value.blurPx) }
-    LaunchedEffect(Unit) {
-        var enabled = style.value.enabled
-        WallpaperManager.state
-            .map { cardGlassStyleOf(it) }
-            .distinctUntilChanged()
-            .collect { target ->
-                val spec = tween<Float>(180, easing = FastOutSlowInEasing)
-                if (!target.enabled && enabled) {
-                    alpha.animateTo(1f, spec) {
-                        style.value = style.value.copy(alpha = value)
-                    }
-                    blur.animateTo(0f, spec) {
-                        style.value = style.value.copy(blurPx = value)
-                    }
-                    enabled = false
-                    style.value = target
-                } else if (target.enabled && !enabled) {
-                    enabled = true
-                    style.value = target.copy(alpha = alpha.value, blurPx = blur.value)
-                    alpha.animateTo(target.alpha, spec) {
-                        style.value = style.value.copy(alpha = value)
-                    }
-                    blur.animateTo(target.blurPx, spec) {
-                        style.value = style.value.copy(blurPx = value)
-                    }
-                } else {
-                    alpha.animateTo(target.alpha, spec) {
-                        style.value = style.value.copy(alpha = value)
-                    }
-                    blur.animateTo(target.blurPx, spec) {
-                        style.value = style.value.copy(blurPx = value)
-                    }
-                    enabled = target.enabled
-                    style.value = target.copy(alpha = alpha.value, blurPx = blur.value)
-                }
-            }
-    }
-    return style
-}
+fun rememberCardGlassStyleState(): State<CardGlassStyle> =
+    remember { mutableStateOf(CardGlassStyle(enabled = false, alpha = 1f, blurPx = 0f)) }
 
 private class SquircleOutlineShape(
     private val cornerRadius: Dp,

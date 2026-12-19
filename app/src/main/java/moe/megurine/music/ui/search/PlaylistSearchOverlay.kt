@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.screens.SongResultList
 import moe.megurine.music.ui.screens.secondaryBottomInset
@@ -46,7 +45,6 @@ fun ColumnScope.PlaylistSearchScreen(
 ) {
     val density = LocalDensity.current
     val wideScreen = LocalIsWideScreen.current
-    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
     val keyword = query.trim()
     val results = remember(songs, keyword) {
         if (keyword.isEmpty()) emptyList() else songs.filter { it.matchesSearchKeyword(keyword) }
@@ -87,7 +85,7 @@ fun ColumnScope.PlaylistSearchScreen(
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
-                SearchResultBackdrop(wideScreen, wallpaperState.showing)
+                SearchResultBackdrop(wideScreen)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
