@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.utils.isAppDarkTheme
 
 internal val PlayerProgressIdleHeight = 4.5.dp
@@ -63,6 +63,7 @@ internal fun PlayerProgressBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val appActions = LocalAppActions.current
     val safeDuration = durationMs.coerceAtLeast(1L)
     val interactionEnabled = enabled && durationMs > 0L
     var seekPositionMs by remember { mutableLongStateOf(0L) }
@@ -72,7 +73,7 @@ internal fun PlayerProgressBar(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
 
-    val progressSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val progressSettings by appActions.library.settings.collectAsStateWithLifecycle()
     val lightFlow = progressSettings.playerBackground == "flow" && when (progressSettings.flowStyle) {
         "dark" -> false
         "light" -> true

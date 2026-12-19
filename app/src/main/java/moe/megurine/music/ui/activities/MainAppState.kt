@@ -16,14 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.playback.MediaCache
 import moe.megurine.music.music.playback.PlayMode
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.PlayerBridge
-import moe.megurine.music.music.store.LocalLibrary
 import moe.megurine.music.music.store.LocalSongs
-import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.ui.actions.AppActions
 import moe.megurine.music.ui.utils.AnimationBooster
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
@@ -32,6 +29,7 @@ internal class MainAppState(
     private val context: android.content.Context,
     private val haptic: HapticFeedback,
     private val scope: CoroutineScope,
+    private val actions: AppActions,
 ) {
     val navBackStack = navBackStackOf(RootRoute)
     private var routeSeq = 0L
@@ -148,21 +146,21 @@ internal class MainAppState(
     ) {
         if (songs.isEmpty()) return
         val target = songs.getOrNull(index) ?: return
-        if (onUnavailableSource != null && StreamApi.needsSourceRematch(target)) {
+        if (onUnavailableSource != null && actions.stream.needsSourceRematch(target)) {
             rematchRequest = SourceRematchRequest(songs, index, target, onUnavailableSource)
             return
         }
         if (preferFirstSource && target.isAutoSource) {
-            StreamApi.preferFirstAutoSource(
+            actions.stream.preferFirstAutoSource(
                 target.id,
-                MusicLibrary.settings.value.quality.br,
+                actions.library.settings.value.quality.br,
             )
         }
         if (target.isLocal && !localSongPlayable(target.localUri)) {
             Toast.makeText(context, "无法播放该歌曲", Toast.LENGTH_SHORT).show()
             return
         }
-        PlaybackController.playSongs(songs, index)
+        actions.playback.playSongs(songs, index)
         if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
     }
 
@@ -172,7 +170,7 @@ internal class MainAppState(
         onUnavailableSource: ((Song) -> Unit)? = null,
     ) {
         if (songs.isEmpty()) return
-        PlaybackController.setPlayMode(PlayMode.SHUFFLE)
+        actions.playback.setPlayMode(PlayMode.SHUFFLE)
         playList(
             songs = songs,
             index = songs.indices.random(),
@@ -190,11 +188,11 @@ internal class MainAppState(
             if (mediaOk) actuallyDeleted.addAll(mediaSongs)
             val uris = actuallyDeleted.mapNotNull { it.localUri.ifBlank { null } }.toSet()
             if (uris.isNotEmpty()) {
-                MusicLibrary.removeByLocalUri(uris)
-                PlaybackController.removeByLocalUri(uris)
+                actions.library.removeByLocalUri(uris)
+                actions.playback.removeByLocalUri(uris)
                 MediaCache.removeByLocalUris(context, uris)
                 LocalSongs.notifyChanged()
-                LocalLibrary.removeByUris(context, uris)
+                actions.local.removeByUris(context, uris)
             }
             pendingDirectDelete = emptyList()
             pendingMediaDelete = emptyList()

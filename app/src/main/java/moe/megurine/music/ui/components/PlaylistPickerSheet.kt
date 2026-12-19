@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.components
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -88,16 +89,13 @@ import moe.megurine.music.R
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.MetadataEditBridge
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalIsWideScreen
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
@@ -144,9 +142,10 @@ fun PlaylistPickerSheet(
     onPick: (List<Song>, Playlist) -> Unit,
     onCreateNew: (List<Song>) -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     var lastSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     if (songs.isNotEmpty()) lastSongs = songs
-    val list by MusicLibrary.playlists.collectAsStateWithLifecycle()
+    val list by appActions.library.playlists.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
 
     PickerSheet(
@@ -183,7 +182,7 @@ fun PlaylistPickerSheet(
                 val cover = remember(playlist.cover, playlist.songs) {
                     playlist.cover.ifBlank {
                         playlist.songs.firstOrNull()?.let {
-                            StreamApi.coverUrl(it, CoverSize.SMALL.request)
+                            appActions.stream.coverUrl(it, CoverSize.SMALL.request)
                         }.orEmpty()
                     }.ifBlank { null }
                 }

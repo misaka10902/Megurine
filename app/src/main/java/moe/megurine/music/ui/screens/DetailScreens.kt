@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.AppActions
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -75,11 +77,9 @@ import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.store.PlaylistCoverStore
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.EmptyStateOverlay
@@ -125,6 +125,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import moe.megurine.music.ui.utils.displayCutoutPadding
+import moe.megurine.music.ui.utils.pageContentWindowInsets
+import moe.megurine.music.ui.theme.AppColors
+import moe.megurine.music.music.api.StreamApi.OnlinePlaylistInfo
 
 private val SecondaryBottomGap = 20.dp
 
@@ -215,7 +219,7 @@ internal fun DetailPage(
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
     val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
-    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutPadding = displayCutoutPadding()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
     val cutoutEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
 
@@ -393,11 +397,11 @@ internal fun DetailPage(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
+        contentWindowInsets = pageContentWindowInsets(),
         containerColor = if (
             !hideWallpaper && wallpaperState.showing
         ) {
-            Color.Transparent
+            AppColors.Transparent
         } else {
             MiuixTheme.colorScheme.surface
         },
@@ -690,13 +694,14 @@ internal suspend fun saveOnlinePlaylistToLibrary(
     name: String,
     songs: List<Song>,
     coverUrl: String = "",
+    actions: AppActions,
 ): Boolean {
     if (songs.isEmpty()) return false
-    val playlist = MusicLibrary.createPlaylist(name.ifBlank { "在线歌单" })
-    MusicLibrary.addSongsToPlaylist(playlist.id, songs)
+    val playlist = actions.library.createPlaylist(name.ifBlank { "在线歌单" })
+    actions.library.addSongsToPlaylist(playlist.id, songs)
     if (coverUrl.isNotBlank()) {
         PlaylistCoverStore.importFromUrl(playlist.id, coverUrl)?.let { path ->
-            MusicLibrary.setPlaylistCover(playlist.id, path)
+            actions.library.setPlaylistCover(playlist.id, path)
         }
     }
     return true
@@ -706,13 +711,15 @@ internal suspend fun addOnlinePlaylistToLibrary(
     playlistId: String,
     fallbackName: String,
     fallbackCover: String = "",
+    actions: AppActions,
 ): Boolean {
-    val info = runCatching { StreamApi.playlistTracks(playlistId) }
-        .getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
+    val info = runCatching { actions.stream.playlistTracks(playlistId) }
+        .getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
     return saveOnlinePlaylistToLibrary(
         name = info.name.ifBlank { fallbackName },
         songs = info.songs,
         coverUrl = info.cover.ifBlank { fallbackCover },
+        actions = actions,
     )
 }
 
@@ -727,6 +734,7 @@ fun OnlinePlaylistScreen(
     onShuffle: (List<Song>) -> Unit = {},
     onMore: (Song) -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scheme = MiuixTheme.colorScheme
@@ -736,7 +744,7 @@ fun OnlinePlaylistScreen(
     var name by remember(playlistId) { mutableStateOf(playlistName) }
     var songs by remember(playlistId) { mutableStateOf<List<Song>>(emptyList()) }
     var cover by remember(playlistId) {
-        mutableStateOf(StreamApi.sizedCover(initialCover, CoverSize.MEDIUM.request))
+        mutableStateOf(appActions.stream.sizedCover(initialCover, CoverSize.MEDIUM.request))
     }
     var loading by remember(playlistId) { mutableStateOf(true) }
     var adding by remember(playlistId) { mutableStateOf(false) }
@@ -744,8 +752,8 @@ fun OnlinePlaylistScreen(
 
     LaunchedEffect(playlistId) {
         loading = true
-        val info = runCatching { StreamApi.playlistTracks(playlistId) }
-            .getOrDefault(StreamApi.OnlinePlaylistInfo("", "", emptyList()))
+        val info = runCatching { appActions.stream.playlistTracks(playlistId) }
+            .getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover.ifBlank { cover }
         songs = info.songs
@@ -753,7 +761,7 @@ fun OnlinePlaylistScreen(
     }
 
     val coverUrl = remember(cover) {
-        StreamApi.sizedCover(cover, CoverSize.MEDIUM.request).ifBlank { null }
+        appActions.stream.sizedCover(cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
 
     fun addToLibrary() {
@@ -761,9 +769,9 @@ fun OnlinePlaylistScreen(
         adding = true
         scope.launch {
             val ok = if (songs.isNotEmpty()) {
-                saveOnlinePlaylistToLibrary(name, songs, cover)
+                saveOnlinePlaylistToLibrary(name, songs, cover, appActions)
             } else {
-                addOnlinePlaylistToLibrary(playlistId, name, cover)
+                addOnlinePlaylistToLibrary(playlistId, name, cover, appActions)
             }
             adding = false
             Toast.makeText(

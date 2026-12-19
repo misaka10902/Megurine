@@ -20,8 +20,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.ui.theme.AppColors
 
-private val PlayerBackgroundFallback = Color(0xFF6E6E73)
+private val PlayerBackgroundFallback = AppColors.PlayerNeutralFallback
 
 @Composable
 internal fun PlayerBackground(
@@ -85,7 +86,7 @@ private fun CoverBlurLayer(
         label = "bgMiddle",
     )
     val bottomColor = animateColorAsState(
-        targetValue = palette?.bottom ?: Color.Black,
+        targetValue = palette?.bottom ?: AppColors.Black,
         animationSpec = fade,
         label = "bgBottom",
     )
@@ -140,8 +141,8 @@ private fun CoverBlurLayer(
                             .drawBehind {
                                 drawRect(
                                     Brush.verticalGradient(
-                                        0f to Color(0xFF6E6E73),
-                                        1f to Color(0xFF1C1C1E),
+                                        0f to AppColors.PlayerNeutralFallback,
+                                        1f to AppColors.PlayerBackgroundBottom,
                                     )
                                 )
                             },

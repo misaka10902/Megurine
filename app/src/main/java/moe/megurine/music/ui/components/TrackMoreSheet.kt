@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.components
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -88,16 +89,13 @@ import moe.megurine.music.R
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.MetadataEditBridge
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalIsWideScreen
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
@@ -135,6 +133,7 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import moe.megurine.music.ui.theme.AppColors
 
 private val TrackHeaderCardLift = 6.dp
 
@@ -165,14 +164,15 @@ fun TrackMoreSheet(
     onOpenSourceSwitch: (Song) -> Unit = {},
     backdrop: Backdrop? = null,
 ) {
+    val appActions = LocalAppActions.current
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
-    val playbackSong = PlaybackController.state.collectAsStateWithLifecycle().value.song
+    val playbackSong = appActions.playback.state.collectAsStateWithLifecycle().value.song
     val shownSong = playbackSong?.takeIf { it.id == (song ?: lastSong)?.id } ?: song ?: lastSong
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
-    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
+    val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
 
     fun copyToClipboard(label: String, text: String) {
         if (text.isBlank()) return
@@ -387,6 +387,7 @@ private fun TrackSummaryHeader(
     target: Song,
     showSourceTags: Boolean,
 ) {
+    val appActions2 = LocalAppActions.current
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -410,7 +411,7 @@ private fun TrackSummaryHeader(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NetCover(
-                url = StreamApi.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
+                url = appActions2.stream.coverUrl(target, CoverSize.SMALL.request).ifBlank { null },
                 modifier = Modifier.size(TrackCoverSize),
                 corner = TrackCoverSize / 2,
                 maxSize = CoverSize.SMALL.decode,
@@ -431,8 +432,8 @@ private fun TrackSummaryHeader(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (showSourceTags && (target.isMusicFree || target.isAutoSource)) {
-                        val platformKey = StreamApi.playingPlatformKey(target)
-                        StreamApi.playingPlatformLabel(target).takeIf { it.isNotBlank() }?.let { label ->
+                        val platformKey = appActions2.stream.playingPlatformKey(target)
+                        appActions2.stream.playingPlatformLabel(target).takeIf { it.isNotBlank() }?.let { label ->
                             SourceBadge(
                                 text = label,
                                 container = Color(MusicFreePlatforms.brandColorArgb(platformKey)),
@@ -557,7 +558,7 @@ private fun MenuEntry(
 private val TrackActionTileHeight = 48.dp
 private val TrackActionTileGap = 12.dp
 
-internal val FavoriteHeartRed = Color(0xFFE74B3C)
+internal val FavoriteHeartRed = AppColors.FavoriteHeartRed
 
 @Composable
 private fun TrackActionTile(

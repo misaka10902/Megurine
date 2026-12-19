@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.NetCover
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyStateOverlay
@@ -47,10 +47,11 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import moe.megurine.music.music.api.StreamApi.RankingItem
 
 @Composable
 fun RankingScreen(
-    onOpenBoard: (StreamApi.RankingItem) -> Unit,
+    onOpenBoard: (RankingItem) -> Unit,
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
@@ -59,18 +60,19 @@ fun RankingScreen(
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
+    val appActions = LocalAppActions.current
     val plugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val primaryId = remember(plugins) {
         plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
     }
 
-    var items by remember { mutableStateOf<List<StreamApi.RankingItem>>(emptyList()) }
+    var items by remember { mutableStateOf<List<RankingItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
 
     LaunchedEffect(primaryId, active) {
         if (!active) return@LaunchedEffect
         loading = items.isEmpty()
-        val boards = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
+        val boards = runCatching { appActions.stream.rankingBoards() }.getOrDefault(emptyList())
         items = boards
         loading = false
     }
@@ -135,16 +137,17 @@ fun RankingScreen(
 
 @Composable
 private fun RankingCard(
-    item: StreamApi.RankingItem,
+    item: RankingItem,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val appActions2 = LocalAppActions.current
     val scheme = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interactionSource)
     val cover = remember(item.cover) {
-        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
+        appActions2.stream.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
 
     Column(

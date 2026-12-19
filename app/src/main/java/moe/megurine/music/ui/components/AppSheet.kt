@@ -88,16 +88,13 @@ import moe.megurine.music.R
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.MetadataEditBridge
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalIsWideScreen
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
@@ -135,6 +132,7 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import moe.megurine.music.ui.utils.navigationBarsBottomPadding
 
 
 internal const val SheetCardAlpha = 0.45f
@@ -173,9 +171,7 @@ fun AppSheet(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val context = LocalContext.current
-    val navBottom = WindowInsets.navigationBarsIgnoringVisibility
-        .asPaddingValues()
-        .calculateBottomPadding()
+    val navBottom = navigationBarsBottomPadding()
 
     val gestureNavigation = remember(context) {
         runCatching {

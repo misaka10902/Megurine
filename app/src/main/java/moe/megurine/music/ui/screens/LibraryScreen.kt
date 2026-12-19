@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.AppActions
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -42,8 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.HiddenLibrary
-import moe.megurine.music.music.store.LocalLibrary
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.WebDavApi
@@ -89,14 +89,14 @@ private val LibraryBottomGap = 12.dp
 
 private var cloudBootScanKey: String? = null
 
-internal fun downloadFolderPath(): String {
-    val configured = MusicLibrary.settings.value.downloadPath.trim()
+internal fun downloadFolderPath(actions: AppActions): String {
+    val configured = actions.library.settings.value.downloadPath.trim()
     val raw = configured.ifBlank { MusicSettings.DEFAULT_DOWNLOAD_PATH }
     return raw.trimEnd('/').ifBlank { "/storage/emulated/0/Music" }
 }
 
-internal fun isDownloadFolder(path: String): Boolean =
-    path.trimEnd('/').equals(downloadFolderPath(), ignoreCase = true)
+internal fun isDownloadFolder(path: String, actions: AppActions): Boolean =
+    path.trimEnd('/').equals(downloadFolderPath(actions), ignoreCase = true)
 
 data class LocalFolder(
     val path: String,
@@ -116,7 +116,7 @@ data class LocalFolder(
 
 internal fun localFoldersOf(
     songs: List<Song>,
-    downloadPath: String = downloadFolderPath(),
+    downloadPath: String,
     extraFolders: List<String> = emptyList(),
 ): List<LocalFolder> {
     val target = downloadPath.trimEnd('/').ifBlank { "/storage/emulated/0/Music" }
@@ -164,19 +164,20 @@ fun LibraryScreen(
     contentEndInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
 
     var tab by remember { mutableIntStateOf(selectedTab) }
 
-    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val localSongs by appActions.local.songs.collectAsStateWithLifecycle()
     var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
     var cloudLoading by remember { mutableStateOf(true) }
     var cloudSignal by remember { mutableIntStateOf(0) }
 
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
-    val downloadPath = remember(settings.downloadPath) { downloadFolderPath() }
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
+    val downloadPath = remember(settings.downloadPath) { downloadFolderPath(appActions) }
 
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
@@ -415,7 +416,7 @@ fun LibraryScreen(
                             val customFolders = (settings.scanFolders + settings.downloadTreeUri)
                                 .filter { it.isNotBlank() }
                                 .distinct()
-                            LocalLibrary.scan(
+                            appActions.local.scan(
                                 context = context,
                                 skipShortAudio = settings.skipShortAudio,
                                 customFolders = customFolders,

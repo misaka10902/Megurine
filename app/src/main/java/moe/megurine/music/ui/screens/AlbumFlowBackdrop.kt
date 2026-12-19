@@ -20,6 +20,7 @@ import moe.megurine.music.ui.player.AlbumPaletteExtractor
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import moe.megurine.music.ui.theme.AppColors
 
 internal data class AlbumArtwork(
     val bitmap: ImageBitmap,
@@ -28,7 +29,7 @@ internal data class AlbumArtwork(
 
 internal fun musicArtworkSurface(dominant: Color): Color {
     val dark = dominant.luminance() < 0.38f
-    return lerp(dominant, if (dark) Color.Black else Color.White, if (dark) 0.38f else 0.36f)
+    return lerp(dominant, if (dark) AppColors.Black else AppColors.White, if (dark) 0.38f else 0.36f)
 }
 
 @Composable
@@ -62,7 +63,7 @@ internal fun rememberAlbumArtwork(cover: String?): AlbumArtwork? {
 internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val accentRaw = palette?.accent ?: base.primary
-    val primary = if (dark) accentRaw else lerp(accentRaw, Color.Black, 0.22f)
+    val primary = if (dark) accentRaw else lerp(accentRaw, AppColors.Black, 0.22f)
     val dominant = palette?.dominant ?: accentRaw
     val surface = if (dark) {
         lerp(base.surface, dominant, 0.08f)
@@ -89,11 +90,11 @@ internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
     } else {
         lerp(base.surfaceContainerHighest, dominant, 0.14f)
     }
-    val onAccent = if (primary.luminance() > 0.55f) Color.Black else Color.White
+    val onAccent = if (primary.luminance() > 0.55f) AppColors.Black else AppColors.White
     val primaryContainer = if (dark) {
         lerp(primary, surfaceContainer, 0.58f)
     } else {
-        lerp(primary, Color.White, 0.80f)
+        lerp(primary, AppColors.White, 0.80f)
     }
     val secondary = if (dark) {
         lerp(primary, surfaceContainer, 0.38f)
@@ -103,18 +104,18 @@ internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
     val secondaryContainer = if (dark) {
         lerp(dominant, surfaceContainer, 0.60f)
     } else {
-        lerp(dominant, Color.White, 0.74f)
+        lerp(dominant, AppColors.White, 0.74f)
     }
     val tertiaryContainer = if (dark) {
         lerp(primary, surface, 0.68f)
     } else {
-        lerp(primary, Color.White, 0.82f)
+        lerp(primary, AppColors.White, 0.82f)
     }
 
     return base.copy(
         primary = primary,
         onPrimary = onAccent,
-        primaryVariant = lerp(primary, Color.Black, 0.14f),
+        primaryVariant = lerp(primary, AppColors.Black, 0.14f),
         onPrimaryVariant = onAccent,
         disabledPrimary = lerp(primary, surface, 0.62f),
         disabledOnPrimary = lerp(primary, surface, 0.85f),
@@ -122,11 +123,11 @@ internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
         disabledOnPrimaryButton = lerp(primary, surface, 0.85f),
         disabledPrimarySlider = lerp(primary, surface, 0.48f),
         primaryContainer = primaryContainer,
-        onPrimaryContainer = if (dark) Color.White else lerp(primary, Color.Black, 0.18f),
+        onPrimaryContainer = if (dark) AppColors.White else lerp(primary, AppColors.Black, 0.18f),
         secondary = secondary,
-        onSecondary = Color.White,
-        secondaryVariant = lerp(secondary, Color.Black, 0.14f),
-        onSecondaryVariant = Color.White,
+        onSecondary = AppColors.White,
+        secondaryVariant = lerp(secondary, AppColors.Black, 0.14f),
+        onSecondaryVariant = AppColors.White,
         disabledSecondary = lerp(secondary, surface, 0.62f),
         disabledOnSecondary = lerp(secondary, surface, 0.85f),
         secondaryContainer = secondaryContainer,
@@ -156,7 +157,7 @@ internal fun albumControlColors(palette: AlbumPalette?, dark: Boolean): Colors {
         outline = lerp(base.outline, dominant, 0.20f),
         dividerLine = lerp(base.dividerLine, dominant, 0.12f),
         sliderKeyPoint = primary,
-        sliderKeyPointForeground = lerp(primary, if (dark) Color.White else Color.Black, 0.14f),
+        sliderKeyPointForeground = lerp(primary, if (dark) AppColors.White else AppColors.Black, 0.14f),
         sliderBackground = lerp(base.sliderBackground, dominant, 0.15f),
     )
 }

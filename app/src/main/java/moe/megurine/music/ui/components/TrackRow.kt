@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.components
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
@@ -49,9 +50,7 @@ import moe.megurine.music.music.store.CoverOverrideStore
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.store.NetCover
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.effects.miuix.CardGlassStyle
 import moe.megurine.music.ui.effects.miuix.LocalCardGlassStyle
 import moe.megurine.music.ui.effects.miuix.cardGlass
@@ -63,6 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 internal val TrackCoverSize = 48.dp
 
@@ -93,9 +93,9 @@ internal fun TrackRowTrailingAction(
     }
 }
 
-internal val SourceColorNetease = Color(0xFFE53935)
-internal val SourceColorCloud = Color(0xFF2196F3)
-internal val SourceColorLocal = Color(0xFF21BA6A)
+internal val SourceColorNetease = AppColors.SourceNetease
+internal val SourceColorCloud = AppColors.SourceCloud
+internal val SourceColorLocal = AppColors.SourceLocal
 
 @Composable
 internal fun Modifier.trackRowPressFeedback(
@@ -142,18 +142,19 @@ fun TrackRow(
 
     showTrackDuration: Boolean = true,
 ) {
+    val appActions = LocalAppActions.current
     val scheme = MiuixTheme.colorScheme
 
     val hideSongDuration = rememberSetting { it.hideSongDuration }
     val showSourceTags = rememberSetting { it.showSourceTags } || forceSourceTag
 
-    val playbackState = PlaybackController.state.collectAsStateWithLifecycle()
+    val playbackState = appActions.playback.state.collectAsStateWithLifecycle()
     val playingSongId by remember { derivedStateOf { playbackState.value.song?.id } }
     val isCurrentSong = highlightCurrentSong && playingSongId != null && playingSongId == song.id
 
     val coverStamp = CoverOverrideStore.revision.intValue
     val coverUrl = remember(song, coverStamp) {
-        StreamApi.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
+        appActions.stream.coverUrl(song, CoverSize.SMALL.request).ifBlank { null }
     }
 
     val selectionBleedStart = LocalSongCellSelectionBleedStart.current
@@ -317,10 +318,10 @@ private fun TrackNumberBadge(number: Int) {
     }
 }
 
-private val QualityColorHiResStart = Color(0xFFFFE793)
-private val QualityColorHiResEnd = Color(0xFFF6CE5B)
-private val QualityColorHQ = Color(0xFF0D47A1)
-private val QualityColorSQ = Color(0xFF8A5ED3)
+private val QualityColorHiResStart = AppColors.QualityHiResStart
+private val QualityColorHiResEnd = AppColors.QualityHiResEnd
+private val QualityColorHQ = AppColors.QualityHQ
+private val QualityColorSQ = AppColors.QualitySQ
 
 @Composable
 internal fun QualityBadge(label: String, modifier: Modifier = Modifier) {
@@ -355,7 +356,7 @@ internal fun QualityBadge(label: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = label,
-            color = if (hiRes) Color(0xFF1A1A1A) else container,
+            color = if (hiRes) AppColors.QualityHiResInk else container,
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

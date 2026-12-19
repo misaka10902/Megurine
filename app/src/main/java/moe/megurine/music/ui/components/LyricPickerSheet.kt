@@ -59,6 +59,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.NotesFill
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.utils.navigationBarsBottomPadding
 
 private val PickerRowStart = 20.dp
 private val PickerRowEnd = 16.dp
@@ -84,8 +85,7 @@ fun LyricPickerSheet(
     val pagerState = rememberPagerState(pageCount = { plugins.size.coerceAtLeast(1) })
 
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.75f
-    val listBottomPadding =
-        WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 12.dp
+    val listBottomPadding = navigationBarsBottomPadding() + 12.dp
 
     LaunchedEffect(visible) {
         if (visible) {
