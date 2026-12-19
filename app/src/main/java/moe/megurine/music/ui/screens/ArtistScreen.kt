@@ -728,6 +728,7 @@ internal fun FavoriteHeartIcon(
     modifier: Modifier = Modifier,
     iconSize: Dp = 24.dp,
     unselectedTint: Color = MiuixTheme.colorScheme.onSurface,
+    selectedTint: Color = FavoriteHeartRed,
     label: String = "favoriteHeart",
 ) {
     AnimatedContent(
@@ -744,7 +745,7 @@ internal fun FavoriteHeartIcon(
             contentDescription = contentDescription,
             modifier = modifier.size(iconSize),
             colorFilter = ColorFilter.tint(
-                if (likedState) FavoriteHeartRed else unselectedTint,
+                if (likedState) selectedTint else unselectedTint,
             ),
         )
     }

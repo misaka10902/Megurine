@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -61,7 +62,6 @@ import moe.megurine.music.music.matchesAlbum
 import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.PickerSheet
 import moe.megurine.music.ui.components.LocalTrackNumberBadgeColors
-import moe.megurine.music.ui.components.LocalTrackNumberBadgeStyle
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackRow
@@ -70,7 +70,6 @@ import moe.megurine.music.ui.effects.contentFade
 import moe.megurine.music.ui.effects.miuix.LocalActiveBackdrop
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.LocalCardGlassStyle
-import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import moe.megurine.music.ui.player.ShuffleIcon
@@ -132,6 +131,16 @@ fun AlbumScreen(
     val albumArtwork = rememberAlbumArtwork(cover)
     val dominant = albumArtwork?.palette?.dominant
     val albumDark = dominant?.let { it.luminance() < 0.38f } ?: true
+    val controlBackground by animateColorAsState(
+        targetValue = if (albumDark) AppColors.White else AppColors.Black,
+        animationSpec = tween(450, easing = FastOutSlowInEasing),
+        label = "albumControlBackground",
+    )
+    val controlContent by animateColorAsState(
+        targetValue = if (albumDark) AppColors.Black else AppColors.White,
+        animationSpec = tween(450, easing = FastOutSlowInEasing),
+        label = "albumControlContent",
+    )
     val targetScheme = remember(albumArtwork?.palette, albumDark) {
         val base = albumControlColors(albumArtwork?.palette, albumDark)
         val surface = dominant?.let(::musicArtworkSurface) ?: base.surface
@@ -238,7 +247,6 @@ fun AlbumScreen(
         miuixLocalColors provides albumScheme,
         LocalCardGlassStyle provides albumCardStyle,
         LocalTrackNumberBadgeColors provides albumScheme,
-        LocalTrackNumberBadgeStyle provides albumCardStyle,
         LocalActiveBackdrop provides albumBackdrop,
         LocalAdvancedMaterialEnabled provides true,
     ) {
@@ -307,6 +315,8 @@ fun AlbumScreen(
                         onShuffle(songs)
                     },
                     onToggleFavorite = toggleAlbumFavorite,
+                    controlBackground = controlBackground,
+                    controlContent = controlContent,
                 )
             },
             overlay = {
@@ -454,6 +464,8 @@ internal fun AlbumHeroHeader(
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
     onToggleFavorite: () -> Unit,
+    controlBackground: Color,
+    controlContent: Color,
 ) {
     val heroHeight = albumHeroHeight()
     val pullOffset = LocalAlbumPullOffset.current
@@ -534,11 +546,21 @@ internal fun AlbumHeroHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AlbumPlayAllPill(onClick = onPlayAll)
-                    AlbumShuffleButton(onClick = onShuffle)
+                    AlbumPlayAllPill(
+                        onClick = onPlayAll,
+                        background = controlBackground,
+                        content = controlContent,
+                    )
+                    AlbumShuffleButton(
+                        onClick = onShuffle,
+                        background = controlBackground,
+                        content = controlContent,
+                    )
                     AlbumFavoriteButton(
                         isFavorite = isFavorite,
                         onClick = onToggleFavorite,
+                        background = controlBackground,
+                        content = controlContent,
                     )
                 }
             }
@@ -549,14 +571,15 @@ internal fun AlbumHeroHeader(
 @Composable
 internal fun AlbumPlayAllPill(
     onClick: () -> Unit,
+    background: Color,
+    content: Color,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val shape = remember { RoundedCornerShape(999.dp) }
     Row(
         modifier = modifier
-            .cardGlass(shape)
+            .background(background, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -569,12 +592,12 @@ internal fun AlbumPlayAllPill(
         Icon(
             imageVector = MiuixIcons.Symbol.Play.toImageVector(),
             contentDescription = null,
-            tint = scheme.onSurfaceContainer,
+            tint = content,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = "播放全部",
-            color = scheme.onSurfaceContainer,
+            color = content,
             fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
         )
@@ -584,15 +607,16 @@ internal fun AlbumPlayAllPill(
 @Composable
 internal fun AlbumShuffleButton(
     onClick: () -> Unit,
+    background: Color,
+    content: Color,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val shape = remember { RoundedCornerShape(999.dp) }
     Box(
         modifier = modifier
             .size(38.dp)
-            .cardGlass(shape)
+            .background(background, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -603,7 +627,7 @@ internal fun AlbumShuffleButton(
         Icon(
             imageVector = ShuffleIcon,
             contentDescription = "随机播放",
-            tint = scheme.onSurfaceContainer,
+            tint = content,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -613,15 +637,16 @@ internal fun AlbumShuffleButton(
 internal fun AlbumFavoriteButton(
     isFavorite: Boolean,
     onClick: () -> Unit,
+    background: Color,
+    content: Color,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val shape = remember { RoundedCornerShape(999.dp) }
     Box(
         modifier = modifier
             .size(38.dp)
-            .cardGlass(shape)
+            .background(background, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -633,7 +658,8 @@ internal fun AlbumFavoriteButton(
             liked = isFavorite,
             contentDescription = if (isFavorite) "取消收藏专辑" else "收藏专辑",
             iconSize = 18.dp,
-            unselectedTint = scheme.onSurfaceContainer,
+            unselectedTint = content,
+            selectedTint = content,
             label = "albumFavoriteHeart",
         )
     }
