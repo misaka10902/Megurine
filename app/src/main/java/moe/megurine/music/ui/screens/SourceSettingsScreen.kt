@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -73,9 +74,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import moe.megurine.music.music.plugin.MusicFreePlugin
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.plugin.MusicFreeRuntime
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
@@ -131,10 +130,11 @@ fun SourceSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
+    val appActions = LocalAppActions.current
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val plugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val popupBackdrop: Backdrop? = backdrop.takeIf { LocalAdvancedMaterialEnabled.current }
     val toast: (String) -> Unit = { text -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
@@ -197,7 +197,7 @@ fun SourceSettingsScreen(
 
     val dragState = rememberDragReorderState { from, to ->
         MusicFreePluginStore.reorder(from, to)
-        StreamApi.invalidateAutoOrder()
+        appActions.stream.invalidateAutoOrder()
     }
     fun pluginGeoms(): List<ReorderGeom> = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
 
@@ -346,7 +346,7 @@ fun SourceSettingsScreen(
                                 onToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     MusicFreePluginStore.setEnabled(plugin.id, !plugin.enabled)
-                                    StreamApi.invalidateAutoOrder()
+                                    appActions.stream.invalidateAutoOrder()
                                     scope.launch { MusicFreeRuntime.reloadAll() }
                                 },
                                 onRename = {
@@ -411,7 +411,7 @@ fun SourceSettingsScreen(
                         checked = settings.playlistPreferenceEnabled,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setPlaylistPreferenceEnabled(it)
+                            appActions.library.setPlaylistPreferenceEnabled(it)
                         },
                     )
                     Box(
@@ -451,7 +451,7 @@ fun SourceSettingsScreen(
                                                         } else {
                                                             settings.playlistPreferences + name
                                                         }
-                                                        MusicLibrary.setPlaylistPreferences(next)
+                                                        appActions.library.setPlaylistPreferences(next)
                                                     },
                                                 )
                                             }
@@ -475,7 +475,7 @@ fun SourceSettingsScreen(
                         onValueChange = { index ->
                             val target = waitOptions[index.toInt().coerceIn(waitOptions.indices)]
                             if (target != settings.bufferWaitSeconds) {
-                                MusicLibrary.setBufferWaitSeconds(target)
+                                appActions.library.setBufferWaitSeconds(target)
                             }
                         },
                         valueText = "${settings.bufferWaitSeconds} 秒",
@@ -489,7 +489,7 @@ fun SourceSettingsScreen(
                         checked = settings.showSourceTags,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setShowSourceTags(it)
+                            appActions.library.setShowSourceTags(it)
                         },
                     )
                     SwitchPreference(
@@ -497,7 +497,7 @@ fun SourceSettingsScreen(
                         checked = settings.fallbackSourceOnFailure,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setFallbackSourceOnFailure(it)
+                            appActions.library.setFallbackSourceOnFailure(it)
                         },
                     )
                     SwitchPreference(
@@ -505,7 +505,7 @@ fun SourceSettingsScreen(
                         checked = settings.skipShortPreview,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setSkipShortPreview(it)
+                            appActions.library.setSkipShortPreview(it)
                         },
                     )
                 }

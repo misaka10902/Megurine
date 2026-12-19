@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -76,9 +77,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.megurine.music.music.lyrics.LyricLine
 import moe.megurine.music.music.lyrics.currentLineIndex
-import moe.megurine.music.music.playback.PlaybackController
-import moe.megurine.music.music.store.MusicLibrary
 import top.yukonga.miuix.kmp.basic.Text
+import moe.megurine.music.ui.theme.AppColors
 
 private val LyricsInnerPadding = 8.dp
 
@@ -122,7 +122,7 @@ internal fun Modifier.portraitLyricViewport(
             colorStops = stops.map { y ->
                 val opacity = edgeAlpha(y, top, bottom, normalBand) * (1f - alpha) +
                     edgeAlpha(y, 0f, size.height, fullBand) * alpha
-                y / size.height.coerceAtLeast(1f) to Color.Black.copy(alpha = opacity)
+                y / size.height.coerceAtLeast(1f) to AppColors.Black.copy(alpha = opacity)
             }.toTypedArray(),
         )
         onDrawWithContent {
@@ -189,8 +189,9 @@ fun LyricsView(
     onDismiss: (() -> Unit)? = null,
     gesturesEnabled: Boolean = true,
 ) {
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
-    val playback by PlaybackController.state.collectAsStateWithLifecycle()
+    val appActions = LocalAppActions.current
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
+    val playback by appActions.playback.state.collectAsStateWithLifecycle()
     val isPlaying by remember { derivedStateOf { playback.isPlaying } }
     val songId by remember { derivedStateOf { playback.song?.id } }
     val pausedPositionMs by remember { derivedStateOf { playback.positionMs } }
@@ -216,7 +217,7 @@ fun LyricsView(
     LaunchedEffect(pendingSeekKey) {
         if (pendingSeekKey == 0) return@LaunchedEffect
         val target = pendingSeekMs
-        snapshotFlow { PlaybackController.state.value.positionMs }
+        snapshotFlow { appActions.playback.state.value.positionMs }
             .first { (it - target).let { d -> d in -250L..250L } }
         withFrameMillis { }
         pendingSeekKey = 0
@@ -226,7 +227,7 @@ fun LyricsView(
         var lastFrame = 0L
         while (true) {
             withFrameMillis { frame ->
-                val snapshot = PlaybackController.state.value
+                val snapshot = appActions.playback.state.value
                 if (!snapshot.isPlaying) {
                     wordClock.floatValue = snapshot.positionMs.toFloat()
                     lastFrame = frame
@@ -237,7 +238,7 @@ fun LyricsView(
                     lastFrame = frame
                     return@withFrameMillis
                 }
-                val speed = MusicLibrary.settings.value.playbackSpeed
+                val speed = appActions.library.settings.value.playbackSpeed
                     .takeIf { it.isFinite() && it > 0f } ?: 1f
                 val sampled = snapshot.positionMs + (SystemClock.elapsedRealtime() -
                     snapshot.positionUpdateElapsedRealtimeMs).coerceIn(0L, 1_200L) * speed

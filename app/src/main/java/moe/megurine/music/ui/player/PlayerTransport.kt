@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -42,7 +43,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import moe.megurine.music.R
 import moe.megurine.music.music.api.ListenMoeController
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.FavoriteHeartRed
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -92,9 +92,10 @@ internal fun PlayerTransport(
     title: (@Composable () -> Unit)? = null,
     sheet: PlayerSheetState? = null,
 ) {
+    val appActions = LocalAppActions.current
     val haptic = SilentHapticFeedback
     val radio by ListenMoeController.state.collectAsStateWithLifecycle()
-    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
     val durationMs by remember { derivedStateOf { state.playback.durationMs } }
     val playingSongId by remember { derivedStateOf { state.playback.song?.id ?: "" } }
     val playing by remember { derivedStateOf { state.isPlaying } }
@@ -332,7 +333,7 @@ internal fun PlayerTransport(
                             onClick = {
                                 val song = playingSong ?: return@PageIconButton
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.toggleFavorite(song)
+                                appActions.library.toggleFavorite(song)
                             },
                         )
                         if (playingSong != null) {
@@ -446,7 +447,8 @@ internal fun LyricsActionsRow(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val lyricsSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val appActions2 = LocalAppActions.current
+    val lyricsSettings by appActions2.library.settings.collectAsStateWithLifecycle()
     Row(
         modifier = modifier
             .then(if (compact) Modifier else Modifier.fillMaxWidth())
@@ -494,7 +496,7 @@ internal fun LyricsActionsRow(
             boxSize = LyricsActionsHeight,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                MusicLibrary.setShowLyricsTranslation(!lyricsSettings.showLyricsTranslation)
+                appActions2.library.setShowLyricsTranslation(!lyricsSettings.showLyricsTranslation)
             },
         )
     }

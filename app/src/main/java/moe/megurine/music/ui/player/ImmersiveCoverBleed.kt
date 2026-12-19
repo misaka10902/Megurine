@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
+import moe.megurine.music.ui.theme.AppColors
 
 @Composable
 internal fun ImmersiveCoverBleed(
@@ -97,7 +98,7 @@ internal fun ImmersiveCoverBleed(
                     } else {
                         smoothstep(((y - fadeInEnd) / skirt).coerceIn(0f, 1f))
                     }
-                    t to Color.Black.copy(alpha = (rise * (1f - fall)).coerceIn(0f, 1f))
+                    t to AppColors.Black.copy(alpha = (rise * (1f - fall)).coerceIn(0f, 1f))
                 }
                 drawRect(
                     brush = Brush.verticalGradient(*stops),
@@ -130,11 +131,11 @@ internal fun immersiveRightFeatherBrush(
 ): Brush {
     val fade = edge.coerceIn(0.001f, 0.999f)
     val stops = ArrayList<Pair<Float, Color>>(TailStopCount + 1)
-    stops += 0f to Color.Black
-    stops += (1f - fade) to Color.Black
+    stops += 0f to AppColors.Black
+    stops += (1f - fade) to AppColors.Black
     for (index in 1 until TailStopCount) {
         val t = index / (TailStopCount - 1f)
-        stops += ((1f - fade) + fade * t) to Color.Black.copy(alpha = 1f - smoothstep(t))
+        stops += ((1f - fade) + fade * t) to AppColors.Black.copy(alpha = 1f - smoothstep(t))
     }
     return Brush.horizontalGradient(
         *stops.toTypedArray(),
@@ -151,8 +152,8 @@ internal fun immersiveFeatherBrush(
     val edge = feather.coerceIn(0f, 0.5f)
     if (edge <= 0.001f) {
         return Brush.verticalGradient(
-            0f to Color.Black,
-            1f to Color.Black,
+            0f to AppColors.Black,
+            1f to AppColors.Black,
             startY = startY,
             endY = endY,
         )
@@ -160,11 +161,11 @@ internal fun immersiveFeatherBrush(
     val stops = ArrayList<Pair<Float, Color>>(TailStopCount * 2)
     for (index in 0 until TailStopCount) {
         val t = index / (TailStopCount - 1f)
-        stops += (edge * t) to Color.Black.copy(alpha = smoothstep(t))
+        stops += (edge * t) to AppColors.Black.copy(alpha = smoothstep(t))
     }
     for (index in 0 until TailStopCount) {
         val t = index / (TailStopCount - 1f)
-        stops += ((1f - edge) + edge * t) to Color.Black.copy(alpha = 1f - smoothstep(t))
+        stops += ((1f - edge) + edge * t) to AppColors.Black.copy(alpha = 1f - smoothstep(t))
     }
     return Brush.verticalGradient(*stops.toTypedArray(), startY = startY, endY = endY)
 }

@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.components
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -88,16 +89,13 @@ import moe.megurine.music.R
 import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.MetadataEditBridge
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalIsWideScreen
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
@@ -143,13 +141,14 @@ fun SourceSwitchSheet(
     song: Song?,
     onDismiss: () -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
     val target = lastSong
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val plugins = MusicFreePluginStore.enabledPlugins()
-    val currentPluginId = target?.let { StreamApi.streamPluginId(it) }
+    val currentPluginId = target?.let { appActions.stream.streamPluginId(it) }
     val state = remember(plugins) {
         PickerSheetState(
             if (plugins.isEmpty()) {
@@ -195,13 +194,13 @@ fun SourceSwitchSheet(
                 val current = lastSong ?: return@AppEntry
                 scope.launch {
                     val matched = withContext(Dispatchers.IO) {
-                        runCatching { StreamApi.matchInPlugin(plugin.id, current) }.getOrNull()
+                        runCatching { appActions.stream.matchInPlugin(plugin.id, current) }.getOrNull()
                     }
                     if (matched != null) {
-                        StreamApi.setPreferredSource(current, plugin.id, matched)
-                        PlaybackController.applySourceSwitch(
+                        appActions.stream.setPreferredSource(current, plugin.id, matched)
+                        appActions.playback.applySourceSwitch(
                             current.id,
-                            StreamApi.adoptSourceMetadata(current, matched),
+                            appActions.stream.adoptSourceMetadata(current, matched),
                             plugin.id,
                         )
                     } else {

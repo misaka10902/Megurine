@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -64,7 +65,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.lyrics.BarLyricLine
 import moe.megurine.music.music.store.CoverSize
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.ui.components.GlassCapsule
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
@@ -211,6 +211,7 @@ internal fun MiniPlayerBarContent(
     onOpenQueue: () -> Unit = {},
     queueExpand: () -> Float = { 1f },
 ) {
+    val appActions = LocalAppActions.current
     val sheet = state.sheet
     val track by remember { derivedStateOf { state.track } }
     val trackChangeDirection by remember { derivedStateOf { state.playback.trackChangeDirection } }
@@ -223,9 +224,9 @@ internal fun MiniPlayerBarContent(
     val coverFlipEnabled = rememberSetting { it.coverFlipAnimation }
     val playBarLyricsEnabled = rememberSetting { it.playBarLyrics }
     val barLyricsTranslationEnabled = rememberSetting { it.playBarLyricsTranslation }
-    val barLyric by PlaybackController.playBarLyric.collectAsStateWithLifecycle()
-    val barLyricTranslation by PlaybackController.playBarLyricTranslation.collectAsStateWithLifecycle()
-    val barLyricLine by PlaybackController.playBarLyricLine.collectAsStateWithLifecycle()
+    val barLyric by appActions.playback.playBarLyric.collectAsStateWithLifecycle()
+    val barLyricTranslation by appActions.playback.playBarLyricTranslation.collectAsStateWithLifecycle()
+    val barLyricLine by appActions.playback.playBarLyricLine.collectAsStateWithLifecycle()
 
     val showBarLyric = playBarLyricsEnabled && track.hasSong && barLyric.isNotBlank()
 
@@ -302,7 +303,7 @@ internal fun MiniPlayerBarContent(
                             },
                             onDragEnd = {
                                 val commitPx = size.width * SwipeCommitFraction
-                                val canChange = state.track.hasSong && !PlaybackController.isRadio()
+                                val canChange = state.track.hasSong && !appActions.playback.isRadio()
                                 scope.launch {
                                     when {
                                         canChange && dragTotal < -commitPx -> {

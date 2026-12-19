@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,10 +49,8 @@ import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.FavoriteAlbum
 import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.store.FollowedArtistAvatarCache
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Playlist
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.CardInfoAction
@@ -101,10 +100,11 @@ fun ProfileScreen(
     contentEndInset: Dp = 0.dp,
     active: Boolean = true,
 ) {
-    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
-    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsStateWithLifecycle()
-    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
-    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
+    val appActions = LocalAppActions.current
+    val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
+    val favoriteAlbums by appActions.library.favoriteAlbums.collectAsStateWithLifecycle()
+    val playlists by appActions.library.playlists.collectAsStateWithLifecycle()
+    val followedArtists by appActions.library.followedArtists.collectAsStateWithLifecycle()
 
     val recentPlaylists = remember(playlists) {
         playlists.sortedByDescending { it.createdAt }.take(12)
@@ -116,7 +116,7 @@ fun ProfileScreen(
 
     val favoriteCovers = remember(favorites) {
         favorites.take(3).mapNotNull {
-            StreamApi.coverUrl(it, CoverSize.SMALL.request).ifBlank { null }
+            appActions.stream.coverUrl(it, CoverSize.SMALL.request).ifBlank { null }
         }
     }
 
@@ -387,7 +387,8 @@ fun FollowedArtistsScreen(
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
 ) {
-    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
+    val appActions2 = LocalAppActions.current
+    val followedArtists by appActions2.library.followedArtists.collectAsStateWithLifecycle()
     val artists = remember(followedArtists) { followedArtists.asReversed() }
     val columns = artistAlbumColumns()
 

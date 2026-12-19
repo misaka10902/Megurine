@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,9 +16,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.components.AppSheet
@@ -33,7 +32,8 @@ internal fun PlaybackSettingsSheet(
     song: Song?,
     onDismiss: () -> Unit,
 ) {
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val appActions = LocalAppActions.current
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
 
     val showQuality = song != null && !song.isLocal && !song.isCloud
@@ -55,8 +55,8 @@ internal fun PlaybackSettingsSheet(
                     title = "应用音量调节",
                     value = settings.volume,
                     onValueChange = { v ->
-                        MusicLibrary.setVolume(v)
-                        PlaybackController.setVolume(v)
+                        appActions.library.setVolume(v)
+                        appActions.playback.setVolume(v)
                     },
                     valueText = "${(settings.volume * 100).toInt()}%",
                     valueRange = 0f..1f,
@@ -74,8 +74,8 @@ internal fun PlaybackSettingsSheet(
                     onValueChange = { index ->
                         val target = speedOptions[index.toInt().coerceIn(speedOptions.indices)]
                         if (target != settings.playbackSpeed) {
-                            MusicLibrary.setPlaybackSpeed(target)
-                            PlaybackController.setPlaybackSpeed(target)
+                            appActions.library.setPlaybackSpeed(target)
+                            appActions.playback.setPlaybackSpeed(target)
                         }
                     },
                     valueText = MusicSettings.PLAYBACK_SPEED_LABELS[
@@ -101,7 +101,7 @@ internal fun PlaybackSettingsSheet(
                     checked = settings.highPrecisionOutput,
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setHighPrecisionOutput(it)
+                        appActions.library.setHighPrecisionOutput(it)
                     },
                 )
                 SwitchPreference(
@@ -109,13 +109,13 @@ internal fun PlaybackSettingsSheet(
                     checked = settings.karaokeEnabled,
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setKaraokeEnabled(it)
+                        appActions.library.setKaraokeEnabled(it)
                     },
                 )
                 SliderPreference(
                     title = "人声消除强度",
                     value = settings.karaokeStrength,
-                    onValueChange = { MusicLibrary.setKaraokeStrength(it) },
+                    onValueChange = { appActions.library.setKaraokeStrength(it) },
                     valueText = "${(settings.karaokeStrength * 100).roundToInt()}%",
                     valueRange = 0f..1f,
                     steps = 0,

@@ -77,6 +77,7 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import moe.megurine.music.ui.theme.AppColors
 
 private const val CoverFadeSpecMs = 320
 private const val LyricContentDurationMs = 400
@@ -518,7 +519,7 @@ internal fun CoverActionOverlay(
                 modifier = Modifier
                     .matchParentSize()
                     .graphicsLayer { alpha = progress.value }
-                    .background(Color.Black.copy(alpha = CoverActionScrimAlpha))
+                    .background(AppColors.Black.copy(alpha = CoverActionScrimAlpha))
                     .clickable(
                         enabled = visible,
                         interactionSource = remember { MutableInteractionSource() },

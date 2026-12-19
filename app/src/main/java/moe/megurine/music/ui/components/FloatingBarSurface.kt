@@ -16,13 +16,14 @@ import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 @Composable
 internal fun floatingBarSurfaceColor(): Color {
     val isLightTheme = !isAppDarkTheme()
 
     if (rememberDynamicColorEnabled()) return MiuixTheme.colorScheme.surfaceContainer
-    return if (isLightTheme) Color(0xFFFFFFFF).copy(0.88f) else Color(0xFF121212).copy(0.84f)
+    return if (isLightTheme) AppColors.FloatingSurfaceLight.copy(0.88f) else AppColors.FloatingSurfaceDark.copy(0.84f)
 }
 
 @Composable
@@ -52,7 +53,7 @@ internal fun Modifier.floatingBarShadow(alphaScale: Float = 1f): Modifier {
         block = {
             radius = 10.dp.toPx()
             offset = Offset.Zero
-            color = Color.Black
+            color = AppColors.Black
             alpha = shadowAlpha
         },
     )

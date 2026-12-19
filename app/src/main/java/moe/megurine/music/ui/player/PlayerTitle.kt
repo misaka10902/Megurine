@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 internal const val PlayerTitleSlideMs = 400
 internal val PlayerTitleEdgeFadeWidth = 12.dp
@@ -75,10 +76,10 @@ internal fun Modifier.playerHeaderEdgeMask(): Modifier = this
             fadeWidth / size.width.coerceAtLeast(1f)
         ).coerceIn(0f, 0.18f)
         val edgeMask = Brush.horizontalGradient(
-            0f to Color.Transparent,
-            edgeFraction to Color.Black,
-            1f - edgeFraction to Color.Black,
-            1f to Color.Transparent,
+            0f to AppColors.Transparent,
+            edgeFraction to AppColors.Black,
+            1f - edgeFraction to AppColors.Black,
+            1f to AppColors.Transparent,
         )
         onDrawWithContent {
             drawContent()

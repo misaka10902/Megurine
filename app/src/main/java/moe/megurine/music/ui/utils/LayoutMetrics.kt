@@ -3,6 +3,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
@@ -32,11 +34,48 @@ import moe.megurine.music.music.store.LocalRailContentInset
 data class WindowSizeDp(val width: Dp, val height: Dp)
 
 @Composable
-fun searchTopInsets(): WindowInsets =
+fun searchTopInsets(): WindowInsets = safeTopInsets()
+
+@Composable
+fun safeTopInsets(): WindowInsets =
     WindowInsets.statusBarsIgnoringVisibility
         .union(WindowInsets.captionBar)
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top)
+
+@Composable
+fun stableWindowInsets(): WindowInsets =
+    WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.captionBar)
+
+@Composable
+fun safeWindowInsets(): WindowInsets =
+    WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.captionBar)
+        .union(WindowInsets.displayCutout)
+
+@Composable
+fun horizontalSafeInsets(): WindowInsets =
+    WindowInsets.displayCutout
+        .union(WindowInsets.navigationBarsIgnoringVisibility)
+        .only(WindowInsetsSides.Horizontal)
+
+@Composable
+fun pageContentWindowInsets(): WindowInsets =
+    WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+
+@Composable
+fun displayCutoutPadding(): PaddingValues = WindowInsets.displayCutout.asPaddingValues()
+
+@Composable
+fun navigationBarsBottomPadding(): Dp =
+    WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+
+@Composable
+fun safeWindowPaddingValues(): PaddingValues = safeWindowInsets().asPaddingValues()
+
+@Composable
+fun cutoutCaptionPaddingValues(): PaddingValues =
+    WindowInsets.displayCutout.union(WindowInsets.captionBar).asPaddingValues()
 
 @Composable
 @ReadOnlyComposable

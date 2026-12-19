@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -12,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.megurine.music.music.api.CloudTags
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.lyrics.LyricLine
 import moe.megurine.music.music.lyrics.LocalLyrics
 import moe.megurine.music.music.lyrics.buildLyrics
@@ -35,12 +35,13 @@ internal fun rememberPlayerLyrics(
     radioActive: Boolean,
     dropEmptyLyricLines: Boolean,
 ): PlayerLyricsUi {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val playbackSong by remember { derivedStateOf { state.playback.song } }
     val lyricSong = playbackSong
 
     val lyricKey = lyricSong
-        ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
+        ?.let { "${it.id}@${appActions.stream.lyricTag(it)}" }
         .orEmpty()
     val parsedLyricKey = if (!radioActive && lyricKey.isNotEmpty()) {
         "$lyricKey|$dropEmptyLyricLines"
@@ -80,14 +81,14 @@ internal fun rememberPlayerLyrics(
         }
         lyricFetching.value = true
         val parsed = withContext(Dispatchers.IO) {
-            val data = StreamApi.cachedLyric(song) ?: when {
+            val data = appActions.stream.cachedLyric(song) ?: when {
                 song.isLocal -> runCatching {
                     LocalLyrics.read(context, song)
-                }.getOrNull()?.also { StreamApi.cacheLyric(song, it) }
+                }.getOrNull()?.also { appActions.stream.cacheLyric(song, it) }
                 song.isCloud -> runCatching {
                     CloudTags.lyric(context, song.remotePath)
-                }.getOrNull()?.also { StreamApi.cacheLyric(song, it) }
-                else -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
+                }.getOrNull()?.also { appActions.stream.cacheLyric(song, it) }
+                else -> runCatching { appActions.stream.fullLyric(song) }.getOrNull()
             }
             if (data == null) {
                 null
@@ -106,7 +107,7 @@ internal fun rememberPlayerLyrics(
         if (parsed != null) ParsedLyricCache.put(cacheKey, parsed)
 
         val liveKey = state.playback.song
-            ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
+            ?.let { "${it.id}@${appActions.stream.lyricTag(it)}" }
             .orEmpty()
         if (liveKey == lyricKey) {
             loadedLyrics.value = parsed ?: emptyList()

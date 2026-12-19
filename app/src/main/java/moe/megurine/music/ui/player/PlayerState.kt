@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.AppActions
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -11,7 +13,6 @@ import kotlin.math.roundToLong
 import kotlinx.coroutines.CoroutineScope
 import moe.megurine.music.music.api.CoverResolver
 import moe.megurine.music.music.playback.PlayMode
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.playback.PlaybackUiState
 
 data class PlayerTrack(
@@ -31,6 +32,7 @@ data class PlayerTrack(
 
 class PlayerState(
     private val coroutineScope: CoroutineScope,
+    private val actions: AppActions,
 ) {
     internal val sheet = PlayerSheetState(coroutineScope)
 
@@ -77,11 +79,11 @@ class PlayerState(
     val isPlaying: Boolean get() = playback.isPlaying
     val positionMs: Long get() = playback.positionMs
 
-    fun togglePlayPause() = PlaybackController.toggle()
-    fun previous() = PlaybackController.previous()
-    fun next() = PlaybackController.next()
-    fun seekTo(ms: Long) = PlaybackController.seekTo(ms)
-    fun cyclePlayMode() = PlaybackController.cyclePlayMode()
+    fun togglePlayPause() = actions.playback.toggle()
+    fun previous() = actions.playback.previous()
+    fun next() = actions.playback.next()
+    fun seekTo(ms: Long) = actions.playback.seekTo(ms)
+    fun cyclePlayMode() = actions.playback.cyclePlayMode()
 
     fun toggleImmersiveMode(): Boolean {
         immersiveMode = !immersiveMode
@@ -108,9 +110,10 @@ class PlayerState(
 @Composable
 fun rememberPlayerState(): PlayerState {
     val scope = rememberCoroutineScope()
-    val state = remember(scope) { PlayerState(scope) }
+    val appActions = LocalAppActions.current
+    val state = remember(scope, appActions) { PlayerState(scope, appActions) }
 
-    val playback by PlaybackController.state.collectAsStateWithLifecycle()
+    val playback by appActions.playback.state.collectAsStateWithLifecycle()
     state.playback = playback
 
     val currentSong = playback.song

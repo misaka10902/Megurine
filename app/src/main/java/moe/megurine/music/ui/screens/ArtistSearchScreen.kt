@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,7 +36,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -47,6 +47,7 @@ import moe.megurine.music.ui.search.rememberSearchLayout
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import moe.megurine.music.music.api.StreamApi.SearchAlbum
 
 private enum class ArtistSearchStage { Idle, Loading, Results }
 
@@ -61,12 +62,13 @@ fun ColumnScope.ArtistSearchScreen(
     onOpenAlbum: (String, String, String, String) -> Unit,
     onScrollStrengthChange: (Float) -> Unit = {},
 ) {
+    val appActions = LocalAppActions.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var albums by remember { mutableStateOf<List<StreamApi.SearchAlbum>>(emptyList()) }
+    var albums by remember { mutableStateOf<List<SearchAlbum>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var pendingKeyword by remember { mutableStateOf("") }
     var searchedKeyword by remember { mutableStateOf("") }
@@ -90,12 +92,12 @@ fun ColumnScope.ArtistSearchScreen(
         try {
             val songJob = scope.async {
                 runCatching {
-                    StreamApi.searchArtistSongs(pluginId, artist, kw, 50)
+                    appActions.stream.searchArtistSongs(pluginId, artist, kw, 50)
                 }.getOrDefault(emptyList())
             }
             val albumJob = scope.async {
                 runCatching {
-                    StreamApi.searchArtistAlbums(pluginId, artist, kw, 30)
+                    appActions.stream.searchArtistAlbums(pluginId, artist, kw, 30)
                 }.getOrDefault(emptyList())
             }
             val matchedSongs = songJob.await()

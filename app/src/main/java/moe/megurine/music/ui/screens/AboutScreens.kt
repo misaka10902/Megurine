@@ -62,6 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 private fun openUrl(context: Context, url: String) {
     runCatching {
@@ -315,15 +316,15 @@ private fun rememberLogoBlend(): List<BlendColorEntry> {
     return remember(isDark) {
         if (isDark) {
             listOf(
-                BlendColorEntry(Color(0xe6a1a1a1), BlurBlendMode.ColorDodge),
-                BlendColorEntry(Color(0x4de6e6e6), BlurBlendMode.LinearLight),
-                BlendColorEntry(Color(0xff1af500), BlurBlendMode.Lab),
+                BlendColorEntry(AppColors.BlendDodgeGray, BlurBlendMode.ColorDodge),
+                BlendColorEntry(AppColors.BlendLinearLightGray, BlurBlendMode.LinearLight),
+                BlendColorEntry(AppColors.BlendLabGreen, BlurBlendMode.Lab),
             )
         } else {
             listOf(
-                BlendColorEntry(Color(0xcc4a4a4a), BlurBlendMode.ColorBurn),
-                BlendColorEntry(Color(0xff4f4f4f), BlurBlendMode.LinearLight),
-                BlendColorEntry(Color(0xff1af200), BlurBlendMode.Lab),
+                BlendColorEntry(AppColors.BlendBurnGray, BlurBlendMode.ColorBurn),
+                BlendColorEntry(AppColors.BlendMidGray, BlurBlendMode.LinearLight),
+                BlendColorEntry(AppColors.BlendLabGreenSoft, BlurBlendMode.Lab),
             )
         }
     }
@@ -419,7 +420,7 @@ private fun AboutSection(
                 ),
             insideMargin = PaddingValues(0.dp),
             colors = CardDefaults.defaultColors(
-                color = Color.Transparent,
+                color = AppColors.Transparent,
                 contentColor = scheme.onSurfaceContainer,
             ),
         ) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.ui.utils.safeWindowPaddingValues
 
 @Composable
 internal fun TabletPlayerLayout(
@@ -39,9 +40,7 @@ internal fun TabletPlayerLayout(
     val settings = model.settings
     val trackChangeDirection = model.trackChangeDirection
     val layoutDirection = LocalLayoutDirection.current
-    val safePadding = WindowInsets.systemBarsIgnoringVisibility
-        .union(WindowInsets.captionBar)
-        .union(WindowInsets.displayCutout).asPaddingValues()
+    val safePadding = safeWindowPaddingValues()
     val safeStart = safePadding.calculateStartPadding(layoutDirection)
     val safeEnd = safePadding.calculateEndPadding(layoutDirection)
     val statusTop = safePadding.calculateTopPadding().coerceAtLeast(26.dp)

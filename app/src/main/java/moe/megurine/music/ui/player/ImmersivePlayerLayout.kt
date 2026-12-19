@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -68,7 +69,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -78,6 +78,7 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import moe.megurine.music.ui.theme.AppColors
 
 internal val ImmersiveCoverTitleGap = 4.dp
 internal val ImmersiveCoverAnchorLift = 42.dp
@@ -91,6 +92,7 @@ internal fun ImmersivePlayerLayout(
     env: PlayerLayoutEnv,
     modifier: Modifier = Modifier,
 ) {
+    val appActions = LocalAppActions.current
     val state = model.state
     val track = model.track
     val settings = model.settings
@@ -564,7 +566,7 @@ internal fun ImmersivePlayerLayout(
                         enabled = model.chromeVisible && onLyricsPage,
                         onClick = {
                             SilentHapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setShowLyricsTranslation(!settings.showLyricsTranslation)
+                            appActions.library.setShowLyricsTranslation(!settings.showLyricsTranslation)
                         },
                     )
                 }
@@ -635,7 +637,7 @@ internal fun ImmersiveCoverGlow(
     modifier: Modifier = Modifier,
 ) {
     val accent = palette?.accent ?: MiuixTheme.colorScheme.primary
-    val base = palette?.middle ?: Color(0xFF6E6E73)
+    val base = palette?.middle ?: AppColors.PlayerNeutralFallback
 
     val playingState = rememberUpdatedState(playing)
     var phase by remember { mutableFloatStateOf(0.9f) }
@@ -657,8 +659,8 @@ internal fun ImmersiveCoverGlow(
                 0f to base.copy(alpha = 0.50f),
                 0.34f to base.copy(alpha = 0.34f),
                 0.62f to base.copy(alpha = 0.14f),
-                0.88f to Color.Transparent,
-                1f to Color.Transparent,
+                0.88f to AppColors.Transparent,
+                1f to AppColors.Transparent,
             ),
         )
         val w = size.width
@@ -670,7 +672,7 @@ internal fun ImmersiveCoverGlow(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.22f), Color.Transparent),
+                colors = listOf(accent.copy(alpha = 0.22f), AppColors.Transparent),
                 center = firstCenter,
                 radius = firstRadius,
             ),
@@ -684,7 +686,7 @@ internal fun ImmersiveCoverGlow(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(base.copy(alpha = 0.18f), Color.Transparent),
+                colors = listOf(base.copy(alpha = 0.18f), AppColors.Transparent),
                 center = secondCenter,
                 radius = secondRadius,
             ),
