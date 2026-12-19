@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
@@ -261,6 +262,9 @@ internal fun GlassSearchOverlay(
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .drawBehind {
+                    drawRect(colors.surface.copy(alpha = progress.value.coerceIn(0f, 1f)))
+                }
                 .clickable(interactionSource = null, indication = null) { keyboard?.hide() },
         )
 

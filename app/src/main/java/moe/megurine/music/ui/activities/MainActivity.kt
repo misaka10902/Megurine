@@ -126,7 +126,6 @@ import moe.megurine.music.music.playback.PlayMode
 import moe.megurine.music.music.playback.PlaybackService
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.HiddenLibrary
-import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
@@ -801,10 +800,6 @@ fun MegurineApp() {
 
     val animatedWallpaperBgColor = backgroundColor
 
-    val wallpaperBackdrop = key(wideScreen) {
-        rememberLayerBackdrop(backgroundColor = backgroundColor)
-    }
-
     val backdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
     val navDisplayBackdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
@@ -813,7 +808,7 @@ fun MegurineApp() {
         rememberLayerBackdrop(backgroundColor = backgroundColor)
     }
 
-    val searchPageBackdropState = rememberUpdatedState<Backdrop?>(wallpaperBackdrop)
+    val searchPageBackdropState = rememberUpdatedState<Backdrop?>(searchPageBackdrop)
 
     val activeBackdrop: Backdrop = navDisplayBackdrop
 
@@ -909,10 +904,9 @@ fun MegurineApp() {
 
     CompositionLocalProvider(
         LocalAdvancedMaterialEnabled provides advancedMaterial,
-        LocalActiveBackdrop provides wallpaperBackdrop,
+        LocalActiveBackdrop provides navDisplayBackdrop,
         LocalCardGlassStyle provides cardGlassStyle,
         LocalPageBackdrop provides activePageLayer,
-        LocalFixedWallpaperBackdrop provides wallpaperBackdrop,
         LocalIsWideScreen provides wideScreen,
         LocalRailContentInset provides railInset,
 

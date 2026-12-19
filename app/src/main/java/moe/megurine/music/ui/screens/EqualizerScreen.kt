@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import moe.megurine.music.music.playback.EqualizerFrequencies
-import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.SliderDefaults
@@ -69,7 +68,6 @@ fun EqualizerScreen(
     val haptic = LocalHapticFeedback.current
     val resetInteraction = remember { MutableInteractionSource() }
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
-    val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
     val equalizerInteractive = !settings.advancedEffectsEnabled
 
     SettingsPage(
@@ -108,7 +106,7 @@ fun EqualizerScreen(
                                 appActions.library.selectEqualizerPreset(index)
                             }
                         },
-                        backdrop = if (advancedMaterial) fixedWallpaperBackdrop else null,
+                        backdrop = if (advancedMaterial) backdrop else null,
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
