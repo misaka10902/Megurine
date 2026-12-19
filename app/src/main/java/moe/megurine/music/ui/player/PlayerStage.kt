@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import android.graphics.BlurMaskFilter
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -42,9 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,6 +80,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
 import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.squircle.addSquircleRect
+import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -94,6 +104,11 @@ private const val CoverActionEnterScale = 0.92f
 internal val CoverActionButtonSize = 62.dp
 internal val CoverActionButtonGap = 30.dp
 private val CoverActionIconSize = 28.dp
+private const val CoverShadowAlpha = 0.36f
+private const val CoverShadowSizeFraction = 0.98f
+private const val CoverShadowOffsetFraction = 0.01f
+private val CoverShadowBlurRadius = 16.dp
+private val CoverShadowLayerOutsets = LayerOutsets(all = 32.dp)
 
 internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 
@@ -214,6 +229,7 @@ private fun SwipeSwitchStage(
                     contentShift = coverContentShift,
                     flipEnabled = spec.coverFlipEnabled,
                     flipDirection = spec.coverFlipDirection,
+                    shadow = true,
                 ),
                 onTap = null,
             )
@@ -314,6 +330,7 @@ internal fun PlayerCoverLayer(
                 .offset(y = appliedOffset)
                 .size(coverSize)
                 .graphicsLayer {
+                    outsets = if (spec.shadow) CoverShadowLayerOutsets else LayerOutsets.Zero
                     alpha = if (sharedArtwork) 0f else 1f
                     val p = sheet.progress.coerceIn(0f, 1f)
                     val fadeWeight = pageFadeWeight().coerceIn(0f, 1f)
@@ -339,9 +356,11 @@ internal fun PlayerCoverLayer(
                     report(spec.coverScale)
                 }
                 .graphicsLayer {
+                    outsets = if (spec.shadow) CoverShadowLayerOutsets else LayerOutsets.Zero
                     scaleX = spec.coverScale
                     scaleY = spec.coverScale
                 }
+                .then(if (spec.shadow) Modifier.coverShadow(circular, pageCorner) else Modifier)
                 .then(
                     if (track.hasSong) {
                         Modifier
@@ -646,6 +665,45 @@ private fun NoLyricsHint(
                 color = palette.secondary,
                 fontSize = 17.sp,
             )
+        }
+    }
+}
+
+@Composable
+private fun Modifier.coverShadow(circular: Boolean, cornerRadius: Dp): Modifier {
+    val squircleEnabled = isSquircleEnabled()
+    return drawWithCache {
+        val shadowWidth = size.width * CoverShadowSizeFraction
+        val shadowHeight = size.height * CoverShadowSizeFraction
+        val offsetX = size.width * CoverShadowOffsetFraction
+        val offsetY = size.height * CoverShadowOffsetFraction
+        val shadowPath = Path().apply {
+            if (circular) {
+                addOval(Rect(0f, 0f, shadowWidth, shadowHeight))
+            } else {
+                addSquircleRect(
+                    width = shadowWidth,
+                    height = shadowHeight,
+                    cornerRadius = cornerRadius.toPx(),
+                    squircleEnabled = squircleEnabled,
+                )
+            }
+        }
+        val shadowPaint = Paint().apply {
+            color = AppColors.Black.copy(alpha = CoverShadowAlpha)
+            blendMode = BlendMode.Overlay
+            nativePaint.maskFilter = BlurMaskFilter(
+                CoverShadowBlurRadius.toPx(),
+                BlurMaskFilter.Blur.NORMAL,
+            )
+        }
+        onDrawBehind {
+            drawIntoCanvas { canvas ->
+                canvas.save()
+                canvas.translate(offsetX, offsetY)
+                canvas.drawPath(shadowPath, shadowPaint)
+                canvas.restore()
+            }
         }
     }
 }

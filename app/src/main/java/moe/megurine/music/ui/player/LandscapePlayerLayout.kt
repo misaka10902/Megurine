@@ -137,6 +137,7 @@ internal fun LandscapePlayerLayout(
                             alignment = Alignment.Center,
                             flipEnabled = model.coverFlipEnabled,
                             flipDirection = model.coverFlipDirection,
+                            shadow = true,
                         ),
                         onTap = toggleChrome,
                     )

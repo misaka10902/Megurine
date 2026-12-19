@@ -488,7 +488,7 @@ internal fun AlbumHeroHeader(
             Text(
                 text = title,
                 modifier = Modifier.offset(x = (-2).dp),
-                color = AppColors.White,
+                color = controlBackground,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
@@ -497,7 +497,7 @@ internal fun AlbumHeroHeader(
             if (artist.isNotBlank()) {
                 Text(
                     text = artist,
-                    color = AppColors.White.copy(alpha = 0.78f),
+                    color = controlBackground.copy(alpha = 0.78f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -506,7 +506,7 @@ internal fun AlbumHeroHeader(
             }
             Text(
                 text = summary,
-                color = AppColors.White.copy(alpha = 0.78f),
+                color = controlBackground.copy(alpha = 0.78f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -527,14 +527,14 @@ internal fun AlbumHeroHeader(
                 ) {
                     Text(
                         text = "百科",
-                        color = AppColors.White.copy(alpha = 0.78f),
+                        color = controlBackground.copy(alpha = 0.78f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Icon(
                         imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
                         contentDescription = null,
-                        tint = AppColors.White.copy(alpha = 0.78f),
+                        tint = controlBackground.copy(alpha = 0.78f),
                         modifier = Modifier.size(16.dp),
                     )
                 }

@@ -108,6 +108,7 @@ internal fun TabletPlayerLayout(
                             offsetY = 0.dp,
                             flipEnabled = model.coverFlipEnabled,
                             flipDirection = model.coverFlipDirection,
+                            shadow = true,
                         ),
                         onTap = null,
                         modifier = Modifier.size(coverSide),

@@ -124,7 +124,6 @@ import moe.megurine.music.music.playback.MediaCache
 import moe.megurine.music.music.playback.MiPlayAudioManager
 import moe.megurine.music.music.playback.PlayMode
 import moe.megurine.music.music.playback.PlaybackService
-import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop

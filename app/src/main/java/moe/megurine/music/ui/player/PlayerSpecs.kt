@@ -102,6 +102,7 @@ internal data class CoverLayerSpec(
     val flipEnabled: Boolean = false,
     val flipDirection: Int = 1,
     val showActionButtons: Boolean = true,
+    val shadow: Boolean = false,
 )
 
 @Immutable
