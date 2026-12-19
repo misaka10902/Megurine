@@ -45,12 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,7 +107,7 @@ private val CoverActionIconSize = 28.dp
 private const val CoverShadowAlpha = 0.55f
 private const val CoverShadowSizeFraction = 0.98f
 private const val CoverShadowOffsetFraction = 0.01f
-private val CoverShadowBlurRadius = 20.dp
+internal val CoverShadowBlurRadius = 20.dp
 private val CoverShadowLayerOutsets = LayerOutsets(all = 44.dp)
 
 internal class ArtworkOverride(val bounds: Rect, val corner: Float)
@@ -289,6 +289,10 @@ internal fun PlayerCoverLayer(
         val layoutRect = remember { mutableStateOf(Rect.Zero) }
 
         fun report(scale: Float) {
+            val applied = scale.coerceIn(0.05f, 1f)
+            if (abs(sheet.pageArtworkScale - applied) > 0.001f) {
+                sheet.pageArtworkScale = applied
+            }
             val override = boundsOverride?.invoke()
             if (override != null) {
                 if (sheet.pageArtworkBounds != override.bounds) {
@@ -301,7 +305,6 @@ internal fun PlayerCoverLayer(
             }
             val rect = layoutRect.value
             if (rect.width <= 0f || rect.height <= 0f) return
-            val applied = scale.coerceIn(0.05f, 1f)
             val halfWidth = rect.width * applied / 2f
             val halfHeight = rect.height * applied / 2f
             val visible = Rect(
@@ -669,41 +672,78 @@ private fun NoLyricsHint(
     }
 }
 
+internal fun coverShadowPath(
+    width: Float,
+    height: Float,
+    cornerRadiusPx: Float,
+    circular: Boolean,
+    squircleEnabled: Boolean,
+): Path = Path().apply {
+    val shadowWidth = width * CoverShadowSizeFraction
+    val shadowHeight = height * CoverShadowSizeFraction
+    if (circular) {
+        addOval(Rect(0f, 0f, shadowWidth, shadowHeight))
+    } else {
+        addSquircleRect(
+            width = shadowWidth,
+            height = shadowHeight,
+            cornerRadius = cornerRadiusPx,
+            squircleEnabled = squircleEnabled,
+        )
+    }
+}
+
+internal fun DrawScope.drawCoverShadow(
+    path: Path,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    blurRadiusPx: Float,
+    alpha: Float = 1f,
+) {
+    if (alpha <= 0.001f) return
+    val shadowPaint = Paint().apply {
+        color = AppColors.Black.copy(alpha = CoverShadowAlpha * alpha.coerceIn(0f, 1f))
+        nativePaint.maskFilter = BlurMaskFilter(
+            blurRadiusPx,
+            BlurMaskFilter.Blur.NORMAL,
+        )
+    }
+    drawIntoCanvas { canvas ->
+        canvas.save()
+        canvas.translate(
+            left + width * CoverShadowOffsetFraction,
+            top + height * CoverShadowOffsetFraction,
+        )
+        canvas.drawPath(path, shadowPaint)
+        canvas.restore()
+    }
+}
+
 @Composable
 private fun Modifier.coverShadow(circular: Boolean, cornerRadius: Dp): Modifier {
     val squircleEnabled = isSquircleEnabled()
     return drawWithCache {
-        val shadowWidth = size.width * CoverShadowSizeFraction
-        val shadowHeight = size.height * CoverShadowSizeFraction
-        val offsetX = size.width * CoverShadowOffsetFraction
-        val offsetY = size.height * CoverShadowOffsetFraction
-        val shadowPath = Path().apply {
-            if (circular) {
-                addOval(Rect(0f, 0f, shadowWidth, shadowHeight))
-            } else {
-                addSquircleRect(
-                    width = shadowWidth,
-                    height = shadowHeight,
-                    cornerRadius = cornerRadius.toPx(),
-                    squircleEnabled = squircleEnabled,
-                )
-            }
-        }
-        val shadowPaint = Paint().apply {
-            color = AppColors.Black.copy(alpha = CoverShadowAlpha)
-            blendMode = BlendMode.Overlay
-            nativePaint.maskFilter = BlurMaskFilter(
-                CoverShadowBlurRadius.toPx(),
-                BlurMaskFilter.Blur.NORMAL,
-            )
-        }
+        val width = size.width
+        val height = size.height
+        val shadowPath = coverShadowPath(
+            width = width,
+            height = height,
+            cornerRadiusPx = cornerRadius.toPx(),
+            circular = circular,
+            squircleEnabled = squircleEnabled,
+        )
+        val blurRadiusPx = CoverShadowBlurRadius.toPx()
         onDrawBehind {
-            drawIntoCanvas { canvas ->
-                canvas.save()
-                canvas.translate(offsetX, offsetY)
-                canvas.drawPath(shadowPath, shadowPaint)
-                canvas.restore()
-            }
+            drawCoverShadow(
+                path = shadowPath,
+                left = 0f,
+                top = 0f,
+                width = width,
+                height = height,
+                blurRadiusPx = blurRadiusPx,
+            )
         }
     }
 }
