@@ -82,7 +82,7 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.music.WallpaperManager
-import moe.megurine.music.ui.components.EmptyHint
+import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -874,12 +874,12 @@ fun OnlinePlaylistScreen(
                 ) {
                     RefreshIndicator(text = "正在加载")
                 }
+            } else if (songs.isEmpty()) {
+                EmptyStateOverlay(icon = null, text = "歌单没有歌曲")
             }
         },
     ) {
-        if (songs.isEmpty()) {
-            if (!loading) item { EmptyHint("歌单没有歌曲") }
-        } else {
+        if (songs.isNotEmpty()) {
             itemsIndexed(
                 songs.chunked(columns),
                 key = { _, group -> group.first().id },

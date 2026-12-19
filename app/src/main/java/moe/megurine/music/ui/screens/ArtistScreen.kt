@@ -86,7 +86,7 @@ import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.WallpaperBackground
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
-import moe.megurine.music.ui.components.EmptyHint
+import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.FavoriteHeartRed
 import moe.megurine.music.ui.components.GlassExpandedTopBar
 import moe.megurine.music.ui.components.GlassTopBarBandHost
@@ -387,26 +387,18 @@ fun ArtistScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        if (albums.isEmpty()) {
-                            if (!albumLoading) {
-                                item(key = "artist-album-empty", span = { GridItemSpan(maxLineSpan) }) {
-                                    EmptyHint("没有专辑", icon = MiuixIcons.Symbol.Album2.toImageVector())
-                                }
-                            }
-                        } else {
-                            items(
-                                count = albums.size,
-                                key = { index -> albums[index].id },
-                            ) { index ->
-                                val album = albums[index]
-                                AlbumGridCell(
-                                    album = album,
-                                    onClick = { onOpenAlbum(album.name, album.id, album.mid) },
-                                    modifier = Modifier
-                                        .animateItem()
-                                        .graphicsLayer { this.alpha = itemAlpha(index) },
-                                )
-                            }
+                        items(
+                            count = albums.size,
+                            key = { index -> albums[index].id },
+                        ) { index ->
+                            val album = albums[index]
+                            AlbumGridCell(
+                                album = album,
+                                onClick = { onOpenAlbum(album.name, album.id, album.mid) },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .graphicsLayer { this.alpha = itemAlpha(index) },
+                            )
                         }
                         if (loadingMoreAlbums) {
                             item(key = "artist-album-loading-more", span = { GridItemSpan(maxLineSpan) }) {
@@ -473,6 +465,26 @@ fun ArtistScreen(
                         .graphicsLayer { alpha = loadingAlpha },
                 ) {
                     RefreshIndicator(text = "正在刷新")
+                }
+            } else {
+                val page = pagerState.currentPage
+                val empty = when (page) {
+                    0 -> songs.isEmpty()
+                    1 -> albums.isEmpty() && !albumLoading
+                    else -> false
+                }
+                if (empty) {
+                    EmptyStateOverlay(
+                        icon = if (page == 1) {
+                            MiuixIcons.Symbol.Album2.toImageVector()
+                        } else {
+                            MiuixIcons.Symbol.Music2.toImageVector()
+                        },
+                        text = if (page == 1) "没有专辑" else "暂无歌曲",
+                        modifier = Modifier
+                            .padding(top = topBarHeight)
+                            .graphicsLayer { alpha = contentFade.alpha },
+                    )
                 }
             }
         }
@@ -754,17 +766,6 @@ private fun LazyListScope.songsContent(
     onMore: (Song) -> Unit,
     loadingMore: Boolean,
 ) {
-    if (songs.isEmpty()) {
-        item {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { this.alpha = alpha(0) },
-            ) {
-                EmptyHint("暂无歌曲", icon = MiuixIcons.Symbol.Music2.toImageVector())
-            }
-        }
-    }
     itemsIndexed(songs.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
         SongPairRow(
             pair = group,

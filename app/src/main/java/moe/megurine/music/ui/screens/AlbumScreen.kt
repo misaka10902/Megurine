@@ -59,7 +59,7 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.SongText
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.music.matchesAlbum
-import moe.megurine.music.ui.components.EmptyHint
+import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.PickerSheet
 import moe.megurine.music.ui.components.LocalTrackNumberBadgeColors
 import moe.megurine.music.ui.components.LocalTrackNumberBadgeStyle
@@ -318,13 +318,13 @@ fun AlbumScreen(
                     ) {
                         RefreshIndicator(text = "正在加载", size = 22.dp, strokeWidth = 2.dp)
                     }
+                } else if (songs.isEmpty()) {
+                    EmptyStateOverlay(icon = null, text = "暂无歌曲")
                 }
             },
         ) {
             if (!loading) when {
-                songs.isEmpty() -> item {
-                    EmptyHint("暂无歌曲")
-                }
+                songs.isEmpty() -> {}
                 else -> itemsIndexed(songs.chunked(columns), key = { _, group -> group.first().id }) { groupIndex, group ->
                     SongPairRow(
                         pair = group,
@@ -527,17 +527,19 @@ internal fun AlbumHeroHeader(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.padding(top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AlbumPlayAllPill(onClick = onPlayAll)
-                AlbumShuffleButton(onClick = onShuffle)
-                AlbumFavoriteButton(
-                    isFavorite = isFavorite,
-                    onClick = onToggleFavorite,
-                )
+            CompositionLocalProvider(LocalAdvancedMaterialEnabled provides false) {
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AlbumPlayAllPill(onClick = onPlayAll)
+                    AlbumShuffleButton(onClick = onShuffle)
+                    AlbumFavoriteButton(
+                        isFavorite = isFavorite,
+                        onClick = onToggleFavorite,
+                    )
+                }
             }
         }
     }
