@@ -9,13 +9,18 @@ import android.graphics.Rect
 import android.graphics.RectF
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -24,6 +29,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import moe.megurine.music.ui.theme.AppColors
 import java.util.WeakHashMap
@@ -97,22 +103,6 @@ private fun CoverBlurLayer(
             bitmap.asImageBitmap()
         }
     }
-    if (soft && blurred != null) {
-        Crossfade(
-            targetState = blurred,
-            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-            label = "playerBgCover",
-        ) { bitmap ->
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.Low,
-            )
-        }
-        return
-    }
     val fade = tween<Color>(durationMillis = 300, easing = FastOutSlowInEasing)
     val topColor = animateColorAsState(
         targetValue = palette?.top ?: PlayerBackgroundFallback.copy(alpha = 0.92f),
@@ -141,7 +131,55 @@ private fun CoverBlurLayer(
                     )
                 )
             },
+    ) {
+        if (blurred != null) {
+            BlurredCoverBackdrop(blurred)
+        }
+    }
+}
+
+@Composable
+private fun BlurredCoverBackdrop(bitmap: ImageBitmap) {
+    var backdrop by remember { mutableStateOf(bitmap) }
+    var incoming by remember { mutableStateOf<ImageBitmap?>(null) }
+    val incomingAlpha = remember { Animatable(1f) }
+    LaunchedEffect(bitmap) {
+        val visible = incoming ?: backdrop
+        if (visible === bitmap) {
+            backdrop = bitmap
+            incoming = null
+            incomingAlpha.snapTo(1f)
+            return@LaunchedEffect
+        }
+        backdrop = visible
+        incoming = bitmap
+        incomingAlpha.snapTo(0f)
+        incomingAlpha.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        )
+        backdrop = bitmap
+        incoming = null
+        incomingAlpha.snapTo(1f)
+    }
+    Image(
+        bitmap = backdrop,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop,
+        filterQuality = FilterQuality.Low,
     )
+    incoming?.let { image ->
+        Image(
+            bitmap = image,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = incomingAlpha.value },
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.Low,
+        )
+    }
 }
 
 private fun createBlurredCover(source: Bitmap): Bitmap {
