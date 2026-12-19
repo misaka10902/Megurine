@@ -248,6 +248,8 @@ data class MusicSettings(
     val shortAudioMinSeconds: Int = 30,
 
     val scanFolders: List<String> = emptyList(),
+
+    val profileLayout: List<ProfileSectionItem> = DEFAULT_PROFILE_LAYOUT,
 ) {
     companion object {
         const val DEFAULT_DOWNLOAD_PATH = "/storage/emulated/0/Music/"

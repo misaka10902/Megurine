@@ -17,6 +17,9 @@ import moe.megurine.music.music.FavoriteAlbum
 import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.Playlist
+import moe.megurine.music.music.ProfileSection
+import moe.megurine.music.music.ProfileSectionItem
+import moe.megurine.music.music.DEFAULT_PROFILE_LAYOUT
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SearchHistoryStore
 import moe.megurine.music.music.api.WebDavApi
@@ -114,6 +117,7 @@ object MusicLibrary {
 
     val SHORT_AUDIO_OPTIONS = listOf(15, 30, 45, 60, 90)
     private const val KEY_SCAN_FOLDERS = "scan_folders"
+    private const val KEY_PROFILE_LAYOUT = "profile_layout"
     private const val KEY_SESSION_QUEUE = "session_queue"
     private const val KEY_SESSION_INDEX = "session_index"
     private const val KEY_SESSION_POSITION = "session_position"
@@ -405,6 +409,7 @@ object MusicLibrary {
             ?.split('\n')
             ?.filter { it.isNotBlank() }
             ?: emptyList(),
+        profileLayout = decodeProfileLayout(prefs.getString(KEY_PROFILE_LAYOUT, null)),
     )
 
     fun exportSettingsJson(): org.json.JSONObject {
@@ -886,6 +891,14 @@ object MusicLibrary {
         prefs.edit().putString(KEY_SCAN_FOLDERS, normalized.joinToString("\n")).apply()
     }
 
+    fun setProfileLayout(layout: List<ProfileSectionItem>) {
+        val normalized = normalizeProfileLayout(layout)
+        if (_settings.value.profileLayout == normalized) return
+        _settings.value = _settings.value.copy(profileLayout = normalized)
+        val encoded = normalized.joinToString(",") { "${it.section.name}:${if (it.visible) 1 else 0}" }
+        prefs.edit().putString(KEY_PROFILE_LAYOUT, encoded).apply()
+    }
+
     private fun readAllowPlayWithOthers(): Boolean = when {
         prefs.contains(KEY_ALLOW_PLAY_WITH_OTHERS) ->
             prefs.getBoolean(KEY_ALLOW_PLAY_WITH_OTHERS, false)
@@ -1268,4 +1281,23 @@ object MusicLibrary {
         prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(list)).apply()
     }
 
+}
+
+private fun normalizeProfileLayout(layout: List<ProfileSectionItem>): List<ProfileSectionItem> {
+    val seen = mutableSetOf<ProfileSection>()
+    val ordered = layout.filter { seen.add(it.section) }
+    val missing = ProfileSection.entries.filter { it !in seen }.map { ProfileSectionItem(it, true) }
+    return ordered + missing
+}
+
+private fun decodeProfileLayout(raw: String?): List<ProfileSectionItem> {
+    if (raw.isNullOrBlank()) return DEFAULT_PROFILE_LAYOUT
+    val parsed = raw.split(',').mapNotNull { token ->
+        val sep = token.lastIndexOf(':')
+        if (sep <= 0) return@mapNotNull null
+        val section = ProfileSection.entries.firstOrNull { it.name == token.substring(0, sep) }
+            ?: return@mapNotNull null
+        ProfileSectionItem(section, token.substring(sep + 1) == "1")
+    }
+    return normalizeProfileLayout(parsed)
 }
