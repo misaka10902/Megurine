@@ -11,7 +11,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
 import com.xzakota.hyper.notification.focus.FocusNotification
@@ -438,9 +437,7 @@ internal class SuperIslandLyricBridge(
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setColor(request.accentColor)
             .addExtras(notificationExtras)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        }
+        builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return builder.build()
     }
 

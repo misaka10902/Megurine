@@ -30,16 +30,8 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.ExtractorsFactory
-import androidx.media3.extractor.amr.AmrExtractor
 import androidx.media3.extractor.flac.FlacExtractor
 import androidx.media3.extractor.mp3.Mp3Extractor
-import androidx.media3.extractor.mp4.FragmentedMp4Extractor
-import androidx.media3.extractor.mp4.Mp4Extractor
-import androidx.media3.extractor.ogg.OggExtractor
-import androidx.media3.extractor.text.SubtitleParser
-import androidx.media3.extractor.ts.Ac3Extractor
-import androidx.media3.extractor.ts.AdtsExtractor
-import androidx.media3.extractor.wav.WavExtractor
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -155,14 +147,7 @@ class PlaybackService : MediaSessionService() {
             ExtractorsFactory {
                 arrayOf(
                     Mp3Extractor(),
-                    FragmentedMp4Extractor(SubtitleParser.Factory.UNSUPPORTED),
-                    Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED),
                     FlacExtractor(),
-                    OggExtractor(),
-                    WavExtractor(),
-                    AdtsExtractor(),
-                    AmrExtractor(),
-                    Ac3Extractor(),
                 )
             },
         )

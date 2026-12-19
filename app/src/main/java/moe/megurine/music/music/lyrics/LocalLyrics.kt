@@ -2,7 +2,6 @@ package moe.megurine.music.music.lyrics
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
@@ -104,11 +103,7 @@ object LocalLyrics {
             return file.name to file.parent
         }
         if (uri.authority != MediaStore.AUTHORITY) return null
-        val folderColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.MediaColumns.RELATIVE_PATH
-        } else {
-            MediaStore.MediaColumns.DATA
-        }
+        val folderColumn = MediaStore.MediaColumns.RELATIVE_PATH
         return try {
             app.contentResolver.query(
                 uri,
@@ -119,11 +114,7 @@ object LocalLyrics {
             )?.use { cursor ->
                 if (!cursor.moveToFirst()) return@use null
                 val path = cursor.getString(1)
-                val folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    path
-                } else {
-                    path?.let { File(it).parent }
-                }
+                val folder = path
                 cursor.getString(0) to folder
             }
         } catch (_: IllegalArgumentException) {

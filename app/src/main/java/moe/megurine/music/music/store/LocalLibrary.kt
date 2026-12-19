@@ -3,7 +3,6 @@ import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -73,13 +72,9 @@ object LocalLibrary {
         sampleRateHz = retriever
             .extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
             ?.toIntOrNull() ?: 0,
-        bitDepth = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            retriever
-                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)
-                ?.toIntOrNull() ?: 0
-        } else {
-            0
-        },
+        bitDepth = retriever
+            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)
+            ?.toIntOrNull() ?: 0,
         mime = retriever
             .extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
             ?.lowercase().orEmpty(),
@@ -183,11 +178,7 @@ object LocalLibrary {
             val found = LinkedHashMap<String, Song>()
 
             val volumes = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    MediaStore.getExternalVolumeNames(app).toList()
-                } else {
-                    listOf("external")
-                }
+                MediaStore.getExternalVolumeNames(app).toList()
             }.getOrDefault(listOf("external"))
 
             for (volume in volumes) {
@@ -235,11 +226,7 @@ object LocalLibrary {
     ) {
         val collection = MediaStore.Audio.Media.getContentUri(volume)
 
-        val folderColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Audio.Media.RELATIVE_PATH
-        } else {
-            MediaStore.Audio.Media.DATA
-        }
+        val folderColumn = MediaStore.Audio.Media.RELATIVE_PATH
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -279,11 +266,10 @@ object LocalLibrary {
                 val artist = clean(if (artistCol >= 0) c.getString(artistCol) else null)
                 val album = clean(if (albumCol >= 0) c.getString(albumCol) else null)
                 val folderRaw = if (folderCol >= 0) c.getString(folderCol).orEmpty() else ""
-                val folderPath = when {
-                    folderRaw.isBlank() -> ""
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-                        volumeRoot(volume).trimEnd('/') + "/" + folderRaw.trim('/')
-                    else -> File(folderRaw).parent.orEmpty()
+                val folderPath = if (folderRaw.isBlank()) {
+                    ""
+                } else {
+                    volumeRoot(volume).trimEnd('/') + "/" + folderRaw.trim('/')
                 }
 
                 val song = Song(

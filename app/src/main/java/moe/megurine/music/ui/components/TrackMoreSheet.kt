@@ -91,7 +91,7 @@ import moe.megurine.music.music.api.MetadataEditBridge
 import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.playback.MiPlayAudioManager
 import moe.megurine.music.music.playback.PlaybackController
-import moe.megurine.music.music.plugin.MeloxBridge
+import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
@@ -604,15 +604,15 @@ fun AppPickerSheet(
                     iconSize = AppIconSize * 1.18f,
                 ) {
                     onDismiss()
-                    if (target != null) launchInApp(context, target, MeloxBridge.PACKAGE, "Melox")
+                    if (target != null) launchInApp(context, target, PlayerBridge.PACKAGE, "Melox")
                 }
                 AppEntry(painterResource(R.drawable.ic_app_halcyon), "Halcyon") {
                     onDismiss()
-                    if (target != null) launchInApp(context, target, MeloxBridge.HALCYON_PACKAGE, "Halcyon")
+                    if (target != null) launchInApp(context, target, PlayerBridge.HALCYON_PACKAGE, "Halcyon")
                 }
                 AppEntry(painterResource(R.drawable.ic_app_megurine_music), "椒盐音乐", iconSize = 20.dp) {
                     onDismiss()
-                    if (target != null) launchInApp(context, target, MeloxBridge.SALT_PACKAGE, "椒盐音乐")
+                    if (target != null) launchInApp(context, target, PlayerBridge.SALT_PACKAGE, "椒盐音乐")
                 }
             }
 
@@ -639,12 +639,12 @@ fun AppPickerSheet(
 }
 
 private fun launchInApp(context: Context, song: Song, packageName: String, label: String) {
-    when (MeloxBridge.play(context, song, packageName)) {
-        MeloxBridge.Result.NotInstalled ->
+    when (PlayerBridge.play(context, song, packageName)) {
+        PlayerBridge.Result.NotInstalled ->
             Toast.makeText(context, "还没有安装$label", Toast.LENGTH_SHORT).show()
-        MeloxBridge.Result.Failed ->
+        PlayerBridge.Result.Failed ->
             Toast.makeText(context, "无法在${label}中打开", Toast.LENGTH_SHORT).show()
-        MeloxBridge.Result.Launched -> Unit
+        PlayerBridge.Result.Launched -> Unit
     }
 }
 
