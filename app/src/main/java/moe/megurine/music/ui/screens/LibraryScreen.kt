@@ -41,12 +41,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.HiddenLibrary
-import moe.megurine.music.music.LocalLibrary
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.HiddenLibrary
+import moe.megurine.music.music.store.LocalLibrary
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.WebDavApi
+import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.ui.components.AlphabetSideBar
 import moe.megurine.music.ui.components.AlphabetSideBarWidth
 import moe.megurine.music.ui.components.ConfirmDialog

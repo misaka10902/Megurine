@@ -23,12 +23,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.PlaybackController
-import moe.megurine.music.music.StreamApi
-import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.music.playback.PlaybackController
+import moe.megurine.music.music.api.StreamApi
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.player.PlayerArtwork
 import moe.megurine.music.ui.utils.ThemeModeKey
 import moe.megurine.music.ui.utils.resolveDarkTheme

@@ -97,8 +97,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.LyricLine
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.lyrics.LyricLine
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.utils.WindowFocusState
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
@@ -113,7 +113,7 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 @Composable
 internal fun TabletPlayerUi(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
@@ -264,7 +264,7 @@ internal const val ImmersivePagerSnapThreshold = 0.15f
 
 @Composable
 internal fun ImmersivePortraitPlayerUi(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
@@ -895,7 +895,7 @@ internal const val GlowCycleSeconds = 22f
 
 @Composable
 internal fun PortraitPlayerUi(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,
@@ -1103,7 +1103,7 @@ internal fun PortraitPlayerUi(
 
 @Composable
 internal fun LandscapePlayerUi(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     reveal: PlayerReveal,
     settings: MusicSettings,

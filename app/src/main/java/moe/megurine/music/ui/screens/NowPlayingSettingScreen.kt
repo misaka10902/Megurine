@@ -17,7 +17,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.DropdownEntry

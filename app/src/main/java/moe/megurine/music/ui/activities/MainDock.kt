@@ -23,8 +23,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import moe.megurine.music.ui.components.HyperBottomBar
-import moe.megurine.music.ui.components.HyperNavigationRail
+import moe.megurine.music.ui.components.BottomNavigation
+import moe.megurine.music.ui.components.NavigationRail
 import moe.megurine.music.ui.utils.rememberBottomDockInset
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -68,7 +68,7 @@ internal fun RailSlot(
     state: GlassNavigationRailState,
     backdrop: Backdrop?,
 ) {
-    HyperNavigationRail(
+    NavigationRail(
         selectedTab = selectedTab.intValue,
         onTabSelected = onTabSelected,
         onOpenFavorites = onOpenFavorites,
@@ -130,7 +130,7 @@ internal fun DockSlot(
         0.dp
     }
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-        HyperBottomBar(
+        BottomNavigation(
             selectedTab = tab,
             onTabSelected = onTabSelected,
             onExpandCollapsed = onExpandCollapsed,

@@ -45,8 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import moe.megurine.music.music.LocalLibrary
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.LocalLibrary
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.AppTooltipIconButton
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
@@ -131,24 +131,16 @@ fun ScanMusicScreen(
         if (granted) scanRequest++ else permissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
     }
 
-    DetailPage(
+    SettingsPage(
         title = "本地曲库",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
         endAction = {
             AppTooltipIconButton(
                 lines = listOf("本应用不支持播放 RAW / Opus 等超高码率格式的音频，因此扫描歌曲的数量可能会比实际数量要少"),
             )
         },
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 SettingsSection {
                     Column(
                         modifier = Modifier
@@ -247,8 +239,6 @@ fun ScanMusicScreen(
                         onClick = onOpenHiddenFolders,
                     )
                 }
-            }
-        }
     }
 
     ConfirmDialog(

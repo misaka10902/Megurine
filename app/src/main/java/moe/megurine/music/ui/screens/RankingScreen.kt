@@ -33,10 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.MusicFreePluginStore
-import moe.megurine.music.music.NetCover
-import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.plugin.MusicFreePluginStore
+import moe.megurine.music.music.store.NetCover
+import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyStateOverlay

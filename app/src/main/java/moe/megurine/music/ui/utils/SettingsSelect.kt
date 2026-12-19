@@ -5,7 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 
 @Composable

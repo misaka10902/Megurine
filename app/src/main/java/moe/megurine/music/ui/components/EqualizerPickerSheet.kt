@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import moe.megurine.music.R
-import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.playback.PlaybackController
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AccessControl
 import top.yukonga.miuix.kmp.icon.symbol.Xiaomi
