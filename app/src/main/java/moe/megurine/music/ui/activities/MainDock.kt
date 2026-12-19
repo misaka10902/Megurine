@@ -1,5 +1,4 @@
 package moe.megurine.music.ui.activities
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,11 +26,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.components.BottomNavigation
-import moe.megurine.music.ui.components.DispersionShadows
 import moe.megurine.music.ui.components.DockMotion
 import moe.megurine.music.ui.components.NavigationRail
-import moe.megurine.music.ui.components.dispersionShadow
-import moe.megurine.music.ui.components.dispersionShadowOutsets
 import moe.megurine.music.ui.utils.rememberBottomDockInset
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -39,6 +35,9 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadow
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -90,8 +89,11 @@ internal fun dockCollapseShrink(progress: Float): Float {
     return 1f - tail * tail * tail * tail * tail
 }
 
-internal fun Density.dockShadowOutsets(): LayerOutsets =
-    dispersionShadowOutsets(DispersionShadows.Button)
+internal fun Density.dockShadowOutsets(shadow: GlassShadow): LayerOutsets {
+    val sourceScale = density / GlassDefaults.SourceDensity
+    val reach = (shadow.radius * sourceScale).coerceAtLeast(1f)
+    return LayerOutsets(all = reach.toDp())
+}
 
 @Composable
 internal fun DockSlot(
@@ -150,7 +152,7 @@ internal fun DockSlot(
             val searchPresence = searchFraction.coerceIn(0f, 1f)
             val density = LocalDensity.current
 
-            val shadowOutsets = remember(density) { density.dockShadowOutsets() }
+            val shadowOutsets = remember(density) { density.dockShadowOutsets(GlassShadows.Regular) }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -170,8 +172,7 @@ internal fun DockSlot(
                         } else {
                             null
                         }
-                    }
-                    .dispersionShadow(CircleShape, DispersionShadows.Button),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 val haptic = LocalHapticFeedback.current
@@ -181,7 +182,6 @@ internal fun DockSlot(
                         onSearch()
                     },
                     size = searchSize,
-                    shadow = null,
                     backdrop = searchBackdrop,
                 ) {
                     Icon(
