@@ -4,10 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.theme.rememberDynamicColorEnabled
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -48,13 +45,9 @@ internal fun Modifier.floatingBarGlass(
 @Composable
 internal fun Modifier.floatingBarShadow(alphaScale: Float = 1f): Modifier {
     val shadowAlpha = (if (isAppDarkTheme()) 0.2f else 0.1f) * alphaScale
-    return this.dropShadow(
+    return this.dispersionShadow(
         shape = RoundedCornerShape(percent = 50),
-        block = {
-            radius = 10.dp.toPx()
-            offset = Offset.Zero
-            color = AppColors.Black
-            alpha = shadowAlpha
-        },
+        shadow = DispersionShadows.Bar,
+        alpha = { shadowAlpha },
     )
 }
