@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -31,9 +32,11 @@ import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.WebDavApi
+import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.search.SearchResultBackdrop
 import moe.megurine.music.ui.search.SearchScrollStrengthEffect
+import moe.megurine.music.ui.search.SearchTabRowGap
 import moe.megurine.music.ui.search.SearchTabRowLayer
 import moe.megurine.music.ui.search.matchesSearchKeyword
 import moe.megurine.music.ui.search.rememberSearchLayout
@@ -139,6 +142,9 @@ fun ColumnScope.LibrarySearchScreen(
                     top = listTop,
                     bottom = secondaryBottomInset(),
                 )
+                val emptyModifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = (listTop - SearchTabRowGap).coerceAtLeast(0.dp))
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         SearchResultBackdrop(wideScreen)
@@ -151,16 +157,28 @@ fun ColumnScope.LibrarySearchScreen(
                             beyondViewportPageCount = 1,
                         ) { page ->
                             Box(modifier = Modifier.fillMaxSize()) {
-                                SongResultList(
-                                    songs = if (page == 0) localResults else cloudResults,
-                                    loading = page == 1 && cloudLoading,
-                                    listState = listStates[page],
-                                    contentPadding = contentPadding,
-                                    onPlaySongs = onPlaySongs,
-                                    onMore = onMore,
-                                    onLoadMore = {},
-                                    loadingMore = false,
-                                )
+                                if (page == 1 && cloudLoading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(top = listTop),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        RefreshIndicator(text = "正在搜索", size = 22.dp, strokeWidth = 2.dp)
+                                    }
+                                } else {
+                                    SongResultList(
+                                        songs = if (page == 0) localResults else cloudResults,
+                                        loading = false,
+                                        listState = listStates[page],
+                                        contentPadding = contentPadding,
+                                        onPlaySongs = onPlaySongs,
+                                        onMore = onMore,
+                                        onLoadMore = {},
+                                        loadingMore = false,
+                                        emptyModifier = emptyModifier,
+                                    )
+                                }
                             }
                         }
                     }
