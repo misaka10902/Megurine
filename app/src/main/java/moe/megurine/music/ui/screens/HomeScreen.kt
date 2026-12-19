@@ -89,7 +89,7 @@ private const val BoardCardCount = 60
 @Composable
 fun HomeScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
-    onOpenPlaylist: (StreamApi.TrendItem) -> Unit = {},
+    onOpenPlaylist: (StreamApi.RankingItem) -> Unit = {},
     onOpenRadio: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenLocalLibrary: () -> Unit = {},
@@ -126,7 +126,7 @@ fun HomeScreen(
 
     val recommendRowState = rememberLazyListState()
 
-    var recommendBoards by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
+    var recommendBoards by remember { mutableStateOf<List<StreamApi.RankingItem>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         val cached = runCatching { StreamApi.cachedBoards() }.getOrDefault(emptyList())

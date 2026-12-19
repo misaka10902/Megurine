@@ -242,7 +242,7 @@ internal fun RecommendCard(
 
 @Composable
 internal fun PlaylistCard(
-    item: StreamApi.TrendItem,
+    item: StreamApi.RankingItem,
     modifier: Modifier = Modifier,
     active: Boolean = true,
     titleSize: TextUnit = 20.sp,

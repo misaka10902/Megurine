@@ -489,7 +489,7 @@ fun HyperApp() {
 
     val searchOverlayProgress = rememberGlassSearchProgress(searchExpanded)
     val homeScrollBehavior = MiuixScrollBehavior()
-    val trendScrollBehavior = MiuixScrollBehavior()
+    val rankingScrollBehavior = MiuixScrollBehavior()
     val libraryScrollBehavior = MiuixScrollBehavior()
     val profileScrollBehavior = MiuixScrollBehavior()
 
@@ -586,14 +586,14 @@ fun HyperApp() {
         selectedTab.intValue,
         dockTracking,
         homeScrollBehavior,
-        trendScrollBehavior,
+        rankingScrollBehavior,
         libraryScrollBehavior,
         profileScrollBehavior,
     ) {
         if (!dockTracking) return@LaunchedEffect
         val behavior = when (selectedTab.intValue) {
             0 -> homeScrollBehavior
-            1 -> trendScrollBehavior
+            1 -> rankingScrollBehavior
             2 -> libraryScrollBehavior
             else -> profileScrollBehavior
         }
@@ -1322,7 +1322,7 @@ fun HyperApp() {
         }
         val pageScrollBehavior = when (tab) {
             0 -> homeScrollBehavior
-            1 -> trendScrollBehavior
+            1 -> rankingScrollBehavior
             2 -> libraryScrollBehavior
             else -> profileScrollBehavior
         }
@@ -1338,10 +1338,10 @@ fun HyperApp() {
             }
         }
         val collapsed = bottomContentCollapse.value
-        val trendTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
-        val trendTabBottomPadding = 24.dp * (1f - collapsed) + 12.dp * collapsed
+        val rankingTabTopPadding = 12.dp * (1f - collapsed) + 6.dp * collapsed
+        val rankingTabBottomPadding = 24.dp * (1f - collapsed) + 12.dp * collapsed
 
-        val libraryTabTopPadding = trendTabTopPadding
+        val libraryTabTopPadding = rankingTabTopPadding
         val libraryTabBottomPadding = 12.dp
         val rawBandStrength = rememberGlassTopBarBandStrength(
             scrollBehavior = pageScrollBehavior,
@@ -1369,7 +1369,7 @@ fun HyperApp() {
             advanced = advancedMaterial,
             strength = bandStrength,
             bottomContentHeight = when (tab) {
-                1 -> GlassTabRowDefaults.Height + trendTabTopPadding + trendTabBottomPadding
+                1 -> GlassTabRowDefaults.Height + rankingTabTopPadding + rankingTabBottomPadding
                 2 -> GlassSegmentedTabRowDefaults.Height + libraryTabTopPadding + libraryTabBottomPadding
                 3 -> 12.dp
                 else -> 0.dp
@@ -1569,7 +1569,7 @@ fun HyperApp() {
                                 topInset = pagePadding.calculateTopPadding(),
                                 bottomInset = pagePadding.calculateBottomPadding(),
                                 active = selectedTab.intValue == 1 && !overlayVisible && !playerState.isExpanded,
-                                scrollBehavior = trendScrollBehavior,
+                                scrollBehavior = rankingScrollBehavior,
                                 contentStartInset = contentStartInset,
                                 contentEndInset = cutoutEnd,
                             )
