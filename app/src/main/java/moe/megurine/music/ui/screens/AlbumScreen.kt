@@ -356,9 +356,9 @@ fun AlbumScreen(
                             forceSourceTag = true,
                             trackNumber = index + 1,
                             contentPadding = if (columns == 2) {
-                                PaddingValues(vertical = 8.dp)
+                                PaddingValues(start = 8.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                             } else {
-                                PaddingValues(start = 16.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
+                                PaddingValues(start = 24.dp, top = 8.dp, end = 0.dp, bottom = 8.dp)
                             },
                         )
                     }
