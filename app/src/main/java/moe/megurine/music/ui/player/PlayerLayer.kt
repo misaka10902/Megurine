@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 
 private const val ScreenCornerCutoff = 0.999f
 
@@ -290,6 +291,7 @@ fun PlayerLayer(
                         sheet = sheet,
                         bitmap = artwork,
                         barCorner = barArtworkCornerPx,
+                        circular = settings.coverCircular && !settings.immersiveCover,
 
                         feather = settings.immersiveCover && (immersiveCoverAllowed || landscapeImmersive),
                         landscapeFeather = landscapeImmersive,
@@ -341,10 +343,12 @@ private fun FlyingArtwork(
     sheet: PlayerSheetState,
     bitmap: ImageBitmap,
     barCorner: Float,
+    circular: Boolean,
     feather: Boolean,
     landscapeFeather: Boolean,
     spin: Boolean,
 ) {
+    val squircleEnabled = isSquircleEnabled()
     val bar = sheet.barArtworkBounds
     if (bar.width <= 0f || bar.height <= 0f) return
 
@@ -392,6 +396,28 @@ private fun FlyingArtwork(
             }
             .drawBehind {
                 val f = frame() ?: return@drawBehind
+                if (!feather) {
+                    val shadowAlpha = sheet.progress.coerceIn(0f, 1f)
+                    if (shadowAlpha > 0.001f) {
+                        val shadowPath = coverShadowPath(
+                            width = f.width,
+                            height = f.height,
+                            cornerRadiusPx = f.corner,
+                            circular = circular,
+                            squircleEnabled = squircleEnabled,
+                        )
+                        drawCoverShadow(
+                            path = shadowPath,
+                            left = f.left,
+                            top = f.top,
+                            width = f.width,
+                            height = f.height,
+                            blurRadiusPx = CoverShadowBlurRadius.toPx() *
+                                sheet.pageArtworkScale.coerceIn(0.05f, 1f),
+                            alpha = shadowAlpha,
+                        )
+                    }
+                }
                 val radius = f.corner.coerceIn(0f, min(f.width, f.height) / 2f)
                 val path = Path().apply {
                     addRoundRect(

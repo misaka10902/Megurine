@@ -79,6 +79,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope) {
     var barArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkBounds by mutableStateOf(Rect.Zero)
     var pageArtworkCorner by mutableFloatStateOf(0f)
+    var pageArtworkScale by mutableFloatStateOf(1f)
 
     var pageArtworkAnchored by mutableStateOf(false)
 

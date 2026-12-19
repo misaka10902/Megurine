@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,7 @@ internal fun PortraitPlayerLayout(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val frameHeight = maxHeight
         val density = LocalDensity.current
+        val titleLift = with(density) { 6f.toDp() }
         val chromeAlphaState = playerChromeAlpha(model.chromeVisible)
         val chromeAlpha by chromeAlphaState
         val immersiveAlpha = remember(chromeAlphaState) {
@@ -65,6 +67,7 @@ internal fun PortraitPlayerLayout(
         ) {
             Box(
                 modifier = Modifier
+                    .offset(y = -titleLift)
                     .graphicsLayer { alpha = chromeAlpha }
                     .onSizeChanged { titleHeightPx = it.height },
             ) {
@@ -86,13 +89,14 @@ internal fun PortraitPlayerLayout(
             ) {
                 val stageHeight = maxHeight
                 val titleHeight = with(density) { titleHeightPx.toDp() }
-                val lyricViewportTop = env.insets.contentTop + titleHeight
+                val lyricViewportTop = env.insets.contentTop + titleHeight - titleLift
                 val lyricViewportBottom = (
                     frameHeight - env.insets.contentTop - titleHeight - stageHeight
                     ).coerceAtLeast(0.dp)
                 val coverOffset = 6.dp
                 val lyricCenterOffset =
-                    lyricViewportTop + stageHeight / 2 + coverOffset - frameHeight / 2
+                    lyricViewportTop + (stageHeight + titleLift) / 2 +
+                        coverOffset - frameHeight / 2
                 val stageInset = if (env.compact) 4.dp else PageSideInset
                 val stageFraction = if (env.compact) {
                     if (track.hasSong) 0.92f else 0.88f
@@ -162,7 +166,7 @@ internal fun PortraitPlayerLayout(
                         lyricSlide = it
                         state.sheet.pageProgress = it
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().offset(y = -titleLift),
                 )
 
                 if (!env.compact && !model.radioMode) {
