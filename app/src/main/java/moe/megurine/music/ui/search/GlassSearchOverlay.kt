@@ -63,6 +63,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
@@ -73,8 +74,6 @@ import moe.megurine.music.ui.basic.NativeTextField
 import moe.megurine.music.ui.basic.SearchImeBridge
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import moe.megurine.music.ui.components.BottomScrim
-import moe.megurine.music.ui.components.DispersionShadows
-import moe.megurine.music.ui.components.dispersionShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.utils.searchTopInsets
@@ -90,11 +89,14 @@ import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.glass.glassShadow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.EdgeStroke
+import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -407,7 +409,7 @@ private fun SearchPillBackground(
     val showGlass by remember { derivedStateOf { currentStrength() > 0.001f } }
     Box(
         modifier = modifier
-            .dispersionShadow(shape, DispersionShadows.Pill, { if (showGlass) currentStrength() else 0f })
+            .glassShadow(shape, GlassShadows.Float, if (showGlass) currentStrength() else 0f)
             .background(fill, shape),
     ) {
         if (showGlass) {
@@ -432,7 +434,9 @@ private fun SearchPillBackground(
 internal fun Modifier.glassSearchBarTransition(expanded: Boolean, barAlpha: () -> Float): Modifier {
     val density = LocalDensity.current
     val layerOutset = remember(density) {
-        with(density) { DispersionShadows.Pill.radius.toPx() } + SEARCH_TOP_BAR_BLUR_RADIUS * 3f
+        val shadow = GlassShadows.Regular
+        val shadowOutset = ((shadow.radius + maxOf(abs(shadow.offsetX), abs(shadow.offsetY))) / GlassDefaults.SourceDensity).dp
+        with(density) { shadowOutset.toPx() } + SEARCH_TOP_BAR_BLUR_RADIUS * 3f
     }
     val transition = updateTransition(expanded, label = "glassSearchTopBar")
     val scale = transition.animateFloat(
