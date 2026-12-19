@@ -49,7 +49,12 @@ internal fun PortraitPlayerLayout(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val frameHeight = maxHeight
         val density = LocalDensity.current
-        val titleLift = with(density) { 6f.toDp() }
+        val titleLift = if (env.compact) {
+            (env.insets.contentTop - env.insets.statusTop - CompactHeaderTopPadding)
+                .coerceAtLeast(0.dp)
+        } else {
+            with(density) { 6f.toDp() }
+        }
         val chromeAlphaState = playerChromeAlpha(model.chromeVisible)
         val chromeAlpha by chromeAlphaState
         val immersiveAlpha = remember(chromeAlphaState) {
@@ -93,16 +98,16 @@ internal fun PortraitPlayerLayout(
                 val lyricViewportBottom = (
                     frameHeight - env.insets.contentTop - titleHeight - stageHeight
                     ).coerceAtLeast(0.dp)
-                val coverOffset = 6.dp
-                val lyricCenterOffset =
+                val coverOffset = if (env.compact) titleLift / 2 else 6.dp
+                val lyricCenterOffset = if (env.compact) {
+                    lyricViewportTop + stageHeight / 2 +
+                        coverOffset - frameHeight / 2
+                } else {
                     lyricViewportTop + (stageHeight + titleLift) / 2 +
                         coverOffset - frameHeight / 2
-                val stageInset = if (env.compact) 4.dp else PageSideInset
-                val stageFraction = if (env.compact) {
-                    if (track.hasSong) 0.92f else 0.88f
-                } else {
-                    CoverSizeFraction
                 }
+                val stageInset = if (env.compact) 4.dp else PageSideInset
+                val stageFraction = if (env.compact) 1f else CoverSizeFraction
                 val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
                 val stageExtend = if (env.compact) 0.dp else LyricsActionsHeight + 20.dp
                 var chromeSettling by remember { mutableStateOf(false) }
@@ -142,10 +147,14 @@ internal fun PortraitPlayerLayout(
                         alignment = Alignment.Center,
                         contentInset = stageInset,
                         coverOffsetY = coverOffset,
-                        fixedCoverSize = minOf(
-                            stageContentWidth,
-                            (lockedHeight - stageExtend).coerceAtLeast(0.dp),
-                        ) * stageFraction,
+                        fixedCoverSize = if (env.compact) {
+                            minOf(compactArtworkSize(maxWidth), lockedHeight).coerceAtLeast(0.dp)
+                        } else {
+                            minOf(
+                                stageContentWidth,
+                                (lockedHeight - stageExtend).coerceAtLeast(0.dp),
+                            ) * stageFraction
+                        },
                         lyricBottomReserve = stageExtend,
                         coverFlipEnabled = model.coverFlipEnabled,
                         coverFlipDirection = model.coverFlipDirection,
