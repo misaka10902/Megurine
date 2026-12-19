@@ -40,12 +40,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +83,8 @@ import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -539,31 +543,46 @@ internal fun AlbumHeroHeader(
                     )
                 }
             }
-            CompositionLocalProvider(LocalAdvancedMaterialEnabled provides false) {
-                Row(
-                    modifier = Modifier.padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AlbumPlayAllPill(
-                        onClick = onPlayAll,
-                        background = controlBackground,
-                        content = controlContent,
-                    )
-                    AlbumShuffleButton(
-                        onClick = onShuffle,
-                        background = controlBackground,
-                        content = controlContent,
-                    )
-                    AlbumFavoriteButton(
-                        isFavorite = isFavorite,
-                        onClick = onToggleFavorite,
-                        background = controlBackground,
-                        content = controlContent,
-                    )
-                }
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AlbumPlayAllPill(
+                    onClick = onPlayAll,
+                    background = controlBackground,
+                    content = controlContent,
+                )
+                AlbumShuffleButton(
+                    onClick = onShuffle,
+                    background = controlBackground,
+                    content = controlContent,
+                )
+                AlbumFavoriteButton(
+                    isFavorite = isFavorite,
+                    onClick = onToggleFavorite,
+                    background = controlBackground,
+                    content = controlContent,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun Modifier.albumControlSurface(shape: Shape, color: Color): Modifier {
+    val backdrop = LocalActiveBackdrop.current
+    val tint = color.copy(alpha = 0.6f)
+    return if (backdrop != null) {
+        val blurPx = with(LocalDensity.current) { 12.dp.toPx() }
+        drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = { blur(blurPx) },
+            onDrawSurface = { drawRect(color = tint) },
+        )
+    } else {
+        background(tint, shape)
     }
 }
 
@@ -578,7 +597,7 @@ internal fun AlbumPlayAllPill(
     val shape = remember { RoundedCornerShape(999.dp) }
     Row(
         modifier = modifier
-            .background(background, shape)
+            .albumControlSurface(shape, background)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -615,7 +634,7 @@ internal fun AlbumShuffleButton(
     Box(
         modifier = modifier
             .size(38.dp)
-            .background(background, shape)
+            .albumControlSurface(shape, background)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -645,7 +664,7 @@ internal fun AlbumFavoriteButton(
     Box(
         modifier = modifier
             .size(38.dp)
-            .background(background, shape)
+            .albumControlSurface(shape, background)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
