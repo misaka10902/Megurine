@@ -151,7 +151,6 @@ fun PlayerLayer(
         }
 
         val glassVisible by remember { derivedStateOf { sheet.progress < PlayerSheetSpec.HandoffEnd } }
-        val shadowVisible by remember { derivedStateOf { sheet.progress < 0.01f } }
         val artworkAreaReady by remember(settings.immersiveCover) {
             derivedStateOf {
                 val lyricsPageCollapsing = sheet.isCollapsing &&
@@ -191,7 +190,7 @@ fun PlayerLayer(
                                 with(density) { rect.width.coerceAtLeast(1f).toDp() },
                                 with(density) { rect.height.coerceAtLeast(1f).toDp() },
                             )
-                            .then(if (shadowVisible) Modifier.floatingBarShadow() else Modifier)
+                            .floatingBarShadow((1f - sheet.progress / 0.01f).coerceIn(0f, 1f))
                             .clip(RoundedCornerShape(corner))
                             .floatingBarGlass(
                                 backdrop = glassBackdrop,

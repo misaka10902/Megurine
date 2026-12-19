@@ -1,19 +1,17 @@
 package moe.megurine.music.ui.components
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.theme.rememberDynamicColorEnabled
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassShadow
 import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.theme.AppColors
@@ -46,15 +44,11 @@ internal fun Modifier.floatingBarGlass(
 }
 
 @Composable
-internal fun Modifier.floatingBarShadow(alphaScale: Float = 1f): Modifier {
-    val shadowAlpha = (if (isAppDarkTheme()) 0.2f else 0.1f) * alphaScale
-    return this.dropShadow(
-        shape = RoundedCornerShape(percent = 50),
-        block = {
-            radius = 10.dp.toPx()
-            offset = Offset.Zero
-            color = AppColors.Black
-            alpha = shadowAlpha
-        },
+internal fun Modifier.floatingBarShadow(progress: Float = 1f): Modifier {
+    val shadowAlpha = if (isAppDarkTheme()) 0.2f else 0.1f
+    return this.glassShadow(
+        shape = GlassCapsule(),
+        shadow = GlassShadows.Float,
+        alpha = shadowAlpha * progress.coerceIn(0f, 1f),
     )
 }
