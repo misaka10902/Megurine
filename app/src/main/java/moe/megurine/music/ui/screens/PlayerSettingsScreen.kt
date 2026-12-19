@@ -97,14 +97,16 @@ fun PlayerSettingsScreen(
     var themeMode by remember {
         mutableStateOf(themePrefs.savedThemeMode())
     }
+    fun normalizeThemeColor(value: String?): String =
+        if (value in setOf("default", "miku", "luka", "kagamine", "red")) value!! else "default"
     var themeColor by remember {
-        mutableStateOf(themePrefs.getString("theme_color", "hyperos") ?: "hyperos")
+        mutableStateOf(normalizeThemeColor(themePrefs.getString("theme_color", "default")))
     }
     DisposableEffect(themePrefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 ThemeModeKey -> themeMode = themePrefs.savedThemeMode()
-                "theme_color" -> themeColor = themePrefs.getString("theme_color", "hyperos") ?: "hyperos"
+                "theme_color" -> themeColor = normalizeThemeColor(themePrefs.getString("theme_color", "default"))
             }
         }
         themePrefs.registerOnSharedPreferenceChangeListener(listener)
@@ -159,8 +161,8 @@ fun PlayerSettingsScreen(
                                 items = listOf(
                                     DropdownItem(
                                     text = "澎湃蓝",
-                                    selected = themeColor == "hyperos",
-                                    onClick = { pickThemeColor("hyperos") },
+                                    selected = themeColor == "default",
+                                    onClick = { pickThemeColor("default") },
                                 ),
                                 DropdownItem(
                                     text = "初音绿",

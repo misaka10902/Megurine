@@ -116,7 +116,7 @@ fun LyricPickerSheet(
         }
     }
 
-    HyperSheet(
+    AppSheet(
         visible = visible,
         onDismiss = onDismiss,
         backdrop = backdrop,

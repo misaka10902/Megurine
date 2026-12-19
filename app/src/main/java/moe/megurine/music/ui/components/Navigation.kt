@@ -204,7 +204,7 @@ internal fun BottomNavigation(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
     onExpandCollapsed: () -> Unit = {},
-    hyperBackdrop: Backdrop? = null,
+    backdrop: Backdrop? = null,
     widthFraction: Float = BottomFloatingWidthFraction,
 
     width: Dp? = null,
@@ -216,10 +216,10 @@ internal fun BottomNavigation(
     collapsed: Boolean = false,
     presence: Float = 1f,
 ) {
-    if (hyperBackdrop == null) return
+    if (backdrop == null) return
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
-    val barBackdrop = if (advancedMaterial) hyperBackdrop else null
+    val barBackdrop = if (advancedMaterial) backdrop else null
     val bottomDockInset = rememberBottomDockInset()
 
     val tabIcons = remember {

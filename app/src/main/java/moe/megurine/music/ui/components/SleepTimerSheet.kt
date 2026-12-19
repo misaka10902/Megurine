@@ -89,7 +89,7 @@ fun SleepTimerSheet(
     val overlayAlpha = 1f - pickerAlpha
     val selectedFraction = ((1f - collapse) / 0.75f).coerceIn(0f, 1f)
 
-    HyperSheet(
+    AppSheet(
         visible = visible,
         onDismiss = onDismiss,
         title = "睡眠定时",

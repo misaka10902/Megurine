@@ -569,7 +569,7 @@ fun LyricsView(
             ) {
                 Text(
                     text = "暂无歌词",
-                    color = PlayerPagePalette.primary.copy(alpha = 0.6f),
+                    color = LocalPlayerPalette.current.primary.copy(alpha = 0.6f),
                     fontSize = 17.sp,
                     textAlign = TextAlign.Center,
                 )
@@ -846,7 +846,7 @@ private fun LyricRow(
                                 Modifier
                             },
                         ),
-                    color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                    color = LocalPlayerPalette.current.primary.copy(alpha = alpha * 0.78f),
                     fontSize = translationSize,
                     fontWeight = translationWeight,
                     textAlign = TextAlign.Start,
@@ -858,7 +858,7 @@ private fun LyricRow(
                         layout = romanLayout,
                         words = line.romanWords,
                         position = wordPosition,
-                        color = PlayerPagePalette.primary,
+                        color = LocalPlayerPalette.current.primary,
                         rowAlpha = alpha * 0.78f,
                         focused = isCurrent,
                         liftStrength = liftStrength,
@@ -877,7 +877,7 @@ private fun LyricRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer { this.alpha = 0f },
-                        color = PlayerPagePalette.primary,
+                        color = LocalPlayerPalette.current.primary,
                         fontSize = fontSize,
                         fontWeight = fontWeight,
                         textAlign = TextAlign.Start,
@@ -888,7 +888,7 @@ private fun LyricRow(
                         layout = mainLayout,
                         words = line.words,
                         position = wordPosition,
-                        color = PlayerPagePalette.primary,
+                        color = LocalPlayerPalette.current.primary,
                         rowAlpha = alpha,
                         focused = isCurrent,
                         liftStrength = liftStrength,
@@ -903,7 +903,7 @@ private fun LyricRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animatedTextAlignment(mainLayout, alignFraction),
-                    color = PlayerPagePalette.primary.copy(alpha = alpha),
+                    color = LocalPlayerPalette.current.primary.copy(alpha = alpha),
                     fontSize = fontSize,
                     fontWeight = fontWeight,
                     textAlign = TextAlign.Start,
@@ -948,7 +948,7 @@ private fun LyricRow(
                                 Modifier
                             },
                         ),
-                    color = PlayerPagePalette.primary.copy(alpha = alpha * 0.78f),
+                    color = LocalPlayerPalette.current.primary.copy(alpha = alpha * 0.78f),
                     fontSize = translationSize,
                     fontWeight = translationWeight,
                     textAlign = TextAlign.Start,

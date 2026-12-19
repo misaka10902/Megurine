@@ -1,6 +1,5 @@
 package moe.megurine.music.ui.player
 import android.app.Activity
-import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -14,21 +13,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,27 +28,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import moe.megurine.music.music.api.CloudTags
 import moe.megurine.music.music.api.ListenMoeController
-import moe.megurine.music.music.lyrics.LocalLyrics
-import moe.megurine.music.music.lyrics.LyricLine
-import moe.megurine.music.music.store.MusicLibrary
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.api.StreamApi
-import moe.megurine.music.music.lyrics.buildLyrics
-import moe.megurine.music.music.lyrics.currentLineIndex
+import moe.megurine.music.music.lyrics.LyricLine
+import moe.megurine.music.music.playback.PlaybackController
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.CoverPickerSheet
-import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.AppSheet
 import moe.megurine.music.ui.components.LyricPickerSheet
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -72,60 +57,6 @@ import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal object PlayerPagePalette {
-    var lightMode by mutableStateOf(false)
-        private set
-
-    fun setLight(value: Boolean) {
-        if (lightMode != value) lightMode = value
-    }
-
-    val primary: Color get() = if (lightMode) Color(0xFF15151A) else Color.White
-    val secondary: Color get() = primary.copy(alpha = 0.66f)
-    val controlDim: Color get() = primary.copy(alpha = 0.78f)
-}
-
-internal val PageTextPrimary: Color get() = PlayerPagePalette.primary
-internal val PageTextSecondary: Color get() = PlayerPagePalette.secondary
-internal val ControlTint: Color get() = PlayerPagePalette.primary
-internal val ControlTintDim: Color get() = PlayerPagePalette.controlDim
-
-internal val PlayerSideMargin = 35.dp
-
-internal val PageSideInset = 18.dp
-
-internal object PlayerSpacing {
-    val ProgressSideInset = PlayerSideMargin - PageSideInset
-    val ProgressToTime = 4.dp
-    val TimeToControls = 20.dp
-    val ControlsToFunctions = 16.dp
-    val MainControlGap = 20.dp
-
-    val FunctionRowInset = PlayerSideMargin - PageSideInset
-}
-
-internal val LyricsActionsHeight = 30.dp
-
-private val ParsedLyricCache = object : LruCache<String, List<LyricLine>>(8) {
-    override fun sizeOf(key: String, value: List<LyricLine>): Int = 1
-}
-
-internal val LandscapeSideInset = 24.dp
-internal val LandscapePaneSpacing = 16.dp
-internal val LandscapeLyricInset = 24.dp
-internal const val LandscapeArtworkWeight = 0.45f
-internal const val LandscapeCoverFraction = 0.92f
-
-internal const val ChromeFadeMs = 220
-
-private const val FlingVelocityThreshold = 240f
-
-data class PlayerReveal(
-    val header: Float = 1f,
-    val cover: Float = 1f,
-    val controls: Float = 1f,
-)
-
 @Composable
 fun PlayerPageContent(
     state: PlayerState,
@@ -136,19 +67,12 @@ fun PlayerPageContent(
     onOpenSleepTimer: () -> Unit = {},
 ) {
     val systemHaptic = LocalHapticFeedback.current
-    val haptic = SilentHapticFeedback
     val context = LocalContext.current
     val radio by ListenMoeController.state.collectAsStateWithLifecycle()
     val track by remember { derivedStateOf { state.track } }
     val playbackSong by remember { derivedStateOf { state.playback.song } }
     val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
-
-    val playerSafePadding = WindowInsets.systemBarsIgnoringVisibility
-        .union(WindowInsets.captionBar)
-        .union(WindowInsets.displayCutout).asPaddingValues()
-    val statusBarPadding = playerSafePadding.calculateTopPadding().coerceAtLeast(26.dp)
-    val navBarPadding = playerSafePadding.calculateBottomPadding().coerceAtLeast(16.dp)
-    val contentTopPadding = statusBarPadding + 26.dp
+    val insets = rememberPlayerInsets()
 
     val flowMode = settings.playerBackground == "flow"
     val flowDark = when (settings.flowStyle) {
@@ -156,7 +80,7 @@ fun PlayerPageContent(
         "light" -> false
         else -> isAppDarkTheme()
     }
-    SideEffect { PlayerPagePalette.setLight(flowMode && !flowDark) }
+    val palette = playerPaletteFor(flowMode && !flowDark)
     val appDark = isAppDarkTheme()
     val statusBarDark = if (state.isExpanded) {
         if (flowMode) flowDark else true
@@ -181,118 +105,21 @@ fun PlayerPageContent(
     val radioActive by remember(radio.active) {
         derivedStateOf { radio.active || state.playback.radio }
     }
-    val lyricSong = playbackSong
-
-    val dropEmptyLyricLines = settings.dropEmptyLyricLines
-
-    val lyricKey = lyricSong
-        ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
-        .orEmpty()
-    val parsedLyricKey = if (!radioActive && lyricKey.isNotEmpty()) {
-        "$lyricKey|$dropEmptyLyricLines"
-    } else {
-        ""
-    }
-    val cachedLyrics = remember(parsedLyricKey) {
-        if (parsedLyricKey.isEmpty()) null else ParsedLyricCache.get(parsedLyricKey)
-    }
-
-    val loadedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
-    val loadedSongKey = remember { mutableStateOf("") }
-
-    val retainedLyrics = remember { mutableStateOf<List<LyricLine>>(emptyList()) }
-
-    val lyricFetching = remember { mutableStateOf(false) }
-    LaunchedEffect(lyricKey, radioActive, dropEmptyLyricLines) {
-        if (radioActive) {
-            loadedLyrics.value = emptyList()
-            loadedSongKey.value = ""
-            lyricFetching.value = false
-            return@LaunchedEffect
-        }
-        val song = lyricSong
-        if (song == null) {
-            loadedLyrics.value = emptyList()
-            loadedSongKey.value = ""
-            lyricFetching.value = false
-            return@LaunchedEffect
-        }
-        val cacheKey = "$lyricKey|$dropEmptyLyricLines"
-        ParsedLyricCache.get(cacheKey)?.let {
-            loadedLyrics.value = it
-            loadedSongKey.value = lyricKey
-            lyricFetching.value = false
-            return@LaunchedEffect
-        }
-        lyricFetching.value = true
-        
-        
-        
-        val parsed = withContext(Dispatchers.IO) {
-            val data = StreamApi.cachedLyric(song) ?: when {
-                song.isLocal -> runCatching {
-                    LocalLyrics.read(context, song)
-                }.getOrNull()?.also { StreamApi.cacheLyric(song, it) }
-                song.isCloud -> runCatching {
-                    CloudTags.lyric(context, song.remotePath)
-                }.getOrNull()?.also { StreamApi.cacheLyric(song, it) }
-                else -> runCatching { StreamApi.fullLyric(song) }.getOrNull()
-            }
-            if (data == null) {
-                null
-            } else {
-                withContext(Dispatchers.Default) {
-                    buildLyrics(
-                        data.lyric,
-                        data.translation,
-                        data.roman,
-                        dropEmptyLines = dropEmptyLyricLines,
-                        wordByWord = true,
-                    )
-                }
-            }
-        }
-        if (parsed != null) ParsedLyricCache.put(cacheKey, parsed)
-
-        val liveKey = state.playback.song
-            ?.let { "${it.id}@${StreamApi.lyricTag(it)}" }
-            .orEmpty()
-        if (liveKey == lyricKey) {
-            loadedLyrics.value = parsed ?: emptyList()
-            loadedSongKey.value = lyricKey
-            lyricFetching.value = false
-        }
-    }
-
-    val lyricReady = cachedLyrics != null ||
-        (lyricKey.isNotEmpty() && loadedSongKey.value == lyricKey)
-    val shownLyrics = when {
-        cachedLyrics != null -> cachedLyrics
-        lyricReady -> loadedLyrics.value
-        retainedLyrics.value.isNotEmpty() -> retainedLyrics.value
-        else -> emptyList()
-    }
-    SideEffect {
-        if (retainedLyrics.value !== shownLyrics) retainedLyrics.value = shownLyrics
-    }
-    val lyricsLoading = shownLyrics.isEmpty() && (!lyricReady || lyricFetching.value)
-
     LaunchedEffect(radioActive) {
         if (radioActive) showLyrics = false
     }
 
-    val shownIndex by remember(shownLyrics) {
-        derivedStateOf { currentLineIndex(shownLyrics, state.positionMs) }
-    }
+    val lyricsUi = rememberPlayerLyrics(
+        state = state,
+        radioActive = radioActive,
+        dropEmptyLyricLines = settings.dropEmptyLyricLines,
+    )
 
     val chromeVisible = !state.immersiveMode
 
     val playerFullyExpanded by remember(state.sheet) {
         derivedStateOf { state.sheet.progress >= 0.96f }
     }
-
-    val isPlaying by remember { derivedStateOf { state.isPlaying } }
-    val trackChangeDirection by remember { derivedStateOf { state.playback.trackChangeDirection } }
 
     val artworkState = remember {
         mutableStateOf<Pair<ImageBitmap?, AlbumPalette?>>(
@@ -334,156 +161,81 @@ fun PlayerPageContent(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val windowSize = rememberWindowSizeDp()
-        val isLandscape = maxWidth > maxHeight
+    CompositionLocalProvider(LocalPlayerPalette provides palette) {
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val windowSize = rememberWindowSizeDp()
+            val isLandscape = maxWidth > maxHeight
+            val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
+            val immersiveModeAllowed = !isLandscape && !isTablet
+            val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
 
-        val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
-
-        val immersiveModeAllowed = !isLandscape && !isTablet
-
-        val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
-        SystemBarsVisibilityEffect(
-            activity = context as? Activity,
-            hidden = state.immersiveMode || (isLandscape && !isTablet && playerFullyExpanded),
-            navigationBarHidden = isLandscape && !isTablet && playerFullyExpanded,
-        )
-        LaunchedEffect(immersiveModeAllowed) {
-            if (!immersiveModeAllowed && state.immersiveMode) {
-                state.exitImmersiveMode()
-            }
-        }
-        val toggleImmersiveHere: () -> Unit = {
-            if (immersiveModeAllowed) {
-                if (state.toggleImmersiveMode()) {
-                    systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    Toast.makeText(context, "沉浸模式", Toast.LENGTH_SHORT).show()
+            SystemBarsVisibilityEffect(
+                activity = context as? Activity,
+                hidden = state.immersiveMode || (isLandscape && !isTablet && playerFullyExpanded),
+                navigationBarHidden = isLandscape && !isTablet && playerFullyExpanded,
+            )
+            LaunchedEffect(immersiveModeAllowed) {
+                if (!immersiveModeAllowed && state.immersiveMode) {
+                    state.exitImmersiveMode()
                 }
             }
-        }
-        val compact = !isLandscape && !isTablet &&
-            (maxHeight < 720.dp || isCompactWindow(windowSize))
-        val scale = if (compact) {
-            minOf(maxWidth / 400.dp, maxHeight / 620.dp).coerceIn(0.68f, 1f)
-        } else {
-            1f
-        }
-
-        val coverScale by animateFloatAsState(
-            targetValue = if (isPlaying) 1f else if (compact) 0.95f else 0.85f,
-            animationSpec = spring(
-                dampingRatio = 0.6f,
-                stiffness = 200f,
-                visibilityThreshold = 0.001f,
-            ),
-            label = "coverScale",
-        )
-
-        val coverFlipEnabled = settings.coverFlipAnimation &&
-            !(immersiveCoverAllowed && settings.immersiveCover)
-        val coverFlipDirection = trackChangeDirection
-
-        val trackSwitching = rememberTrackSwitchFreeze(track)
-
-        val ambientAnimate by remember {
-            derivedStateOf {
-                state.isPlaying && !state.sheet.isTransitionActive && !trackSwitching
+            val toggleImmersiveHere: () -> Unit = {
+                if (immersiveModeAllowed) {
+                    if (state.toggleImmersiveMode()) {
+                        systemHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        Toast.makeText(context, "沉浸模式", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
-        }
+            val compact = !isLandscape && !isTablet &&
+                (maxHeight < 720.dp || isCompactWindow(windowSize))
+            val scale = if (compact) {
+                minOf(maxWidth / 400.dp, maxHeight / 620.dp).coerceIn(0.68f, 1f)
+            } else {
+                1f
+            }
 
-        PlayerBackground(
-            flowMode = flowMode,
-            flowDark = flowDark,
-            coverBitmap = artwork.first,
-            palette = artwork.second,
-            advancedMaterial = advancedMaterial,
-            playing = ambientAnimate,
-        )
+            val coverScale by animateFloatAsState(
+                targetValue = if (state.isPlaying) 1f else if (compact) 0.95f else 0.85f,
+                animationSpec = spring(
+                    dampingRatio = 0.6f,
+                    stiffness = 200f,
+                    visibilityThreshold = 0.001f,
+                ),
+                label = "coverScale",
+            )
 
-        if (isTablet) {
-            TabletPlayerUi(
-                state = state,
-                track = track,
-                reveal = reveal,
-                settings = settings,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverScale = coverScale,
-                lyrics = shownLyrics,
-                lyricIndex = shownIndex,
-                lyricsLoading = lyricsLoading,
-                onOpenPlaybackSettings = { showPlaybackSheet = true },
-                onOpenQueue = onOpenQueue,
-                onMore = onMore,
-                onOpenSleepTimer = onOpenSleepTimer,
-                haptic = haptic,
-                radioMode = radioActive,
-                onFetchOnline = onFetchOnline,
-                fetchingOnline = fetchingOnline,
-                chromeVisible = chromeVisible,
-                onToggleImmersive = toggleImmersiveHere,
-                onOpenLyricsSettings = { showLyricsSheet = true },
-                coverFlipEnabled = coverFlipEnabled,
-                coverFlipDirection = coverFlipDirection,
-            )
-        } else if (isLandscape) {
-            LandscapePlayerUi(
-                state = state,
-                track = track,
-                reveal = reveal,
-                settings = settings,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverScale = coverScale,
-                lyrics = shownLyrics,
-                lyricIndex = shownIndex,
-                lyricsLoading = lyricsLoading,
-                onOpenPlaybackSettings = { showPlaybackSheet = true },
-                onOpenQueue = onOpenQueue,
-                onMore = onMore,
-                onOpenSleepTimer = onOpenSleepTimer,
-                haptic = haptic,
-                radioMode = radioActive,
-                onFetchOnline = onFetchOnline,
-                fetchingOnline = fetchingOnline,
-                chromeVisible = chromeVisible,
-                onToggleImmersive = toggleImmersiveHere,
-                onOpenLyricsSettings = { showLyricsSheet = true },
-                coverFlipEnabled = coverFlipEnabled,
-                coverFlipDirection = coverFlipDirection,
-            )
-        } else if (immersiveCoverAllowed && settings.immersiveCover) {
-            ImmersivePortraitPlayerUi(
-                state = state,
-                track = track,
-                reveal = reveal,
-                settings = settings,
-                circular = circular,
-                pageCorner = pageCorner,
-                palette = artwork.second,
+            val coverFlipEnabled = settings.coverFlipAnimation &&
+                !(immersiveCoverAllowed && settings.immersiveCover)
+            val coverFlipDirection = state.playback.trackChangeDirection
+
+            val trackSwitching = rememberTrackSwitchFreeze(track)
+
+            val ambientAnimate by remember {
+                derivedStateOf {
+                    state.isPlaying && !state.sheet.isTransitionActive && !trackSwitching
+                }
+            }
+
+            PlayerBackground(
+                flowMode = flowMode,
+                flowDark = flowDark,
                 coverBitmap = artwork.first,
-                lyrics = shownLyrics,
-                lyricIndex = shownIndex,
-                lyricsLoading = lyricsLoading,
-                showLyrics = showLyrics && !radioActive,
-                onShowLyricsChange = { showLyrics = it },
+                palette = artwork.second,
+                advancedMaterial = advancedMaterial,
+                playing = ambientAnimate,
+            )
+
+            val actions = PlayerUiActions(
                 onOpenPlaybackSettings = { showPlaybackSheet = true },
                 onOpenQueue = onOpenQueue,
                 onMore = onMore,
                 onOpenSleepTimer = onOpenSleepTimer,
-                haptic = haptic,
-                scale = scale,
-                navBarPadding = navBarPadding,
-                statusTop = statusBarPadding,
-                radioMode = radioActive,
-                onFetchOnline = onFetchOnline,
-                fetchingOnline = fetchingOnline,
-                chromeVisible = chromeVisible,
-                onToggleImmersive = toggleImmersiveHere,
                 onOpenLyricsSettings = { showLyricsSheet = true },
+                onToggleImmersive = toggleImmersiveHere,
+                onFetchOnline = onFetchOnline,
             )
-        } else {
-            PortraitPlayerUi(
+            val model = PlayerLayoutModel(
                 state = state,
                 track = track,
                 reveal = reveal,
@@ -491,93 +243,93 @@ fun PlayerPageContent(
                 circular = circular,
                 pageCorner = pageCorner,
                 coverScale = coverScale,
-                lyrics = shownLyrics,
-                lyricIndex = shownIndex,
-                lyricsLoading = lyricsLoading,
+                lyrics = lyricsUi.lines,
+                lyricIndex = lyricsUi.currentIndex,
+                lyricsLoading = lyricsUi.loading,
                 showLyrics = showLyrics && !radioActive,
                 onShowLyricsChange = { showLyrics = it },
-                onOpenPlaybackSettings = { showPlaybackSheet = true },
-                onOpenQueue = onOpenQueue,
-                onMore = onMore,
-                onOpenSleepTimer = onOpenSleepTimer,
-                haptic = haptic,
+                radioMode = radioActive,
+                fetchingOnline = fetchingOnline,
+                chromeVisible = chromeVisible,
+                coverFlipEnabled = coverFlipEnabled,
+                coverFlipDirection = coverFlipDirection,
+            )
+            val env = PlayerLayoutEnv(
+                insets = insets,
                 compact = compact,
                 scale = scale,
-                contentTopPadding = contentTopPadding,
-                navBarPadding = navBarPadding,
-                radioMode = radioActive,
-                onFetchOnline = onFetchOnline,
-                fetchingOnline = fetchingOnline,
-                chromeVisible = chromeVisible,
-                onToggleImmersive = toggleImmersiveHere,
-                onOpenLyricsSettings = { showLyricsSheet = true },
-                coverFlipEnabled = coverFlipEnabled,
-                coverFlipDirection = coverFlipDirection,
+                palette = artwork.second,
+                coverBitmap = artwork.first,
             )
-        }
 
-        HyperSheet(
-            visible = showLyricsSheet,
-            onDismiss = { showLyricsSheet = false },
+            when {
+                isTablet -> TabletPlayerLayout(model, actions, env)
+                isLandscape -> LandscapePlayerLayout(model, actions, env)
+                immersiveCoverAllowed && settings.immersiveCover -> ImmersivePlayerLayout(model, actions, env)
+                else -> PortraitPlayerLayout(model, actions, env)
+            }
 
-            title = "歌词设置",
-            progressiveBlur = true,
-            bodyScroll = true,
-        ) {
-            Spacer(Modifier.height(4.dp))
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LyricsSheetCard {
-                    TitlePositionRow(backdrop = null)
-                    LyricsPositionRows(backdrop = null)
-                }
-                Spacer(Modifier.height(8.dp))
-                LyricsSheetCard {
-                    LyricsFontRows(dropEmptyTitle = "删除空白行")
-                }
-                Spacer(Modifier.height(8.dp))
-                LyricsSheetCard {
-                    ArrowPreference(
-                        title = "从 Lyrico 插件选择歌词",
-                        onClick = {
-                            showLyricsSheet = false
-                            scope.launch {
-                                delay(120)
-                                showLyricPicker = true
-                            }
-                        },
-                    )
+            AppSheet(
+                visible = showLyricsSheet,
+                onDismiss = { showLyricsSheet = false },
+                title = "歌词设置",
+                progressiveBlur = true,
+                bodyScroll = true,
+            ) {
+                Spacer(Modifier.height(4.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LyricsSheetCard {
+                        TitlePositionRow(backdrop = null)
+                        LyricsPositionRows(backdrop = null)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LyricsSheetCard {
+                        LyricsFontRows(dropEmptyTitle = "删除空白行")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LyricsSheetCard {
+                        ArrowPreference(
+                            title = "从 Lyrico 插件选择歌词",
+                            onClick = {
+                                showLyricsSheet = false
+                                scope.launch {
+                                    delay(120)
+                                    showLyricPicker = true
+                                }
+                            },
+                        )
+                    }
                 }
             }
+
+            LyricPickerSheet(
+                visible = showLyricPicker,
+                song = playbackSong,
+                backdrop = null,
+                onDismiss = { showLyricPicker = false },
+                onPicked = { result ->
+                    val target = state.playback.song
+                    if (target != null) {
+                        StreamApi.setLyricOverride(target, result)
+                        PlaybackController.refreshLiveLyric()
+                    }
+                },
+            )
+
+            PlaybackSettingsSheet(
+                visible = showPlaybackSheet,
+                song = playbackSong,
+                onDismiss = { showPlaybackSheet = false },
+            )
+
+            CoverPickerSheet(
+                song = if (showCoverPicker) playbackSong else null,
+                visible = showCoverPicker,
+                onDismiss = { showCoverPicker = false },
+            )
         }
-
-        LyricPickerSheet(
-            visible = showLyricPicker,
-            song = playbackSong,
-            backdrop = null,
-            onDismiss = { showLyricPicker = false },
-            onPicked = { result ->
-                val target = state.playback.song
-                if (target != null) {
-                    StreamApi.setLyricOverride(target, result)
-                    PlaybackController.refreshLiveLyric()
-                }
-            },
-        )
-
-        PlaybackSettingsSheet(
-            visible = showPlaybackSheet,
-            song = playbackSong,
-            onDismiss = { showPlaybackSheet = false },
-        )
-
-        CoverPickerSheet(
-            song = if (showCoverPicker) playbackSong else null,
-            visible = showCoverPicker,
-            onDismiss = { showCoverPicker = false },
-        )
     }
 }
-
 
 @Composable
 internal fun PlayerChromeVisibility(

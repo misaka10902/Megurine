@@ -54,7 +54,7 @@ private const val SEED_WALLPAPER_COLOR_KEY = "dynamic_seed_wallpaper_color"
 
 private const val THEME_COLOR_MIKU = "miku"
 
-private const val THEME_COLOR_HYPEROS = "hyperos"
+private const val THEME_COLOR_DEFAULT = "default"
 
 private const val THEME_COLOR_LUKA = "luka"
 
@@ -64,7 +64,7 @@ private const val THEME_COLOR_ACCENT_RED = "red"
 
 private const val ThemeSeedTransitionDelayMs = 420L
 
-private fun hyperOsLightColors(): Colors = lightColorScheme(
+private fun defaultLightColors(): Colors = lightColorScheme(
     primary = Color(0xFF3482FF),
     primaryVariant = Color(0xFF3482FF),
     disabledPrimary = Color(0xFFC2D9FF),
@@ -79,7 +79,7 @@ private fun hyperOsLightColors(): Colors = lightColorScheme(
     sliderKeyPointForeground = Color(0xFF6EB5FF),
 )
 
-private fun hyperOsDarkColors(): Colors = darkColorScheme(
+private fun defaultDarkColors(): Colors = darkColorScheme(
     primary = Color(0xFF277AF7),
     primaryVariant = Color(0xFF0073DD),
     disabledPrimary = Color(0xFF253E64),
@@ -193,14 +193,14 @@ private fun SharedPreferences.putWallpaperSeedColor(version: Int, color: Color) 
 }
 
 @Composable
-fun HyperTheme(
+fun MegurineTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.themePreferences() }
     val themeMode = remember { mutableStateOf(prefs.savedThemeMode()) }
     val themeColor = remember {
-        mutableStateOf(prefs.getString(THEME_COLOR_KEY, THEME_COLOR_HYPEROS) ?: THEME_COLOR_HYPEROS)
+        mutableStateOf(prefs.getString(THEME_COLOR_KEY, THEME_COLOR_DEFAULT) ?: THEME_COLOR_DEFAULT)
     }
 
     DisposableEffect(prefs) {
@@ -210,8 +210,8 @@ fun HyperTheme(
                     themeMode.value = prefs.savedThemeMode()
                 }
                 THEME_COLOR_KEY -> {
-                    themeColor.value = prefs.getString(THEME_COLOR_KEY, THEME_COLOR_HYPEROS)
-                        ?: THEME_COLOR_HYPEROS
+                    themeColor.value = prefs.getString(THEME_COLOR_KEY, THEME_COLOR_DEFAULT)
+                        ?: THEME_COLOR_DEFAULT
                 }
             }
         }
@@ -238,7 +238,7 @@ fun HyperTheme(
                 val accent = Color(THEME_COLOR_ACCENT_RED_BASE)
                 if (dark) accentDarkColors(accent) else accentLightColors(accent)
             }
-            else -> if (dark) hyperOsDarkColors() else hyperOsLightColors()
+            else -> if (dark) defaultDarkColors() else defaultLightColors()
         }
     }
 

@@ -20,7 +20,7 @@ import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
-import moe.megurine.music.ui.components.HyperSheet
+import moe.megurine.music.ui.components.AppSheet
 import moe.megurine.music.ui.components.SheetCardAlpha
 import moe.megurine.music.ui.screens.qualityDropdownEntry
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -38,7 +38,7 @@ internal fun PlaybackSettingsSheet(
 
     val showQuality = song != null && !song.isLocal && !song.isCloud
 
-    HyperSheet(
+    AppSheet(
         visible = visible,
         onDismiss = onDismiss,
         title = "播放设置",
