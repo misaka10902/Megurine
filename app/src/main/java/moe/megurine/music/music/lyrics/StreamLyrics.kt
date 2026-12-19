@@ -4,7 +4,7 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SourceApi
 import moe.megurine.music.music.api.StreamApi
@@ -56,7 +56,7 @@ fun setLyricOverride(song: Song, result: LyricResult) {
 private fun lyricOverrideKey(song: Song): String = song.source + "@" + song.id
 
 private fun lyricOverrideDir(): File =
-    File(HyperApp.instance.filesDir, "lyric_override").apply { if (!exists()) mkdirs() }
+    File(MegurineApp.instance.filesDir, "lyric_override").apply { if (!exists()) mkdirs() }
 
 private fun lyricOverrideFile(song: Song): File {
     val digest = MessageDigest.getInstance("MD5").digest(lyricOverrideKey(song).toByteArray())
@@ -111,7 +111,7 @@ private fun putLyricMemory(song: Song, result: LyricResult) {
 }
 
 private fun lyricDiskDir(): File =
-    File(HyperApp.instance.cacheDir, AppCache.LYRIC_DIR).apply { if (!exists()) mkdirs() }
+    File(MegurineApp.instance.cacheDir, AppCache.LYRIC_DIR).apply { if (!exists()) mkdirs() }
 
 private fun lyricDiskFile(song: Song): File {
     val key = song.source + "@" + lyricTag(song)
@@ -155,7 +155,7 @@ fun clearLyricOverrides() {
 }
 
 fun lyricOverrideBytes(): Long {
-    val dir = File(HyperApp.instance.filesDir, "lyric_override")
+    val dir = File(MegurineApp.instance.filesDir, "lyric_override")
     if (!dir.isDirectory) return 0L
     return runCatching { dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L }
         .getOrDefault(0L)

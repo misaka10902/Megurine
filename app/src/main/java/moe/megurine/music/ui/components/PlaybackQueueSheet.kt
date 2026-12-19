@@ -30,7 +30,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -137,9 +137,9 @@ fun PlaybackQueueSheet(
 
     backdrop: Backdrop,
 ) {
-    val state by PlaybackController.state.collectAsState()
-    val radio by ListenMoeController.state.collectAsState()
-    val history by MusicLibrary.history.collectAsState()
+    val state by PlaybackController.state.collectAsStateWithLifecycle()
+    val radio by ListenMoeController.state.collectAsStateWithLifecycle()
+    val history by MusicLibrary.history.collectAsStateWithLifecycle()
 
     val uiState = state
     val radioState = radio

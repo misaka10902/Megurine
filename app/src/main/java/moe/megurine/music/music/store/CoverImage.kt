@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.api.HttpClient
 import moe.megurine.music.ui.components.MusicCoverPlaceholder
 import moe.megurine.music.ui.utils.rememberSetting
@@ -241,7 +241,7 @@ object CoverLoader {
     }
 
     private fun diskDir(): File =
-        File(HyperApp.instance.cacheDir, AppCache.COVER_DIR)
+        File(MegurineApp.instance.cacheDir, AppCache.COVER_DIR)
             .apply { if (!exists()) mkdirs() }
 
     private val lastPruneAt = AtomicLong(0L)
@@ -266,7 +266,7 @@ object CoverLoader {
 
     private suspend fun decodeLocal(url: String, maxSize: Int, foreground: Boolean): ImageBitmap? {
         val bytes = runCatching {
-            val app = HyperApp.instance
+            val app = MegurineApp.instance
             when {
                 LocalArtwork.isLocalArt(url) -> LocalArtwork.read(app, url)
                 url.startsWith("content://") ->

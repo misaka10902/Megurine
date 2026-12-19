@@ -39,7 +39,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -213,7 +213,7 @@ internal fun DetailPage(
     val isWideScreen = LocalIsWideScreen.current
     val railObstructionStart = LocalRailObstructionStart.current()
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
-    val wallpaperState by WallpaperManager.state.collectAsState()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)

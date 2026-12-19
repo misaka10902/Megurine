@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,10 +101,10 @@ fun ProfileScreen(
     contentEndInset: Dp = 0.dp,
     active: Boolean = true,
 ) {
-    val favorites by MusicLibrary.favorites.collectAsState()
-    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsState()
-    val playlists by MusicLibrary.playlists.collectAsState()
-    val followedArtists by MusicLibrary.followedArtists.collectAsState()
+    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsStateWithLifecycle()
+    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
+    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
 
     val recentPlaylists = remember(playlists) {
         playlists.sortedByDescending { it.createdAt }.take(12)
@@ -387,7 +387,7 @@ fun FollowedArtistsScreen(
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
 ) {
-    val followedArtists by MusicLibrary.followedArtists.collectAsState()
+    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
     val artists = remember(followedArtists) { followedArtists.asReversed() }
     val columns = artistAlbumColumns()
 

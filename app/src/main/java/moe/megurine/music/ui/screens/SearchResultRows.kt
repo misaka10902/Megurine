@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -287,7 +287,7 @@ internal fun ArtistResultRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val followedArtists by MusicLibrary.followedArtists.collectAsState()
+    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
     val isFollowed = followedArtists.any { it.name == artist.name && it.pluginId == pluginId }
     Row(
         modifier = Modifier
@@ -351,7 +351,7 @@ internal fun AlbumResultRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsState()
+    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsStateWithLifecycle()
     val isFavorite = favoriteAlbums.any {
         it.matchesAlbum(
             albumId = album.id,

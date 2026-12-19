@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.api.HttpClient
 import okhttp3.MediaType
 import okhttp3.Request
@@ -59,7 +59,7 @@ object MusicFreeRuntime {
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun ensureWebView(): WebView? = withContext(Dispatchers.Main) {
         webView ?: runCatching {
-            val context = HyperApp.instance.applicationContext
+            val context = MegurineApp.instance.applicationContext
             val shim = runCatching {
                 context.assets.open(SHIM_ASSET).bufferedReader().use { it.readText() }
             }.getOrDefault("")

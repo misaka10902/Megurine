@@ -1,6 +1,6 @@
 package moe.megurine.music.ui.utils
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,5 +16,5 @@ fun <T> rememberSetting(selector: (MusicSettings) -> T): T {
             .map { current.value(it) }
             .distinctUntilChanged()
     }
-    return flow.collectAsState(initial = selector(MusicLibrary.settings.value)).value
+    return flow.collectAsStateWithLifecycle(initialValue = selector(MusicLibrary.settings.value)).value
 }

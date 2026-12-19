@@ -15,7 +15,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +53,10 @@ fun ColumnScope.LibrarySearchScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val localSongs by LocalLibrary.songs.collectAsState()
-    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
-    val wallpaperState by WallpaperManager.state.collectAsState()
+    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
     var cloudLoading by remember { mutableStateOf(false) }

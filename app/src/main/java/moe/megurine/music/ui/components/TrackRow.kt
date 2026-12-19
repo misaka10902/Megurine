@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -147,7 +147,7 @@ fun TrackRow(
     val hideSongDuration = rememberSetting { it.hideSongDuration }
     val showSourceTags = rememberSetting { it.showSourceTags } || forceSourceTag
 
-    val playbackState = PlaybackController.state.collectAsState()
+    val playbackState = PlaybackController.state.collectAsStateWithLifecycle()
     val playingSongId by remember { derivedStateOf { playbackState.value.song?.id } }
     val isCurrentSong = highlightCurrentSong && playingSongId != null && playingSongId == song.id
 

@@ -3,17 +3,17 @@ import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.api.HttpClient
 import moe.megurine.music.music.api.StreamApi
 
 object PlaylistCoverStore {
     private fun dir(): File =
-        File(HyperApp.instance.filesDir, "playlist_covers").apply { mkdirs() }
+        File(MegurineApp.instance.filesDir, "playlist_covers").apply { mkdirs() }
 
     suspend fun importFromUri(playlistId: String, uri: Uri): String? = withContext(Dispatchers.IO) {
         val bytes = runCatching {
-            HyperApp.instance.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            MegurineApp.instance.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         }.getOrNull() ?: return@withContext null
         save(playlistId, bytes)
     }
