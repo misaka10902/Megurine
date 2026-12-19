@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,12 +86,15 @@ import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
+import moe.megurine.music.ui.components.DispersionShadows
 import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.FavoriteHeartRed
 import moe.megurine.music.ui.components.iconSwapTransition
 import moe.megurine.music.ui.components.GlassExpandedTopBar
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.RefreshIndicator
+import moe.megurine.music.ui.components.dispersionShadow
+import moe.megurine.music.ui.components.dispersionShadowOutsets
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.TrackRow
@@ -122,7 +126,6 @@ import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -537,15 +540,19 @@ private fun ArtistTopBar(
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .graphicsLayer { alpha = backAlpha },
+                                .graphicsLayer {
+                                    alpha = backAlpha
+                                    outsets = dispersionShadowOutsets(DispersionShadows.Button)
+                                },
                         ) {
                             GlassIconButton(
                                 onClick = onBack,
+                                modifier = Modifier.dispersionShadow(CircleShape, DispersionShadows.Button),
                                 inheritTopBarMaterial = false,
                                 backdrop = backdrop,
                                 material = GlassMaterials.puredThinGlass(isAppDarkTheme()),
                                 size = GlassTopAppBarDefaults.ButtonSize,
-                                shadow = GlassShadows.Regular,
+                                shadow = null,
                                 stroke = GlassTopAppBarDefaults.buttonStroke(),
                             ) {}
                         }
@@ -580,15 +587,19 @@ private fun ArtistTopBar(
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .graphicsLayer { alpha = searchAlpha },
+                                .graphicsLayer {
+                                    alpha = searchAlpha
+                                    outsets = dispersionShadowOutsets(DispersionShadows.Button)
+                                },
                         ) {
                             GlassIconButton(
                                 onClick = onSearch,
+                                modifier = Modifier.dispersionShadow(CircleShape, DispersionShadows.Button),
                                 inheritTopBarMaterial = false,
                                 backdrop = backdrop,
                                 material = GlassMaterials.puredThinGlass(isAppDarkTheme()),
                                 size = GlassTopAppBarDefaults.ButtonSize,
-                                shadow = GlassShadows.Regular,
+                                shadow = null,
                                 stroke = GlassTopAppBarDefaults.buttonStroke(),
                             ) {}
                         }
