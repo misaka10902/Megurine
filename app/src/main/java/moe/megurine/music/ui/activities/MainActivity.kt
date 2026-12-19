@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.WindowManager
@@ -127,7 +126,7 @@ import moe.megurine.music.music.playback.MiPlayAudioManager
 import moe.megurine.music.music.playback.PlayMode
 import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.playback.PlaybackService
-import moe.megurine.music.music.plugin.MeloxBridge
+import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
@@ -291,14 +290,12 @@ class MainActivity : ComponentActivity() {
                 ) { }
                 OobeHost(
                     onEntered = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val granted = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (!granted) {
-                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     },
                 ) {
@@ -799,7 +796,7 @@ fun HyperApp() {
 
     fun startDownloadDelete(targets: List<Song>) {
         val plan = LocalSongs.deletePlan(targets)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && plan.mediaStoreSongs.isNotEmpty()) {
+        if (plan.mediaStoreSongs.isNotEmpty()) {
             pendingDirectDelete = plan.directSongs
             pendingMediaDelete = plan.mediaStoreSongs
             try {
@@ -923,7 +920,7 @@ fun HyperApp() {
             val file = File(path)
             return file.isFile && file.canRead()
         }
-        MeloxBridge.resolveFile(context, uri)?.let { return true }
+        PlayerBridge.resolveFile(context, uri)?.let { return true }
         val fd = runCatching { context.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
         if (fd != null) {
             fd.close()
