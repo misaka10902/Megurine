@@ -52,6 +52,7 @@ import moe.megurine.music.music.WebDavApi
 import moe.megurine.music.ui.components.AlphabetSideBar
 import moe.megurine.music.ui.components.AlphabetSideBarWidth
 import moe.megurine.music.ui.components.ConfirmDialog
+import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.GlassMenuOption
 import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup
@@ -374,49 +375,40 @@ fun PlaylistDetailScreen(
                 }
             }
         },
-    ) {
-        if (shownSongs.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 100.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LibraryEmptyState(
-                        icon = MiuixIcons.Symbol.Music2.toImageVector(),
-                        text = "歌单还没有歌曲",
-                    )
-                }
+        overlay = {
+            if (shownSongs.isEmpty()) {
+                EmptyStateOverlay(
+                    icon = MiuixIcons.Symbol.Music2.toImageVector(),
+                    text = "歌单还没有歌曲",
+                )
             }
-        } else {
-            songRows(
-                songs = displaySongs,
-                columns = columns,
-                multiSelect = multiSelect,
-                selectedIds = selectedIds,
-                onToggleSelect = { song ->
-                    selectedIds = if (song.id in selectedIds) {
-                        selectedIds - song.id
-                    } else {
-                        selectedIds + song.id
-                    }
-                },
-                onPlayAt = { index -> onPlay(displaySongs, index) },
-                onMore = { song -> onMore(song, true) },
-                onLongPress = { song ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    selecting = true
-                    selectedIds = selectedIds + song.id
-                },
-                reorderState = if (columns == 1) reorderState else null,
-                onReorderSettled = {
-                    dragOrder?.let { MusicLibrary.applyPlaylistOrder(playlistId, it) }
-                },
-            )
-        }
+        },
+    ) {
+        songRows(
+            songs = displaySongs,
+            columns = columns,
+            multiSelect = multiSelect,
+            selectedIds = selectedIds,
+            onToggleSelect = { song ->
+                selectedIds = if (song.id in selectedIds) {
+                    selectedIds - song.id
+                } else {
+                    selectedIds + song.id
+                }
+            },
+            onPlayAt = { index -> onPlay(displaySongs, index) },
+            onMore = { song -> onMore(song, true) },
+            onLongPress = { song ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                selecting = true
+                selectedIds = selectedIds + song.id
+            },
+            reorderState = if (columns == 1) reorderState else null,
+            onReorderSettled = {
+                dragOrder?.let { MusicLibrary.applyPlaylistOrder(playlistId, it) }
+            },
+        )
     }
-
     }
 
     ConfirmDialog(
@@ -669,6 +661,16 @@ fun FolderSongsScreen(
                         .padding(end = 2.dp),
                 )
             }
+            if (shownSongs.isEmpty()) {
+                EmptyStateOverlay(
+                    icon = if (isDownload) {
+                        MiuixIcons.Symbol.FileDownloads.toImageVector()
+                    } else {
+                        MiuixIcons.Symbol.FolderFill.toImageVector()
+                    },
+                    text = "文件夹里还没有歌曲",
+                )
+            }
         },
         header = {
             Column(
@@ -715,48 +717,28 @@ fun FolderSongsScreen(
             }
         },
     ) {
-        if (shownSongs.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 100.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LibraryEmptyState(
-                        icon = if (isDownload) {
-                            MiuixIcons.Symbol.FileDownloads.toImageVector()
-                        } else {
-                            MiuixIcons.Symbol.FolderFill.toImageVector()
-                        },
-                        text = "文件夹里还没有歌曲",
-                    )
+        songRows(
+            songs = shownSongs,
+            columns = columns,
+            multiSelect = multiSelect,
+            endInset = if (columns == 1) AlphabetSideBarWidth else 0.dp,
+            selectedIds = selectedIds,
+            onToggleSelect = { song ->
+                selectedIds = if (song.id in selectedIds) {
+                    selectedIds - song.id
+                } else {
+                    selectedIds + song.id
                 }
-            }
-        } else {
-            songRows(
-                songs = shownSongs,
-                columns = columns,
-                multiSelect = multiSelect,
-                endInset = if (columns == 1) AlphabetSideBarWidth else 0.dp,
-                selectedIds = selectedIds,
-                onToggleSelect = { song ->
-                    selectedIds = if (song.id in selectedIds) {
-                        selectedIds - song.id
-                    } else {
-                        selectedIds + song.id
-                    }
-                },
-                onPlayAt = { index -> onPlay(shownSongs, index) },
-                onMore = { song -> onMore(song) },
-                onLongPress = { song ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    selecting = true
-                    selectedIds = selectedIds + song.id
-                },
-                showLocalBadge = false,
-            )
-        }
+            },
+            onPlayAt = { index -> onPlay(shownSongs, index) },
+            onMore = { song -> onMore(song) },
+            onLongPress = { song ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                selecting = true
+                selectedIds = selectedIds + song.id
+            },
+            showLocalBadge = false,
+        )
     }
 
     GlassMenuSectionsPopup(
@@ -940,6 +922,14 @@ fun FavoritesScreen(
                 )
             }
         },
+        overlay = {
+            if (shownSongs.isEmpty()) {
+                EmptyStateOverlay(
+                    icon = MiuixIcons.Symbol.FavoritesFill.toImageVector(),
+                    text = "暂无收藏的歌曲",
+                )
+            }
+        },
         header = {
             Row(
                 modifier = Modifier
@@ -1010,46 +1000,30 @@ fun FavoritesScreen(
             }
         },
     ) {
-        if (shownSongs.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 100.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LibraryEmptyState(
-                        icon = MiuixIcons.Symbol.FavoritesFill.toImageVector(),
-                        text = "暂无收藏的歌曲",
-                    )
+        songRows(
+            songs = displaySongs,
+            columns = favoriteColumns,
+            multiSelect = multiSelect,
+            selectedIds = selectedIds,
+            onToggleSelect = { song ->
+                selectedIds = if (song.id in selectedIds) {
+                    selectedIds - song.id
+                } else {
+                    selectedIds + song.id
                 }
-            }
-        } else {
-            songRows(
-                songs = displaySongs,
-                columns = favoriteColumns,
-                multiSelect = multiSelect,
-                selectedIds = selectedIds,
-                onToggleSelect = { song ->
-                    selectedIds = if (song.id in selectedIds) {
-                        selectedIds - song.id
-                    } else {
-                        selectedIds + song.id
-                    }
-                },
-                onPlayAt = { index -> onPlay(displaySongs, index) },
-                onMore = { song -> onMore(song) },
-                onLongPress = { song ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    selecting = true
-                    selectedIds = selectedIds + song.id
-                },
-                reorderState = if (favoriteColumns == 1) reorderState else null,
-                onReorderSettled = {
-                    dragOrder?.let { MusicLibrary.applyFavoriteOrder(it) }
-                },
-            )
-        }
+            },
+            onPlayAt = { index -> onPlay(displaySongs, index) },
+            onMore = { song -> onMore(song) },
+            onLongPress = { song ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                selecting = true
+                selectedIds = selectedIds + song.id
+            },
+            reorderState = if (favoriteColumns == 1) reorderState else null,
+            onReorderSettled = {
+                dragOrder?.let { MusicLibrary.applyFavoriteOrder(it) }
+            },
+        )
     }
 
     ConfirmDialog(

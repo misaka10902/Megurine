@@ -39,7 +39,7 @@ import moe.megurine.music.music.NetCover
 import moe.megurine.music.music.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
-import moe.megurine.music.ui.components.EmptyHint
+import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -108,9 +108,9 @@ fun RankingScreen(
                     .padding(top = topInset, bottom = bottomInset + 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                EmptyHint(
-                    text = "暂无榜单",
+                EmptyStateOverlay(
                     icon = MiuixIcons.Symbol.InsuranceFinance.toImageVector(),
+                    text = "暂无榜单",
                 )
             }
 
