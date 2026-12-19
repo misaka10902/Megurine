@@ -79,12 +79,10 @@ object StreamApi {
         val cover: String = "",
     )
 
-    data class TrendItem(
+    data class RankingItem(
         val id: String,
         val name: String,
         val cover: String,
-        val trackCount: Int = 0,
-        val digest: String = "",
     )
 
     data class DiscoverTab(
@@ -334,7 +332,7 @@ object StreamApi {
 
     private val tabCache = ConcurrentHashMap<String, List<DiscoverTab>>()
 
-    private val boardPoolCache = ConcurrentHashMap<String, List<TrendItem>>()
+    private val boardPoolCache = ConcurrentHashMap<String, List<RankingItem>>()
     private val boardDiskLock = Mutex()
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
@@ -348,7 +346,7 @@ object StreamApi {
 
     private val sheetRawCache = ConcurrentHashMap<String, String>()
 
-    private val rankingCache = ConcurrentHashMap<String, List<TrendItem>>()
+    private val rankingCache = ConcurrentHashMap<String, List<RankingItem>>()
     private val rankingLock = Mutex()
     private const val RANKING_CACHE_FILE = "ranking_boards.json"
     private const val RANKING_LIMIT = 50
@@ -385,7 +383,7 @@ object StreamApi {
         tabs
     }
 
-    suspend fun cachedBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
+    suspend fun cachedBoards(): List<RankingItem> = withContext(Dispatchers.IO) {
         primaryPlugin()?.let { target ->
             boardPoolCache[target.id]?.let { return@withContext it }
         }
@@ -393,30 +391,30 @@ object StreamApi {
         readBoardCache().orEmpty()
     }
 
-    suspend fun refreshBoards(): List<TrendItem> = withContext(Dispatchers.IO) {
+    suspend fun refreshBoards(): List<RankingItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
         fetchBoardPool(target)
     }
 
-    suspend fun rankingBoards(limit: Int = RANKING_LIMIT): List<TrendItem> = withContext(Dispatchers.IO) {
+    suspend fun rankingBoards(): List<RankingItem> = withContext(Dispatchers.IO) {
         val target = primaryPlugin() ?: return@withContext emptyList()
-        rankingCache[target.id]?.let { return@withContext it.take(limit) }
+        rankingCache[target.id]?.let { return@withContext it.take(RANKING_LIMIT) }
         rankingLock.withLock {
-            rankingCache[target.id]?.let { return@withLock it.take(limit) }
+            rankingCache[target.id]?.let { return@withLock it.take(RANKING_LIMIT) }
             val fresh = fetchRanking(target)
             if (fresh.isNotEmpty()) {
                 rankingCache[target.id] = fresh
                 writeRankingCache(target.id, fresh)
-                fresh.take(limit)
+                fresh.take(RANKING_LIMIT)
             } else {
-                readRankingCache(target.id).orEmpty().take(limit)
+                readRankingCache(target.id).orEmpty().take(RANKING_LIMIT)
             }
         }
     }
 
-    private suspend fun fetchRanking(target: MusicFreePlugin): List<TrendItem> {
+    private suspend fun fetchRanking(target: MusicFreePlugin): List<RankingItem> {
         val groups = SourceApi.callArray(target, "getTopLists") ?: return emptyList()
-        val out = LinkedHashMap<String, TrendItem>()
+        val out = LinkedHashMap<String, RankingItem>()
         for (i in 0 until groups.length()) {
             val group = groups.optJSONObject(i) ?: continue
             val list = group.optJSONArray("data") ?: continue
@@ -427,18 +425,17 @@ object StreamApi {
                 if (rawId.isBlank() || name.isBlank()) continue
                 val id = TOP_PREFIX + rawId
                 topListItems[id] = item
-                out[id] = TrendItem(
+                out[id] = RankingItem(
                     id = id,
                     name = name,
                     cover = CoverUrls.fromSource(SourceApi.textOf(item, "coverImg", "artwork")),
-                    digest = SourceApi.textOf(item, "description"),
                 )
             }
         }
         return out.values.toList()
     }
 
-    private suspend fun fetchBoardPool(target: MusicFreePlugin): List<TrendItem> {
+    private suspend fun fetchBoardPool(target: MusicFreePlugin): List<RankingItem> {
         val allTabs = discoverTabs().filterNot { it.id == RANKING_ID }
         if (allTabs.isEmpty()) return emptyList()
         val settings = MusicLibrary.settings.value
@@ -456,7 +453,7 @@ object StreamApi {
         } else {
             allTabs
         }
-        val pool = Collections.synchronizedMap(LinkedHashMap<String, TrendItem>())
+        val pool = Collections.synchronizedMap(LinkedHashMap<String, RankingItem>())
         val gates = Semaphore(4)
         coroutineScope {
             tabs.forEach { tab ->
@@ -493,7 +490,7 @@ object StreamApi {
 
     private fun rankingCacheFile(): File = File(HyperApp.instance.filesDir, RANKING_CACHE_FILE)
 
-    private suspend fun readBoardCache(): List<TrendItem>? =
+    private suspend fun readBoardCache(): List<RankingItem>? =
         withContext(Dispatchers.IO) {
             boardDiskLock.withLock {
                 runCatching {
@@ -520,11 +517,11 @@ object StreamApi {
                         val item = arr.optJSONObject(i) ?: return@mapNotNull null
                         val id = item.optString("id")
                         if (id.isBlank()) return@mapNotNull null
-                        TrendItem(
+                        RankingItem(
                             id = id,
                             name = item.optString("name"),
                             cover = item.optString("cover"),
-                                )
+                        )
                     }.ifEmpty { null }?.also { cached ->
                         if (sourceId.isNotBlank()) boardPoolCache[sourceId] = cached
                     }
@@ -532,7 +529,7 @@ object StreamApi {
             }
         }
 
-    private suspend fun writeBoardCache(sourceId: String, items: List<TrendItem>) {
+    private suspend fun writeBoardCache(sourceId: String, items: List<RankingItem>) {
         withContext(Dispatchers.IO) {
             boardDiskLock.withLock {
                 runCatching {
@@ -558,7 +555,7 @@ object StreamApi {
         }
     }
 
-    private suspend fun readRankingCache(sourceId: String): List<TrendItem>? =
+    private suspend fun readRankingCache(sourceId: String): List<RankingItem>? =
         withContext(Dispatchers.IO) {
             boardDiskLock.withLock {
                 runCatching {
@@ -571,18 +568,17 @@ object StreamApi {
                         val item = arr.optJSONObject(i) ?: return@mapNotNull null
                         val id = item.optString("id")
                         if (id.isBlank()) return@mapNotNull null
-                        TrendItem(
+                        RankingItem(
                             id = id,
                             name = item.optString("name"),
                             cover = item.optString("cover"),
-                                    digest = item.optString("digest"),
                         )
                     }.ifEmpty { null }
                 }.getOrNull()
             }
         }
 
-    private suspend fun writeRankingCache(sourceId: String, items: List<TrendItem>) {
+    private suspend fun writeRankingCache(sourceId: String, items: List<RankingItem>) {
         withContext(Dispatchers.IO) {
             boardDiskLock.withLock {
                 runCatching {
@@ -593,7 +589,6 @@ object StreamApi {
                                 .put("id", it.id)
                                 .put("name", it.name)
                                 .put("cover", it.cover)
-                                .put("digest", it.digest)
                         )
                     }
                     val root = JSONObject()
@@ -606,7 +601,7 @@ object StreamApi {
         }
     }
 
-    private fun sheetItems(plugin: MusicFreePlugin, arr: JSONArray?): List<TrendItem> {
+    private fun sheetItems(plugin: MusicFreePlugin, arr: JSONArray?): List<RankingItem> {
         if (arr == null) return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val item = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -614,11 +609,10 @@ object StreamApi {
             val title = SourceApi.textOf(item, "title")
             if (id.isBlank() || title.isBlank()) return@mapNotNull null
             SourceApi.rememberItem(plugin, item)
-            TrendItem(
+            RankingItem(
                 id = id,
                 name = title,
                 cover = CoverUrls.fromSource(SourceApi.textOf(item, "artwork", "coverImg")),
-                trackCount = SourceApi.textOf(item, "worksNum").toIntOrNull() ?: 0,
             )
         }
     }
