@@ -290,14 +290,14 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Image(
-                        painter = painterResource(R.drawable.ic_megurine_mark),
+                        painter = painterResource(R.drawable.ic_hyperify_mark),
                         contentDescription = null,
                         modifier = Modifier.width(200.dp),
                         colorFilter = ColorFilter.tint(scheme.onBackground),
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "本应用是 Megurine Project 的一部分",
+                        text = "本应用是 Hyperify Project 的一部分",
                         modifier = Modifier.fillMaxWidth(),
                         color = scheme.onBackgroundVariant,
                         style = MiuixTheme.textStyles.subtitle,

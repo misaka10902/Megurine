@@ -40,14 +40,14 @@ internal fun EqualizerPickerSheet(
         miSoundIntent.resolveActivityInfo(context.packageManager, 0)
             ?.let { it.enabled && it.exported } == true
     }
-    val isXiaomiOs = remember {
+    val isXiaomi = remember {
         runCatching {
             val systemProperties = Class.forName("android.os.SystemProperties")
             val get = systemProperties.getMethod("get", String::class.java)
             (get.invoke(null, "ro.mi.os.version.name") as? String).orEmpty().isNotBlank()
         }.getOrDefault(false)
     }
-    val showMiSound = hasMiSound && isXiaomiOs
+    val showMiSound = hasMiSound && isXiaomi
 
     val effectLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
