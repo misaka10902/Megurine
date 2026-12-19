@@ -27,13 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.HiddenLibrary
-import moe.megurine.music.music.LocalLibrary
+import moe.megurine.music.music.store.HiddenLibrary
+import moe.megurine.music.music.store.LocalLibrary
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.WallpaperManager
-import moe.megurine.music.music.WebDavApi
+import moe.megurine.music.music.store.WallpaperManager
+import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.search.SearchResultBackdrop
+import moe.megurine.music.ui.search.SearchScrollStrengthEffect
 import moe.megurine.music.ui.search.SearchTabRowLayer
 import moe.megurine.music.ui.search.matchesSearchKeyword
 import moe.megurine.music.ui.search.rememberSearchLayout
@@ -107,14 +108,11 @@ fun ColumnScope.LibrarySearchScreen(
             }
         }
     }
-    val headerStrengthState = animateFloatAsState(
-        targetValue = scrolled,
-        animationSpec = tween(200),
+    SearchScrollStrengthEffect(
+        scrolled = scrolled,
+        onStrengthChange = onScrollStrengthChange,
         label = "librarySearchHeaderBand",
     )
-    LaunchedEffect(Unit) {
-        snapshotFlow { headerStrengthState.value }.collect(onScrollStrengthChange)
-    }
 
     LaunchedEffect(keyword) {
         if (keyword.isNotEmpty()) {

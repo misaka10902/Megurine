@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import moe.megurine.music.music.HiddenLibrary
-import moe.megurine.music.music.LocalLibrary
+import moe.megurine.music.music.store.HiddenLibrary
+import moe.megurine.music.music.store.LocalLibrary
 import moe.megurine.music.ui.components.EmptyState
 import moe.megurine.music.ui.components.SongPairRow
 import moe.megurine.music.ui.components.TrackCoverSize

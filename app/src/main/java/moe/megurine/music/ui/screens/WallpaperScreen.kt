@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.cardGlass

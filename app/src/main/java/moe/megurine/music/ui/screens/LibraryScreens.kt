@@ -48,11 +48,11 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.NetCover
+import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Playlist
-import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyState

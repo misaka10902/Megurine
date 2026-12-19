@@ -15,9 +15,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.components.HyperSheet

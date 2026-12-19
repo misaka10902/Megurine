@@ -96,13 +96,13 @@
         </activity>
 
         <provider
-            android:name=".music.ArtworkProvider"
+            android:name=".music.playback.ArtworkProvider"
             android:authorities="moe.megurine.music.artwork"
             android:exported="true"
             android:grantUriPermissions="true" />
 
         <provider
-            android:name=".music.LocalAudioProvider"
+            android:name=".music.playback.LocalAudioProvider"
             android:authorities="moe.megurine.music.localaudio"
             android:exported="false"
             android:grantUriPermissions="true" />
@@ -118,7 +118,7 @@
         </provider>
 
         <service
-            android:name=".music.PlaybackService"
+            android:name=".music.playback.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
@@ -128,7 +128,7 @@
         </service>
 
         <service
-            android:name=".music.SuperIslandLyricService"
+            android:name=".music.superisland.SuperIslandLyricService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property

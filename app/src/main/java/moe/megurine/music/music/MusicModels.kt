@@ -1,5 +1,13 @@
 package moe.megurine.music.music
 
+import moe.megurine.music.music.api.ListenMoeSong
+import moe.megurine.music.music.api.SongText
+import moe.megurine.music.music.api.StreamApi
+import moe.megurine.music.music.api.WebDavApi
+import moe.megurine.music.music.plugin.MusicFreePlatforms
+import moe.megurine.music.music.plugin.MusicFreePluginStore
+import moe.megurine.music.music.plugin.MusicFreeRuntime
+
 data class Song(
     val id: String,
     val name: String,

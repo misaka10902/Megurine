@@ -115,31 +115,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.megurine.music.music.CoverLoader
-import moe.megurine.music.music.Downloader
-import moe.megurine.music.music.HiddenLibrary
-import moe.megurine.music.music.ListenMoeController
-import moe.megurine.music.music.LocalFixedWallpaperBackdrop
-import moe.megurine.music.music.LocalIsWideScreen
-import moe.megurine.music.music.LocalLibrary
-import moe.megurine.music.music.LocalRailContentInset
-import moe.megurine.music.music.LocalRailObstructionStart
-import moe.megurine.music.music.LocalSongs
-import moe.megurine.music.music.MediaCache
-import moe.megurine.music.music.MeloxBridge
-import moe.megurine.music.music.MiPlayAudioManager
-import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.PlayMode
-import moe.megurine.music.music.PlaybackController
-import moe.megurine.music.music.PlaybackService
 import moe.megurine.music.music.Playlist
-import moe.megurine.music.music.PlaylistCoverStore
-import moe.megurine.music.music.PlaylistImporter
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.StreamApi
-import moe.megurine.music.music.WallpaperBackground
-import moe.megurine.music.music.WallpaperManager
-import moe.megurine.music.music.WebDavApi
+import moe.megurine.music.music.api.Downloader
+import moe.megurine.music.music.api.ListenMoeController
+import moe.megurine.music.music.api.PlaylistImporter
+import moe.megurine.music.music.api.StreamApi
+import moe.megurine.music.music.api.WebDavApi
+import moe.megurine.music.music.playback.MediaCache
+import moe.megurine.music.music.playback.MiPlayAudioManager
+import moe.megurine.music.music.playback.PlayMode
+import moe.megurine.music.music.playback.PlaybackController
+import moe.megurine.music.music.playback.PlaybackService
+import moe.megurine.music.music.plugin.MeloxBridge
+import moe.megurine.music.music.store.CoverLoader
+import moe.megurine.music.music.store.HiddenLibrary
+import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
+import moe.megurine.music.music.store.LocalIsWideScreen
+import moe.megurine.music.music.store.LocalLibrary
+import moe.megurine.music.music.store.LocalRailContentInset
+import moe.megurine.music.music.store.LocalRailObstructionStart
+import moe.megurine.music.music.store.LocalSongs
+import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.music.store.PlaylistCoverStore
+import moe.megurine.music.music.store.WallpaperBackground
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.AppPickerKind
 import moe.megurine.music.ui.components.AppPickerSheet
 import moe.megurine.music.ui.components.ArtistPickerSheet
@@ -175,13 +175,13 @@ import moe.megurine.music.ui.effects.miuix.rememberAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberCardGlassStyleState
 import moe.megurine.music.ui.glass.localGlassTopAppBarContext
 import moe.megurine.music.ui.oobe.OobeHost
-import moe.megurine.music.ui.player.HyperMiniPlayer
-import moe.megurine.music.ui.player.HyperPlayerLayer
+import moe.megurine.music.ui.player.MiniPlayer
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
 import moe.megurine.music.ui.player.MiniPlayerWidthFraction
+import moe.megurine.music.ui.player.PlayerLayer
 import moe.megurine.music.ui.player.bottomBarAreaHeight
-import moe.megurine.music.ui.player.rememberHyperPlayerState
+import moe.megurine.music.ui.player.rememberPlayerState
 import moe.megurine.music.ui.screens.AboutAppScreen
 import moe.megurine.music.ui.screens.AlbumScreen
 import moe.megurine.music.ui.screens.ArtistScreen
@@ -197,12 +197,12 @@ import moe.megurine.music.ui.screens.FolderSongsScreen
 import moe.megurine.music.ui.screens.FollowedArtistsScreen
 import moe.megurine.music.ui.screens.HiddenFoldersScreen
 import moe.megurine.music.ui.screens.HiddenSongsScreen
-import moe.megurine.music.ui.screens.HyperSearchScreen
 import moe.megurine.music.ui.screens.LabSettingsScreen
 import moe.megurine.music.ui.screens.LibraryScreen
 import moe.megurine.music.ui.screens.LibrarySearchScreen
 import moe.megurine.music.ui.screens.LyricsSettingsScreen
 import moe.megurine.music.ui.screens.OnlinePlaylistScreen
+import moe.megurine.music.ui.screens.OnlineSearchScreen
 import moe.megurine.music.ui.screens.PlayInterfaceSettingsScreen
 import moe.megurine.music.ui.screens.PlaybackSettingsScreen
 import moe.megurine.music.ui.screens.PlayerSettingsScreen
@@ -219,8 +219,6 @@ import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
 import moe.megurine.music.ui.theme.HyperTheme
-import moe.megurine.music.ui.theme.PopupPaletteOverride
-import moe.megurine.music.ui.theme.miuixLocalColors
 import moe.megurine.music.ui.utils.AnimationBooster
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
@@ -265,7 +263,6 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
@@ -496,7 +493,7 @@ fun HyperApp() {
     val libraryScrollBehavior = MiuixScrollBehavior()
     val profileScrollBehavior = MiuixScrollBehavior()
 
-    val playerState = rememberHyperPlayerState()
+    val playerState = rememberPlayerState()
     val rootDark = isAppDarkTheme()
     LaunchedEffect(rootDark, playerState.isExpanded) {
         if (!playerState.isExpanded) (context as? Activity)?.applyThemeAwareSystemBars(rootDark)
@@ -1098,21 +1095,6 @@ fun HyperApp() {
             }
         },
     ) {
-    @Composable
-    fun NavPage(
-        scrim: Boolean = true,
-        content: @Composable (LayerBackdrop) -> Unit,
-    ) {
-        val pageSurface = MiuixTheme.colorScheme.surface
-        val pageLayer = rememberLayerBackdrop(backgroundColor = pageSurface)
-        Box(modifier = Modifier.fillMaxSize()) {
-            content(pageLayer)
-            if (scrim) {
-                BottomScrim(modifier = Modifier.align(Alignment.BottomCenter))
-            }
-        }
-    }
-
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -2260,7 +2242,7 @@ fun HyperApp() {
                 LocalRailContentInset provides railInset,
                 LocalIsWideScreen provides wideScreen,
             ) {
-            HyperSearchScreen(
+            OnlineSearchScreen(
                 query = q,
                 onQueryText = { searchQuery = it },
                 active = searchExpanded,
@@ -2366,7 +2348,7 @@ fun HyperApp() {
                         .windowInsetsPadding(railNavInsets),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    HyperMiniPlayer(
+                    MiniPlayer(
                         state = playerState,
                         backdrop = activeBackdrop,
                         touchEnabled = !dockTransitioning,
@@ -2962,7 +2944,7 @@ fun HyperApp() {
 
         }
 
-        HyperPlayerLayer(
+        PlayerLayer(
             state = playerState,
             contentBackdrop = playerPageLayer,
             glassBackdrop = activeBackdrop,
@@ -2975,15 +2957,5 @@ fun HyperApp() {
             },
         )
     }
-    }
-}
-
-@Composable
-private fun ThemedPopupHost() {
-    val base = MiuixTheme.colorScheme
-    CompositionLocalProvider(
-        miuixLocalColors provides (PopupPaletteOverride.colors ?: base),
-    ) {
-        MiuixPopupUtils.MiuixPopupHost()
     }
 }

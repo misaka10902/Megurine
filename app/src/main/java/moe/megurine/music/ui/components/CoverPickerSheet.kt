@@ -29,12 +29,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.megurine.music.music.CoverOverrideStore
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.NetCover
-import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.store.CoverOverrideStore
+import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.store.NetCover
+import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.api.StreamApi
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Music2

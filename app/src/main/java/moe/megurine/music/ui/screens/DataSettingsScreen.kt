@@ -41,14 +41,14 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.megurine.music.music.AppCache
-import moe.megurine.music.music.BackupStore
-import moe.megurine.music.music.MediaCache
-import moe.megurine.music.music.MusicFreePluginStore
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.AppCache
+import moe.megurine.music.music.store.BackupStore
+import moe.megurine.music.music.playback.MediaCache
+import moe.megurine.music.music.plugin.MusicFreePluginStore
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.PlaybackController
-import moe.megurine.music.music.WebDavApi
+import moe.megurine.music.music.playback.PlaybackController
+import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
@@ -131,11 +131,10 @@ fun DataSettingsScreen(
         }
     }
 
-    DetailPage(
+    SettingsPage(
         title = if (cloudOnly) "云端服务器" else "数据管理",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
         endAction = {
             if (cloudOnly) {
             AppTooltip(
@@ -158,13 +157,6 @@ fun DataSettingsScreen(
             }
         },
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 if (cloudOnly) {
                 SettingsSection {
                     ArrowPreference(
@@ -389,8 +381,6 @@ fun DataSettingsScreen(
                     )
                 }
                 }
-            }
-        }
     }
 
     WebDavConfigDialog(

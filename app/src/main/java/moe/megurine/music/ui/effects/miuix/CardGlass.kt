@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import moe.megurine.music.music.WallpaperManager
-import moe.megurine.music.music.WallpaperState
+import moe.megurine.music.music.store.WallpaperManager
+import moe.megurine.music.music.store.WallpaperState
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.blur.blur
