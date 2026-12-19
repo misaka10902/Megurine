@@ -90,11 +90,15 @@ internal fun PortraitPlayerLayout(
                 val lyricViewportBottom = (
                     frameHeight - env.insets.contentTop - titleHeight - stageHeight
                     ).coerceAtLeast(0.dp)
-                val coverOffset = if (env.compact) 12.dp else 6.dp
+                val coverOffset = 6.dp
                 val lyricCenterOffset =
                     lyricViewportTop + stageHeight / 2 + coverOffset - frameHeight / 2
                 val stageInset = if (env.compact) 4.dp else PageSideInset
-                val stageFraction = if (env.compact) 0.88f else CoverSizeFraction
+                val stageFraction = if (env.compact) {
+                    if (track.hasSong) 0.92f else 0.88f
+                } else {
+                    CoverSizeFraction
+                }
                 val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
                 val stageExtend = if (env.compact) 0.dp else LyricsActionsHeight + 20.dp
                 var chromeSettling by remember { mutableStateOf(false) }

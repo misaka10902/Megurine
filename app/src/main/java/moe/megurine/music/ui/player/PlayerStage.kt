@@ -104,11 +104,11 @@ private const val CoverActionEnterScale = 0.92f
 internal val CoverActionButtonSize = 62.dp
 internal val CoverActionButtonGap = 30.dp
 private val CoverActionIconSize = 28.dp
-private const val CoverShadowAlpha = 0.36f
+private const val CoverShadowAlpha = 0.55f
 private const val CoverShadowSizeFraction = 0.98f
 private const val CoverShadowOffsetFraction = 0.01f
-private val CoverShadowBlurRadius = 16.dp
-private val CoverShadowLayerOutsets = LayerOutsets(all = 32.dp)
+private val CoverShadowBlurRadius = 20.dp
+private val CoverShadowLayerOutsets = LayerOutsets(all = 44.dp)
 
 internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 

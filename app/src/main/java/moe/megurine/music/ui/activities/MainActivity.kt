@@ -211,7 +211,6 @@ import moe.megurine.music.ui.screens.SourceSettingsScreen
 import moe.megurine.music.ui.search.GlassSearchOverlay
 import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
-import moe.megurine.music.ui.search.rememberGlassSearchBarAlpha
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
 import moe.megurine.music.ui.theme.MegurineTheme
 import moe.megurine.music.ui.utils.AnimationBooster
@@ -485,7 +484,6 @@ fun MegurineApp() {
     val searchScrollStrength = remember { mutableStateOf(0f) }
 
     val searchOverlayProgress = rememberGlassSearchProgress(searchExpanded)
-    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     val homeScrollBehavior = MiuixScrollBehavior()
     val rankingScrollBehavior = MiuixScrollBehavior()
     val libraryScrollBehavior = MiuixScrollBehavior()
@@ -805,7 +803,10 @@ fun MegurineApp() {
     val navDisplayBackdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
     val searchPageBackdrop = key(backgroundColor) {
-        rememberLayerBackdrop(backgroundColor = backgroundColor)
+        rememberLayerBackdrop(
+            backgroundColor = backgroundColor,
+            onDrawUnderlay = {},
+        )
     }
 
     val searchPageBackdropState = rememberUpdatedState<Backdrop?>(searchPageBackdrop)
@@ -973,7 +974,13 @@ fun MegurineApp() {
             backStack = appState.navBackStack,
 
             modifier = navModifier
-                .graphicsLayer { alpha = searchBarAlpha.value },
+                .graphicsLayer {
+                    alpha = if (searchExpanded || searchOverlayProgress.value > 0f) {
+                        (1f - searchOverlayProgress.value).coerceIn(0f, 1f)
+                    } else {
+                        1f
+                    }
+                },
 
             onBack = {
                 if (selectionActive) exitSelection() else popRoute()
