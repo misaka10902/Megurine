@@ -35,12 +35,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.StreamApi
-import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.music.api.StreamApi
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.search.SearchResultBackdrop
+import moe.megurine.music.ui.search.SearchScrollStrengthEffect
 import moe.megurine.music.ui.search.SearchTabRowLayer
 import moe.megurine.music.ui.search.rememberSearchLayout
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -179,14 +180,11 @@ fun ColumnScope.ArtistSearchScreen(
             }
         }
     }
-    val headerStrengthState = animateFloatAsState(
-        targetValue = scrolled,
-        animationSpec = tween(200),
+    SearchScrollStrengthEffect(
+        scrolled = scrolled,
+        onStrengthChange = onScrollStrengthChange,
         label = "artistSearchHeaderBand",
     )
-    LaunchedEffect(Unit) {
-        snapshotFlow { headerStrengthState.value }.collect(onScrollStrengthChange)
-    }
 
     val stage = when {
         keyword.isEmpty() -> ArtistSearchStage.Idle

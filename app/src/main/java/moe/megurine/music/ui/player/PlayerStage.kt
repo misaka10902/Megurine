@@ -62,8 +62,8 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.LyricLine
+import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.lyrics.LyricLine
 import moe.megurine.music.ui.utils.CoverSaver
 import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
@@ -100,7 +100,7 @@ private val CoverActionIconSize = 28.dp
 
 @Composable
 internal fun PlayerStage(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     circular: Boolean,
     pageCorner: Dp,
@@ -190,7 +190,7 @@ internal fun PlayerStage(
 
 @Composable
 private fun SwipeSwitchStage(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     circular: Boolean,
     pageCorner: Dp,
@@ -294,7 +294,7 @@ private fun SwipeSwitchStage(
 
 @Composable
 internal fun PlayerCoverLayer(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     circular: Boolean,
     pageCorner: Dp,
@@ -439,7 +439,7 @@ internal fun PlayerCoverLayer(
 
 @Composable
 internal fun PlayerLyricLayer(
-    state: HyperPlayerState,
+    state: PlayerState,
     lines: List<LyricLine>,
     currentIndex: Int,
     lyricsLoading: Boolean = false,
@@ -481,7 +481,7 @@ internal fun PlayerLyricLayer(
                 contentAlignment = Alignment.Center,
                 label = "playerLyricContent",
             ) { targetLines ->
-                HyperLyricsView(
+                LyricsView(
                     lines = targetLines,
                     currentIndex = currentIndex,
                     showTranslation = showTranslation,
@@ -511,7 +511,7 @@ internal fun PlayerLyricLayer(
 
 @Composable
 private fun CoverArt(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     pageCorner: Dp,
     circular: Boolean,
@@ -577,7 +577,7 @@ private fun CoverArt(
 
 @Composable
 internal fun CoverActionOverlay(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     visible: Boolean,
     showScrim: Boolean,

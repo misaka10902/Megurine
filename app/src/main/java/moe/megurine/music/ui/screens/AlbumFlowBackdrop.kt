@@ -12,8 +12,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.megurine.music.music.CoverLoader
-import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.store.CoverLoader
+import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.ui.effects.miuix.CardGlassStyle
 import moe.megurine.music.ui.player.AlbumPalette
 import moe.megurine.music.ui.player.AlbumPaletteExtractor

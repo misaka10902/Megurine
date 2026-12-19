@@ -43,11 +43,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.LyricResult
-import moe.megurine.music.music.LyricoCandidate
-import moe.megurine.music.music.LyricoPlugin
-import moe.megurine.music.music.LyricoPlugins
-import moe.megurine.music.music.LyricoRuntime
+import moe.megurine.music.music.lyrics.LyricResult
+import moe.megurine.music.music.lyrics.LyricoCandidate
+import moe.megurine.music.music.lyrics.LyricoPlugin
+import moe.megurine.music.music.lyrics.LyricoPlugins
+import moe.megurine.music.music.lyrics.LyricoRuntime
 import moe.megurine.music.music.Song
 import moe.megurine.music.ui.effects.ContentFadeMillis
 import top.yukonga.miuix.kmp.basic.BasicComponent

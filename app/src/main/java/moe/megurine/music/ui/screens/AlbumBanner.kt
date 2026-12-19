@@ -52,10 +52,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.CoverSize
+import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.FavoriteAlbum
-import moe.megurine.music.music.NetCover
-import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.store.NetCover
+import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme

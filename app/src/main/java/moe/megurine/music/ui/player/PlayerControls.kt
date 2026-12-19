@@ -90,9 +90,9 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import moe.megurine.music.R
-import moe.megurine.music.music.ListenMoeController
-import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.PlayMode
+import moe.megurine.music.music.api.ListenMoeController
+import moe.megurine.music.music.playback.PlayMode
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.FavoriteHeartRed
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.basic.Text
@@ -126,7 +126,7 @@ internal object SilentHapticFeedback : HapticFeedback {
 
 @Composable
 internal fun PlayerTransport(
-    state: HyperPlayerState,
+    state: PlayerState,
     track: PlayerTrack,
     onOpenPlaybackSettings: () -> Unit,
     onOpenQueue: () -> Unit,

@@ -70,12 +70,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import moe.megurine.music.music.MusicFreePlugin
-import moe.megurine.music.music.MusicFreePluginStore
-import moe.megurine.music.music.MusicFreeRuntime
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.plugin.MusicFreePlugin
+import moe.megurine.music.music.plugin.MusicFreePluginStore
+import moe.megurine.music.music.plugin.MusicFreeRuntime
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.StreamApi
+import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle

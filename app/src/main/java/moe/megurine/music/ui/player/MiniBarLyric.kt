@@ -31,11 +31,11 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToLong
-import moe.megurine.music.music.BarLyricLine
-import moe.megurine.music.music.LyricLine
-import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.PlaybackController
-import moe.megurine.music.music.PlaybackUiState
+import moe.megurine.music.music.lyrics.BarLyricLine
+import moe.megurine.music.music.lyrics.LyricLine
+import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.music.playback.PlaybackController
+import moe.megurine.music.music.playback.PlaybackUiState
 import top.yukonga.miuix.kmp.basic.Text
 
 private const val BarLyricFontSizeSp = 15f

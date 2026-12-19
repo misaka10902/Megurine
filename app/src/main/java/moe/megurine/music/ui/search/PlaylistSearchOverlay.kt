@@ -25,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import moe.megurine.music.music.LocalIsWideScreen
-import moe.megurine.music.music.LocalRailContentInset
+import moe.megurine.music.music.store.LocalIsWideScreen
+import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.WallpaperManager
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.screens.SongResultList
 import moe.megurine.music.ui.screens.secondaryBottomInset

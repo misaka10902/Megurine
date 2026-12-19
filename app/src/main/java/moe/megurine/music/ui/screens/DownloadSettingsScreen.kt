@@ -16,7 +16,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.SystemDirectoryPicker
 import moe.megurine.music.music.displayPathOfTreeUri
@@ -51,60 +51,50 @@ fun DownloadSettingsScreen(
         MusicLibrary.setDownloadPath(display, uri.toString())
     }
 
-    DetailPage(
+    SettingsPage(
         title = "下载设置",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SettingsSection {
-                    ArrowPreference(
-                        title = "下载位置",
-                        summary = settings.downloadPath,
-                        onClick = { folderLauncher.launch(Unit) },
-                    )
-                    OverlayDropdownMenu(
-                        title = "下载音质",
-                        summary = "实际音质以音源为准",
-                        entry = qualityDropdownEntry(settings, isDownload = true),
-                        backdrop = dropdownBackdrop,
-                    )
-                    val nameEntry = remember(settings.downloadNamePattern) {
-                        DropdownEntry(
-                            items = MusicSettings.DOWNLOAD_NAME_PATTERNS.mapIndexed { index, pattern ->
-                                DropdownItem(
-                                    text = MusicSettings.DOWNLOAD_NAME_PATTERN_LABELS[index],
-                                    selected = settings.downloadNamePattern == pattern,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        MusicLibrary.setDownloadNamePattern(pattern)
-                                    },
-                                )
+        SettingsSection {
+            ArrowPreference(
+                title = "下载位置",
+                summary = settings.downloadPath,
+                onClick = { folderLauncher.launch(Unit) },
+            )
+            OverlayDropdownMenu(
+                title = "下载音质",
+                summary = "实际音质以音源为准",
+                entry = qualityDropdownEntry(settings, isDownload = true),
+                backdrop = dropdownBackdrop,
+            )
+            val nameEntry = remember(settings.downloadNamePattern) {
+                DropdownEntry(
+                    items = MusicSettings.DOWNLOAD_NAME_PATTERNS.mapIndexed { index, pattern ->
+                        DropdownItem(
+                            text = MusicSettings.DOWNLOAD_NAME_PATTERN_LABELS[index],
+                            selected = settings.downloadNamePattern == pattern,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                MusicLibrary.setDownloadNamePattern(pattern)
                             },
                         )
-                    }
-                    OverlayDropdownMenu(
-                        title = "下载文件名称",
-                        entry = nameEntry,
-                        backdrop = dropdownBackdrop,
-                    )
-                    SwitchPreference(
-                        title = "下载时写入元数据",
-                        checked = settings.downloadMetadata,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setDownloadMetadata(it)
-                        },
-                    )
-                }
+                    },
+                )
             }
+            OverlayDropdownMenu(
+                title = "下载文件名称",
+                entry = nameEntry,
+                backdrop = dropdownBackdrop,
+            )
+            SwitchPreference(
+                title = "下载时写入元数据",
+                checked = settings.downloadMetadata,
+                onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    MusicLibrary.setDownloadMetadata(it)
+                },
+            )
         }
     }
 }

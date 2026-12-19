@@ -50,11 +50,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.LocalIsWideScreen
-import moe.megurine.music.music.LyricoPlugins
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.store.LocalIsWideScreen
+import moe.megurine.music.music.lyrics.LyricoPlugins
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.PlaybackController
+import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -127,19 +127,11 @@ fun PlayerSettingsScreen(
     val systemDark = isSystemInDarkTheme()
     val effectiveDark = resolveDarkTheme(themeMode, systemDark)
 
-    DetailPage(
+    SettingsPage(
         title = "主题风格",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 ThemeModeSelector(
                     darkSelected = effectiveDark,
                     onPick = { pickTheme(if (it) ThemeModeDark else ThemeModeLight) },
@@ -254,8 +246,6 @@ fun PlayerSettingsScreen(
                     )
                 }
 
-            }
-        }
     }
 }
 
@@ -382,19 +372,12 @@ fun PlayInterfaceSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
-    DetailPage(
+    SettingsPage(
         title = "界面交互",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
+        topPadding = 0.dp,
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 0.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 SettingsSection(title = "主界面") {
                     SwitchPreference(
                         title = "播放栏歌词",
@@ -491,8 +474,6 @@ fun PlayInterfaceSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                 }
-            }
-        }
     }
 }
 
@@ -522,19 +503,12 @@ fun LyricsSettingsScreen(
         }
         else -> "点击从云端下载插件"
     }
-    DetailPage(
+    SettingsPage(
         title = "歌词设置",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
+        topPadding = 0.dp,
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 0.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 SettingsSection(title = "布局") {
                     OverlayDropdownMenu(
                         title = "标题位置",
@@ -594,8 +568,6 @@ fun LyricsSettingsScreen(
                         },
                     )
                 }
-            }
-        }
     }
 
     ConfirmDialog(

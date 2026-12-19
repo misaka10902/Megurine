@@ -11,8 +11,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.PlaylistCoverStore
+import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.music.store.PlaylistCoverStore
 
 @Composable
 fun rememberPlaylistCoverPick(): (String) -> Unit {

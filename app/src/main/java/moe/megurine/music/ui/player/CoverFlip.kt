@@ -29,9 +29,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
-import moe.megurine.music.music.CoverLoader
-import moe.megurine.music.music.CoverSize
-import moe.megurine.music.music.NetCover
+import moe.megurine.music.music.store.CoverLoader
+import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.components.MusicCoverPlaceholder
 
 private const val FlipDurationMs = 400

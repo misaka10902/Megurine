@@ -1,16 +1,16 @@
 package moe.megurine.music
 import android.app.Application
-import moe.megurine.music.music.AudioFocusMonitor
-import moe.megurine.music.music.CoverOverrideStore
-import moe.megurine.music.music.FairMemoryGuard
-import moe.megurine.music.music.HiddenLibrary
-import moe.megurine.music.music.LiveLyricNotifier
-import moe.megurine.music.music.LocalLibrary
-import moe.megurine.music.music.LyricoPlugins
-import moe.megurine.music.music.MusicFreePluginStore
-import moe.megurine.music.music.MusicLibrary
-import moe.megurine.music.music.StreamApi
-import moe.megurine.music.music.SuperIslandNotifier
+import moe.megurine.music.music.playback.AudioFocusMonitor
+import moe.megurine.music.music.store.CoverOverrideStore
+import moe.megurine.music.music.playback.FairMemoryGuard
+import moe.megurine.music.music.store.HiddenLibrary
+import moe.megurine.music.music.lyrics.LiveLyricNotifier
+import moe.megurine.music.music.store.LocalLibrary
+import moe.megurine.music.music.lyrics.LyricoPlugins
+import moe.megurine.music.music.plugin.MusicFreePluginStore
+import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.music.api.StreamApi
+import moe.megurine.music.music.superisland.SuperIslandNotifier
 
 class HyperApp : Application() {
     override fun onCreate() {

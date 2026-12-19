@@ -41,7 +41,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.flow.first
-import moe.megurine.music.music.LyricWord
+import moe.megurine.music.music.lyrics.LyricWord
 
 internal const val LyricFloatMaxOffsetPx = 4f
 

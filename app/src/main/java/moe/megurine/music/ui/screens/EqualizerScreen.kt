@@ -35,9 +35,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import moe.megurine.music.music.EqualizerFrequencies
-import moe.megurine.music.music.LocalFixedWallpaperBackdrop
-import moe.megurine.music.music.MusicLibrary
+import moe.megurine.music.music.playback.EqualizerFrequencies
+import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
+import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.components.EqualizerPickerSheet
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -75,19 +75,12 @@ fun EqualizerScreen(
     var pickerVisible by remember { mutableStateOf(false) }
     val equalizerInteractive = !settings.advancedEffectsEnabled
 
-    DetailPage(
+    SettingsPage(
         title = "均衡器",
         onBack = onBack,
         backdrop = backdrop,
-        header = {},
+        topPadding = 0.dp,
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 0.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 SettingsSection(
                     title = "均衡器调节",
                     titleTrailing = {
@@ -222,8 +215,6 @@ fun EqualizerScreen(
                         onClick = { pickerVisible = true },
                     )
                 }
-            }
-        }
     }
 
     EqualizerPickerSheet(

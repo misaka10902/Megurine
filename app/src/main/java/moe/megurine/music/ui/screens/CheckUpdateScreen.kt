@@ -63,10 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.LocalRailContentInset
-import moe.megurine.music.music.UpdateCheckResult
-import moe.megurine.music.music.UpdateChecker
-import moe.megurine.music.music.UpdateInfo
+import moe.megurine.music.music.store.LocalRailContentInset
+import moe.megurine.music.music.api.UpdateCheckResult
+import moe.megurine.music.music.api.UpdateChecker
+import moe.megurine.music.music.api.UpdateInfo
 import moe.megurine.music.ui.components.GlassMenuOption
 import moe.megurine.music.ui.components.GlassMenuSection
 import moe.megurine.music.ui.components.GlassMenuSectionsPopup

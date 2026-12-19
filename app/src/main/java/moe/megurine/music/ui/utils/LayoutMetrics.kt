@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import moe.megurine.music.music.LocalRailContentInset
+import moe.megurine.music.music.store.LocalRailContentInset
 
 data class WindowSizeDp(val width: Dp, val height: Dp)
 
