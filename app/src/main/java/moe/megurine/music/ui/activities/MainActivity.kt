@@ -154,6 +154,7 @@ import moe.megurine.music.ui.components.PlaylistAddMenuPopup
 import moe.megurine.music.ui.components.PlaylistJsonImportDialog
 import moe.megurine.music.ui.components.PlaylistLinkImportDialog
 import moe.megurine.music.ui.components.PlaylistPickerSheet
+import moe.megurine.music.ui.components.ProfileLayoutSheet
 import moe.megurine.music.ui.components.SelectionActionBar
 import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.rememberActionBarMotion
@@ -541,6 +542,7 @@ fun MegurineApp() {
     var appPickerKind by remember { mutableStateOf(AppPickerKind.OpenWith) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
+    var showProfileLayoutSheet by remember { mutableStateOf(false) }
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
     val selectionDock = rememberDockPresence(!selectionActive)
@@ -670,7 +672,7 @@ fun MegurineApp() {
 
     val overlayVisible = route != null || moreSong != null || pickerSongs.isNotEmpty() ||
         showCreateDialog || renameTarget != null || appPickerSong != null ||
-        showQueueSheet || showSleepTimer || confirmDeletePlaylists.isNotEmpty() ||
+        showQueueSheet || showSleepTimer || showProfileLayoutSheet || confirmDeletePlaylists.isNotEmpty() ||
         appState.downloadDeleteConfirm != null ||
         appState.rematchRequest != null ||
         showLinkImport || showJsonImport || addMenuExpanded
@@ -848,6 +850,7 @@ fun MegurineApp() {
         appPickerSong = null
         showSleepTimer = false
         showQueueSheet = false
+        showProfileLayoutSheet = false
         playerState.collapse()
         searchExpanded = false
     }
@@ -1515,6 +1518,7 @@ fun MegurineApp() {
                                     createForSongs = emptyList()
                                     showCreateDialog = true
                                 },
+                                onOpenCustomLayout = { showProfileLayoutSheet = true },
                                 topInset = pagePadding.calculateTopPadding(),
                                 scrollBehavior = profileScrollBehavior,
                                 contentStartInset = contentStartInset,
@@ -2785,6 +2789,12 @@ fun MegurineApp() {
             SleepTimerSheet(
                 visible = showSleepTimer,
                 onDismiss = { showSleepTimer = false },
+            )
+
+            ProfileLayoutSheet(
+                visible = showProfileLayoutSheet,
+                onDismiss = { showProfileLayoutSheet = false },
+                backdrop = sheetBackdrop ?: activePageLayer.value ?: activeBackdrop,
             )
 
         }
