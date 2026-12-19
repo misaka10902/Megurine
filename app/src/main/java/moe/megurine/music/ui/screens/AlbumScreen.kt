@@ -61,6 +61,7 @@ import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SongText
 import moe.megurine.music.music.matchesAlbum
+import moe.megurine.music.ui.components.BottomScrim
 import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.PickerSheet
 import moe.megurine.music.ui.components.LocalTrackNumberBadgeColors
@@ -370,6 +371,10 @@ fun AlbumScreen(
             text = albumWiki,
             scheme = albumScheme,
             dark = albumDark,
+        )
+        BottomScrim(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            color = albumScheme.surface.copy(alpha = 0.96f),
         )
         }
     }

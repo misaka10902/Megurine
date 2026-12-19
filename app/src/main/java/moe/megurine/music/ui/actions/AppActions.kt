@@ -188,7 +188,6 @@ interface LibraryActions {
     fun setImmersiveCover(enabled: Boolean) = MusicLibrary.setImmersiveCover(enabled)
     fun setKaraokeEnabled(enabled: Boolean) = MusicLibrary.setKaraokeEnabled(enabled)
     fun setKaraokeStrength(strength: Float) = MusicLibrary.setKaraokeStrength(strength)
-    fun setKeepScreenOn(enabled: Boolean) = MusicLibrary.setKeepScreenOn(enabled)
     fun setLibrarySort(
         target: LibrarySortTarget,
         key: LibrarySortKey,

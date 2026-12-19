@@ -11,7 +11,6 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
-import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -378,22 +377,6 @@ fun MegurineApp() {
             }
         }
     }
-    val keepScreenOn = appActions.library.settings.collectAsStateWithLifecycle().value.keepScreenOn &&
-        appActions.playback.state.collectAsStateWithLifecycle().value.isPlaying
-    DisposableEffect(screenView, keepScreenOn) {
-        val window = (screenView.context as? Activity)?.window
-        window?.let {
-            if (keepScreenOn) {
-                it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                it.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-
     val selectedTab = remember { mutableIntStateOf(appActions.library.defaultHomeTab.value.coerceIn(0, 3)) }
 
     val windowSize = rememberWindowSizeDp()

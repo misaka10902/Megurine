@@ -20,8 +20,9 @@ private val BottomScrimDarkColor = AppColors.ScrimDark
 fun BottomScrim(
     modifier: Modifier = Modifier,
     height: Dp = BottomScrimHeight,
+    color: Color? = null,
 ) {
-    val color = if (isAppDarkTheme()) BottomScrimDarkColor else BottomScrimLightColor
+    val scrimColor = color ?: if (isAppDarkTheme()) BottomScrimDarkColor else BottomScrimLightColor
     Canvas(
         modifier
             .fillMaxWidth()
@@ -29,7 +30,7 @@ fun BottomScrim(
     ) {
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(color.copy(alpha = 0f), color),
+                colors = listOf(scrimColor.copy(alpha = 0f), scrimColor),
                 startY = 0f,
                 endY = size.height,
             ),

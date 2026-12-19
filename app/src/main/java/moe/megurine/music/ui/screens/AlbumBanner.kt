@@ -269,7 +269,7 @@ private fun AlbumFanStage(
                         0
                     } else {
                         val count = fan.size
-                        ((focus.value.roundToInt() % count) + count) % count
+                        ((focus.targetValue.roundToInt() % count) + count) % count
                     }
                 }
             }
@@ -373,13 +373,9 @@ private fun AlbumFanCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (feather == AlbumFanFeather.Neighbor) {
-                            Modifier.graphicsLayer { alpha = 0f }
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .graphicsLayer {
+                        alpha = if (feather == AlbumFanFeather.Front) 1f else 0f
+                    }
                     .blur(38.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                     .drawWithContent {
                         drawContent()
