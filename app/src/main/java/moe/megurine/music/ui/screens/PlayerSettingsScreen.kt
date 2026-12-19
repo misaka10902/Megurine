@@ -415,14 +415,6 @@ fun PlayInterfaceSettingsScreen(
                             appActions2.library.setPredictiveBack(it)
                         },
                     )
-                    SwitchPreference(
-                        title = "播放时保持屏幕常亮",
-                        checked = settings.keepScreenOn,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions2.library.setKeepScreenOn(it)
-                        },
-                    )
                 }
                 SettingsSection(title = "媒体控制器") {
                     SwitchPreference(
