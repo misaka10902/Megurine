@@ -1,5 +1,4 @@
 package moe.megurine.music.ui.search
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -37,7 +36,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
@@ -121,24 +119,6 @@ internal fun rememberGlassSearchProgress(expanded: Boolean): State<Float> {
         transitionSpec = { tween(400, easing = SearchModeEasing) },
         label = "glassSearchProgress",
     ) { if (it) 1f else 0f }
-}
-
-@Composable
-internal fun rememberGlassSearchBarAlpha(expanded: Boolean): State<Float> {
-    val transition = updateTransition(expanded, label = "glassSearchTopBarOpacity")
-    return transition.animateFloat(
-        transitionSpec = {
-            tween(
-                150,
-                easing = if (targetState) {
-                    CubicBezierEasing(0f, 0f, 0.67f, 1f)
-                } else {
-                    CubicBezierEasing(0.26f, 0f, 0.6f, 0.2f)
-                },
-            )
-        },
-        label = "glassSearchTopBarAlpha",
-    ) { if (it) 0f else 1f }
 }
 
 private val SearchModeEasing: Easing = run {
@@ -262,9 +242,6 @@ internal fun GlassSearchOverlay(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .drawBehind {
-                    drawRect(colors.surface.copy(alpha = progress.value.coerceIn(0f, 1f)))
-                }
                 .clickable(interactionSource = null, indication = null) { keyboard?.hide() },
         )
 
