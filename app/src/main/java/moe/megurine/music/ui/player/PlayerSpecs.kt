@@ -27,6 +27,22 @@ internal val CoverRoundedCorner = 6.dp
 internal val PlayPageCoverCorner = 14.dp
 internal const val CoverSizeFraction = 0.92f
 internal val CoverCircleCorner = 999.dp
+internal val CompactHeaderTopPadding = 16.dp
+internal val CompactArtworkSideInset = 28.dp
+internal val CompactArtworkMaxContentWidth = 560.dp
+internal val CompactArtworkReduction = 6.dp
+internal val CompactArtworkPausedInset = 36.dp
+
+internal fun compactArtworkSize(width: Dp): Dp {
+    val contentWidth = (width - CompactArtworkSideInset * 2)
+        .coerceIn(0.dp, CompactArtworkMaxContentWidth)
+    return (contentWidth - CompactArtworkReduction).coerceAtLeast(0.dp)
+}
+
+internal fun compactArtworkPausedScale(size: Dp): Float {
+    if (size <= 0.dp) return 1f
+    return ((size - CompactArtworkPausedInset) / size).coerceIn(0.5f, 1f)
+}
 
 internal object PlayerSpacing {
     val ProgressSideInset = PlayerSideMargin - PageSideInset
