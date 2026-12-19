@@ -90,7 +90,6 @@ import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.MetadataEditBridge
 import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverLoader
@@ -114,13 +113,11 @@ import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
-import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.NewWindow
 import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.icon.symbol.OverseasMusic
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.Share
@@ -148,7 +145,6 @@ fun TrackMoreSheet(
     onAddToFavorite: (Song) -> Unit,
     onOpenAlbum: (Song) -> Unit,
     onOpenArtist: (Song) -> Unit,
-    onOpenWith: (Song) -> Unit,
     onEditMetadata: (Song) -> Unit,
     onDownload: (Song) -> Unit,
     onShare: (Song) -> Unit,
@@ -338,10 +334,6 @@ fun TrackMoreSheet(
                     ) {
                         onDismiss()
                         onUploadToCloud(target)
-                    }
-                    MenuEntry(MiuixIcons.Symbol.GridView.toImageVector(), "在其他应用打开") {
-                        onDismiss()
-                        onOpenWith(target)
                     }
                     MenuEntry(MiuixIcons.Symbol.Edit.toImageVector(), "元数据编辑") {
                         onDismiss()
