@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -399,8 +399,8 @@ fun WallpaperBackground(
     fixedBackdrop: LayerBackdrop? = null,
     refresh: (() -> Float)? = null,
 ) {
-    val display by WallpaperManager.displayFlow.collectAsState(initial = WallpaperManager.display())
-    val rendered by WallpaperManager.render.collectAsState()
+    val display by WallpaperManager.displayFlow.collectAsStateWithLifecycle(initialValue = WallpaperManager.display())
+    val rendered by WallpaperManager.render.collectAsStateWithLifecycle()
     val currentRefresh by rememberUpdatedState(refresh)
 
     var front by remember {

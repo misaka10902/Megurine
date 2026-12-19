@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +59,7 @@ fun RankingScreen(
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
-    val plugins by MusicFreePluginStore.plugins.collectAsState()
+    val plugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val primaryId = remember(plugins) {
         plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
     }

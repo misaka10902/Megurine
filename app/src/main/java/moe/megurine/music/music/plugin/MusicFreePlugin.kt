@@ -2,7 +2,7 @@ package moe.megurine.music.music.plugin
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,7 +39,7 @@ object MusicFreePluginStore {
     @Volatile private var loaded = false
 
     private val dir: File
-        get() = File(HyperApp.instance.filesDir, DIR).apply { if (!exists()) mkdirs() }
+        get() = File(MegurineApp.instance.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
     private val indexFile: File get() = File(dir, INDEX)
 

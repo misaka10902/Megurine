@@ -20,7 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -170,16 +170,16 @@ fun LibraryScreen(
 
     var tab by remember { mutableIntStateOf(selectedTab) }
 
-    val localSongs by LocalLibrary.songs.collectAsState()
+    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
     var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
     var cloudLoading by remember { mutableStateOf(true) }
     var cloudSignal by remember { mutableIntStateOf(0) }
 
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val downloadPath = remember(settings.downloadPath) { downloadFolderPath() }
 
-    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     val visibleLocalSongs = remember(localSongs, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(localSongs, hiddenSongIds, hiddenFolderPaths)
     }

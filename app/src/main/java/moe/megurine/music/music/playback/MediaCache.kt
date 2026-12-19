@@ -21,7 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.music.store.AppCache
@@ -313,8 +313,8 @@ object MediaCache {
                     if (stored > 0L && stored != total) {
                         ds.close()
                         delegate = null
-                        MediaCache.removeVirtualKey(HyperApp.instance, uri.toString())
-                        MediaCache.markSuspect(HyperApp.instance, uri.toString())
+                        MediaCache.removeVirtualKey(MegurineApp.instance, uri.toString())
+                        MediaCache.markSuspect(MegurineApp.instance, uri.toString())
                         StreamApi.invalidateStreamUrl(id, br, source)
                         throw IOException("上游文件已更换: $stored -> $total")
                     }
@@ -324,17 +324,17 @@ object MediaCache {
                     val cacheKey = uri.toString()
                     val indexed = runCatching {
                         ContentMetadata.getContentLength(
-                            cache(HyperApp.instance).getContentMetadata(cacheKey),
+                            cache(MegurineApp.instance).getContentMetadata(cacheKey),
                         )
                     }.getOrDefault(C.LENGTH_UNSET.toLong())
                     if (indexed != C.LENGTH_UNSET.toLong() && indexed != total) {
                         runCatching {
                             val mutations = ContentMetadataMutations()
                             mutations.remove(ContentMetadata.KEY_CONTENT_LENGTH)
-                            cache(HyperApp.instance)
+                            cache(MegurineApp.instance)
                                 .applyContentMetadataMutations(cacheKey, mutations)
                         }.let {}
-                        MediaCache.markSuspect(HyperApp.instance, cacheKey)
+                        MediaCache.markSuspect(MegurineApp.instance, cacheKey)
                     }
                 }
 

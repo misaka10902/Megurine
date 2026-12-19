@@ -60,7 +60,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 ) {
-                    HyperApp()
+                    MegurineApp()
                 }
             }
         }
@@ -345,7 +345,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun HyperApp() {
+fun MegurineApp() {
     val context = LocalContext.current
     val screenView = LocalView.current
     LaunchedEffect(Unit) {
@@ -379,8 +379,8 @@ fun HyperApp() {
             }
         }
     }
-    val keepScreenOn = MusicLibrary.settings.collectAsState().value.keepScreenOn &&
-        PlaybackController.state.collectAsState().value.isPlaying
+    val keepScreenOn = MusicLibrary.settings.collectAsStateWithLifecycle().value.keepScreenOn &&
+        PlaybackController.state.collectAsStateWithLifecycle().value.isPlaying
     DisposableEffect(screenView, keepScreenOn) {
         val window = (screenView.context as? Activity)?.window
         window?.let {
@@ -498,52 +498,15 @@ fun HyperApp() {
 
     PlayerCoverPrefetch(playerState)
 
-    val navBackStack = remember { navBackStackOf(RootRoute) }
-    var routeSeq by remember { mutableStateOf(0L) }
-    var suppressDimNavId by remember { mutableStateOf(-1L) }
+    val appState = remember(context, haptic, scope) { MainAppState(context, haptic, scope) }
+    val route = appState.route
+    val pushRoute: (MusicRoute) -> Unit = appState::pushRoute
 
-    val route = navBackStack.lastOrNull() as? MusicRoute
-    fun pushRoute(target: MusicRoute) {
-        val stamped = when (target) {
-            is MusicRoute.Artist -> target.copy(navId = ++routeSeq)
-            is MusicRoute.Album -> target.copy(navId = ++routeSeq)
-            is MusicRoute.PlaylistDetail -> target.copy(navId = ++routeSeq)
-            is MusicRoute.FolderSongs -> target.copy(navId = ++routeSeq)
-            is MusicRoute.Playlists -> target.copy(navId = ++routeSeq)
-            is MusicRoute.SettingsHome -> target.copy(navId = ++routeSeq)
-            is MusicRoute.OnlinePlaylist -> target.copy(navId = ++routeSeq)
-            is MusicRoute.Favorites -> target.copy(navId = ++routeSeq)
-            is MusicRoute.FollowedArtists -> target.copy(navId = ++routeSeq)
-            is MusicRoute.HiddenSongs -> target.copy(navId = ++routeSeq)
-            is MusicRoute.HiddenFolders -> target.copy(navId = ++routeSeq)
-            is MusicRoute.Wallpaper -> target.copy(navId = ++routeSeq)
-            is MusicRoute.PlayerSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.PlayInterfaceSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.LyricsSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.PlaybackSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.Equalizer -> target.copy(navId = ++routeSeq)
-            is MusicRoute.SourceSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.LabSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.ScanMusic -> target.copy(navId = ++routeSeq)
-            is MusicRoute.CloudServerSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.AboutApp -> target.copy(navId = ++routeSeq)
-            is MusicRoute.CheckUpdate -> target.copy(navId = ++routeSeq)
-        }
-        AnimationBooster.elevated()
-        navBackStack.add(stamped)
-    }
+    fun popRoute() = appState.popRoute()
 
-    val navigateFromPlayer: (MusicRoute) -> Unit = { route ->
+    val navigateFromPlayer: (MusicRoute) -> Unit = { nextRoute ->
         playerState.collapse()
-        pushRoute(route)
-    }
-    fun popRoute() {
-        if (navBackStack.size > 1) {
-            AnimationBooster.elevated()
-            navBackStack.removeLastOrNull()
-        }
+        appState.pushRoute(nextRoute)
     }
 
     var homeDockCollapsed by remember { mutableStateOf(false) }
@@ -662,7 +625,7 @@ fun HyperApp() {
     val addMenuAnchor = rememberGlassPopupAnchor()
 
     var libraryTab by rememberSaveable { mutableIntStateOf(0) }
-    val librarySort by MusicLibrary.librarySort.collectAsState()
+    val librarySort by MusicLibrary.librarySort.collectAsStateWithLifecycle()
     val libraryLocalSortKey = librarySort.local.key
     val libraryLocalSortDescending = librarySort.local.descending
     val libraryCloudSortKey = librarySort.cloud.key
@@ -683,14 +646,7 @@ fun HyperApp() {
 
     var confirmDeletePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
 
-    var downloadDeleteConfirm by remember { mutableStateOf<List<Song>?>(null) }
-
     var hideSongsConfirm by remember { mutableStateOf(emptyList<Song>()) }
-    var pendingDirectDelete by remember { mutableStateOf(emptyList<Song>()) }
-    var pendingMediaDelete by remember { mutableStateOf(emptyList<Song>()) }
-
-    var rematchRequest by remember { mutableStateOf<SourceRematchRequest?>(null) }
-
     val rootView = LocalView.current
     val focusManager = LocalFocusManager.current
     val imm = remember {
@@ -706,8 +662,8 @@ fun HyperApp() {
     val overlayVisible = route != null || moreSong != null || pickerSongs.isNotEmpty() ||
         showCreateDialog || renameTarget != null || appPickerSong != null ||
         showQueueSheet || showSleepTimer || confirmDeletePlaylists.isNotEmpty() ||
-        downloadDeleteConfirm != null ||
-        rematchRequest != null ||
+        appState.downloadDeleteConfirm != null ||
+        appState.rematchRequest != null ||
         showLinkImport || showJsonImport || addMenuExpanded
 
     TabSwitchEffects(
@@ -759,62 +715,18 @@ fun HyperApp() {
         moreSong = song
     }
 
-    fun finishDownloadDelete(mediaSongs: List<Song>, mediaOk: Boolean) {
-        scope.launch {
-            val directDeleted = withContext(Dispatchers.IO) {
-                LocalSongs.deleteDirect(context, pendingDirectDelete)
-            }
-            val actuallyDeleted = directDeleted.toMutableList()
-            if (mediaOk) actuallyDeleted.addAll(mediaSongs)
-            val uris = actuallyDeleted.mapNotNull { it.localUri.ifBlank { null } }.toSet()
-            if (uris.isNotEmpty()) {
-                MusicLibrary.removeByLocalUri(uris)
-                PlaybackController.removeByLocalUri(uris)
-                MediaCache.removeByLocalUris(context, uris)
-                LocalSongs.notifyChanged()
-                LocalLibrary.removeByUris(context, uris)
-            }
-            pendingDirectDelete = emptyList()
-            pendingMediaDelete = emptyList()
-            downloadDeleteConfirm = null
-            val total = actuallyDeleted.size
-            Toast.makeText(
-                context,
-                if (total > 0) "已删除 $total 首歌曲" else "删除失败",
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
+    fun finishDownloadDelete(mediaSongs: List<Song>, mediaOk: Boolean) =
+        appState.finishDownloadDelete(mediaSongs, mediaOk)
 
     val delLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-
         val mediaOk = result.resultCode == Activity.RESULT_OK
-        finishDownloadDelete(pendingMediaDelete, mediaOk)
+        appState.finishDownloadDelete(appState.pendingMediaDelete, mediaOk)
     }
 
-    fun startDownloadDelete(targets: List<Song>) {
-        val plan = LocalSongs.deletePlan(targets)
-        if (plan.mediaStoreSongs.isNotEmpty()) {
-            pendingDirectDelete = plan.directSongs
-            pendingMediaDelete = plan.mediaStoreSongs
-            try {
-                val req = MediaStore.createDeleteRequest(
-                    context.contentResolver,
-                    plan.mediaStoreSongs.map { Uri.parse(it.localUri) },
-                )
-                delLauncher.launch(IntentSenderRequest.Builder(req.intentSender).build())
-            } catch (_: Throwable) {
-                pendingDirectDelete = plan.directSongs + plan.mediaStoreSongs
-                pendingMediaDelete = emptyList()
-                finishDownloadDelete(emptyList(), false)
-            }
-        } else {
-            pendingDirectDelete = plan.directSongs + plan.mediaStoreSongs
-            pendingMediaDelete = emptyList()
-            finishDownloadDelete(emptyList(), false)
-        }
+    fun startDownloadDelete(targets: List<Song>) = appState.startDownloadDelete(targets) { sender ->
+        delLauncher.launch(IntentSenderRequest.Builder(sender).build())
     }
 
     DisposableEffect(context) {
@@ -882,8 +794,8 @@ fun HyperApp() {
 
     val backgroundColor = MiuixTheme.colorScheme.surface
 
-    val wallpaperDisplay by WallpaperManager.displayFlow.collectAsState(
-        initial = WallpaperManager.display(),
+    val wallpaperDisplay by WallpaperManager.displayFlow.collectAsStateWithLifecycle(
+        initialValue = WallpaperManager.display(),
     )
 
     val animatedWallpaperBgColor by animateColorAsState(
@@ -915,32 +827,11 @@ fun HyperApp() {
 
     val activeBackdrop: Backdrop = navDisplayBackdrop
 
-    fun contentPlayable(uri: Uri): Boolean {
-        uri.getQueryParameter("path")?.let { path ->
-            val file = File(path)
-            return file.isFile && file.canRead()
-        }
-        PlayerBridge.resolveFile(context, uri)?.let { return true }
-        val fd = runCatching { context.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
-        if (fd != null) {
-            fd.close()
-            return true
-        }
-        return false
-    }
+    fun contentPlayable(uri: Uri): Boolean = appState.contentPlayable(uri)
 
-    fun localSongPlayable(raw: String): Boolean = runCatching {
-        val uri = Uri.parse(raw)
-        when (uri?.scheme?.lowercase()) {
-            "file" -> uri.path?.let { File(it) }?.let { it.isFile && it.canRead() } == true
-            "content" -> contentPlayable(uri)
-            else -> false
-        }
-    }.getOrDefault(false)
+    fun localSongPlayable(raw: String): Boolean = appState.localSongPlayable(raw)
 
-    fun openMatchedArtist(name: String, fallbackId: String = "", pluginId: String = "") {
-        if (name.isBlank()) return
-
+    fun clearOverlays() {
         moreSong = null
         artistPickerSong = null
         commentsSong = null
@@ -950,9 +841,10 @@ fun HyperApp() {
         showQueueSheet = false
         playerState.collapse()
         searchExpanded = false
-        pushRoute(MusicRoute.Artist(name, fallbackId, pluginId))
-        suppressDimNavId = (navBackStack.lastOrNull() as? MusicRoute)?.navId ?: -1L
     }
+
+    fun openMatchedArtist(name: String, fallbackId: String = "", pluginId: String = "") =
+        appState.openMatchedArtist(name, fallbackId, pluginId, ::clearOverlays)
 
     fun openMatchedAlbum(
         name: String,
@@ -960,74 +852,23 @@ fun HyperApp() {
         fallbackId: String = "",
         pluginId: String = "",
         albumMid: String = "",
-    ) {
-        if (name.isBlank()) return
-
-        moreSong = null
-        artistPickerSong = null
-        commentsSong = null
-        sourceSwitchSong = null
-        appPickerSong = null
-        showSleepTimer = false
-        showQueueSheet = false
-        playerState.collapse()
-        searchExpanded = false
-        pushRoute(
-            MusicRoute.Album(
-                name = name,
-                artist = artist,
-                albumId = fallbackId,
-                pluginId = pluginId,
-                albumMid = albumMid,
-            ),
-        )
-        suppressDimNavId = (navBackStack.lastOrNull() as? MusicRoute)?.navId ?: -1L
-    }
+    ) = appState.openMatchedAlbum(name, artist, fallbackId, pluginId, albumMid, ::clearOverlays)
 
     fun playList(
         songs: List<Song>,
         index: Int,
         hapticFeedback: Boolean = true,
         preferFirstSource: Boolean = false,
-
         onUnavailableSource: ((Song) -> Unit)? = null,
-    ) {
-        if (songs.isEmpty()) return
-        val target = songs.getOrNull(index) ?: return
-        if (onUnavailableSource != null && StreamApi.needsSourceRematch(target)) {
-            rematchRequest = SourceRematchRequest(songs, index, target, onUnavailableSource)
-            return
-        }
-        if (preferFirstSource && target.isAutoSource) {
-            StreamApi.preferFirstAutoSource(
-                target.id,
-                MusicLibrary.settings.value.quality.br,
-            )
-        }
-        if (target.isLocal && !localSongPlayable(target.localUri)) {
-            Toast.makeText(context, "无法播放该歌曲", Toast.LENGTH_SHORT).show()
-            return
-        }
-        PlaybackController.playSongs(songs, index)
-        if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-    }
+    ) = appState.playList(songs, index, hapticFeedback, preferFirstSource, onUnavailableSource)
 
     fun shuffleList(
         songs: List<Song>,
         preferFirstSource: Boolean = false,
         onUnavailableSource: ((Song) -> Unit)? = null,
-    ) {
-        if (songs.isEmpty()) return
-        PlaybackController.setPlayMode(PlayMode.SHUFFLE)
-        playList(
-            songs = songs,
-            index = songs.indices.random(),
-            preferFirstSource = preferFirstSource,
-            onUnavailableSource = onUnavailableSource,
-        )
-    }
+    ) = appState.shuffleList(songs, preferFirstSource, onUnavailableSource)
 
-    val openUris by MainActivity.pendingOpenUris.collectAsState()
+    val openUris by MainActivity.pendingOpenUris.collectAsStateWithLifecycle()
     LaunchedEffect(openUris) {
         if (openUris.isEmpty()) return@LaunchedEffect
         val incoming = withContext(Dispatchers.IO) {
@@ -1039,11 +880,11 @@ fun HyperApp() {
         if (incoming.isNotEmpty()) playList(incoming, 0, hapticFeedback = false)
     }
 
-    val predictiveBack = MusicLibrary.settings.collectAsState().value.predictiveBack
+    val predictiveBack = MusicLibrary.settings.collectAsStateWithLifecycle().value.predictiveBack
 
     BackHandler(enabled = selectionActive) { exitSelection() }
 
-    BackHandler(enabled = !predictiveBack && navBackStack.size > 1 && !selectionActive) { popRoute() }
+    BackHandler(enabled = !predictiveBack && appState.navBackStack.size > 1 && !selectionActive) { popRoute() }
 
     BackHandler(enabled = searchExpanded && !selectionActive && !playerState.isExpanded) {
         searchExpanded = false
@@ -1051,7 +892,7 @@ fun HyperApp() {
 
     val advancedMaterial = rememberAdvancedMaterialEnabled()
 
-    val navDimAmount = if (suppressDimNavId >= 0 && route?.navId == suppressDimNavId) 0f else 0.5f
+    val navDimAmount = if (appState.suppressDimNavId >= 0 && route?.navId == appState.suppressDimNavId) 0f else 0.5f
 
     val activePageLayer = remember { mutableStateOf<Backdrop?>(navDisplayBackdrop) }
 
@@ -1151,7 +992,7 @@ fun HyperApp() {
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides navEventOwner) {
         val navDisplay: @Composable (Modifier) -> Unit = { navModifier ->
         NavDisplay(
-            backStack = navBackStack,
+            backStack = appState.navBackStack,
 
             modifier = navModifier
                 .graphicsLayer {
@@ -1581,7 +1422,7 @@ fun HyperApp() {
                                 topInset = pagePadding.calculateTopPadding(),
                                 onPlay = { list, index -> playList(list, index, hapticFeedback = false) },
                                 onMore = { song ->
-                                    openMore(song, { s -> downloadDeleteConfirm = listOf(s) }, "删除歌曲")
+                                    openMore(song, { s -> appState.downloadDeleteConfirm = listOf(s) }, "删除歌曲")
                                 },
                                 scrollBehavior = libraryScrollBehavior,
                                 onSelectionChange = { selectionBar = it },
@@ -1899,7 +1740,7 @@ fun HyperApp() {
                         backdrop = pageBackdrop,
                         onPlay = { list, index -> playList(list, index) },
                         onMore = { song ->
-                            openMore(song, { s -> downloadDeleteConfirm = listOf(s) }, "删除歌曲")
+                            openMore(song, { s -> appState.downloadDeleteConfirm = listOf(s) }, "删除歌曲")
                         },
                         onSelectionChange = { selectionBar = it },
                         onBatchAddToPlaylist = { songs -> pickerSongs = songs },
@@ -2289,7 +2130,7 @@ fun HyperApp() {
             RailSlot(
                 selectedTab = selectedTab,
                 onTabSelected = { index ->
-                    while (navBackStack.size > 1) navBackStack.removeLastOrNull()
+                    while (appState.navBackStack.size > 1) appState.navBackStack.removeLastOrNull()
                     selectTab(index)
                 },
                 onOpenFavorites = { pushRoute(MusicRoute.Favorites()) },
@@ -2863,20 +2704,20 @@ fun HyperApp() {
             )
 
             ConfirmDialog(
-                show = downloadDeleteConfirm != null,
+                show = appState.downloadDeleteConfirm != null,
                 title = "删除歌曲",
-                summary = if ((downloadDeleteConfirm?.size ?: 0) == 1) {
+                summary = if ((appState.downloadDeleteConfirm?.size ?: 0) == 1) {
                     "确认从下载文件夹中删除这首歌吗？"
                 } else {
-                    "确认从下载文件夹中删除 ${downloadDeleteConfirm?.size ?: 0} 首歌曲吗？"
+                    "确认从下载文件夹中删除 ${appState.downloadDeleteConfirm?.size ?: 0} 首歌曲吗？"
                 },
                 confirmText = "删除",
                 onConfirm = {
-                    val targets = downloadDeleteConfirm ?: emptyList()
-                    downloadDeleteConfirm = null
+                    val targets = appState.downloadDeleteConfirm ?: emptyList()
+                    appState.downloadDeleteConfirm = null
                     startDownloadDelete(targets)
                 },
-                onDismiss = { downloadDeleteConfirm = null },
+                onDismiss = { appState.downloadDeleteConfirm = null },
                 backdrop = activeBackdrop,
             )
 
@@ -2895,15 +2736,15 @@ fun HyperApp() {
             )
 
             ConfirmDialog(
-                show = rematchRequest != null,
+                show = appState.rematchRequest != null,
                 title = "重新匹配",
                 summary = "当前歌曲对应音源可能已经被移除，是否为该歌曲重新匹配音源？",
                 confirmText = "重新匹配",
                 cancelText = "取消并移除",
                 cancelDestructive = true,
                 onConfirm = {
-                    val request = rematchRequest ?: return@ConfirmDialog
-                    rematchRequest = null
+                    val request = appState.rematchRequest ?: return@ConfirmDialog
+                    appState.rematchRequest = null
                     scope.launch {
                         val matched = withContext(Dispatchers.IO) {
                             runCatching { StreamApi.rematchSong(request.song) }.getOrNull()
@@ -2918,11 +2759,11 @@ fun HyperApp() {
                     }
                 },
                 onCancel = {
-                    val request = rematchRequest ?: return@ConfirmDialog
-                    rematchRequest = null
+                    val request = appState.rematchRequest ?: return@ConfirmDialog
+                    appState.rematchRequest = null
                     request.onUnavailableSource(request.song)
                 },
-                onDismiss = { rematchRequest = null },
+                onDismiss = { appState.rematchRequest = null },
                 backdrop = activeBackdrop,
             )
 

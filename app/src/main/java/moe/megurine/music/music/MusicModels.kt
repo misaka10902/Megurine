@@ -52,9 +52,7 @@ data class Song(
 
     val platformKey: String get() = when {
         isMusicFree -> MusicFreePlatforms.normalize(
-            StreamApi.overridePlatform(id).ifBlank {
-                source.removePrefix("mf@").split("@").firstOrNull().orEmpty()
-            },
+            source.removePrefix("mf@").split("@").firstOrNull().orEmpty(),
         )
         isAutoSource -> MusicFreePlatforms.normalize(StreamApi.actualPlatform(id))
         else -> ""

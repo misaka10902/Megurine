@@ -50,7 +50,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -151,7 +151,7 @@ fun ArtistScreen(
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val followedArtists by MusicLibrary.followedArtists.collectAsState()
+    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }

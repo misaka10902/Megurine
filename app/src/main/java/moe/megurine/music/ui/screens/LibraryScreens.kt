@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +94,7 @@ fun PlaylistScreen(
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onBatchDelete: (List<Playlist>) -> Unit = {},
 ) {
-    val playlists by MusicLibrary.playlists.collectAsState()
+    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
     val playlistCols = playlistColumns()
     val haptic = LocalHapticFeedback.current

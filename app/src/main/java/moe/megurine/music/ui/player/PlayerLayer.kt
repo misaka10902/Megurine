@@ -18,7 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -86,7 +86,7 @@ fun PlayerLayer(
     }
 
     val sheet = state.sheet
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
 
     val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
     val mounted by remember { derivedStateOf { sheet.isMounted } }

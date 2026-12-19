@@ -23,7 +23,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -116,9 +116,9 @@ fun ColumnScope.OnlineSearchScreen(
 
     val pagerState = rememberPagerState(pageCount = { 4 })
     val searched = searchedKeyword.isNotBlank()
-    val searchHistory by SearchHistoryStore.items.collectAsState()
-    val searchPluginId = MusicLibrary.settings.collectAsState().value.searchPluginId
-    val enabledPlugins by MusicFreePluginStore.plugins.collectAsState()
+    val searchHistory by SearchHistoryStore.items.collectAsStateWithLifecycle()
+    val searchPluginId = MusicLibrary.settings.collectAsStateWithLifecycle().value.searchPluginId
+    val enabledPlugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val sourcePlugins = remember(enabledPlugins) {
         MusicFreePluginStore.enabledPlugins()
     }
@@ -134,7 +134,7 @@ fun ColumnScope.OnlineSearchScreen(
             MusicLibrary.setSearchPluginId(sourcePlugins.first().id)
         }
     }
-    val wallpaperState by WallpaperManager.state.collectAsState()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     val density = LocalDensity.current
 

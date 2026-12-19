@@ -7,7 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,7 +29,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 @Composable
 internal fun TitlePositionRow(backdrop: LayerBackdrop?) {
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     OverlayDropdownMenu(
@@ -63,7 +63,7 @@ internal fun TitlePositionRow(backdrop: LayerBackdrop?) {
 @Composable
 internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     OverlayDropdownMenu(
@@ -96,7 +96,7 @@ internal fun LyricsPositionRows(backdrop: LayerBackdrop?) {
 
 @Composable
 internal fun LyricsFontRows(dropEmptyTitle: String = "删除歌词中的空白行") {
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
 
     SliderPreference(
         value = settings.lyricFontSize,
@@ -133,7 +133,7 @@ internal fun LyricsTranslationRows(
     backdrop: LayerBackdrop? = null,
 ) {
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
 
     SwitchPreference(

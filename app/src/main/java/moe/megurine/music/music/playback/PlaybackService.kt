@@ -30,10 +30,6 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.ExtractorsFactory
-import androidx.media3.extractor.flac.FlacExtractor
-import androidx.media3.extractor.mp3.Mp3Extractor
-import androidx.media3.extractor.ogg.OggExtractor
-import androidx.media3.extractor.ts.AdtsExtractor
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -88,7 +84,7 @@ class PlaybackService : MediaSessionService() {
 
         session = MediaSession.Builder(this, initialRadioPlayer)
             .setSessionActivity(openApp)
-            .setCallback(HyperMediaSessionCallback())
+            .setCallback(MediaSessionCallback())
             .build()
 
         updateCustomLayout()
@@ -146,14 +142,7 @@ class PlaybackService : MediaSessionService() {
         val highPrecision = settings.highPrecisionOutput
         val mediaSourceFactory = ProgressiveMediaSource.Factory(
             MediaCache.dataSourceFactory(this),
-            ExtractorsFactory {
-                arrayOf(
-                    Mp3Extractor(),
-                    FlacExtractor(),
-                    OggExtractor(),
-                    AdtsExtractor(),
-                )
-            },
+            ExtractorsFactory { PlaybackFormats.createExtractors() },
         )
 
         mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
@@ -275,7 +264,7 @@ class PlaybackService : MediaSessionService() {
         session?.setCustomLayout(buildCustomLayout())
     }
 
-    private inner class HyperMediaSessionCallback : MediaSession.Callback {
+    private inner class MediaSessionCallback : MediaSession.Callback {
         @Suppress("DEPRECATION")
         override fun onConnect(
             session: MediaSession,
