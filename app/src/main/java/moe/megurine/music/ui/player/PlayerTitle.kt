@@ -134,7 +134,7 @@ internal fun PlayerTitle(
     onLongPress: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
-    val titleFontSize = with(density) { (23.sp.toPx() - 2f).toSp() }
+    val titleFontSize = with(density) { (23.sp.toPx() - 6f).toSp() }
     val artistFontSize = with(density) {
         val base = MiuixTheme.textStyles.footnote1.fontSize
         if (base == TextUnit.Unspecified) 13.sp else (base.toPx() + 2f).toSp()
