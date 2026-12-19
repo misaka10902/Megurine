@@ -209,6 +209,7 @@ interface LibraryActions {
     fun setPlayerBackground(mode: String) = MusicLibrary.setPlayerBackground(mode)
     fun setPlaylistCover(id: String, cover: String) = MusicLibrary.setPlaylistCover(id, cover)
     fun setPlaylistPreferenceEnabled(enabled: Boolean) = MusicLibrary.setPlaylistPreferenceEnabled(enabled)
+    fun setProfileLayout(layout: List<ProfileSectionItem>) = MusicLibrary.setProfileLayout(layout)
     fun setPlaylistPreferences(values: List<String>) = MusicLibrary.setPlaylistPreferences(values)
     fun setPredictiveBack(enabled: Boolean) = MusicLibrary.setPredictiveBack(enabled)
     fun setQuality(quality: AudioQuality) = MusicLibrary.setQuality(quality)

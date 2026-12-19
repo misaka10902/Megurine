@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.store.FollowedArtistAvatarCache
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Playlist
+import moe.megurine.music.music.ProfileSection
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.CardInfoAction
@@ -65,6 +67,8 @@ import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import moe.megurine.music.ui.utils.artistAlbumColumns
 import moe.megurine.music.ui.utils.playlistColumns
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -93,6 +97,7 @@ fun ProfileScreen(
     onOpenFollowedArtists: () -> Unit,
     onImportPlaylist: () -> Unit,
     onCreatePlaylist: () -> Unit,
+    onOpenCustomLayout: () -> Unit,
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
@@ -105,6 +110,10 @@ fun ProfileScreen(
     val favoriteAlbums by appActions.library.favoriteAlbums.collectAsStateWithLifecycle()
     val playlists by appActions.library.playlists.collectAsStateWithLifecycle()
     val followedArtists by appActions.library.followedArtists.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
+    val visibleSections = remember(settings.profileLayout) {
+        settings.profileLayout.filter { it.visible }
+    }
 
     val recentPlaylists = remember(playlists) {
         playlists.sortedByDescending { it.createdAt }.take(12)
@@ -152,144 +161,165 @@ fun ProfileScreen(
                     bottom = ProfilePlayBarReserve + 24.dp,
                 ),
         ) {
-            SectionHeading(
-                text = "专辑库",
-                startPadding = titleStart,
-                endPadding = titleEnd,
-            )
-            AlbumLibrary(
-                albums = favoriteAlbums,
-                onOpenAlbum = onOpenAlbum,
-                active = active,
+            visibleSections.forEachIndexed { index, entry ->
+                if (index > 0) Spacer(Modifier.height(SectionSpacing))
+                key(entry.section) {
+                when (entry.section) {
+                    ProfileSection.Albums -> {
+                        SectionHeading(
+                            text = "专辑库",
+                            startPadding = titleStart,
+                            endPadding = titleEnd,
+                        )
+                        AlbumLibrary(
+                            albums = favoriteAlbums,
+                            onOpenAlbum = onOpenAlbum,
+                            active = active,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = cardStart, end = cardEnd),
+                        )
+                    }
+
+                    ProfileSection.Favorites -> {
+                        SectionHeading(
+                            text = "收藏",
+                            startPadding = titleStart,
+                            endPadding = titleEnd,
+                        )
+                        Card(
+                            cornerRadius = 20.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = cardStart, end = cardEnd)
+                                .cardGlass(cardShape),
+
+                            insideMargin = PaddingValues(0.dp),
+                            colors = cardColors,
+                        ) {
+                            ProfileFavoritesCard(
+                                hasSongs = favorites.isNotEmpty(),
+                                count = favorites.size,
+                                covers = favoriteCovers,
+                                onOpen = onOpenFavorites,
+                            )
+                        }
+                    }
+
+                    ProfileSection.Playlists -> {
+                        ProfilePlaylistsHeading(
+                            startPadding = titleStart,
+                            endPadding = titleEnd,
+                            onClick = onOpenPlaylists,
+                        )
+                        if (recentPlaylists.isEmpty()) {
+                            Card(
+                                cornerRadius = 20.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = cardStart, end = cardEnd)
+                                    .cardGlass(cardShape),
+
+                                insideMargin = PaddingValues(0.dp),
+                                colors = cardColors,
+                            ) {
+                                CardInfoSection(
+                                    icon = MiuixIcons.Symbol.Item.toImageVector(),
+                                    title = "还没有歌单",
+                                    subtitle = "可导入从QQ音乐/网易云音乐/酷狗音乐等平台分享的歌单，也可以手动创建",
+                                    actions = listOf(
+                                        CardInfoAction(label = "导入歌单", onClick = onImportPlaylist),
+                                        CardInfoAction(label = "手动创建", onClick = onCreatePlaylist),
+                                    ),
+                                )
+                            }
+                        } else {
+                            recentPlaylists.chunked(playlistCols).forEachIndexed { rowIndex, rowItems ->
+                                if (rowIndex > 0) Spacer(Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = cardStart, end = cardEnd),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    rowItems.forEach { playlist ->
+                                        PlaylistCard(
+                                            playlist = playlist,
+                                            selected = false,
+                                            selectionMode = false,
+                                            onClick = { onOpenPlaylist(playlist) },
+                                            onLongPress = null,
+                                            dragModifier = Modifier.weight(1f),
+                                        )
+                                    }
+
+                                    repeat(playlistCols - rowItems.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ProfileSection.FollowedArtists -> {
+                        ProfileFollowedArtistsHeading(
+                            startPadding = titleStart,
+                            endPadding = titleEnd,
+                            onClick = onOpenFollowedArtists,
+                        )
+                        if (followedArtists.isEmpty()) {
+                            Card(
+                                cornerRadius = 20.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = cardStart, end = cardEnd)
+                                    .cardGlass(cardShape),
+
+                                insideMargin = PaddingValues(0.dp),
+                                colors = cardColors,
+                            ) {
+                                CardInfoSection(
+                                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                                    title = "还没有关注歌手",
+                                    subtitle = "你喜欢的歌手将显示在这里",
+                                )
+                            }
+                        } else {
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .overScrollHorizontal(),
+                                contentPadding = PaddingValues(start = cardStart, end = cardEnd),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    profileFollowedArtists,
+                                    key = { index, artist ->
+                                        "${artist.pluginId}\u0000${artist.name}\u0000${artist.id}\u0000$index"
+                                    },
+                                ) { _, artist ->
+                                    ProfileFollowedArtistItem(
+                                        artist = artist,
+                                        onClick = { onOpenArtist(artist) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+
+            Spacer(Modifier.height(SectionSpacing))
+
+            Button(
+                onClick = onOpenCustomLayout,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = cardStart, end = cardEnd),
-            )
-
-            Spacer(Modifier.height(SectionSpacing))
-
-            SectionHeading(
-                text = "收藏",
-                startPadding = titleStart,
-                endPadding = titleEnd,
-            )
-            Card(
-                cornerRadius = 20.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = cardStart, end = cardEnd)
-                    .cardGlass(cardShape),
-
-                insideMargin = PaddingValues(0.dp),
-                colors = cardColors,
+                colors = ButtonDefaults.buttonColors(),
             ) {
-                ProfileFavoritesCard(
-                    hasSongs = favorites.isNotEmpty(),
-                    count = favorites.size,
-                    covers = favoriteCovers,
-                    onOpen = onOpenFavorites,
-                )
-            }
-
-            Spacer(Modifier.height(SectionSpacing))
-
-            ProfilePlaylistsHeading(
-                startPadding = titleStart,
-                endPadding = titleEnd,
-                onClick = onOpenPlaylists,
-            )
-            if (recentPlaylists.isEmpty()) {
-                Card(
-                    cornerRadius = 20.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = cardStart, end = cardEnd)
-                        .cardGlass(cardShape),
-
-                    insideMargin = PaddingValues(0.dp),
-                    colors = cardColors,
-                ) {
-                    CardInfoSection(
-                        icon = MiuixIcons.Symbol.Item.toImageVector(),
-                        title = "还没有歌单",
-                        subtitle = "可导入从QQ音乐/网易云音乐/酷狗音乐等平台分享的歌单，也可以手动创建",
-                        actions = listOf(
-                            CardInfoAction(label = "导入歌单", onClick = onImportPlaylist),
-                            CardInfoAction(label = "手动创建", onClick = onCreatePlaylist),
-                        ),
-                    )
-                }
-            } else {
-                recentPlaylists.chunked(playlistCols).forEachIndexed { rowIndex, rowItems ->
-                    if (rowIndex > 0) Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = cardStart, end = cardEnd),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        rowItems.forEach { playlist ->
-                            PlaylistCard(
-                                playlist = playlist,
-                                selected = false,
-                                selectionMode = false,
-                                onClick = { onOpenPlaylist(playlist) },
-                                onLongPress = null,
-                                dragModifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        repeat(playlistCols - rowItems.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(SectionSpacing))
-
-            ProfileFollowedArtistsHeading(
-                startPadding = titleStart,
-                endPadding = titleEnd,
-                onClick = onOpenFollowedArtists,
-            )
-            if (followedArtists.isEmpty()) {
-                Card(
-                    cornerRadius = 20.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = cardStart, end = cardEnd)
-                        .cardGlass(cardShape),
-
-                    insideMargin = PaddingValues(0.dp),
-                    colors = cardColors,
-                ) {
-                    CardInfoSection(
-                        icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
-                        title = "还没有关注歌手",
-                        subtitle = "你喜欢的歌手将显示在这里",
-                    )
-                }
-            } else {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .overScrollHorizontal(),
-                    contentPadding = PaddingValues(start = cardStart, end = cardEnd),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    itemsIndexed(
-                        profileFollowedArtists,
-                        key = { index, artist ->
-                            "${artist.pluginId}\u0000${artist.name}\u0000${artist.id}\u0000$index"
-                        },
-                    ) { _, artist ->
-                        ProfileFollowedArtistItem(
-                            artist = artist,
-                            onClick = { onOpenArtist(artist) },
-                        )
-                    }
-                }
+                Text(text = "自定义")
             }
         }
     }
