@@ -370,7 +370,7 @@ fun PlayInterfaceSettingsScreen(
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
     SettingsPage(
-        title = "界面交互",
+        title = "界面设置",
         onBack = onBack,
         backdrop = backdrop,
         topPadding = 0.dp,
@@ -720,12 +720,4 @@ private fun PlayInterfaceThemeRows(
             },
         )
     }
-    SwitchPreference(
-        title = "封面翻转动画",
-        checked = settings.coverFlipAnimation,
-        onCheckedChange = {
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            appActions4.library.setCoverFlipAnimation(it)
-        },
-    )
 }

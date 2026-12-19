@@ -177,7 +177,6 @@ data class MusicSettings(
     val coverRotate: Boolean = false,
     val lyricCentered: Boolean = true,
     val immersiveCover: Boolean = false,
-    val coverFlipAnimation: Boolean = false,
 
     val playerBackground: String = "blur",
     val flowStyle: String = "system",

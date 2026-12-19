@@ -49,7 +49,6 @@ object MusicLibrary {
     private const val KEY_COVER_ROTATE = "cover_rotate"
     private const val KEY_LYRIC_CENTERED = "lyric_centered"
     private const val KEY_IMMERSIVE_COVER = "immersive_cover"
-    private const val KEY_COVER_FLIP = "cover_flip_animation"
     private const val KEY_PLAYER_BACKGROUND = "player_background"
     private const val KEY_FLOW_STYLE = "flow_style"
     private const val KEY_LYRIC_FONT_SIZE = "lyric_font_size"
@@ -328,7 +327,6 @@ object MusicLibrary {
         coverRotate = prefs.getBoolean(KEY_COVER_ROTATE, false),
         lyricCentered = prefs.getBoolean(KEY_LYRIC_CENTERED, true),
         immersiveCover = prefs.getBoolean(KEY_IMMERSIVE_COVER, false),
-        coverFlipAnimation = prefs.getBoolean(KEY_COVER_FLIP, false),
         playerBackground = prefs.getString(KEY_PLAYER_BACKGROUND, "blur") ?: "blur",
         flowStyle = prefs.getString(KEY_FLOW_STYLE, "system") ?: "system",
         lyricFontSize = prefs.getFloat(KEY_LYRIC_FONT_SIZE, 24f).coerceIn(14f, 36f),
@@ -667,11 +665,6 @@ object MusicLibrary {
     fun setImmersiveCover(enabled: Boolean) {
         _settings.value = _settings.value.copy(immersiveCover = enabled)
         prefs.edit().putBoolean(KEY_IMMERSIVE_COVER, enabled).apply()
-    }
-
-    fun setCoverFlipAnimation(enabled: Boolean) {
-        _settings.value = _settings.value.copy(coverFlipAnimation = enabled)
-        prefs.edit().putBoolean(KEY_COVER_FLIP, enabled).apply()
     }
 
     fun setPlayerBackground(mode: String) {
