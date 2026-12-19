@@ -191,12 +191,12 @@ import moe.megurine.music.ui.screens.DataSettingsScreen
 import moe.megurine.music.ui.screens.DetailPage
 import moe.megurine.music.ui.screens.DownloadSettingsScreen
 import moe.megurine.music.ui.screens.EqualizerScreen
-import moe.megurine.music.ui.screens.ExploreScreen
 import moe.megurine.music.ui.screens.FavoritesScreen
 import moe.megurine.music.ui.screens.FolderSongsScreen
 import moe.megurine.music.ui.screens.FollowedArtistsScreen
 import moe.megurine.music.ui.screens.HiddenFoldersScreen
 import moe.megurine.music.ui.screens.HiddenSongsScreen
+import moe.megurine.music.ui.screens.HomeScreen
 import moe.megurine.music.ui.screens.LabSettingsScreen
 import moe.megurine.music.ui.screens.LibraryScreen
 import moe.megurine.music.ui.screens.LibrarySearchScreen
@@ -488,7 +488,7 @@ fun HyperApp() {
     val searchScrollStrength = remember { mutableStateOf(0f) }
 
     val searchOverlayProgress = rememberGlassSearchProgress(searchExpanded)
-    val exploreScrollBehavior = MiuixScrollBehavior()
+    val homeScrollBehavior = MiuixScrollBehavior()
     val trendScrollBehavior = MiuixScrollBehavior()
     val libraryScrollBehavior = MiuixScrollBehavior()
     val profileScrollBehavior = MiuixScrollBehavior()
@@ -585,14 +585,14 @@ fun HyperApp() {
     LaunchedEffect(
         selectedTab.intValue,
         dockTracking,
-        exploreScrollBehavior,
+        homeScrollBehavior,
         trendScrollBehavior,
         libraryScrollBehavior,
         profileScrollBehavior,
     ) {
         if (!dockTracking) return@LaunchedEffect
         val behavior = when (selectedTab.intValue) {
-            0 -> exploreScrollBehavior
+            0 -> homeScrollBehavior
             1 -> trendScrollBehavior
             2 -> libraryScrollBehavior
             else -> profileScrollBehavior
@@ -1321,7 +1321,7 @@ fun HyperApp() {
             titleFade.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
         }
         val pageScrollBehavior = when (tab) {
-            0 -> exploreScrollBehavior
+            0 -> homeScrollBehavior
             1 -> trendScrollBehavior
             2 -> libraryScrollBehavior
             else -> profileScrollBehavior
@@ -1523,11 +1523,10 @@ fun HyperApp() {
                             val contentStartInset = cutoutStart + railInset()
                             when (tab) {
                             0 -> key(wideScreen) {
-                                ExploreScreen(
+                                HomeScreen(
                                     onPlaySongs = { list, index ->
                                         playList(list, index, hapticFeedback = false)
                                     },
-                                    onMore = { song -> openMore(song, null, "删除歌曲") },
                                     onOpenPlaylist = { item ->
                                         navigateFromPlayer(
                                             MusicRoute.OnlinePlaylist(
@@ -1551,7 +1550,7 @@ fun HyperApp() {
                                     onOpenSourceSettings = { pushRoute(MusicRoute.SourceSettings()) },
                                     topInset = pagePadding.calculateTopPadding(),
                                     active = selectedTab.intValue == 0 && !overlayVisible && !playerState.isExpanded,
-                                    scrollBehavior = exploreScrollBehavior,
+                                    scrollBehavior = homeScrollBehavior,
                                     contentStartInset = contentStartInset,
                                     contentEndInset = cutoutEnd,
                                 )

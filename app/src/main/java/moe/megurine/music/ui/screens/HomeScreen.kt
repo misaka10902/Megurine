@@ -71,9 +71,8 @@ import moe.megurine.music.ui.components.SectionSpacing
 import moe.megurine.music.ui.effects.miuix.cardGlass
 import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
-import moe.megurine.music.ui.utils.contentFraction
+import moe.megurine.music.ui.utils.PlayBarTopReserve
 import moe.megurine.music.ui.utils.responsiveColumnCount
-import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -81,19 +80,15 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Album1
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-internal val PlayBarTopReserve = 133.dp
-
 private const val BoardCardCount = 60
 
 @Composable
-fun ExploreScreen(
+fun HomeScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
-    onMore: (Song) -> Unit,
     onOpenPlaylist: (StreamApi.TrendItem) -> Unit = {},
     onOpenRadio: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -109,7 +104,6 @@ fun ExploreScreen(
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
-    val scheme = MiuixTheme.colorScheme
     val history by MusicLibrary.history.collectAsState()
     val playlists by MusicLibrary.playlists.collectAsState()
     val favorites by MusicLibrary.favorites.collectAsState()
@@ -177,15 +171,79 @@ fun ExploreScreen(
         }
     }
 
-    val columns = songColumns()
-    val fraction = contentFraction(columns)
-
     val titlePad = 26.dp
     val cardPad = 16.dp
     val cardShape = rememberSquircleShape(20.dp)
     val cardColors = cardGlassColors()
     val pageScrollState = rememberLazyStaggeredGridState()
     val gridScrollState = rememberLazyGridState()
+
+    val emptyRecommendCard: @Composable () -> Unit = {
+        Card(
+            cornerRadius = 20.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = cardPad, end = cardPad)
+                .cardGlass(cardShape),
+
+            insideMargin = PaddingValues(0.dp),
+            colors = cardColors,
+        ) {
+            CardInfoSection(
+                icon = MiuixIcons.Symbol.Album1.toImageVector(),
+                title = "还没有推荐歌曲",
+                subtitle = "多听几首歌，我们会为你生成专属推荐",
+
+                actions = listOf(
+                    CardInfoAction("添加 MusicFree 音源", onClick = onOpenSourceSettings),
+                    CardInfoAction("搜索歌曲", onClick = onOpenSearch),
+                    CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
+                    CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),
+                    CardInfoAction("个性化应用设置", onClick = onOpenSettings),
+                ),
+            )
+        }
+    }
+    val recommendRow: @Composable () -> Unit = {
+        LazyRow(
+            state = recommendRowState,
+            modifier = Modifier
+                .layout { measurable, constraints ->
+                    val start = contentStartInset.roundToPx()
+                    val end = contentEndInset.roundToPx()
+                    val slot = constraints.maxWidth
+                    val placeable = measurable.measure(
+                        Constraints(
+                            minWidth = slot + start + end,
+                            maxWidth = slot + start + end,
+                            minHeight = constraints.minHeight,
+                            maxHeight = constraints.maxHeight,
+                        ),
+                    )
+                    layout(slot, placeable.height) {
+                        placeable.placeRelative(-start, 0)
+                    }
+                }
+                .overScrollHorizontal(),
+            contentPadding = PaddingValues(
+                start = cardPad + contentStartInset,
+                end = cardPad + contentEndInset,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
+                RecommendCard(
+                    song = song,
+                    active = active,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(320, easing = FastOutSlowInEasing),
+                        fadeOutSpec = tween(200, easing = FastOutSlowInEasing),
+                        placementSpec = null,
+                    ),
+                ) { onPlaySongs(recommendSongs, index) }
+            }
+        }
+    }
 
         Box(
         modifier = modifier
@@ -251,69 +309,9 @@ fun ExploreScreen(
                             )
 
                             if (recommendSongs.isEmpty()) {
-                                Card(
-                                    cornerRadius = 20.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = cardPad, end = cardPad)
-                                        .cardGlass(cardShape),
-
-                                    insideMargin = PaddingValues(0.dp),
-                                    colors = cardColors,
-                                ) {
-                                    CardInfoSection(
-                                        icon = MiuixIcons.Symbol.Album1.toImageVector(),
-                                        title = "还没有推荐歌曲",
-                                        subtitle = "多听几首歌，我们会为你生成专属推荐",
-
-                                        actions = listOf(
-                                            CardInfoAction("添加 MusicFree 音源", onClick = onOpenSourceSettings),
-                                            CardInfoAction("搜索歌曲", onClick = onOpenSearch),
-                                            CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
-                                            CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),
-                                            CardInfoAction("个性化应用设置", onClick = onOpenSettings),
-                                        ),
-                                    )
-                                }
+                                emptyRecommendCard()
                             } else {
-                                LazyRow(
-                                    state = recommendRowState,
-                                    modifier = Modifier
-                                        .layout { measurable, constraints ->
-                                            val start = contentStartInset.roundToPx()
-                                            val end = contentEndInset.roundToPx()
-                                            val slot = constraints.maxWidth
-                                            val placeable = measurable.measure(
-                                                Constraints(
-                                                    minWidth = slot + start + end,
-                                                    maxWidth = slot + start + end,
-                                                    minHeight = constraints.minHeight,
-                                                    maxHeight = constraints.maxHeight,
-                                                ),
-                                            )
-                                            layout(slot, placeable.height) {
-                                                placeable.placeRelative(-start, 0)
-                                            }
-                                        }
-                                        .overScrollHorizontal(),
-                                    contentPadding = PaddingValues(
-                                        start = cardPad + contentStartInset,
-                                        end = cardPad + contentEndInset,
-                                    ),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
-                                        RecommendCard(
-                                            song = song,
-                                            active = active,
-                                            modifier = Modifier.animateItem(
-                                                fadeInSpec = tween(320, easing = FastOutSlowInEasing),
-                                                fadeOutSpec = tween(200, easing = FastOutSlowInEasing),
-                                                placementSpec = null,
-                                            ),
-                                        ) { onPlaySongs(recommendSongs, index) }
-                                    }
-                                }
+                                recommendRow()
                             }
                         }
                     }
@@ -420,69 +418,9 @@ fun ExploreScreen(
                     label = "recommendSection",
                 ) { empty ->
                     if (empty) {
-                        Card(
-                            cornerRadius = 20.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = cardPad, end = cardPad)
-                                .cardGlass(cardShape),
-
-                            insideMargin = PaddingValues(0.dp),
-                            colors = cardColors,
-                        ) {
-                            CardInfoSection(
-                                icon = MiuixIcons.Symbol.Album1.toImageVector(),
-                                title = "还没有推荐歌曲",
-                                subtitle = "多听几首歌，我们会为你生成专属推荐",
-
-                                actions = listOf(
-                                    CardInfoAction("添加 MusicFree 音源", onClick = onOpenSourceSettings),
-                                    CardInfoAction("搜索歌曲", onClick = onOpenSearch),
-                                    CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
-                                    CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),
-                                    CardInfoAction("个性化应用设置", onClick = onOpenSettings),
-                                ),
-                            )
-                        }
+                        emptyRecommendCard()
                     } else {
-                        LazyRow(
-                            state = recommendRowState,
-                            modifier = Modifier
-                                .layout { measurable, constraints ->
-                                    val start = contentStartInset.roundToPx()
-                                    val end = contentEndInset.roundToPx()
-                                    val slot = constraints.maxWidth
-                                    val placeable = measurable.measure(
-                                        Constraints(
-                                            minWidth = slot + start + end,
-                                            maxWidth = slot + start + end,
-                                            minHeight = constraints.minHeight,
-                                            maxHeight = constraints.maxHeight,
-                                        ),
-                                    )
-                                    layout(slot, placeable.height) {
-                                        placeable.placeRelative(-start, 0)
-                                    }
-                                }
-                                .overScrollHorizontal(),
-                            contentPadding = PaddingValues(
-                                start = cardPad + contentStartInset,
-                                end = cardPad + contentEndInset,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
-                                RecommendCard(
-                                    song = song,
-                                    active = active,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(320, easing = FastOutSlowInEasing),
-                                        fadeOutSpec = tween(200, easing = FastOutSlowInEasing),
-                                        placementSpec = null,
-                                    ),
-                                ) { onPlaySongs(recommendSongs, index) }
-                            }
-                        }
+                        recommendRow()
                     }
                 }
                 }
