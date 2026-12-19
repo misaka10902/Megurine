@@ -169,6 +169,8 @@ val BottomFloatingHeight: Dp = 52.dp
 
 val BottomFloatingPadding: Dp = 3.dp
 
+internal val PlayBarTopReserve: Dp = 133.dp
+
 @Composable
 fun rememberBottomDockInset(): Dp {
     val density = LocalDensity.current
