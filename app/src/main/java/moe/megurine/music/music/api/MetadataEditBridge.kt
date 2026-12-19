@@ -12,7 +12,7 @@ import androidx.core.content.IntentCompat
 import java.io.File
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.playback.LocalAudioProvider
-import moe.megurine.music.music.plugin.MeloxBridge
+import moe.megurine.music.music.plugin.PlayerBridge
 
 object MetadataEditBridge {
     enum class Target { LYRICO, MUSIC_TAGS, MUSIC_TAGGER, SALT_ANALYSIS }
@@ -92,7 +92,7 @@ object MetadataEditBridge {
                 ?.takeIf { it.isNotBlank() }
                 ?.let(::File)
                 ?.takeIf { it.isFile && it.canRead() }
-            "content" -> MeloxBridge.resolveFile(context, source)
+            "content" -> PlayerBridge.resolveFile(context, source)
                 ?: source.getQueryParameter("path")
                     ?.let(::File)
                     ?.takeIf { it.isFile && it.canRead() }

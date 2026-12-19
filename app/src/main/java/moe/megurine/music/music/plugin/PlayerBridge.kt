@@ -16,7 +16,7 @@ import moe.megurine.music.music.api.hasAudioTag
 import moe.megurine.music.music.api.probeAudio
 import moe.megurine.music.music.playback.LocalAudioProvider
 
-object MeloxBridge {
+object PlayerBridge {
     const val PACKAGE = "com.melox.player"
     const val SALT_PACKAGE = "com.salt.music"
     const val HALCYON_PACKAGE = "com.ella.music"

@@ -1,7 +1,6 @@
 package moe.megurine.music.ui.screens
 import android.app.Activity
 import android.content.SharedPreferences
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -90,7 +89,6 @@ fun PlayerSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val settings by MusicLibrary.settings.collectAsState()
 
-    val dynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
     val cardShape = RoundedCornerShape(20.dp)
@@ -200,20 +198,15 @@ fun PlayerSettingsScreen(
                     )
                     SwitchPreference(
                         title = "动态取色",
-                        summary = if (dynamicColorSupported) {
-                            "根据来源调整应用配色"
-                        } else {
-                            "动态取色需要 Android 12 或更高版本"
-                        },
-                        checked = settings.dynamicColor && dynamicColorSupported,
-                        enabled = dynamicColorSupported,
+                        summary = "根据来源调整应用配色",
+                        checked = settings.dynamicColor,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             MusicLibrary.setDynamicColor(it)
                         },
                     )
                     AnimatedVisibility(
-                        visible = settings.dynamicColor && dynamicColorSupported,
+                        visible = settings.dynamicColor,
                         modifier = Modifier.fillMaxWidth(),
                         enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
                         exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
