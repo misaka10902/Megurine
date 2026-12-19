@@ -215,7 +215,7 @@ internal fun BottomNavigation(
     offsetX: Dp = 0.dp,
     offsetY: () -> Float = { 0f },
     collapsed: Boolean = false,
-    presence: Float = 1f,
+    presence: () -> Float = { 1f },
 ) {
     if (backdrop == null) return
 
@@ -284,16 +284,7 @@ internal fun BottomNavigation(
                         },
                     )
                     .height(BottomFloatingHeight)
-                    .graphicsLayer {
-                        if (collapsing) {
-                            val presenceValue = presence.coerceIn(0f, 1f)
-                            alpha = presenceValue
-                            val s = 0.82f + 0.18f * presenceValue
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin.Center
-                        }
-                    }
+                    .dockPresenceLayer(presence)
                     .then(collapseShadow),
             ) {
                 if (shapeAlpha > 0.002f) {

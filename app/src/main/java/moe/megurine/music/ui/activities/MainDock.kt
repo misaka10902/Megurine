@@ -15,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.components.BottomNavigation
+import moe.megurine.music.ui.components.DockMotion
 import moe.megurine.music.ui.components.NavigationRail
 import moe.megurine.music.ui.utils.rememberBottomDockInset
 import top.yukonga.miuix.kmp.basic.Icon
@@ -106,7 +109,7 @@ internal fun DockSlot(
     searchSize: Dp,
     gap: Dp,
     navCollapsedWidth: Dp,
-    presence: Float,
+    presence: () -> Float,
     offsetY: () -> Float,
     onSearch: () -> Unit,
     searchBackdrop: Backdrop?,
@@ -156,11 +159,19 @@ internal fun DockSlot(
                     .padding(end = dockInset, bottom = bottomDockInset)
                     .size(searchSize)
                     .graphicsLayer {
+                        val present = presence().coerceIn(0f, 1f)
+                        val scale = searchPresence * (DockMotion.HideScale + (1f - DockMotion.HideScale) * present)
                         outsets = shadowOutsets
                         translationY = offsetY()
-                        scaleX = searchPresence
-                        scaleY = searchPresence
-                        alpha = searchPresence
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = searchPresence * present
+                        val blur = (1f - present) * DockMotion.MaxBlurPx
+                        renderEffect = if (blur > 0.5f) {
+                            BlurEffect(blur, blur, TileMode.Decal)
+                        } else {
+                            null
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {
