@@ -261,7 +261,7 @@ internal fun BottomNavigation(
         0.dp
     }
 
-    val collapseShadow = if (shapeAlpha > 0.002f) Modifier.floatingBarShadow() else Modifier
+    val collapseShadow = Modifier.floatingBarShadow(shapeAlpha)
 
     Box(
         modifier = Modifier
