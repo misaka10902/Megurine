@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +35,7 @@ fun PlaybackSettingsScreen(
     onOpenEqualizer: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val musicSettings by MusicLibrary.settings.collectAsState()
+    val musicSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
 

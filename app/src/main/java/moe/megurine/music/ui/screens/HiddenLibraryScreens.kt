@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,9 +62,9 @@ fun HiddenSongsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val localSongs by LocalLibrary.songs.collectAsState()
-    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     val songs = remember(localSongs, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.hiddenSongs(localSongs, hiddenSongIds)
             .filterNot { HiddenLibrary.isFolderHidden(it.folderPath, hiddenFolderPaths) }
@@ -105,7 +105,7 @@ fun HiddenFoldersScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     val folders = remember(hiddenFolderPaths) {
         hiddenFolderPaths.sortedWith(String.CASE_INSENSITIVE_ORDER)
     }

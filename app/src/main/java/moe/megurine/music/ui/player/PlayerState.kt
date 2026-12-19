@@ -1,7 +1,7 @@
 package moe.megurine.music.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,7 +110,7 @@ fun rememberPlayerState(): PlayerState {
     val scope = rememberCoroutineScope()
     val state = remember(scope) { PlayerState(scope) }
 
-    val playback by PlaybackController.state.collectAsState()
+    val playback by PlaybackController.state.collectAsStateWithLifecycle()
     state.playback = playback
 
     val currentSong = playback.song

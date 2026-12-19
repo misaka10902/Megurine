@@ -13,15 +13,24 @@ internal fun encodeSongs(list: List<Song>): String {
     return arr.toString()
 }
 
-internal fun decodeSongs(raw: String?): List<Song> {
-    if (raw.isNullOrBlank()) return emptyList()
-    return runCatching {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let { songFromJson(it) }
-        }
-    }.getOrDefault(emptyList())
+internal data class DecodedList<T>(val items: List<T>, val failed: Boolean)
+
+private fun <T> decodeArray(raw: String?, parse: (JSONArray) -> List<T>): DecodedList<T> {
+    if (raw.isNullOrBlank()) return DecodedList(emptyList(), false)
+    return try {
+        DecodedList(parse(JSONArray(raw)), false)
+    } catch (_: Exception) {
+        DecodedList(emptyList(), true)
+    }
 }
+
+internal fun decodeSongsChecked(raw: String?): DecodedList<Song> = decodeArray(raw) { arr ->
+    (0 until arr.length()).mapNotNull { i ->
+        arr.optJSONObject(i)?.let { songFromJson(it) }
+    }
+}
+
+internal fun decodeSongs(raw: String?): List<Song> = decodeSongsChecked(raw).items
 
 internal fun encodePlaylists(list: List<Playlist>): String {
     val arr = JSONArray()
@@ -72,66 +81,62 @@ internal fun encodeFavoriteAlbums(list: List<FavoriteAlbum>): String {
     return arr.toString()
 }
 
-internal fun decodeFavoriteAlbums(raw: String?): List<FavoriteAlbum> {
-    if (raw.isNullOrBlank()) return emptyList()
-    return runCatching {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val name = o.optString("name")
-            if (name.isBlank()) return@mapNotNull null
-            FavoriteAlbum(
-                id = o.optString("id"),
-                name = name,
-                artist = o.optString("artist"),
-                cover = o.optString("cover"),
-                mid = o.optString("mid"),
-                pluginId = o.optString("pluginId"),
-                addedAt = o.optLong("addedAt", System.currentTimeMillis()),
-            )
-        }
-    }.getOrDefault(emptyList())
+internal fun decodeFavoriteAlbumsChecked(raw: String?): DecodedList<FavoriteAlbum> = decodeArray(raw) { arr ->
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val name = o.optString("name")
+        if (name.isBlank()) return@mapNotNull null
+        FavoriteAlbum(
+            id = o.optString("id"),
+            name = name,
+            artist = o.optString("artist"),
+            cover = o.optString("cover"),
+            mid = o.optString("mid"),
+            pluginId = o.optString("pluginId"),
+            addedAt = o.optLong("addedAt", System.currentTimeMillis()),
+        )
+    }
 }
 
-internal fun decodeFollowedArtists(raw: String?): List<FollowedArtist> {
-    if (raw.isNullOrBlank()) return emptyList()
-    return runCatching {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val name = o.optString("name")
-            if (name.isBlank()) return@mapNotNull null
-            FollowedArtist(
-                name = name,
-                id = o.optString("id").orEmpty(),
-                pluginId = o.optString("pluginId").orEmpty(),
-                avatar = o.optString("avatar").orEmpty(),
-            )
-        }
-    }.getOrDefault(emptyList())
+internal fun decodeFavoriteAlbums(raw: String?): List<FavoriteAlbum> =
+    decodeFavoriteAlbumsChecked(raw).items
+
+internal fun decodeFollowedArtistsChecked(raw: String?): DecodedList<FollowedArtist> = decodeArray(raw) { arr ->
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val name = o.optString("name")
+        if (name.isBlank()) return@mapNotNull null
+        FollowedArtist(
+            name = name,
+            id = o.optString("id").orEmpty(),
+            pluginId = o.optString("pluginId").orEmpty(),
+            avatar = o.optString("avatar").orEmpty(),
+        )
+    }
 }
 
-internal fun decodePlaylists(raw: String?): List<Playlist> {
-    if (raw.isNullOrBlank()) return emptyList()
-    return runCatching {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val songsArr = o.optJSONArray("songs")
-            val songs = if (songsArr == null) emptyList() else
-                (0 until songsArr.length()).mapNotNull { j ->
-                    songsArr.optJSONObject(j)?.let { songFromJson(it) }
-                }
-            Playlist(
-                id = o.optString("id"),
-                name = o.optString("name"),
-                songs = songs,
-                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                cover = o.optString("cover").orEmpty(),
-            )
-        }
-    }.getOrDefault(emptyList())
+internal fun decodeFollowedArtists(raw: String?): List<FollowedArtist> =
+    decodeFollowedArtistsChecked(raw).items
+
+internal fun decodePlaylistsChecked(raw: String?): DecodedList<Playlist> = decodeArray(raw) { arr ->
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val songsArr = o.optJSONArray("songs")
+        val songs = if (songsArr == null) emptyList() else
+            (0 until songsArr.length()).mapNotNull { j ->
+                songsArr.optJSONObject(j)?.let { songFromJson(it) }
+            }
+        Playlist(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            songs = songs,
+            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            cover = o.optString("cover").orEmpty(),
+        )
+    }
 }
+
+internal fun decodePlaylists(raw: String?): List<Playlist> = decodePlaylistsChecked(raw).items
 
 internal fun Song.toJson(): JSONObject = JSONObject().apply {
     put("id", id)

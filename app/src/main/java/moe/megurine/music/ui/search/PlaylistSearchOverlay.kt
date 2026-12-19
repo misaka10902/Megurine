@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,7 +45,7 @@ fun ColumnScope.PlaylistSearchScreen(
 ) {
     val density = LocalDensity.current
     val wideScreen = LocalIsWideScreen.current
-    val wallpaperState by WallpaperManager.state.collectAsState()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
     val keyword = query.trim()
     val results = remember(songs, keyword) {
         if (keyword.isEmpty()) emptyList() else songs.filter { it.matchesSearchKeyword(keyword) }

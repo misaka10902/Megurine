@@ -18,20 +18,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SongText
+import moe.megurine.music.music.playback.PlaybackFormats
 import org.json.JSONArray
 import org.json.JSONObject
 
 object LocalLibrary {
     private const val CACHE_FILE = "local_library.json"
     private const val CACHE_VERSION = 2
+    private const val MAX_CACHE_BYTES = 32L * 1024 * 1024
     private const val UNKNOWN = "未知"
     private const val UNKNOWN_TAG = "<unknown>"
     private const val CUSTOM_FOLDER_MAX_DEPTH = 8
 
-    private val AUDIO_EXT = setOf(
-        "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav",
-        "mp4", "m4b", "amr", "3gp", "ac3",
-    )
+    private val AUDIO_EXT = PlaybackFormats.extensions
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs
@@ -112,6 +111,10 @@ object LocalLibrary {
         val app = context.applicationContext
         val file = File(app.filesDir, CACHE_FILE)
         if (!file.isFile) return
+        if (file.length() > MAX_CACHE_BYTES) {
+            backupCorruptCache(file)
+            return
+        }
         val generation = ++dataGeneration
         initScope.launch {
             val loaded = runCatching {
@@ -124,7 +127,11 @@ object LocalLibrary {
                         ?.let { song -> restoreLocalFileMetadata(app, song) }
                 }
                 root.optLong("savedAt", 0L) to list
-            }.getOrNull() ?: return@launch
+            }.getOrNull()
+            if (loaded == null) {
+                backupCorruptCache(file)
+                return@launch
+            }
             if (generation != dataGeneration) return@launch
             _songs.value = loaded.second
             _lastScanAt.value = loaded.first
@@ -467,18 +474,31 @@ object LocalLibrary {
         )
     }
 
+    private fun backupCorruptCache(file: File) {
+        runCatching {
+            val backup = File(file.parentFile, "$CACHE_FILE.bak")
+            if (backup.exists()) backup.delete()
+            if (!file.renameTo(backup)) {
+                backup.writeText(file.readText().take(1_048_576))
+                file.delete()
+            }
+        }.let {}
+    }
+
     private fun persist(app: Context, list: List<Song>) {
         runCatching {
             val root = JSONObject()
                 .put("version", CACHE_VERSION)
                 .put("savedAt", System.currentTimeMillis())
                 .put("songs", JSONArray().also { arr -> list.forEach { arr.put(it.toJson()) } })
+            val text = root.toString()
+            if (text.length > MAX_CACHE_BYTES) return
             val target = File(app.filesDir, CACHE_FILE)
             val temp = File(app.filesDir, "$CACHE_FILE.tmp")
-            temp.writeText(root.toString())
+            temp.writeText(text)
             if (!temp.renameTo(target)) {
                 target.delete()
-                temp.renameTo(target)
+                if (!temp.renameTo(target)) temp.delete()
             }
         }.let {}
     }

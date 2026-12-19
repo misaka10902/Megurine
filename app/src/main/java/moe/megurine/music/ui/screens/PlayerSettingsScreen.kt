@@ -21,7 +21,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +87,7 @@ fun PlayerSettingsScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
@@ -361,7 +361,7 @@ fun PlayInterfaceSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
@@ -475,12 +475,12 @@ fun LyricsSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
     val scope = rememberCoroutineScope()
-    val lyricPlugins by LyricoPlugins.state.collectAsState()
+    val lyricPlugins by LyricoPlugins.state.collectAsStateWithLifecycle()
     var showRemoveLyricPlugins by remember { mutableStateOf(false) }
     val pluginSummary = when {
         lyricPlugins.busy -> "正在获取插件..."

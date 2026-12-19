@@ -20,7 +20,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +72,7 @@ fun LyricPickerSheet(
     onDismiss: () -> Unit,
     onPicked: (LyricResult) -> Unit,
 ) {
-    val plugins = LyricoPlugins.state.collectAsState().value.plugins
+    val plugins = LyricoPlugins.state.collectAsStateWithLifecycle().value.plugins
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }

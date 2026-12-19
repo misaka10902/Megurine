@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.HttpClient
 import okhttp3.MediaType
@@ -156,7 +156,7 @@ object LyricoRuntime {
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun ensureWebView(): WebView? = withContext(Dispatchers.Main) {
         webView ?: runCatching {
-            val context = HyperApp.instance.applicationContext
+            val context = MegurineApp.instance.applicationContext
             val shim = runCatching {
                 context.assets.open(SHIM_ASSET).bufferedReader().use { it.readText() }
             }.getOrDefault("")
@@ -329,7 +329,7 @@ object LyricoRuntime {
 
         @JavascriptInterface
         fun appVersion(): String = runCatching {
-            val context = HyperApp.instance
+            val context = MegurineApp.instance
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         }.getOrDefault("")
 

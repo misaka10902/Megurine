@@ -37,7 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -223,9 +223,9 @@ internal fun MiniPlayerBarContent(
     val coverFlipEnabled = rememberSetting { it.coverFlipAnimation }
     val playBarLyricsEnabled = rememberSetting { it.playBarLyrics }
     val barLyricsTranslationEnabled = rememberSetting { it.playBarLyricsTranslation }
-    val barLyric by PlaybackController.playBarLyric.collectAsState()
-    val barLyricTranslation by PlaybackController.playBarLyricTranslation.collectAsState()
-    val barLyricLine by PlaybackController.playBarLyricLine.collectAsState()
+    val barLyric by PlaybackController.playBarLyric.collectAsStateWithLifecycle()
+    val barLyricTranslation by PlaybackController.playBarLyricTranslation.collectAsStateWithLifecycle()
+    val barLyricLine by PlaybackController.playBarLyricLine.collectAsStateWithLifecycle()
 
     val showBarLyric = playBarLyricsEnabled && track.hasSong && barLyric.isNotBlank()
 

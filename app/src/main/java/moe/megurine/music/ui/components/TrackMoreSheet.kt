@@ -50,7 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -288,12 +288,12 @@ fun TrackMoreSheet(
 ) {
     var lastSong by remember { mutableStateOf<Song?>(null) }
     if (song != null) lastSong = song
-    val playbackSong = PlaybackController.state.collectAsState().value.song
+    val playbackSong = PlaybackController.state.collectAsStateWithLifecycle().value.song
     val shownSong = playbackSong?.takeIf { it.id == (song ?: lastSong)?.id } ?: song ?: lastSong
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
-    val settings by MusicLibrary.settings.collectAsState()
-    val favorites by MusicLibrary.favorites.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
 
     fun copyToClipboard(label: String, text: String) {
         if (text.isBlank()) return
@@ -978,7 +978,7 @@ fun PlaylistPickerSheet(
 ) {
     var lastSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     if (songs.isNotEmpty()) lastSongs = songs
-    val list by MusicLibrary.playlists.collectAsState()
+    val list by MusicLibrary.playlists.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
 
     PickerSheet(

@@ -143,6 +143,8 @@ dependencies {
 
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
+    implementation(libs.androidx.lifecycle.runtime.compose)
+
     implementation(libs.miuix.ui)
     implementation(libs.miuix.material)
     implementation(libs.miuix.blur)
@@ -174,4 +176,7 @@ dependencies {
     compileOnly(project(":hidden-api"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json)
 }

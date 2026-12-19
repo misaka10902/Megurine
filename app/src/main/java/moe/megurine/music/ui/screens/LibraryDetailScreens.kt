@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,10 +118,10 @@ fun PlaylistDetailScreen(
     onBatchAddToPlaylist: (List<Song>) -> Unit = {},
     onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
-    val playlists by MusicLibrary.playlists.collectAsState()
+    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
     val playlist = playlists.firstOrNull { it.id == playlistId }
-    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
 
     val songs = remember(playlist?.songs, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(playlist?.songs.orEmpty(), hiddenSongIds, hiddenFolderPaths)
@@ -456,9 +456,9 @@ fun FolderSongsScreen(
     onBatchAddToQueue: (List<Song>) -> Unit = {},
     onRequestDelete: (List<Song>) -> Unit = {},
 ) {
-    val localSongs by LocalLibrary.songs.collectAsState()
-    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     var cloudFolderSongs by remember { mutableStateOf(emptyList<Song>()) }
     val folderSongs = remember(localSongs, cloudFolderSongs, folderPath, isCloud, hiddenSongIds, hiddenFolderPaths) {
         val target = folderPath.trimEnd('/')
@@ -474,7 +474,7 @@ fun FolderSongsScreen(
     LaunchedEffect(isCloud) {
         if (isCloud) cloudFolderSongs = WebDavApi.listSongs().getOrNull().orEmpty()
     }
-    val folderSort by MusicLibrary.librarySort.collectAsState()
+    val folderSort by MusicLibrary.librarySort.collectAsStateWithLifecycle()
     val sortKey = folderSort.folder.key
     val sortDescending = folderSort.folder.descending
 
@@ -798,9 +798,9 @@ fun FavoritesScreen(
     onBatchAddToPlaylist: (List<Song>) -> Unit = {},
     onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
-    val favorites by MusicLibrary.favorites.collectAsState()
-    val hiddenSongIds by HiddenLibrary.songIds.collectAsState()
-    val hiddenFolderPaths by HiddenLibrary.folders.collectAsState()
+    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
+    val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
 
     val songs = remember(favorites, hiddenSongIds, hiddenFolderPaths) {
         HiddenLibrary.visibleSongs(favorites, hiddenSongIds, hiddenFolderPaths)

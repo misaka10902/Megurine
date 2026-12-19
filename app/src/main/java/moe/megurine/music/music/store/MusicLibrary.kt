@@ -1,6 +1,8 @@
 package moe.megurine.music.music.store
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Looper
+import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -9,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import moe.megurine.music.music.AudioQuality
 import moe.megurine.music.music.FavoriteAlbum
 import moe.megurine.music.music.FollowedArtist
@@ -190,17 +193,39 @@ object MusicLibrary {
 
         val generation = ++dataGeneration
         initScope.launch {
-            val history = decodeSongs(prefs.getString(KEY_HISTORY, null))
-            val playlists = decodePlaylists(prefs.getString(KEY_PLAYLISTS, null))
-            val favorites = decodeSongs(prefs.getString(KEY_FAVORITES, null))
-            val followedArtists = decodeFollowedArtists(prefs.getString(KEY_FOLLOWED_ARTISTS, null))
-            val favoriteAlbums = decodeFavoriteAlbums(prefs.getString(KEY_FAVORITE_ALBUMS, null))
+            val historyRaw = prefs.getString(KEY_HISTORY, null)
+            val playlistsRaw = prefs.getString(KEY_PLAYLISTS, null)
+            val favoritesRaw = prefs.getString(KEY_FAVORITES, null)
+            val followedRaw = prefs.getString(KEY_FOLLOWED_ARTISTS, null)
+            val albumsRaw = prefs.getString(KEY_FAVORITE_ALBUMS, null)
+            val history = decodeSongsChecked(historyRaw).also { backupIfCorrupt(KEY_HISTORY, historyRaw, it.failed) }
+            val playlists = decodePlaylistsChecked(playlistsRaw).also { backupIfCorrupt(KEY_PLAYLISTS, playlistsRaw, it.failed) }
+            val favorites = decodeSongsChecked(favoritesRaw).also { backupIfCorrupt(KEY_FAVORITES, favoritesRaw, it.failed) }
+            val followedArtists = decodeFollowedArtistsChecked(followedRaw).also { backupIfCorrupt(KEY_FOLLOWED_ARTISTS, followedRaw, it.failed) }
+            val favoriteAlbums = decodeFavoriteAlbumsChecked(albumsRaw).also { backupIfCorrupt(KEY_FAVORITE_ALBUMS, albumsRaw, it.failed) }
             if (generation != dataGeneration) return@launch
-            _history.value = history
-            _playlists.value = playlists
-            _favorites.value = favorites
-            _followedArtists.value = followedArtists
-            _favoriteAlbums.value = favoriteAlbums
+            _history.value = history.items
+            _playlists.value = playlists.items
+            _favorites.value = favorites.items
+            _followedArtists.value = followedArtists.items
+            _favoriteAlbums.value = favoriteAlbums.items
+        }
+    }
+
+    private fun backupIfCorrupt(key: String, raw: String?, failed: Boolean) {
+        if (!failed || raw.isNullOrBlank() || !::appContext.isInitialized) return
+        runCatching {
+            val dir = File(appContext.filesDir, "corrupt_backup")
+            if (!dir.isDirectory) dir.mkdirs()
+            File(dir, "$key-${System.currentTimeMillis()}.json").writeText(raw)
+        }.let {}
+    }
+
+    private fun SharedPreferences.Editor.commitOffMain() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runBlocking(Dispatchers.IO) { commit() }
+        } else {
+            commit()
         }
     }
 
@@ -276,12 +301,12 @@ object MusicLibrary {
 
     fun replaceFollowedArtists(list: List<FollowedArtist>) {
         setFollowedArtists(list)
-        prefs.edit().putString(KEY_FOLLOWED_ARTISTS, encodeFollowedArtists(list)).commit()
+        prefs.edit().putString(KEY_FOLLOWED_ARTISTS, encodeFollowedArtists(list)).apply()
     }
 
     fun replaceFavoriteAlbums(list: List<FavoriteAlbum>) {
         setFavoriteAlbums(list)
-        prefs.edit().putString(KEY_FAVORITE_ALBUMS, encodeFavoriteAlbums(list)).commit()
+        prefs.edit().putString(KEY_FAVORITE_ALBUMS, encodeFavoriteAlbums(list)).apply()
     }
 
     private fun loadSettings(): MusicSettings = MusicSettings(
@@ -403,7 +428,7 @@ object MusicLibrary {
             if (key in BACKUP_EXCLUDED_SETTINGS || value is org.json.JSONObject) return@forEach
             applyJsonValue(editor, key, value)
         }
-        editor.commit()
+        editor.apply()
         importPrefsJson(SETTINGS_THEME_PREFS, json.optJSONObject(SETTINGS_THEME_PREFS))
         importPrefsJson(SETTINGS_WALLPAPER_PREFS, json.optJSONObject(SETTINGS_WALLPAPER_PREFS))
         importPrefsJson(SETTINGS_SEARCH_HISTORY_PREFS, json.optJSONObject(SETTINGS_SEARCH_HISTORY_PREFS))
@@ -411,8 +436,12 @@ object MusicLibrary {
         _settings.value = loadSettings()
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 3)
         _librarySort.value = loadLibrarySort()
-        _followedArtists.value = decodeFollowedArtists(prefs.getString(KEY_FOLLOWED_ARTISTS, null))
-        _favoriteAlbums.value = decodeFavoriteAlbums(prefs.getString(KEY_FAVORITE_ALBUMS, null))
+        decodeFollowedArtistsChecked(prefs.getString(KEY_FOLLOWED_ARTISTS, null)).let {
+            if (!it.failed) _followedArtists.value = it.items
+        }
+        decodeFavoriteAlbumsChecked(prefs.getString(KEY_FAVORITE_ALBUMS, null)).let {
+            if (!it.failed) _favoriteAlbums.value = it.items
+        }
         WallpaperManager.reloadSettings()
     }
 
@@ -427,7 +456,7 @@ object MusicLibrary {
         if (json == null) return
         val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
         json.keys().forEach { key -> applyJsonValue(editor, key, json.opt(key)) }
-        editor.commit()
+        editor.apply()
     }
 
     private fun putJsonValue(obj: org.json.JSONObject, key: String, value: Any?) {
@@ -965,7 +994,7 @@ object MusicLibrary {
             .putString(KEY_PLAYLISTS, encodePlaylists(playlists))
             .putString(KEY_FAVORITES, encodeSongs(favorites))
             .putString(KEY_HISTORY, encodeSongs(trimmed))
-            .commit()
+            .apply()
     }
 
     fun removeByLocalUri(uris: Set<String>) {
@@ -1021,7 +1050,7 @@ object MusicLibrary {
             .putInt(KEY_SESSION_INDEX, index)
             .putLong(KEY_SESSION_POSITION, positionMs)
             .putString(KEY_SESSION_MODE, mode.name)
-        if (blocking) editor.commit() else editor.apply()
+        if (blocking) editor.commitOffMain() else editor.apply()
     }
 
     fun loadSession(): SavedSession? {

@@ -17,7 +17,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +63,7 @@ fun ColumnScope.ArtistSearchScreen(
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val wallpaperState by WallpaperManager.state.collectAsState()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var albums by remember { mutableStateOf<List<StreamApi.SearchAlbum>>(emptyList()) }

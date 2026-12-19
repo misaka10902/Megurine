@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,7 +91,7 @@ fun SettingsScreen(
     onOpenCheckUpdate: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val musicSettings by MusicLibrary.settings.collectAsState()
+    val musicSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
 
     val dropdownBackdrop = rememberPopupBackdrop().takeIf { LocalAdvancedMaterialEnabled.current }
 
@@ -127,7 +127,7 @@ fun SettingsScreen(
         }
         item {
             SettingsSection {
-                val homeTab = MusicLibrary.defaultHomeTab.collectAsState().value
+                val homeTab = MusicLibrary.defaultHomeTab.collectAsStateWithLifecycle().value
                 OverlayDropdownMenu(
                     title = "默认主页",
                     entry = remember(homeTab) {

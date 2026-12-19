@@ -27,7 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -189,8 +189,8 @@ fun LyricsView(
     onDismiss: (() -> Unit)? = null,
     gesturesEnabled: Boolean = true,
 ) {
-    val settings by MusicLibrary.settings.collectAsState()
-    val playback by PlaybackController.state.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val playback by PlaybackController.state.collectAsStateWithLifecycle()
     val isPlaying by remember { derivedStateOf { playback.isPlaying } }
     val songId by remember { derivedStateOf { playback.song?.id } }
     val pausedPositionMs by remember { derivedStateOf { playback.positionMs } }

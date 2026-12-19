@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -319,7 +319,7 @@ internal fun rememberDynamicColorEnabled(): Boolean {
     val flow = remember {
         MusicLibrary.settings.map { it.dynamicColor }.distinctUntilChanged()
     }
-    val enabled by flow.collectAsState(MusicLibrary.settings.value.dynamicColor)
+    val enabled by flow.collectAsStateWithLifecycle(MusicLibrary.settings.value.dynamicColor)
     return enabled
 }
 
@@ -336,7 +336,7 @@ private fun rememberDynamicColorConfig(): DynamicColorConfig {
             .distinctUntilChanged()
     }
     val initial = MusicLibrary.settings.value
-    val config by flow.collectAsState(DynamicColorConfig(initial.dynamicColor, initial.dynamicColorSource))
+    val config by flow.collectAsStateWithLifecycle(DynamicColorConfig(initial.dynamicColor, initial.dynamicColorSource))
     return config
 }
 
@@ -357,7 +357,7 @@ private fun rememberPlayingCoverUrl(): String? {
             }
             .distinctUntilChanged()
     }
-    val url by flow.collectAsState(initial)
+    val url by flow.collectAsStateWithLifecycle(initial)
     return url
 }
 
@@ -391,7 +391,7 @@ private fun rememberArtworkSeedColor(enabled: Boolean, prefs: SharedPreferences)
 
 @Composable
 private fun rememberWallpaperSeedColor(enabled: Boolean, prefs: SharedPreferences): Color? {
-    val state by WallpaperManager.state.collectAsState()
+    val state by WallpaperManager.state.collectAsStateWithLifecycle()
     val initialState = remember { WallpaperManager.state.value }
     var seed by remember {
         mutableStateOf(

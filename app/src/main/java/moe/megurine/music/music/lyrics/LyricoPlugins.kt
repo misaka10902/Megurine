@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.api.HttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -111,9 +111,9 @@ object LyricoPlugins {
     private class Fetched(val bytes: ByteArray, val tag: String)
 
     private val root: File
-        get() = File(HyperApp.instance.filesDir, DIR).apply { if (!exists()) mkdirs() }
+        get() = File(MegurineApp.instance.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
-    private val tempRoot: File get() = File(HyperApp.instance.filesDir, TEMP_DIR)
+    private val tempRoot: File get() = File(MegurineApp.instance.filesDir, TEMP_DIR)
 
     fun preloadAsync() {
         if (loaded) return

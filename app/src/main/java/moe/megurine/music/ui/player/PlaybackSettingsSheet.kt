@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +33,7 @@ internal fun PlaybackSettingsSheet(
     song: Song?,
     onDismiss: () -> Unit,
 ) {
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
 
     val showQuality = song != null && !song.isLocal && !song.isCloud

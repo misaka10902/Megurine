@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as staggeredI
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -104,11 +104,11 @@ fun HomeScreen(
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
-    val history by MusicLibrary.history.collectAsState()
-    val playlists by MusicLibrary.playlists.collectAsState()
-    val favorites by MusicLibrary.favorites.collectAsState()
-    val followedArtists by MusicLibrary.followedArtists.collectAsState()
-    val settings by MusicLibrary.settings.collectAsState()
+    val history by MusicLibrary.history.collectAsStateWithLifecycle()
+    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
+    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
 
     val localPool = remember(history, playlists, favorites) {
         (history + favorites + playlists.flatMap { it.songs })
@@ -118,7 +118,7 @@ fun HomeScreen(
     }
     val preferenceEnabled = settings.playlistPreferenceEnabled
     val preferences = settings.playlistPreferences
-    val recommendSongs by HomeRecommendStore.songs.collectAsState()
+    val recommendSongs by HomeRecommendStore.songs.collectAsStateWithLifecycle()
 
     val refreshScope = rememberCoroutineScope()
     val pullState = rememberPullToRefreshState()

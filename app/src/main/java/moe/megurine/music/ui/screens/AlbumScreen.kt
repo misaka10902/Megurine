@@ -23,7 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,7 +122,7 @@ fun AlbumScreen(
     var albumPlatform by remember { mutableStateOf("") }
     var resolvedAlbumId by remember(albumId, albumMid) { mutableStateOf(albumId) }
     var rawCover by remember(albumId, albumMid) { mutableStateOf("") }
-    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsState()
+    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
 
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }

@@ -2,7 +2,7 @@ package moe.megurine.music.music.store
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableIntStateOf
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.StreamApi
 
@@ -43,14 +43,14 @@ object CoverOverrideStore {
     }
 
     fun get(song: Song): String {
-        if (!::prefs.isInitialized) init(HyperApp.instance)
+        if (!::prefs.isInitialized) init(MegurineApp.instance)
         val current = revision.intValue
         val cached = items[key(song)].orEmpty()
         return if (current >= 0) cached else ""
     }
 
     fun put(song: Song, url: String) {
-        if (!::prefs.isInitialized) init(HyperApp.instance)
+        if (!::prefs.isInitialized) init(MegurineApp.instance)
         if (url.isBlank()) return
         items.remove(key(song))
         items[key(song)] = url
@@ -60,21 +60,21 @@ object CoverOverrideStore {
     }
 
     fun remove(song: Song) {
-        if (!::prefs.isInitialized) init(HyperApp.instance)
+        if (!::prefs.isInitialized) init(MegurineApp.instance)
         items.remove(key(song))
         revision.intValue++
         persist()
     }
 
     fun clear() {
-        if (!::prefs.isInitialized) init(HyperApp.instance)
+        if (!::prefs.isInitialized) init(MegurineApp.instance)
         items.clear()
         revision.intValue++
         persist()
     }
 
     fun storedBytes(): Long = runCatching {
-        if (!::prefs.isInitialized) init(HyperApp.instance)
+        if (!::prefs.isInitialized) init(MegurineApp.instance)
         prefs.getString(KEY_ITEMS, null)?.length?.toLong() ?: 0L
     }.getOrDefault(0L)
 

@@ -29,7 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,8 +134,8 @@ fun SourceSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val settings by MusicLibrary.settings.collectAsState()
-    val plugins by MusicFreePluginStore.plugins.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val plugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val popupBackdrop: Backdrop? = backdrop.takeIf { LocalAdvancedMaterialEnabled.current }
     val toast: (String) -> Unit = { text -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
     var jsImporting by remember { mutableStateOf(false) }

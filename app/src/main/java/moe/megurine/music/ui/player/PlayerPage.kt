@@ -28,7 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,10 +138,10 @@ fun PlayerPageContent(
     val systemHaptic = LocalHapticFeedback.current
     val haptic = SilentHapticFeedback
     val context = LocalContext.current
-    val radio by ListenMoeController.state.collectAsState()
+    val radio by ListenMoeController.state.collectAsStateWithLifecycle()
     val track by remember { derivedStateOf { state.track } }
     val playbackSong by remember { derivedStateOf { state.playback.song } }
-    val settings by MusicLibrary.settings.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
 
     val playerSafePadding = WindowInsets.systemBarsIgnoringVisibility
         .union(WindowInsets.captionBar)

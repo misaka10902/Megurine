@@ -2,7 +2,7 @@ package moe.megurine.music.music.store
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.Song
 import org.json.JSONArray
 
@@ -56,5 +56,5 @@ object HomeRecommendStore {
         }
     }
 
-    private fun cacheFile(): File = File(HyperApp.instance.filesDir, CACHE_FILE)
+    private fun cacheFile(): File = File(MegurineApp.instance.filesDir, CACHE_FILE)
 }

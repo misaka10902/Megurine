@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.CloudTags
 import moe.megurine.music.music.api.ListenMoeController
@@ -150,7 +150,7 @@ object PlaybackController {
             }
             _state.value.song?.let { warmShare(it) }
             _state.value.song?.takeIf { it.isCloud }?.let { song ->
-                scope.launch { WebDavApi.ensureOffline(HyperApp.instance, song) }
+                scope.launch { WebDavApi.ensureOffline(MegurineApp.instance, song) }
             }
         }
 
@@ -393,8 +393,8 @@ object PlaybackController {
         val source = parsed.getQueryParameter("source")
         if (id.isNullOrBlank() || br == null || source.isNullOrBlank()) return
         if (dropCachedBytes) {
-            MediaCache.removeVirtualKey(HyperApp.instance, uri)
-            MediaCache.markSuspect(HyperApp.instance, uri)
+            MediaCache.removeVirtualKey(MegurineApp.instance, uri)
+            MediaCache.markSuspect(MegurineApp.instance, uri)
         }
         StreamApi.invalidateStreamUrl(id, br, source)
     }
@@ -473,11 +473,11 @@ object PlaybackController {
         val p = player ?: return
         val index = p.currentMediaItemIndex.coerceAtLeast(0)
         if (queue.size <= 1) {
-            Toast.makeText(HyperApp.instance, "加载失败", Toast.LENGTH_SHORT).show()
+            Toast.makeText(MegurineApp.instance, "加载失败", Toast.LENGTH_SHORT).show()
             p.pause()
             return
         }
-        Toast.makeText(HyperApp.instance, "加载失败，已切换到下一首", Toast.LENGTH_SHORT).show()
+        Toast.makeText(MegurineApp.instance, "加载失败，已切换到下一首", Toast.LENGTH_SHORT).show()
         val target = (index + 1) % queue.size
         p.seekTo(target, 0L)
         p.prepare()
@@ -495,7 +495,7 @@ object PlaybackController {
                 if (!song.isCloud) {
                     song
                 } else {
-                    CloudTags.read(HyperApp.instance, song.remotePath)
+                    CloudTags.read(MegurineApp.instance, song.remotePath)
                         ?.let { CloudTags.apply(song, it) } ?: song
                 }
             }
@@ -571,7 +571,7 @@ object PlaybackController {
         if (songs.isEmpty()) return
         val requested = songs[startIndex.coerceIn(0, songs.lastIndex)]
         if (!requested.isLocal && !requested.isCloud && MusicFreePluginStore.enabledPlugins().isEmpty()) {
-            Toast.makeText(HyperApp.instance, "没有可用音源，请在设置中导入", Toast.LENGTH_SHORT).show()
+            Toast.makeText(MegurineApp.instance, "没有可用音源，请在设置中导入", Toast.LENGTH_SHORT).show()
             return
         }
         leaveRadio()
@@ -970,7 +970,7 @@ object PlaybackController {
             return
         }
         val insertAt = (p.currentMediaItemIndex + 1).coerceIn(0, queue.size)
-        queue = queue.toMutableList().apply { add(insertAt, song) }
+        queue = insertAfterCurrent(queue, p.currentMediaItemIndex, song)
         p.addMediaItem(insertAt, song.toMediaItem(currentBr))
         _state.update { it.copy(queue = queue) }
     }
@@ -982,7 +982,7 @@ object PlaybackController {
             playSongs(listOf(song), 0)
             return
         }
-        queue = queue + song
+        queue = appendQueueItem(queue, song)
         p.addMediaItem(song.toMediaItem(currentBr))
         _state.update { it.copy(queue = queue) }
     }
@@ -992,7 +992,7 @@ object PlaybackController {
         val p = player ?: return
         val index = queue.indexOfFirst { it.id == songId }
         if (index < 0) return
-        queue = queue.toMutableList().apply { removeAt(index) }
+        queue = removeQueueItemAt(queue, index) ?: return
         p.removeMediaItem(index)
         _state.update { it.copy(queue = queue) }
         sync()
@@ -1001,11 +1001,7 @@ object PlaybackController {
     fun moveInQueue(from: Int, to: Int) {
         if (radioActive) return
         val p = player ?: return
-        if (from !in queue.indices || to !in queue.indices || from == to) return
-        val list = queue.toMutableList()
-        val song = list.removeAt(from)
-        list.add(to, song)
-        queue = list
+        queue = moveQueueItem(queue, from, to) ?: return
         p.moveMediaItem(from, to)
         _state.update { it.copy(queue = queue) }
         sync()
@@ -1076,9 +1072,9 @@ object PlaybackController {
             lyricLoadJob = scope.launch {
                 val result = StreamApi.cachedLyric(song) ?: withContext(Dispatchers.IO) {
                     if (song.isLocal) {
-                        LocalLyrics.read(HyperApp.instance, song)
+                        LocalLyrics.read(MegurineApp.instance, song)
                     } else {
-                        CloudTags.lyric(HyperApp.instance, song.remotePath)
+                        CloudTags.lyric(MegurineApp.instance, song.remotePath)
                     }
                 }?.also { StreamApi.cacheLyric(song, it) }
                 liveLyricLines = result?.let {
@@ -1166,7 +1162,7 @@ object PlaybackController {
 
     private fun Song.toMediaItem(br: Int): MediaItem {
         val song = if (isCloud) {
-            CloudTags.read(HyperApp.instance, remotePath)?.let { CloudTags.apply(this, it) } ?: this
+            CloudTags.read(MegurineApp.instance, remotePath)?.let { CloudTags.apply(this, it) } ?: this
         } else {
             this
         }

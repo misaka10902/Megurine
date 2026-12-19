@@ -42,7 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -149,9 +149,9 @@ internal fun PlayerTransport(
     title: (@Composable () -> Unit)? = null,
     sheet: PlayerSheetState? = null,
 ) {
-    val radio by ListenMoeController.state.collectAsState()
-    val favorites by MusicLibrary.favorites.collectAsState()
-    val lyricsSettings by MusicLibrary.settings.collectAsState()
+    val radio by ListenMoeController.state.collectAsStateWithLifecycle()
+    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val lyricsSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val durationMs by remember { derivedStateOf { state.playback.durationMs } }
     val playingSongId by remember { derivedStateOf { state.playback.song?.id ?: "" } }
     val playing by remember { derivedStateOf { state.isPlaying } }
@@ -765,7 +765,7 @@ internal fun LyricsActionsRow(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val lyricsSettings by MusicLibrary.settings.collectAsState()
+    val lyricsSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
     Row(
         modifier = modifier
             .then(if (compact) Modifier else Modifier.fillMaxWidth())
@@ -896,7 +896,7 @@ internal fun HyperProgressBar(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
 
-    val progressSettings by MusicLibrary.settings.collectAsState()
+    val progressSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
     val lightFlow = progressSettings.playerBackground == "flow" && when (progressSettings.flowStyle) {
         "dark" -> false
         "light" -> true

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +51,7 @@ fun SleepTimerSheet(
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val timerState by SleepTimer.state.collectAsState()
+    val timerState by SleepTimer.state.collectAsStateWithLifecycle()
     val active = timerState.active
 
     val hourPicker = remember(visible) { TimerNumberPickerState(0, 0..23) }

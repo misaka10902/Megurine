@@ -10,7 +10,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.megurine.music.HyperApp
+import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.FavoriteAlbum
 import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.Playlist
@@ -88,7 +88,7 @@ object BackupStore {
         )
         root.put("settings", MusicLibrary.exportSettingsJson())
         root.put("musicFreePlugins", MusicFreePluginStore.exportJson())
-        root.put("cacheSettings", AppCache.exportSettingsJson(HyperApp.instance))
+        root.put("cacheSettings", AppCache.exportSettingsJson(MegurineApp.instance))
         return root.toString(2)
     }
 

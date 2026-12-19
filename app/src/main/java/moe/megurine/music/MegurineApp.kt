@@ -12,7 +12,7 @@ import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.superisland.SuperIslandNotifier
 
-class HyperApp : Application() {
+class MegurineApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -32,7 +32,7 @@ class HyperApp : Application() {
     }
 
     companion object {
-        lateinit var instance: HyperApp
+        lateinit var instance: MegurineApp
             private set
     }
 }

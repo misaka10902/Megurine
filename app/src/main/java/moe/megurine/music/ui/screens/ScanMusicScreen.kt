@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,11 +72,11 @@ fun ScanMusicScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsState()
-    val scanning by LocalLibrary.scanning.collectAsState()
-    val scannedCount by LocalLibrary.scannedCount.collectAsState()
-    val songs by LocalLibrary.songs.collectAsState()
-    val lastScanAt by LocalLibrary.lastScanAt.collectAsState()
+    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val scanning by LocalLibrary.scanning.collectAsStateWithLifecycle()
+    val scannedCount by LocalLibrary.scannedCount.collectAsStateWithLifecycle()
+    val songs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val lastScanAt by LocalLibrary.lastScanAt.collectAsStateWithLifecycle()
 
     var scanRequest by remember { mutableIntStateOf(0) }
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
