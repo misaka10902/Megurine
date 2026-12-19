@@ -62,7 +62,6 @@ object MusicLibrary {
     private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     private const val KEY_DYNAMIC_COLOR_SOURCE = "dynamic_color_source"
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
-    private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_DEFAULT_HOME_TAB = "default_home_tab"
     private const val KEY_SORT_LOCAL_KEY = "library_sort_local_key"
     private const val KEY_SORT_LOCAL_DESCENDING = "library_sort_local_descending"
@@ -341,7 +340,6 @@ object MusicLibrary {
             ?.takeIf { it in MusicSettings.DYNAMIC_COLOR_SOURCES }
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK,
         predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, false),
-        keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false),
         equalizerGains = List(MusicSettings.EQUALIZER_BAND_COUNT) { band ->
             prefs.getFloat(keyEqualizerBand(band), 0f)
                 .coerceIn(-MusicSettings.EQUALIZER_GAIN_LIMIT, MusicSettings.EQUALIZER_GAIN_LIMIT)
@@ -832,11 +830,6 @@ object MusicLibrary {
     fun setPredictiveBack(enabled: Boolean) {
         _settings.value = _settings.value.copy(predictiveBack = enabled)
         prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, enabled).apply()
-    }
-
-    fun setKeepScreenOn(enabled: Boolean) {
-        _settings.value = _settings.value.copy(keepScreenOn = enabled)
-        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
     }
 
     fun setWebDavConfig(url: String, username: String, password: String) {
