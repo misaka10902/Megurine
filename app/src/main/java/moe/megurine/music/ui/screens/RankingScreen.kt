@@ -1,5 +1,4 @@
 package moe.megurine.music.ui.screens
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -52,11 +48,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private const val RankingLimit = 50
-
 @Composable
 fun RankingScreen(
-    onOpenBoard: (StreamApi.TrendItem) -> Unit,
+    onOpenBoard: (StreamApi.RankingItem) -> Unit,
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
@@ -70,18 +64,16 @@ fun RankingScreen(
         plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
     }
 
-    var items by remember { mutableStateOf<List<StreamApi.TrendItem>>(emptyList()) }
+    var items by remember { mutableStateOf<List<StreamApi.RankingItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
 
     LaunchedEffect(primaryId, active) {
         if (!active) return@LaunchedEffect
         loading = items.isEmpty()
-        val boards = runCatching { StreamApi.rankingBoards(RankingLimit) }.getOrDefault(emptyList())
+        val boards = runCatching { StreamApi.rankingBoards() }.getOrDefault(emptyList())
         items = boards
         loading = false
     }
-
-    val gridState = rememberLazyGridState()
 
     Box(modifier = modifier.fillMaxSize()) {
         val columns = artistAlbumColumns()
@@ -116,7 +108,6 @@ fun RankingScreen(
             }
 
             else -> LazyVerticalGrid(
-                state = gridState,
                 columns = GridCells.Fixed(columns),
                 modifier = Modifier
                     .fillMaxSize()
@@ -144,7 +135,7 @@ fun RankingScreen(
 
 @Composable
 private fun RankingCard(
-    item: StreamApi.TrendItem,
+    item: StreamApi.RankingItem,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -166,24 +157,17 @@ private fun RankingCard(
                 onClick = onClick,
             ),
     ) {
-        Box(
+        NetCover(
+            url = cover,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(scheme.surfaceContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            NetCover(
-                url = cover,
-                modifier = Modifier.fillMaxSize(),
-                corner = 18.dp,
-                maxSize = CoverSize.MEDIUM.decode,
-                contentDescription = item.name,
-                active = active,
-                placeholder = false,
-            )
-        }
+                .aspectRatio(1f),
+            corner = 18.dp,
+            maxSize = CoverSize.MEDIUM.decode,
+            contentDescription = item.name,
+            active = active,
+            placeholder = false,
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             text = item.name,
