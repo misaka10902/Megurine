@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -287,8 +289,10 @@ fun TrackRow(
 private fun TrackNumberBadge(number: Int) {
     val scheme = LocalTrackNumberBadgeColors.current ?: MiuixTheme.colorScheme
     Box(
-        modifier = Modifier.size(TrackCoverSize),
-        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(TrackCoverSize)
+            .widthIn(min = 28.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = number.toString(),
