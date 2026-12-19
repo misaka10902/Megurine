@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.activities
+import moe.megurine.music.ui.actions.AppActions
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -119,23 +121,19 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.Downloader
 import moe.megurine.music.music.api.ListenMoeController
 import moe.megurine.music.music.api.PlaylistImporter
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.music.playback.MediaCache
 import moe.megurine.music.music.playback.MiPlayAudioManager
 import moe.megurine.music.music.playback.PlayMode
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.playback.PlaybackService
 import moe.megurine.music.music.plugin.PlayerBridge
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.store.LocalIsWideScreen
-import moe.megurine.music.music.store.LocalLibrary
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
 import moe.megurine.music.music.store.LocalSongs
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.PlaylistCoverStore
 import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.music.store.WallpaperManager
@@ -264,8 +262,11 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
+import moe.megurine.music.ui.utils.displayCutoutPadding
+import moe.megurine.music.ui.theme.AppColors
 
 class MainActivity : ComponentActivity() {
+    private lateinit var appActions: AppActions
     companion object {
         val pendingOpenUris = MutableStateFlow<List<String>>(emptyList())
     }
@@ -284,6 +285,7 @@ class MainActivity : ComponentActivity() {
         captureOpenIntent(intent)
         setContent {
             MegurineTheme {
+                appActions = LocalAppActions.current
                 val context = LocalContext.current
                 val notifLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
@@ -333,7 +335,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        PlaybackController.saveSession()
+        appActions.playback.saveSession()
         super.onStop()
     }
 
@@ -346,13 +348,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MegurineApp() {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val screenView = LocalView.current
     LaunchedEffect(Unit) {
         val window = (screenView.context as? Activity)?.window
         AnimationBooster.initialize(context, window)
         launch(Dispatchers.IO) {
-            val _ = runCatching { StreamApi.rankingBoards() }
+            val _ = runCatching { appActions.stream.rankingBoards() }
         }
     }
     val haptic = LocalHapticFeedback.current
@@ -366,11 +369,11 @@ fun MegurineApp() {
     ) { granted ->
         if (granted) {
             scope.launch {
-                val settings = MusicLibrary.settings.value
+                val settings = appActions.library.settings.value
                 val customFolders = (settings.scanFolders + settings.downloadTreeUri)
                     .filter { it.isNotBlank() }
                     .distinct()
-                LocalLibrary.scan(
+                appActions.local.scan(
                     context = context,
                     skipShortAudio = settings.skipShortAudio,
                     customFolders = customFolders,
@@ -379,8 +382,8 @@ fun MegurineApp() {
             }
         }
     }
-    val keepScreenOn = MusicLibrary.settings.collectAsStateWithLifecycle().value.keepScreenOn &&
-        PlaybackController.state.collectAsStateWithLifecycle().value.isPlaying
+    val keepScreenOn = appActions.library.settings.collectAsStateWithLifecycle().value.keepScreenOn &&
+        appActions.playback.state.collectAsStateWithLifecycle().value.isPlaying
     DisposableEffect(screenView, keepScreenOn) {
         val window = (screenView.context as? Activity)?.window
         window?.let {
@@ -395,7 +398,7 @@ fun MegurineApp() {
         }
     }
 
-    val selectedTab = remember { mutableIntStateOf(MusicLibrary.defaultHomeTab.value.coerceIn(0, 3)) }
+    val selectedTab = remember { mutableIntStateOf(appActions.library.defaultHomeTab.value.coerceIn(0, 3)) }
 
     val windowSize = rememberWindowSizeDp()
     val wideScreen = isLargeScreen(windowSize)
@@ -427,14 +430,14 @@ fun MegurineApp() {
         }
     }
 
-    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutPadding = displayCutoutPadding()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
 
     val cutoutEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     val navCornerRadius = rememberNavSystemCornerRadius()
 
     val pagerState = rememberPagerState(
-        initialPage = MusicLibrary.defaultHomeTab.value.coerceIn(0, 3),
+        initialPage = appActions.library.defaultHomeTab.value.coerceIn(0, 3),
         pageCount = { 4 },
     )
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
@@ -498,7 +501,7 @@ fun MegurineApp() {
 
     PlayerCoverPrefetch(playerState)
 
-    val appState = remember(context, haptic, scope) { MainAppState(context, haptic, scope) }
+    val appState = remember(context, haptic, scope) { MainAppState(context, haptic, scope, appActions) }
     val route = appState.route
     val pushRoute: (MusicRoute) -> Unit = appState::pushRoute
 
@@ -625,7 +628,7 @@ fun MegurineApp() {
     val addMenuAnchor = rememberGlassPopupAnchor()
 
     var libraryTab by rememberSaveable { mutableIntStateOf(0) }
-    val librarySort by MusicLibrary.librarySort.collectAsStateWithLifecycle()
+    val librarySort by appActions.library.librarySort.collectAsStateWithLifecycle()
     val libraryLocalSortKey = librarySort.local.key
     val libraryLocalSortDescending = librarySort.local.descending
     val libraryCloudSortKey = librarySort.cloud.key
@@ -758,9 +761,9 @@ fun MegurineApp() {
                 val res = PlaylistImporter.importFromJson(text) { done, total ->
                     jsonImportStatus = "匹配歌曲 $done/$total"
                 }
-                val playlist = MusicLibrary.createPlaylist(res.name)
+                val playlist = appActions.library.createPlaylist(res.name)
                 var added = 0
-                res.songs.forEach { if (MusicLibrary.addSongToPlaylist(playlist.id, it)) added++ }
+                res.songs.forEach { if (appActions.library.addSongToPlaylist(playlist.id, it)) added++ }
                 Toast.makeText(context, "已添加歌单，共${added}首歌曲", Toast.LENGTH_LONG).show()
                 jsonImportBusy = false
                 jsonImportStatus = null
@@ -799,7 +802,7 @@ fun MegurineApp() {
     )
 
     val animatedWallpaperBgColor by animateColorAsState(
-        targetValue = if (wallpaperDisplay.hasImage) Color.Transparent else backgroundColor,
+        targetValue = if (wallpaperDisplay.hasImage) AppColors.Transparent else backgroundColor,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "wallpaperBgColor",
     )
@@ -873,14 +876,14 @@ fun MegurineApp() {
         if (openUris.isEmpty()) return@LaunchedEffect
         val incoming = withContext(Dispatchers.IO) {
             openUris.mapNotNull { raw ->
-                runCatching { LocalLibrary.songFromUri(context, Uri.parse(raw)) }.getOrNull()
+                runCatching { appActions.local.songFromUri(context, Uri.parse(raw)) }.getOrNull()
             }
         }
         MainActivity.pendingOpenUris.value = emptyList()
         if (incoming.isNotEmpty()) playList(incoming, 0, hapticFeedback = false)
     }
 
-    val predictiveBack = MusicLibrary.settings.collectAsStateWithLifecycle().value.predictiveBack
+    val predictiveBack = appActions.library.settings.collectAsStateWithLifecycle().value.predictiveBack
 
     BackHandler(enabled = selectionActive) { exitSelection() }
 
@@ -934,7 +937,7 @@ fun MegurineApp() {
         },
     ) {
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = AppColors.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { ThemedPopupHost() },
     ) { _ ->
@@ -1322,7 +1325,7 @@ fun MegurineApp() {
                                 modifier = Modifier.then(
                                     if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier,
                                 ),
-                                containerColor = Color.Transparent,
+                                containerColor = AppColors.Transparent,
                                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                 popupHost = { ThemedPopupHost() },
 
@@ -1428,7 +1431,7 @@ fun MegurineApp() {
                                 onSelectionChange = { selectionBar = it },
                                 onBatchAddToPlaylist = { songs -> pickerSongs = songs },
                                 onBatchAddToQueue = { songs ->
-                                    songs.forEach { PlaybackController.addToQueue(it) }
+                                    songs.forEach { appActions.playback.addToQueue(it) }
                                     Toast.makeText(
                                         context,
                                         "已添加 ${songs.size} 首到播放队列",
@@ -1684,7 +1687,7 @@ fun MegurineApp() {
                                 list,
                                 index,
                                 onUnavailableSource = { song ->
-                                    MusicLibrary.removeSongFromPlaylist(current.playlistId, song.id)
+                                    appActions.library.removeSongFromPlaylist(current.playlistId, song.id)
                                 },
                             )
                         },
@@ -1692,7 +1695,7 @@ fun MegurineApp() {
                             shuffleList(
                                 list,
                                 onUnavailableSource = { song ->
-                                    MusicLibrary.removeSongFromPlaylist(current.playlistId, song.id)
+                                    appActions.library.removeSongFromPlaylist(current.playlistId, song.id)
                                 },
                             )
                         },
@@ -1700,7 +1703,7 @@ fun MegurineApp() {
                             openMore(
                                 song,
                                 if (removable) {
-                                    { s -> MusicLibrary.removeSongFromPlaylist(current.playlistId, s.id) }
+                                    { s -> appActions.library.removeSongFromPlaylist(current.playlistId, s.id) }
                                 } else null,
                                 "从歌单移除",
                             )
@@ -1708,7 +1711,7 @@ fun MegurineApp() {
                         onSelectionChange = { selectionBar = it },
                         onBatchAddToPlaylist = { songs -> pickerSongs = songs },
                         onBatchAddToQueue = { songs ->
-                            songs.forEach { PlaybackController.addToQueue(it) }
+                            songs.forEach { appActions.playback.addToQueue(it) }
                             Toast.makeText(
                                 context,
                                 "已添加 ${songs.size} 首到播放队列",
@@ -1716,7 +1719,7 @@ fun MegurineApp() {
                             ).show()
                         },
                         onExport = {
-                            val p = MusicLibrary.playlist(current.playlistId)
+                            val p = appActions.library.playlist(current.playlistId)
                             if (p == null || p.songs.isEmpty()) {
                                 Toast.makeText(context, "歌单为空，无法导出", Toast.LENGTH_SHORT).show()
                             } else {
@@ -1745,7 +1748,7 @@ fun MegurineApp() {
                         onSelectionChange = { selectionBar = it },
                         onBatchAddToPlaylist = { songs -> pickerSongs = songs },
                         onBatchAddToQueue = { songs ->
-                            songs.forEach { PlaybackController.addToQueue(it) }
+                            songs.forEach { appActions.playback.addToQueue(it) }
                             Toast.makeText(
                                 context,
                                 "已添加 ${songs.size} 首到播放队列",
@@ -1918,19 +1921,19 @@ fun MegurineApp() {
                             playList(
                                 list,
                                 index,
-                                onUnavailableSource = { song -> MusicLibrary.removeFavorite(song.id) },
+                                onUnavailableSource = { song -> appActions.library.removeFavorite(song.id) },
                             )
                         },
                         onShuffle = { list ->
                             shuffleList(
                                 list,
-                                onUnavailableSource = { song -> MusicLibrary.removeFavorite(song.id) },
+                                onUnavailableSource = { song -> appActions.library.removeFavorite(song.id) },
                             )
                         },
                         onMore = { song ->
                             openMore(
                                 song,
-                                { s -> MusicLibrary.removeFavorite(s.id) },
+                                { s -> appActions.library.removeFavorite(s.id) },
                                 "取消收藏",
                                 fromFavorites = true,
                                 deleteIcon = MiuixIcons.Symbol.NotInterested.toImageVector(),
@@ -1939,7 +1942,7 @@ fun MegurineApp() {
                         onSelectionChange = { selectionBar = it },
                         onBatchAddToPlaylist = { songs -> pickerSongs = songs },
                         onBatchAddToQueue = { songs ->
-                            songs.forEach { PlaybackController.addToQueue(it) }
+                            songs.forEach { appActions.playback.addToQueue(it) }
                             Toast.makeText(
                                 context,
                                 "已添加 ${songs.size} 首到播放队列",
@@ -2051,7 +2054,7 @@ fun MegurineApp() {
                             list,
                             index,
                             onUnavailableSource = if (fromFavorites) {
-                                { song -> MusicLibrary.removeFavorite(song.id) }
+                                { song -> appActions.library.removeFavorite(song.id) }
                             } else {
                                 null
                             },
@@ -2062,7 +2065,7 @@ fun MegurineApp() {
                         if (fromFavorites) {
                             openMore(
                                 song,
-                                { s -> MusicLibrary.removeFavorite(s.id) },
+                                { s -> appActions.library.removeFavorite(s.id) },
                                 "取消收藏",
                                 fromFavorites = true,
                                 deleteIcon = MiuixIcons.Symbol.NotInterested.toImageVector(),
@@ -2095,7 +2098,7 @@ fun MegurineApp() {
                         MusicRoute.Artist(
                             name,
                             id,
-                            StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                            appActions.stream.selectedSearchPlugin()?.id.orEmpty(),
                         ),
                     )
                 },
@@ -2106,7 +2109,7 @@ fun MegurineApp() {
                             name = name,
                             artist = artist,
                             albumId = id,
-                            pluginId = StreamApi.selectedSearchPlugin()?.id.orEmpty(),
+                            pluginId = appActions.stream.selectedSearchPlugin()?.id.orEmpty(),
                             albumMid = mid,
                         ),
                     )
@@ -2310,8 +2313,8 @@ fun MegurineApp() {
                 onDismiss = { showCreateDialog = false },
                 onConfirm = { name ->
                     if (name.isNotBlank()) {
-                        val playlist: Playlist = MusicLibrary.createPlaylist(name.trim())
-                        createForSongs.forEach { MusicLibrary.addSongToPlaylist(playlist.id, it) }
+                        val playlist: Playlist = appActions.library.createPlaylist(name.trim())
+                        createForSongs.forEach { appActions.library.addSongToPlaylist(playlist.id, it) }
                         createForSongs = emptyList()
                         showCreateDialog = false
                         Toast.makeText(context, "已创建「${playlist.name}」", Toast.LENGTH_SHORT).show()
@@ -2330,7 +2333,7 @@ fun MegurineApp() {
                 onConfirm = { name ->
                     val target = renameTarget
                     if (target != null && name.isNotBlank()) {
-                        MusicLibrary.renamePlaylist(target.id, name.trim())
+                        appActions.library.renamePlaylist(target.id, name.trim())
                         renameTarget = null
                         Toast.makeText(context, "已重命名", Toast.LENGTH_SHORT).show()
                     }
@@ -2351,11 +2354,11 @@ fun MegurineApp() {
                     }
                 },
                 onPlayNext = {
-                    PlaybackController.playNext(it)
+                    appActions.playback.playNext(it)
                     Toast.makeText(context, "下一首将播放该歌曲", Toast.LENGTH_SHORT).show()
                 },
                 onAddToQueue = {
-                    PlaybackController.addToQueue(it)
+                    appActions.playback.addToQueue(it)
                     Toast.makeText(context, "已添加到队列", Toast.LENGTH_SHORT).show()
                 },
                 onAddToPlaylist = { song ->
@@ -2366,21 +2369,21 @@ fun MegurineApp() {
                 },
                 onAddToFavorite = { song ->
 
-                    MusicLibrary.toggleFavorite(song)
+                    appActions.library.toggleFavorite(song)
                 },
                 onOpenAlbum = { song ->
-                    val entry = StreamApi.entrySong(song)
+                    val entry = appActions.stream.entrySong(song)
                     openMatchedAlbum(
                         name = entry.albumText,
                         artist = entry.artists.firstOrNull().orEmpty(),
                         fallbackId = entry.albumId,
-                        pluginId = StreamApi.entryPluginId(song),
+                        pluginId = appActions.stream.entryPluginId(song),
                         albumMid = entry.albumMid,
                     )
                 },
                 onOpenArtist = { song ->
-                    val entry = StreamApi.entrySong(song)
-                    val plugin = StreamApi.entryPluginId(song)
+                    val entry = appActions.stream.entrySong(song)
+                    val plugin = appActions.stream.entryPluginId(song)
                     moreSong = null
                     searchExpanded = false
                     when {
@@ -2425,7 +2428,7 @@ fun MegurineApp() {
                 },
                 onShare = { song ->
                     scope.launch {
-                        val link = StreamApi.warmShareUrl(song)
+                        val link = appActions.stream.warmShareUrl(song)
                         if (link.isNullOrBlank()) {
                             Toast.makeText(context, "未找到可分享的歌曲链接", Toast.LENGTH_SHORT).show()
                             return@launch
@@ -2465,7 +2468,7 @@ fun MegurineApp() {
                 onDismiss = { pickerSongs = emptyList() },
                 onPick = { songs, playlist ->
                     var added = 0
-                    songs.forEach { if (MusicLibrary.addSongToPlaylist(playlist.id, it)) added++ }
+                    songs.forEach { if (appActions.library.addSongToPlaylist(playlist.id, it)) added++ }
                     val message = when {
                         added == 0 -> "该歌单已有这首歌"
                         songs.size == 1 -> "已添加到「${playlist.name}」"
@@ -2547,7 +2550,7 @@ fun MegurineApp() {
                                 } else {
                                     LibrarySortTarget.CLOUD
                                 }
-                                MusicLibrary.setLibrarySort(
+                                appActions.library.setLibrarySort(
                                     target = target,
                                     key = key,
                                     descending = libraryCurrentSortDescending,
@@ -2566,7 +2569,7 @@ fun MegurineApp() {
                                 } else {
                                     LibrarySortTarget.CLOUD
                                 }
-                                MusicLibrary.setLibrarySort(
+                                appActions.library.setLibrarySort(
                                     target = target,
                                     key = libraryCurrentSortKey,
                                     descending = !libraryCurrentSortDescending,
@@ -2596,12 +2599,12 @@ fun MegurineApp() {
                         linkImportStatus = "正在导入"
                         try {
                             val res = PlaylistImporter.importFromLink(link)
-                            val playlist = MusicLibrary.createPlaylist(res.name)
+                            val playlist = appActions.library.createPlaylist(res.name)
                             var added = 0
-                            res.songs.forEach { if (MusicLibrary.addSongToPlaylist(playlist.id, it)) added++ }
+                            res.songs.forEach { if (appActions.library.addSongToPlaylist(playlist.id, it)) added++ }
                             if (res.cover.isNotBlank()) {
                                 PlaylistCoverStore.importFromUrl(playlist.id, res.cover)?.let { path ->
-                                    MusicLibrary.setPlaylistCover(playlist.id, path)
+                                    appActions.library.setPlaylistCover(playlist.id, path)
                                 }
                             }
                             Toast.makeText(context, "已添加歌单，共${added}首歌曲", Toast.LENGTH_LONG).show()
@@ -2654,7 +2657,7 @@ fun MegurineApp() {
                     openMatchedArtist(
                         name,
                         id,
-                        artistPickerSong?.let { StreamApi.entryPluginId(it) }.orEmpty(),
+                        artistPickerSong?.let { appActions.stream.entryPluginId(it) }.orEmpty(),
                     )
                 },
             )
@@ -2680,15 +2683,15 @@ fun MegurineApp() {
                 onConfirm = {
                     val targets = confirmDeletePlaylists
                     confirmDeletePlaylists = emptyList()
-                    val deleteAll = targets.size > 1 && targets.size >= MusicLibrary.playlists.value.size
+                    val deleteAll = targets.size > 1 && targets.size >= appActions.library.playlists.value.size
                     when {
                         targets.isEmpty() -> Unit
-                        targets.size == 1 -> MusicLibrary.deletePlaylist(targets.first().id)
-                        deleteAll -> MusicLibrary.deletePlaylists(targets.map { it.id })
+                        targets.size == 1 -> appActions.library.deletePlaylist(targets.first().id)
+                        deleteAll -> appActions.library.deletePlaylists(targets.map { it.id })
                         else -> scope.launch {
                             targets.forEachIndexed { i, playlist ->
                                 if (i > 0) delay(90)
-                                MusicLibrary.deletePlaylist(playlist.id)
+                                appActions.library.deletePlaylist(playlist.id)
                             }
                         }
                     }
@@ -2747,7 +2750,7 @@ fun MegurineApp() {
                     appState.rematchRequest = null
                     scope.launch {
                         val matched = withContext(Dispatchers.IO) {
-                            runCatching { StreamApi.rematchSong(request.song) }.getOrNull()
+                            runCatching { appActions.stream.rematchSong(request.song) }.getOrNull()
                         }
                         if (matched == null) {
                             Toast.makeText(context, "未找到可用的音源", Toast.LENGTH_SHORT).show()
@@ -2789,7 +2792,7 @@ fun MegurineApp() {
             onOpenQueue = { showQueueSheet = true },
             onOpenSleepTimer = { showSleepTimer = true },
             onMore = {
-                val current = PlaybackController.currentSong()
+                val current = appActions.playback.currentSong()
                 if (current != null) openMore(current, null, "删除歌曲", fromPlayer = true)
             },
         )

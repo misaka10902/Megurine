@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import moe.megurine.music.ui.utils.cutoutCaptionPaddingValues
 
 @Composable
 internal fun LandscapePlayerLayout(
@@ -53,9 +54,7 @@ internal fun LandscapePlayerLayout(
     val radioMode = model.radioMode
     val trackChangeDirection = model.trackChangeDirection
     val layoutDirection = LocalLayoutDirection.current
-    val safePadding = WindowInsets.displayCutout
-        .union(WindowInsets.captionBar)
-        .asPaddingValues()
+    val safePadding = cutoutCaptionPaddingValues()
     val safeStart = safePadding.calculateStartPadding(layoutDirection)
     val safeEnd = safePadding.calculateEndPadding(layoutDirection)
     val verticalInset = maxOf(

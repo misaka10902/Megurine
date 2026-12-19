@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +27,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.ShizukuPermissionHelper
 import moe.megurine.music.music.superisland.SuperIslandLyricBridge
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
@@ -40,16 +40,17 @@ fun LabSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            MusicLibrary.setLiveLyricNotification(true)
+            appActions.library.setLiveLyricNotification(true)
         }
     }
 
@@ -68,7 +69,7 @@ fun LabSettingsScreen(
                 onCheckedChange = { enabled ->
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     if (!enabled) {
-                        MusicLibrary.setLiveLyricNotification(false)
+                        appActions.library.setLiveLyricNotification(false)
                         return@SwitchPreference
                     }
                     val granted = ContextCompat.checkSelfPermission(
@@ -76,7 +77,7 @@ fun LabSettingsScreen(
                         Manifest.permission.POST_NOTIFICATIONS,
                     ) == PackageManager.PERMISSION_GRANTED
                     if (granted) {
-                        MusicLibrary.setLiveLyricNotification(true)
+                        appActions.library.setLiveLyricNotification(true)
                     } else {
                         notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
@@ -94,7 +95,7 @@ fun LabSettingsScreen(
                     enabled = settings.showLyricsTranslation,
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        MusicLibrary.setLiveLyricNotificationTranslation(it)
+                        appActions.library.setLiveLyricNotificationTranslation(it)
                     },
                 )
             }
@@ -108,12 +109,12 @@ fun LabSettingsScreen(
                 onCheckedChange = { enabled ->
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     if (!enabled) {
-                        MusicLibrary.setXiaomiSuperIslandEnabled(false)
+                        appActions.library.setXiaomiSuperIslandEnabled(false)
                         return@SwitchPreference
                     }
                     scope.launch {
                         val granted = ShizukuPermissionHelper.ensurePermission()
-                        MusicLibrary.setXiaomiSuperIslandEnabled(granted)
+                        appActions.library.setXiaomiSuperIslandEnabled(granted)
                     }
                 },
             )
@@ -135,7 +136,7 @@ fun LabSettingsScreen(
                                         selected = settings.xiaomiSuperIslandMode == SuperIslandLyricBridge.MODE_SPLIT,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setXiaomiSuperIslandMode(SuperIslandLyricBridge.MODE_SPLIT)
+                                            appActions.library.setXiaomiSuperIslandMode(SuperIslandLyricBridge.MODE_SPLIT)
                                         },
                                     ),
                                     DropdownItem(
@@ -143,7 +144,7 @@ fun LabSettingsScreen(
                                         selected = settings.xiaomiSuperIslandMode == SuperIslandLyricBridge.MODE_BILINGUAL,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setXiaomiSuperIslandMode(SuperIslandLyricBridge.MODE_BILINGUAL)
+                                            appActions.library.setXiaomiSuperIslandMode(SuperIslandLyricBridge.MODE_BILINGUAL)
                                         },
                                     ),
                                     DropdownItem(
@@ -151,7 +152,7 @@ fun LabSettingsScreen(
                                         selected = settings.xiaomiSuperIslandMode == SuperIslandLyricBridge.MODE_SCROLL,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setXiaomiSuperIslandMode(SuperIslandLyricBridge.MODE_SCROLL)
+                                            appActions.library.setXiaomiSuperIslandMode(SuperIslandLyricBridge.MODE_SCROLL)
                                         },
                                     ),
                                 ),
@@ -163,7 +164,7 @@ fun LabSettingsScreen(
                         checked = settings.xiaomiSuperIslandCover,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setXiaomiSuperIslandCover(it)
+                            appActions.library.setXiaomiSuperIslandCover(it)
                         },
                     )
                     SwitchPreference(
@@ -172,7 +173,7 @@ fun LabSettingsScreen(
                         checked = settings.xiaomiSuperIslandThemeColor,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setXiaomiSuperIslandThemeColor(it)
+                            appActions.library.setXiaomiSuperIslandThemeColor(it)
                         },
                     )
                 }

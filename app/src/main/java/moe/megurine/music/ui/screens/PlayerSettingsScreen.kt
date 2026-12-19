@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.app.Activity
 import android.content.SharedPreferences
 import androidx.compose.animation.AnimatedVisibility
@@ -51,9 +52,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.lyrics.LyricoPlugins
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -79,15 +78,17 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 @Composable
 fun PlayerSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
 
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
@@ -195,7 +196,7 @@ fun PlayerSettingsScreen(
                         checked = settings.advancedMaterial,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setAdvancedMaterial(it)
+                            appActions.library.setAdvancedMaterial(it)
                         },
                     )
                     SwitchPreference(
@@ -204,7 +205,7 @@ fun PlayerSettingsScreen(
                         checked = settings.dynamicColor,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setDynamicColor(it)
+                            appActions.library.setDynamicColor(it)
                         },
                     )
                     AnimatedVisibility(
@@ -223,7 +224,7 @@ fun PlayerSettingsScreen(
                                             selected = settings.dynamicColorSource == source,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                MusicLibrary.setDynamicColorSource(source)
+                                                appActions.library.setDynamicColorSource(source)
                                             },
                                         )
                                     },
@@ -285,7 +286,7 @@ private fun ThemeModePreview(
         },
         cornerRadius = 26.dp,
         insideMargin = PaddingValues(vertical = 6.dp),
-        colors = CardDefaults.defaultColors(color = Color.Transparent),
+        colors = CardDefaults.defaultColors(color = AppColors.Transparent),
         onClick = onClick,
     ) {
         Box(
@@ -293,7 +294,7 @@ private fun ThemeModePreview(
                 .fillMaxWidth()
                 .squircleBorder(
                     width = 3.dp,
-                    color = if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
+                    color = if (isSelected) MiuixTheme.colorScheme.primary else AppColors.Transparent,
                     cornerRadius = 26.dp,
                 )
                 .padding(6.dp),
@@ -328,7 +329,7 @@ private fun ThemeModeIllustration(
     ) {
         drawRect(
             brush = Brush.verticalGradient(
-                listOf(primary, lerp(primary, Color.White, 0.45f)),
+                listOf(primary, lerp(primary, AppColors.White, 0.45f)),
             ),
         )
         val illustrationWidth = size.width * if (wide) 0.7f else 1f
@@ -336,9 +337,9 @@ private fun ThemeModeIllustration(
         val unitX = illustrationWidth / 680f
         val unitY = size.height / 680f
         val cornerUnit = minOf(unitX, unitY)
-        val panelColor = if (dark) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.2f)
-        val lineColor = if (dark) Color.White.copy(alpha = 0.35f)
-        else lerp(primary, Color.Black, 0.48f).copy(alpha = 0.6f)
+        val panelColor = if (dark) AppColors.Black.copy(alpha = 0.2f) else AppColors.White.copy(alpha = 0.2f)
+        val lineColor = if (dark) AppColors.White.copy(alpha = 0.35f)
+        else lerp(primary, AppColors.Black, 0.48f).copy(alpha = 0.6f)
         for (top in listOf(148f, 356f)) {
             drawRoundRect(
                 color = panelColor,
@@ -363,7 +364,8 @@ fun PlayInterfaceSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val appActions2 = LocalAppActions.current
+    val settings by appActions2.library.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
@@ -379,7 +381,7 @@ fun PlayInterfaceSettingsScreen(
                         checked = settings.playBarLyrics,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setPlayBarLyrics(it)
+                            appActions2.library.setPlayBarLyrics(it)
                         },
                     )
                     AnimatedVisibility(
@@ -393,7 +395,7 @@ fun PlayInterfaceSettingsScreen(
                             checked = settings.playBarLyricsTranslation,
                             onCheckedChange = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.setPlayBarLyricsTranslation(it)
+                                appActions2.library.setPlayBarLyricsTranslation(it)
                             },
                         )
                     }
@@ -402,7 +404,7 @@ fun PlayInterfaceSettingsScreen(
                         checked = settings.hideSongDuration,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setHideSongDuration(it)
+                            appActions2.library.setHideSongDuration(it)
                         },
                     )
                     SwitchPreference(
@@ -410,7 +412,7 @@ fun PlayInterfaceSettingsScreen(
                         checked = settings.predictiveBack,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setPredictiveBack(it)
+                            appActions2.library.setPredictiveBack(it)
                         },
                     )
                     SwitchPreference(
@@ -418,7 +420,7 @@ fun PlayInterfaceSettingsScreen(
                         checked = settings.keepScreenOn,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setKeepScreenOn(it)
+                            appActions2.library.setKeepScreenOn(it)
                         },
                     )
                 }
@@ -429,8 +431,8 @@ fun PlayInterfaceSettingsScreen(
                         checked = settings.liveLyric,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setLiveLyric(it)
-                            PlaybackController.refreshLiveLyric()
+                            appActions2.library.setLiveLyric(it)
+                            appActions2.playback.refreshLiveLyric()
                         },
                     )
                     SwitchPreference(
@@ -438,7 +440,7 @@ fun PlayInterfaceSettingsScreen(
                         checked = settings.hideControllerIcons,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setHideControllerIcons(it)
+                            appActions2.library.setHideControllerIcons(it)
                         },
                     )
                     OverlayDropdownMenu(
@@ -452,7 +454,7 @@ fun PlayInterfaceSettingsScreen(
                                         selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_FAVORITE,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_FAVORITE)
+                                            appActions2.library.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_FAVORITE)
                                                         },
                                     ),
                                     DropdownItem(
@@ -460,7 +462,7 @@ fun PlayInterfaceSettingsScreen(
                                         selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_CLOSE,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_CLOSE)
+                                            appActions2.library.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_CLOSE)
                                                         },
                                     ),
                                 ),
@@ -477,7 +479,8 @@ fun LyricsSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val appActions3 = LocalAppActions.current
+    val settings by appActions3.library.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
@@ -515,7 +518,7 @@ fun LyricsSettingsScreen(
                                         selected = settings.titleCentered,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setTitleCentered(true)
+                                            appActions3.library.setTitleCentered(true)
                                         },
                                     ),
                                     DropdownItem(
@@ -523,7 +526,7 @@ fun LyricsSettingsScreen(
                                         selected = !settings.titleCentered,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            MusicLibrary.setTitleCentered(false)
+                                            appActions3.library.setTitleCentered(false)
                                         },
                                     ),
                                 ),
@@ -595,6 +598,7 @@ private fun PlayInterfaceThemeRows(
     settings: MusicSettings,
     dropdownBackdrop: LayerBackdrop?,
 ) {
+    val appActions4 = LocalAppActions.current
     val haptic = LocalHapticFeedback.current
     OverlayDropdownMenu(
         title = "背景风格",
@@ -606,7 +610,7 @@ private fun PlayInterfaceThemeRows(
                         selected = settings.playerBackground == "blur",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setPlayerBackground("blur")
+                            appActions4.library.setPlayerBackground("blur")
                         },
                     ),
                     DropdownItem(
@@ -614,7 +618,7 @@ private fun PlayInterfaceThemeRows(
                         selected = settings.playerBackground == "flow",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setPlayerBackground("flow")
+                            appActions4.library.setPlayerBackground("flow")
                         },
                     ),
                 ),
@@ -638,7 +642,7 @@ private fun PlayInterfaceThemeRows(
                             selected = settings.flowStyle == "system",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.setFlowStyle("system")
+                                appActions4.library.setFlowStyle("system")
                             },
                         ),
                         DropdownItem(
@@ -646,7 +650,7 @@ private fun PlayInterfaceThemeRows(
                             selected = settings.flowStyle == "dark",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.setFlowStyle("dark")
+                                appActions4.library.setFlowStyle("dark")
                             },
                         ),
                         DropdownItem(
@@ -654,7 +658,7 @@ private fun PlayInterfaceThemeRows(
                             selected = settings.flowStyle == "light",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.setFlowStyle("light")
+                                appActions4.library.setFlowStyle("light")
                             },
                         ),
                     ),
@@ -673,8 +677,8 @@ private fun PlayInterfaceThemeRows(
                         selected = !settings.coverCircular && !settings.immersiveCover,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setCoverCircular(false)
-                            MusicLibrary.setImmersiveCover(false)
+                            appActions4.library.setCoverCircular(false)
+                            appActions4.library.setImmersiveCover(false)
                         },
                     ),
                     DropdownItem(
@@ -682,8 +686,8 @@ private fun PlayInterfaceThemeRows(
                         selected = settings.coverCircular && !settings.immersiveCover,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setCoverCircular(true)
-                            MusicLibrary.setImmersiveCover(false)
+                            appActions4.library.setCoverCircular(true)
+                            appActions4.library.setImmersiveCover(false)
                         },
                     ),
                     DropdownItem(
@@ -691,8 +695,8 @@ private fun PlayInterfaceThemeRows(
                         selected = settings.immersiveCover,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setCoverCircular(false)
-                            MusicLibrary.setImmersiveCover(true)
+                            appActions4.library.setCoverCircular(false)
+                            appActions4.library.setImmersiveCover(true)
                         },
                     ),
                 ),
@@ -712,7 +716,7 @@ private fun PlayInterfaceThemeRows(
             enabled = !settings.immersiveCover,
             onCheckedChange = {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                MusicLibrary.setCoverRotate(it)
+                appActions4.library.setCoverRotate(it)
             },
         )
     }
@@ -721,7 +725,7 @@ private fun PlayInterfaceThemeRows(
         checked = settings.coverFlipAnimation,
         onCheckedChange = {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            MusicLibrary.setCoverFlipAnimation(it)
+            appActions4.library.setCoverFlipAnimation(it)
         },
     )
 }

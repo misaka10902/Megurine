@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,11 +54,9 @@ import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.api.CoverResolver
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.FavoriteAlbum
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SongText
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.matchesAlbum
 import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.PickerSheet
@@ -91,6 +90,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 @Composable
 fun AlbumScreen(
@@ -106,6 +106,7 @@ fun AlbumScreen(
     onShuffle: (List<Song>) -> Unit = {},
     onMore: (Song) -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     val columns = songColumns()
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -122,7 +123,7 @@ fun AlbumScreen(
     var albumPlatform by remember { mutableStateOf("") }
     var resolvedAlbumId by remember(albumId, albumMid) { mutableStateOf(albumId) }
     var rawCover by remember(albumId, albumMid) { mutableStateOf("") }
-    val favoriteAlbums by MusicLibrary.favoriteAlbums.collectAsStateWithLifecycle()
+    val favoriteAlbums by appActions.library.favoriteAlbums.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
 
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
@@ -137,7 +138,7 @@ fun AlbumScreen(
         base.copy(
             background = surface,
             surface = surface,
-            surfaceContainer = lerp(surface, if (albumDark) Color.White else Color.Black, 0.08f),
+            surfaceContainer = lerp(surface, if (albumDark) AppColors.White else AppColors.Black, 0.08f),
             dividerLine = base.onSurface.copy(alpha = 0.12f),
         )
     }
@@ -156,12 +157,12 @@ fun AlbumScreen(
 
     LaunchedEffect(albumId, albumMid, pluginId, albumName, artistName) {
         loading = true
-        albumPlatform = StreamApi.platformOfPlugin(pluginId)
+        albumPlatform = appActions.stream.platformOfPlugin(pluginId)
         resolvedAlbumId = albumId
         rawCover = ""
         val info = if (albumId.isNotBlank() || albumMid.isNotBlank() || albumName.isNotBlank()) {
             runCatching {
-                StreamApi.albumInfo(albumId, pluginId, albumMid, albumName, artistName)
+                appActions.stream.albumInfo(albumId, pluginId, albumMid, albumName, artistName)
             }.getOrNull()
         } else {
             null
@@ -201,7 +202,7 @@ fun AlbumScreen(
     val toggleAlbumFavorite = {
         if (!loading) {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            MusicLibrary.toggleFavoriteAlbum(
+            appActions.library.toggleFavoriteAlbum(
                 FavoriteAlbum(
                     id = resolvedAlbumId.ifBlank { albumId }.ifBlank { albumMid },
                     name = albumTitle,
@@ -409,7 +410,7 @@ internal fun AlbumHeroCover(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(color = Color.Black.copy(alpha = 0.15f))
+                drawRect(color = AppColors.Black.copy(alpha = 0.15f))
                 drawRect(
                     brush = Brush.verticalGradient(
                         colorStops = Array(HeroFeatherStops) { index ->
@@ -417,7 +418,7 @@ internal fun AlbumHeroCover(
                             val fall = smoothstep(
                                 ((t - HeroFeatherStart) / (1f - HeroFeatherStart)).coerceIn(0f, 1f),
                             )
-                            t to Color.White.copy(alpha = 1f - fall)
+                            t to AppColors.White.copy(alpha = 1f - fall)
                         },
                     ),
                     blendMode = BlendMode.DstIn,
@@ -476,7 +477,7 @@ internal fun AlbumHeroHeader(
             Text(
                 text = title,
                 modifier = Modifier.offset(x = (-2).dp),
-                color = Color.White,
+                color = AppColors.White,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
@@ -485,7 +486,7 @@ internal fun AlbumHeroHeader(
             if (artist.isNotBlank()) {
                 Text(
                     text = artist,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = AppColors.White.copy(alpha = 0.78f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -494,7 +495,7 @@ internal fun AlbumHeroHeader(
             }
             Text(
                 text = summary,
-                color = Color.White.copy(alpha = 0.78f),
+                color = AppColors.White.copy(alpha = 0.78f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -515,14 +516,14 @@ internal fun AlbumHeroHeader(
                 ) {
                     Text(
                         text = "百科",
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = AppColors.White.copy(alpha = 0.78f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Icon(
                         imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.78f),
+                        tint = AppColors.White.copy(alpha = 0.78f),
                         modifier = Modifier.size(16.dp),
                     )
                 }

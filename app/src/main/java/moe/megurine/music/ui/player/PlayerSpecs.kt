@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.lyrics.LyricLine
+import moe.megurine.music.ui.utils.safeWindowPaddingValues
 
 internal val PlayerSideMargin = 35.dp
 internal val PageSideInset = 18.dp
@@ -46,10 +47,7 @@ internal data class PlayerInsets(
 
 @Composable
 internal fun rememberPlayerInsets(): PlayerInsets {
-    val padding = WindowInsets.systemBarsIgnoringVisibility
-        .union(WindowInsets.captionBar)
-        .union(WindowInsets.displayCutout)
-        .asPaddingValues()
+    val padding = safeWindowPaddingValues()
     return PlayerInsets(
         statusTop = padding.calculateTopPadding().coerceAtLeast(26.dp),
         navBottom = padding.calculateBottomPadding().coerceAtLeast(16.dp),

@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
 import android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,7 +17,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.SystemDirectoryPicker
 import moe.megurine.music.music.displayPathOfTreeUri
@@ -33,9 +33,10 @@ fun DownloadSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val dropdownBackdrop = backdrop.takeIf { LocalAdvancedMaterialEnabled.current }
 
     val folderLauncher = rememberLauncherForActivityResult(SystemDirectoryPicker()) { uri ->
@@ -48,7 +49,7 @@ fun DownloadSettingsScreen(
         }.let {}
         val display = displayPathOfTreeUri(uri)?.let { if (it.endsWith('/')) it else "$it/" }
             ?: MusicSettings.DEFAULT_DOWNLOAD_PATH
-        MusicLibrary.setDownloadPath(display, uri.toString())
+        appActions.library.setDownloadPath(display, uri.toString())
     }
 
     SettingsPage(
@@ -76,7 +77,7 @@ fun DownloadSettingsScreen(
                             selected = settings.downloadNamePattern == pattern,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.setDownloadNamePattern(pattern)
+                                appActions.library.setDownloadNamePattern(pattern)
                             },
                         )
                     },
@@ -92,7 +93,7 @@ fun DownloadSettingsScreen(
                 checked = settings.downloadMetadata,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setDownloadMetadata(it)
+                    appActions.library.setDownloadMetadata(it)
                 },
             )
         }

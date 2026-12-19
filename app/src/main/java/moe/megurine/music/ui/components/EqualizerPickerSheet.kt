@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.components
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -16,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import moe.megurine.music.R
-import moe.megurine.music.music.playback.PlaybackController
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AccessControl
 import top.yukonga.miuix.kmp.icon.symbol.Xiaomi
@@ -29,6 +29,7 @@ internal fun EqualizerPickerSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
 
     val miSoundIntent = remember {
@@ -64,7 +65,7 @@ internal fun EqualizerPickerSheet(
             openSystemEqualizer(
                 context = context,
                 launcher = effectLauncher,
-                audioSessionId = PlaybackController.audioSessionId(),
+                audioSessionId = appActions.playback.audioSessionId(),
             )
         }
         if (showMiSound) {

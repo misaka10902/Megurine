@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
@@ -37,10 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.api.ListenMoeController
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.lyrics.LyricLine
-import moe.megurine.music.music.playback.PlaybackController
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.CoverPickerSheet
 import moe.megurine.music.ui.components.AppSheet
 import moe.megurine.music.ui.components.LyricPickerSheet
@@ -66,12 +64,13 @@ fun PlayerPageContent(
     onMore: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
 ) {
+    val appActions = LocalAppActions.current
     val systemHaptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val radio by ListenMoeController.state.collectAsStateWithLifecycle()
     val track by remember { derivedStateOf { state.track } }
     val playbackSong by remember { derivedStateOf { state.playback.song } }
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val insets = rememberPlayerInsets()
 
     val flowMode = settings.playerBackground == "flow"
@@ -153,7 +152,7 @@ fun PlayerPageContent(
                 fetchingOnline = false
                 if (match != null) {
                     val startAt = ListenMoeController.positionMs()
-                    PlaybackController.playSongs(listOf(match), 0, startAt)
+                    appActions.playback.playSongs(listOf(match), 0, startAt)
                 } else {
                     Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()
                 }
@@ -310,8 +309,8 @@ fun PlayerPageContent(
                 onPicked = { result ->
                     val target = state.playback.song
                     if (target != null) {
-                        StreamApi.setLyricOverride(target, result)
-                        PlaybackController.refreshLiveLyric()
+                        appActions.stream.setLyricOverride(target, result)
+                        appActions.playback.refreshLiveLyric()
                     }
                 },
             )

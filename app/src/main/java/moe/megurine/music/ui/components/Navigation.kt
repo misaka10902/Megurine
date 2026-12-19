@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import moe.megurine.music.ui.utils.safeTopInsets
 private val BottomNavIconScale = 27f / 25f
 
 private val NavContentPadding = 8.dp
@@ -414,9 +415,7 @@ internal fun NavigationRail(
         backdrop = backdrop,
         state = state,
         modifier = modifier
-            .windowInsetsPadding(
-                WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top),
-            )
+            .windowInsetsPadding(safeTopInsets())
             .consumeWindowInsets(
                 WindowInsets.statusBars.only(WindowInsetsSides.Top),
             ),

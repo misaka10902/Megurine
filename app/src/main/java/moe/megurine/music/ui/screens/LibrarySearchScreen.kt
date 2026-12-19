@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -28,7 +29,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.HiddenLibrary
-import moe.megurine.music.music.store.LocalLibrary
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.music.api.WebDavApi
@@ -50,10 +50,11 @@ fun ColumnScope.LibrarySearchScreen(
     onMore: (Song) -> Unit,
     onScrollStrengthChange: (Float) -> Unit = {},
 ) {
+    val appActions = LocalAppActions.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val localSongs by appActions.local.songs.collectAsStateWithLifecycle()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()

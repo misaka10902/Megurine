@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.theme
+import moe.megurine.music.ui.actions.AppActions
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.SharedPreferences
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,10 +26,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import moe.megurine.music.music.store.CoverSize
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.playback.PlaybackController
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.player.PlayerArtwork
 import moe.megurine.music.ui.utils.ThemeModeKey
@@ -316,10 +315,11 @@ fun MegurineTheme(
 
 @Composable
 internal fun rememberDynamicColorEnabled(): Boolean {
-    val flow = remember {
-        MusicLibrary.settings.map { it.dynamicColor }.distinctUntilChanged()
+    val appActions = LocalAppActions.current
+    val flow = remember(appActions) {
+        appActions.library.settings.map { it.dynamicColor }.distinctUntilChanged()
     }
-    val enabled by flow.collectAsStateWithLifecycle(MusicLibrary.settings.value.dynamicColor)
+    val enabled by flow.collectAsStateWithLifecycle(appActions.library.settings.value.dynamicColor)
     return enabled
 }
 
@@ -330,30 +330,32 @@ private data class DynamicColorConfig(
 
 @Composable
 private fun rememberDynamicColorConfig(): DynamicColorConfig {
-    val flow = remember {
-        MusicLibrary.settings
+    val appActions = LocalAppActions.current
+    val flow = remember(appActions) {
+        appActions.library.settings
             .map { DynamicColorConfig(it.dynamicColor, it.dynamicColorSource) }
             .distinctUntilChanged()
     }
-    val initial = MusicLibrary.settings.value
+    val initial = appActions.library.settings.value
     val config by flow.collectAsStateWithLifecycle(DynamicColorConfig(initial.dynamicColor, initial.dynamicColorSource))
     return config
 }
 
-private fun currentPlayingCoverUrl(): String? =
-    PlaybackController.state.value.song?.let {
-        StreamApi.coverUrl(it, CoverSize.LARGE.request).ifBlank { null }
+private fun currentPlayingCoverUrl(actions: AppActions): String? =
+    actions.playback.state.value.song?.let {
+        actions.stream.coverUrl(it, CoverSize.LARGE.request).ifBlank { null }
     }
 
 @Composable
 private fun rememberPlayingCoverUrl(): String? {
-    val initial = remember { currentPlayingCoverUrl() }
-    val flow = remember {
-        PlaybackController.state
+    val appActions = LocalAppActions.current
+    val initial = remember(appActions) { currentPlayingCoverUrl(appActions) }
+    val flow = remember(appActions) {
+        appActions.playback.state
             .map { state -> state.song }
             .distinctUntilChanged()
             .map { song ->
-                song?.let { StreamApi.coverUrl(it, CoverSize.LARGE.request).ifBlank { null } }
+                song?.let { appActions.stream.coverUrl(it, CoverSize.LARGE.request).ifBlank { null } }
             }
             .distinctUntilChanged()
     }

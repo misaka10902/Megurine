@@ -9,11 +9,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.utils.isAppDarkTheme
+import moe.megurine.music.ui.theme.AppColors
 
 val BottomScrimHeight: Dp = 96.dp
 
-private val BottomScrimLightColor = Color(0xF5F3F3F3)
-private val BottomScrimDarkColor = Color(0xF5000000)
+private val BottomScrimLightColor = AppColors.ScrimLight
+private val BottomScrimDarkColor = AppColors.ScrimDark
 
 @Composable
 fun BottomScrim(

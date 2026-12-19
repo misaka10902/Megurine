@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.player
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -49,7 +50,6 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -74,6 +74,7 @@ fun PlayerLayer(
 
     queueExpand: () -> Float = { 1f },
 ) {
+    val appActions = LocalAppActions.current
     BackHandler(enabled = state.isExpanded || state.coverActionsVisible) {
         if (state.coverActionsVisible) {
             state.coverActionsVisible = false
@@ -86,7 +87,7 @@ fun PlayerLayer(
     }
 
     val sheet = state.sheet
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
 
     val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
     val mounted by remember { derivedStateOf { sheet.isMounted } }

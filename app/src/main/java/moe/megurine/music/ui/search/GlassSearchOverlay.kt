@@ -101,6 +101,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.utils.displayCutoutPadding
 
 private const val SEARCH_TOP_BAR_BLUR_RADIUS = 50f
 
@@ -183,7 +184,7 @@ internal fun GlassSearchOverlay(
 
     val topInsets = searchTopInsets()
 
-    val cutoutInsets = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutInsets = displayCutoutPadding()
     val cutoutStart = cutoutInsets.calculateStartPadding(LayoutDirection.Ltr)
     val cutoutEnd = cutoutInsets.calculateEndPadding(LayoutDirection.Ltr)
 

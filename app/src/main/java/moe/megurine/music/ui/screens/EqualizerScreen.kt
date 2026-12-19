@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import moe.megurine.music.music.playback.EqualizerFrequencies
 import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.components.EqualizerPickerSheet
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
@@ -51,6 +51,7 @@ import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 private val BandLabels = listOf("141", "234", "469", "844", "1.3k", "2.2k", "3.7k", "5.8k", "9k", "13.8k")
 
@@ -67,7 +68,8 @@ fun EqualizerScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val appActions = LocalAppActions.current
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val resetInteraction = remember { MutableInteractionSource() }
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
@@ -96,7 +98,7 @@ fun EqualizerScreen(
                                     indication = null,
                                 ) {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    MusicLibrary.resetEqualizer()
+                                    appActions.library.resetEqualizer()
                                 }
                                 .padding(start = 12.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
                         )
@@ -108,7 +110,7 @@ fun EqualizerScreen(
                         onSelect = { index ->
                             if (equalizerInteractive && index != settings.equalizerPreset) {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                MusicLibrary.selectEqualizerPreset(index)
+                                appActions.library.selectEqualizerPreset(index)
                             }
                         },
                         backdrop = if (advancedMaterial) fixedWallpaperBackdrop else null,
@@ -134,7 +136,7 @@ fun EqualizerScreen(
                                 EqualizerBandSlider(
                                     gain = gain,
                                     enabled = equalizerInteractive,
-                                    onGainChange = { MusicLibrary.setEqualizerGain(band, it) },
+                                    onGainChange = { appActions.library.setEqualizerGain(band, it) },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(BandSliderHeight)
@@ -165,7 +167,7 @@ fun EqualizerScreen(
                         checked = settings.advancedEffectsEnabled,
                         onCheckedChange = {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setAdvancedEffectsEnabled(it)
+                            appActions.library.setAdvancedEffectsEnabled(it)
                         },
                     )
                     Box(
@@ -199,7 +201,7 @@ fun EqualizerScreen(
                                                     modifier = Modifier.width(tileWidth),
                                                     onClick = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                        MusicLibrary.setAdvancedEffect(index)
+                                                        appActions.library.setAdvancedEffect(index)
                                                     },
                                                 )
                                             }
@@ -269,9 +271,9 @@ private fun EqualizerBandSlider(
             steps = 23,
             hapticEffect = SliderDefaults.SliderHapticEffect.Step,
             colors = SliderDefaults.sliderColors(
-                foregroundColor = Color.Transparent,
-                backgroundColor = Color.Transparent,
-                thumbColor = Color.Transparent,
+                foregroundColor = AppColors.Transparent,
+                backgroundColor = AppColors.Transparent,
+                thumbColor = AppColors.Transparent,
             ),
         )
     }

@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -45,8 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import moe.megurine.music.music.store.LocalLibrary
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.ui.components.AppTooltipIconButton
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
@@ -70,13 +69,14 @@ fun ScanMusicScreen(
     onOpenHiddenSongs: () -> Unit = {},
     onOpenHiddenFolders: () -> Unit = {},
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
-    val scanning by LocalLibrary.scanning.collectAsStateWithLifecycle()
-    val scannedCount by LocalLibrary.scannedCount.collectAsStateWithLifecycle()
-    val songs by LocalLibrary.songs.collectAsStateWithLifecycle()
-    val lastScanAt by LocalLibrary.lastScanAt.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
+    val scanning by appActions.local.scanning.collectAsStateWithLifecycle()
+    val scannedCount by appActions.local.scannedCount.collectAsStateWithLifecycle()
+    val songs by appActions.local.songs.collectAsStateWithLifecycle()
+    val lastScanAt by appActions.local.lastScanAt.collectAsStateWithLifecycle()
 
     var scanRequest by remember { mutableIntStateOf(0) }
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
@@ -103,7 +103,7 @@ fun ScanMusicScreen(
         }.let {}
         val raw = uri.toString()
         if (raw !in settings.scanFolders) {
-            MusicLibrary.setScanFolders(settings.scanFolders + raw)
+            appActions.library.setScanFolders(settings.scanFolders + raw)
         }
     }
 
@@ -113,7 +113,7 @@ fun ScanMusicScreen(
         val customFolders = (settings.scanFolders + settings.downloadTreeUri)
             .filter { it.isNotBlank() }
             .distinct()
-        val total = LocalLibrary.scan(
+        val total = appActions.local.scan(
             context = context,
             skipShortAudio = settings.skipShortAudio,
             customFolders = customFolders,
@@ -200,7 +200,7 @@ fun ScanMusicScreen(
                         checked = settings.skipShortAudio,
                         onCheckedChange = { enabled ->
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setSkipShortAudio(enabled)
+                            appActions.library.setSkipShortAudio(enabled)
                         },
                     )
 
@@ -210,14 +210,14 @@ fun ScanMusicScreen(
                         enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
                         exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
                     ) {
-                        val options = MusicLibrary.SHORT_AUDIO_OPTIONS
+                        val options = appActions.library.SHORT_AUDIO_OPTIONS
                         val selectedIndex = options.indexOf(settings.shortAudioMinSeconds)
                             .coerceAtLeast(0).toFloat()
                         SliderPreference(
                             value = selectedIndex,
                             onValueChange = { value ->
                                 val index = value.toInt().coerceIn(options.indices)
-                                MusicLibrary.setShortAudioMinSeconds(options[index])
+                                appActions.library.setShortAudioMinSeconds(options[index])
                             },
                             title = "音频最短时长",
                             valueText = "${settings.shortAudioMinSeconds} 秒",
@@ -256,7 +256,7 @@ fun ScanMusicScreen(
                         Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
                 }.let {}
-                MusicLibrary.setScanFolders(settings.scanFolders - raw)
+                appActions.library.setScanFolders(settings.scanFolders - raw)
             }
         },
         onDismiss = { pendingRemoval = null },

@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -18,9 +19,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -34,8 +33,9 @@ fun PlaybackSettingsScreen(
     backdrop: LayerBackdrop,
     onOpenEqualizer: () -> Unit = {},
 ) {
+    val appActions = LocalAppActions.current
     val haptic = LocalHapticFeedback.current
-    val musicSettings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val musicSettings by appActions.library.settings.collectAsStateWithLifecycle()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val dropdownBackdrop = if (advancedMaterial) backdrop else null
 
@@ -49,8 +49,8 @@ fun PlaybackSettingsScreen(
                 title = "应用音量调节",
                 value = musicSettings.volume,
                 onValueChange = { v ->
-                    MusicLibrary.setVolume(v)
-                    PlaybackController.setVolume(v)
+                    appActions.library.setVolume(v)
+                    appActions.playback.setVolume(v)
                 },
                 valueText = "${(musicSettings.volume * 100).toInt()}%",
                 valueRange = 0f..1f,
@@ -68,7 +68,7 @@ fun PlaybackSettingsScreen(
                 checked = musicSettings.highPrecisionOutput,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setHighPrecisionOutput(it)
+                    appActions.library.setHighPrecisionOutput(it)
                 },
             )
             SwitchPreference(
@@ -76,7 +76,7 @@ fun PlaybackSettingsScreen(
                 checked = musicSettings.karaokeEnabled,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setKaraokeEnabled(it)
+                    appActions.library.setKaraokeEnabled(it)
                 },
             )
             AnimatedVisibility(
@@ -88,7 +88,7 @@ fun PlaybackSettingsScreen(
                 SliderPreference(
                     title = "人声消除强度",
                     value = musicSettings.karaokeStrength,
-                    onValueChange = { MusicLibrary.setKaraokeStrength(it) },
+                    onValueChange = { appActions.library.setKaraokeStrength(it) },
                     valueText = "${(musicSettings.karaokeStrength * 100).roundToInt()}%",
                     valueRange = 0f..1f,
                     steps = 0,
@@ -106,8 +106,8 @@ fun PlaybackSettingsScreen(
                 onValueChange = { index ->
                     val target = speedOptions[index.toInt().coerceIn(speedOptions.indices)]
                     if (target != musicSettings.playbackSpeed) {
-                        MusicLibrary.setPlaybackSpeed(target)
-                        PlaybackController.setPlaybackSpeed(target)
+                        appActions.library.setPlaybackSpeed(target)
+                        appActions.playback.setPlaybackSpeed(target)
                     }
                 },
                 valueText = MusicSettings.PLAYBACK_SPEED_LABELS[
@@ -130,7 +130,7 @@ fun PlaybackSettingsScreen(
                 checked = musicSettings.nativePreviousSwitch,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setNativePreviousSwitch(it)
+                    appActions.library.setNativePreviousSwitch(it)
                 },
             )
             SwitchPreference(
@@ -138,7 +138,7 @@ fun PlaybackSettingsScreen(
                 checked = musicSettings.autoResume,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setAutoResume(it)
+                    appActions.library.setAutoResume(it)
                 },
             )
             SwitchPreference(
@@ -146,7 +146,7 @@ fun PlaybackSettingsScreen(
                 checked = musicSettings.audioFade,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setAudioFade(it)
+                    appActions.library.setAudioFade(it)
                 },
             )
             SwitchPreference(
@@ -154,8 +154,8 @@ fun PlaybackSettingsScreen(
                 checked = musicSettings.allowPlayWithOthers,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.setAllowPlayWithOthers(it)
-                    PlaybackController.applyAudioFocus()
+                    appActions.library.setAllowPlayWithOthers(it)
+                    appActions.playback.applyAudioFocus()
                 },
             )
         }

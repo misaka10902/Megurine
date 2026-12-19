@@ -31,6 +31,7 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
 import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 @Immutable
 data class CardGlassStyle(
@@ -148,7 +149,7 @@ fun Modifier.cardGlass(shape: Shape, baseColor: Color = MiuixTheme.colorScheme.s
 @Composable
 fun cardGlassColors(): CardColors = if (LocalCardGlassStyle.current.value.enabled) {
     CardDefaults.defaultColors(
-        color = Color.Transparent,
+        color = AppColors.Transparent,
         contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
     )
 } else {

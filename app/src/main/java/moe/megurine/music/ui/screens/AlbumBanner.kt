@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -55,10 +56,10 @@ import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.FavoriteAlbum
 import moe.megurine.music.music.store.NetCover
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 private const val ALBUM_FAN_PORTRAIT_RADIUS = 3
 private const val ALBUM_FAN_LANDSCAPE_RADIUS = 4
@@ -298,9 +299,10 @@ private fun AlbumFanCard(
     active: Boolean,
     onClick: () -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val coverUrl = remember(album.cover) {
-        StreamApi.sizedCover(album.cover, CoverSize.MEDIUM.request).ifBlank { null }
+        appActions.stream.sizedCover(album.cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
     val distance = abs(slot)
     val sideScrim = if (distance < 0.5f) 0f else (0.18f + distance * 0.06f).coerceAtMost(0.32f)
@@ -346,8 +348,8 @@ private fun AlbumFanCard(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.45f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
+                            0.45f to AppColors.Transparent,
+                            1.0f to AppColors.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
                         )
                     )
                 ),
@@ -356,7 +358,7 @@ private fun AlbumFanCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = sideScrim)),
+                    .background(AppColors.Black.copy(alpha = sideScrim)),
             )
         }
         Column(
@@ -366,7 +368,7 @@ private fun AlbumFanCard(
         ) {
             Text(
                 text = album.name,
-                color = Color.White,
+                color = AppColors.White,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,

@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -60,10 +61,8 @@ import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.HomeRecommendStore
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SongRecommender
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.components.CardInfoAction
 import moe.megurine.music.ui.components.CardInfoSection
 import moe.megurine.music.ui.components.SectionHeading
@@ -83,13 +82,14 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import moe.megurine.music.music.api.StreamApi.RankingItem
 
 private const val BoardCardCount = 60
 
 @Composable
 fun HomeScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
-    onOpenPlaylist: (StreamApi.RankingItem) -> Unit = {},
+    onOpenPlaylist: (RankingItem) -> Unit = {},
     onOpenRadio: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenLocalLibrary: () -> Unit = {},
@@ -104,11 +104,12 @@ fun HomeScreen(
     contentStartInset: Dp = 0.dp,
     contentEndInset: Dp = 0.dp,
 ) {
-    val history by MusicLibrary.history.collectAsStateWithLifecycle()
-    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
-    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
-    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val appActions = LocalAppActions.current
+    val history by appActions.library.history.collectAsStateWithLifecycle()
+    val playlists by appActions.library.playlists.collectAsStateWithLifecycle()
+    val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
+    val followedArtists by appActions.library.followedArtists.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
 
     val localPool = remember(history, playlists, favorites) {
         (history + favorites + playlists.flatMap { it.songs })
@@ -126,10 +127,10 @@ fun HomeScreen(
 
     val recommendRowState = rememberLazyListState()
 
-    var recommendBoards by remember { mutableStateOf<List<StreamApi.RankingItem>>(emptyList()) }
+    var recommendBoards by remember { mutableStateOf<List<RankingItem>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        val cached = runCatching { StreamApi.cachedBoards() }.getOrDefault(emptyList())
+        val cached = runCatching { appActions.stream.cachedBoards() }.getOrDefault(emptyList())
         if (cached.isNotEmpty()) recommendBoards = cached.take(BoardCardCount)
     }
 
@@ -149,7 +150,7 @@ fun HomeScreen(
                     preferenceEnabled = preferenceOn,
                 )
             }.getOrDefault(emptyList())
-            val freshBoards = runCatching { StreamApi.refreshBoards() }.getOrDefault(emptyList())
+            val freshBoards = runCatching { appActions.stream.refreshBoards() }.getOrDefault(emptyList())
             delay(420)
             val pool = (seeds + expanded).distinctBy { it.id }
             if (pool.isNotEmpty()) {
@@ -166,7 +167,7 @@ fun HomeScreen(
         if (!active) return@LaunchedEffect
         recommendSongs.forEach { s ->
 
-            val c = StreamApi.coverUrl(s, CoverSize.MEDIUM.request)
+            val c = appActions.stream.coverUrl(s, CoverSize.MEDIUM.request)
             if (c.isNotBlank()) CoverLoader.pin(c, CoverSize.MEDIUM.decode)
         }
     }

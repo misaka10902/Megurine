@@ -19,6 +19,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.theme.AppColors
 
 @Composable
 fun ConfirmDialog(
@@ -96,8 +97,8 @@ fun ConfirmDialog(
                     colors = ButtonDefaults.textButtonColors(
                         color = scheme.error,
                         disabledColor = scheme.error,
-                        textColor = Color.White,
-                        disabledTextColor = Color.White,
+                        textColor = AppColors.White,
+                        disabledTextColor = AppColors.White,
                     ),
                 )
             }

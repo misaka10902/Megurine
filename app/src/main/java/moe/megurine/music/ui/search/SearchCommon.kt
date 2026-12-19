@@ -35,6 +35,7 @@ import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import moe.megurine.music.ui.utils.displayCutoutPadding
 
 internal data class SearchLayout(
     val wideScreen: Boolean,
@@ -66,7 +67,7 @@ internal fun rememberSearchLayout(): SearchLayout {
     }
     val searchTopInset = with(density) { searchTopInsets().getTop(density).toDp() }
     val searchBarBottom = searchTopInset + SearchBarBlockHeight + railTopShift
-    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val cutout = displayCutoutPadding()
     val contentStartPadding = LocalRailContentInset.current() +
         cutout.calculateStartPadding(LayoutDirection.Ltr)
     val contentEndPadding = cutout.calculateEndPadding(LayoutDirection.Ltr)

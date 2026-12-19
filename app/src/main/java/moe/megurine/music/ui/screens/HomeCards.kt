@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -42,13 +43,14 @@ import moe.megurine.music.R
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import moe.megurine.music.ui.theme.AppColors
+import moe.megurine.music.music.api.StreamApi.RankingItem
 
 internal fun Modifier.cancelRefreshPush(fullHeightPx: Float): Modifier = layout { measurable, constraints ->
     val available = constraints.maxHeight
@@ -87,7 +89,7 @@ internal fun RadioModeCard(
             .padding(start = startPadding, end = endPadding)
             .chipBounce(bounce)
             .clip(shape)
-            .background(Color(0xFF1F222B))
+            .background(AppColors.RadioCardBase)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -103,7 +105,7 @@ internal fun RadioModeCard(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Color.White.copy(alpha = highlightAlpha)),
+                .background(AppColors.White.copy(alpha = highlightAlpha)),
         )
         Column(
             modifier = Modifier
@@ -119,7 +121,7 @@ internal fun RadioModeCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "不知道听什么？点击收听 LISTEN.moe 吧",
-                color = Color(0xFFF6EADA).copy(alpha = 0.8f),
+                color = AppColors.RadioCardText.copy(alpha = 0.8f),
                 fontSize = 13.sp,
             )
         }
@@ -133,6 +135,7 @@ internal fun RecommendCard(
     active: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
@@ -140,7 +143,7 @@ internal fun RecommendCard(
     val bounce = rememberChipBounce(interactionSource)
 
     val coverUrl = remember(song.cover, song.picId) {
-        StreamApi.coverUrl(song, CoverSize.MEDIUM.request).ifBlank { null }
+        appActions.stream.coverUrl(song, CoverSize.MEDIUM.request).ifBlank { null }
     }
     val highlightAlpha by animateFloatAsState(
         targetValue = if (pressed) 0.12f else 0f,
@@ -177,9 +180,9 @@ internal fun RecommendCard(
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.58f to Color.Transparent,
-                                    0.74f to Color.Black,
-                                    1.0f to Color.Black,
+                                    0.58f to AppColors.Transparent,
+                                    0.74f to AppColors.Black,
+                                    1.0f to AppColors.Black,
                                 )
                             ),
                             blendMode = BlendMode.DstIn,
@@ -203,8 +206,8 @@ internal fun RecommendCard(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.45f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
+                            0.45f to AppColors.Transparent,
+                            1.0f to AppColors.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
                         )
                     )
                 ),
@@ -213,7 +216,7 @@ internal fun RecommendCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.White.copy(alpha = highlightAlpha)),
+                .background(AppColors.White.copy(alpha = highlightAlpha)),
         )
         Column(
             modifier = Modifier
@@ -222,7 +225,7 @@ internal fun RecommendCard(
         ) {
             Text(
                 text = song.name,
-                color = Color.White,
+                color = AppColors.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -231,7 +234,7 @@ internal fun RecommendCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = song.artistText,
-                color = Color.White.copy(alpha = 0.78f),
+                color = AppColors.White.copy(alpha = 0.78f),
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -242,7 +245,7 @@ internal fun RecommendCard(
 
 @Composable
 internal fun PlaylistCard(
-    item: StreamApi.RankingItem,
+    item: RankingItem,
     modifier: Modifier = Modifier,
     active: Boolean = true,
     titleSize: TextUnit = 20.sp,
@@ -250,6 +253,7 @@ internal fun PlaylistCard(
     titleLines: Int = 1,
     onClick: () -> Unit,
 ) {
+    val appActions2 = LocalAppActions.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
@@ -257,7 +261,7 @@ internal fun PlaylistCard(
     val bounce = rememberChipBounce(interactionSource)
 
     val coverUrl = remember(item.cover) {
-        StreamApi.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
+        appActions2.stream.sizedCover(item.cover, CoverSize.MEDIUM.request).ifBlank { null }
     }
     val highlightAlpha by animateFloatAsState(
         targetValue = if (pressed) 0.12f else 0f,
@@ -293,9 +297,9 @@ internal fun PlaylistCard(
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.58f to Color.Transparent,
-                                    0.74f to Color.Black,
-                                    1.0f to Color.Black,
+                                    0.58f to AppColors.Transparent,
+                                    0.74f to AppColors.Black,
+                                    1.0f to AppColors.Black,
                                 )
                             ),
                             blendMode = BlendMode.DstIn,
@@ -319,8 +323,8 @@ internal fun PlaylistCard(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.45f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
+                            0.45f to AppColors.Transparent,
+                            1.0f to AppColors.Black.copy(alpha = if (advancedMaterial) 0.40f else 0.62f),
                         )
                     )
                 ),
@@ -329,7 +333,7 @@ internal fun PlaylistCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.White.copy(alpha = highlightAlpha)),
+                .background(AppColors.White.copy(alpha = highlightAlpha)),
         )
         Column(
             modifier = Modifier
@@ -338,7 +342,7 @@ internal fun PlaylistCard(
         ) {
             Text(
                 text = item.name,
-                color = Color.White,
+                color = AppColors.White,
                 fontSize = titleSize,
                 fontWeight = titleWeight,
                 maxLines = titleLines,

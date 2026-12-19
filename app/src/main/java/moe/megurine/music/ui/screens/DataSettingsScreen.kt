@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,9 +46,7 @@ import moe.megurine.music.music.store.AppCache
 import moe.megurine.music.music.store.BackupStore
 import moe.megurine.music.music.playback.MediaCache
 import moe.megurine.music.music.plugin.MusicFreePluginStore
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
 import moe.megurine.music.ui.basic.DialogTextField
@@ -85,10 +84,11 @@ fun DataSettingsScreen(
     backdrop: LayerBackdrop,
     cloudOnly: Boolean = false,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val settings by MusicLibrary.settings.collectAsStateWithLifecycle()
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val webdavReady = settings.webdavUrl.isNotBlank()
 
     var cacheBytes by remember { mutableLongStateOf(0L) }
@@ -188,7 +188,7 @@ fun DataSettingsScreen(
                         enabled = webdavReady,
                         onCheckedChange = { enabled ->
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setWebDavFullScan(enabled)
+                            appActions.library.setWebDavFullScan(enabled)
                         },
                     )
                     SwitchPreference(
@@ -197,7 +197,7 @@ fun DataSettingsScreen(
                         enabled = webdavReady,
                         onCheckedChange = { enabled ->
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            MusicLibrary.setWebDavCacheWhileListening(enabled)
+                            appActions.library.setWebDavCacheWhileListening(enabled)
                             if (!enabled) {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { WebDavApi.clearOfflineCache(context) }
@@ -388,11 +388,11 @@ fun DataSettingsScreen(
         current = settings,
         backdrop = backdrop,
         onSave = { url, username, password ->
-            MusicLibrary.setWebDavConfig(url, username, password)
+            appActions.library.setWebDavConfig(url, username, password)
             refreshSizes()
         },
         onRemove = {
-            MusicLibrary.setWebDavConfig("", "", "")
+            appActions.library.setWebDavConfig("", "", "")
             refreshSizes()
         },
         onDismiss = { showWebDavDialog = false },
@@ -467,16 +467,16 @@ fun DataSettingsScreen(
                 AppCache.importSettingsJson(context, payload.cacheSettings)
                 maxCacheMb = AppCache.maxCacheMb(context)
                 maxHistoryCount = AppCache.maxHistoryCount(context)
-                MusicLibrary.replaceAll(payload.playlists, payload.favorites, payload.history)
+                appActions.library.replaceAll(payload.playlists, payload.favorites, payload.history)
                 payload.settings?.let { json ->
-                    MusicLibrary.importSettingsJson(json)
-                    val restored = MusicLibrary.settings.value
-                    PlaybackController.setVolume(restored.volume)
-                    PlaybackController.setPlaybackSpeed(restored.playbackSpeed)
-                    PlaybackController.applyAudioFocus()
+                    appActions.library.importSettingsJson(json)
+                    val restored = appActions.library.settings.value
+                    appActions.playback.setVolume(restored.volume)
+                    appActions.playback.setPlaybackSpeed(restored.playbackSpeed)
+                    appActions.playback.applyAudioFocus()
                 }
-                MusicLibrary.replaceFollowedArtists(payload.followedArtists)
-                MusicLibrary.replaceFavoriteAlbums(payload.favoriteAlbums)
+                appActions.library.replaceFollowedArtists(payload.followedArtists)
+                appActions.library.replaceFavoriteAlbums(payload.favoriteAlbums)
                 Toast.makeText(context, "恢复成功", Toast.LENGTH_SHORT).show()
             }
         },

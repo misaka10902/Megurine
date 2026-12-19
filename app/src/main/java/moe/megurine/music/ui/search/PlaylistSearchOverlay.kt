@@ -33,6 +33,7 @@ import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.screens.SongResultList
 import moe.megurine.music.ui.screens.secondaryBottomInset
 import moe.megurine.music.ui.utils.searchTopInsets
+import moe.megurine.music.ui.utils.displayCutoutPadding
 
 @Composable
 fun ColumnScope.PlaylistSearchScreen(
@@ -52,7 +53,7 @@ fun ColumnScope.PlaylistSearchScreen(
     }
     val listState = rememberLazyListState()
     val searchTopInset = with(density) { searchTopInsets().getTop(density).toDp() }
-    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val cutout = displayCutoutPadding()
     val contentStartPadding = LocalRailContentInset.current() +
         cutout.calculateStartPadding(LayoutDirection.Ltr)
     val contentEndPadding = cutout.calculateEndPadding(LayoutDirection.Ltr)

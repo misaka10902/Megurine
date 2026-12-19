@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -45,10 +46,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.plugin.MusicFreePluginStore
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.api.SearchHistoryStore
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.api.StreamApi.SearchAlbum
 import moe.megurine.music.music.api.StreamApi.SearchArtist
 import moe.megurine.music.music.api.StreamApi.SearchPlaylist
@@ -83,6 +82,7 @@ fun ColumnScope.OnlineSearchScreen(
     onScrollStrengthChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val appActions = LocalAppActions.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -117,7 +117,7 @@ fun ColumnScope.OnlineSearchScreen(
     val pagerState = rememberPagerState(pageCount = { 4 })
     val searched = searchedKeyword.isNotBlank()
     val searchHistory by SearchHistoryStore.items.collectAsStateWithLifecycle()
-    val searchPluginId = MusicLibrary.settings.collectAsStateWithLifecycle().value.searchPluginId
+    val searchPluginId = appActions.library.settings.collectAsStateWithLifecycle().value.searchPluginId
     val enabledPlugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val sourcePlugins = remember(enabledPlugins) {
         MusicFreePluginStore.enabledPlugins()
@@ -131,7 +131,7 @@ fun ColumnScope.OnlineSearchScreen(
     }
     LaunchedEffect(searchPluginId, sourcePlugins) {
         if (sourcePlugins.isNotEmpty() && sourcePlugins.none { it.id == searchPluginId }) {
-            MusicLibrary.setSearchPluginId(sourcePlugins.first().id)
+            appActions.library.setSearchPluginId(sourcePlugins.first().id)
         }
     }
     val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
@@ -160,14 +160,14 @@ fun ColumnScope.OnlineSearchScreen(
         try {
             val sJob = scope.async {
                 runCatching {
-                    StreamApi.searchSongs(kw, 30, 1) { partial ->
+                    appActions.stream.searchSongs(kw, 30, 1) { partial ->
                         if (my == searchSeq.get()) songs = partial
                     }
                 }.getOrElse { emptyList() }
             }
-            val aJob = scope.async { runCatching { StreamApi.searchArtists(kw, 30) }.getOrElse { emptyList() } }
-            val alJob = scope.async { runCatching { StreamApi.searchAlbums(kw, 30) }.getOrElse { emptyList() } }
-            val pJob = scope.async { runCatching { StreamApi.searchPlaylists(kw, 30) }.getOrElse { emptyList() } }
+            val aJob = scope.async { runCatching { appActions.stream.searchArtists(kw, 30) }.getOrElse { emptyList() } }
+            val alJob = scope.async { runCatching { appActions.stream.searchAlbums(kw, 30) }.getOrElse { emptyList() } }
+            val pJob = scope.async { runCatching { appActions.stream.searchPlaylists(kw, 30) }.getOrElse { emptyList() } }
             val sList = sJob.await()
             if (my != searchSeq.get()) return
 
@@ -206,7 +206,7 @@ fun ColumnScope.OnlineSearchScreen(
         if (kw.isBlank()) return
         loadingMore = true
         scope.launch {
-            val next = runCatching { StreamApi.searchSongs(kw, 30, page + 1) }
+            val next = runCatching { appActions.stream.searchSongs(kw, 30, page + 1) }
                 .getOrElse { emptyList() }
 
             if (kw != searchedKeyword) {
@@ -231,7 +231,7 @@ fun ColumnScope.OnlineSearchScreen(
         loadingMorePlaylists = true
         scope.launch {
             val next = runCatching {
-                StreamApi.searchPlaylists(kw, 30, playlistPage * 30)
+                appActions.stream.searchPlaylists(kw, 30, playlistPage * 30)
             }.getOrElse { emptyList() }
             if (kw != searchedKeyword) {
                 loadingMorePlaylists = false
@@ -345,7 +345,7 @@ fun ColumnScope.OnlineSearchScreen(
         if (p.id !in addingPlaylistIds) {
             addingPlaylistIds = addingPlaylistIds + p.id
             scope.launch {
-                val ok = addOnlinePlaylistToLibrary(p.id, p.name, p.cover)
+                val ok = addOnlinePlaylistToLibrary(p.id, p.name, p.cover, appActions)
                 addingPlaylistIds = addingPlaylistIds - p.id
                 Toast.makeText(
                     context,
@@ -554,7 +554,7 @@ fun ColumnScope.OnlineSearchScreen(
                             onSelect = { index ->
                                 val plugin = sourcePlugins.getOrNull(index)
                                 if (plugin != null && plugin.id != activeSearchPluginId) {
-                                    MusicLibrary.setSearchPluginId(plugin.id)
+                                    appActions.library.setSearchPluginId(plugin.id)
                                 }
                             },
                             backdrop = null,

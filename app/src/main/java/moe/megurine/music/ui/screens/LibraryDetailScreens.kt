@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
@@ -42,12 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.HiddenLibrary
-import moe.megurine.music.music.store.LocalLibrary
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.store.PlaylistCoverStore
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.ui.components.AlphabetSideBar
 import moe.megurine.music.ui.components.AlphabetSideBarWidth
@@ -118,7 +116,8 @@ fun PlaylistDetailScreen(
     onBatchAddToPlaylist: (List<Song>) -> Unit = {},
     onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
-    val playlists by MusicLibrary.playlists.collectAsStateWithLifecycle()
+    val appActions = LocalAppActions.current
+    val playlists by appActions.library.playlists.collectAsStateWithLifecycle()
     val playlist = playlists.firstOrNull { it.id == playlistId }
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
@@ -136,7 +135,7 @@ fun PlaylistDetailScreen(
     val columns = songColumns()
     val cover = remember(playlist?.cover, songs) {
         playlist?.cover?.ifBlank { null }
-            ?: songs.firstOrNull()?.let { StreamApi.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
+            ?: songs.firstOrNull()?.let { appActions.stream.coverUrl(it, CoverSize.SMALL.request) }?.ifBlank { null }
     }
 
     var selecting by remember { mutableStateOf(false) }
@@ -405,7 +404,7 @@ fun PlaylistDetailScreen(
             },
             reorderState = if (columns == 1) reorderState else null,
             onReorderSettled = {
-                dragOrder?.let { MusicLibrary.applyPlaylistOrder(playlistId, it) }
+                dragOrder?.let { appActions.library.applyPlaylistOrder(playlistId, it) }
             },
         )
     }
@@ -418,7 +417,7 @@ fun PlaylistDetailScreen(
         onConfirm = {
             confirmDelete = false
             val targets = songs.filter { it.id in selectedIds }
-            targets.forEach { MusicLibrary.removeSongFromPlaylist(playlistId, it.id) }
+            targets.forEach { appActions.library.removeSongFromPlaylist(playlistId, it.id) }
             exitSelect()
         },
         onDismiss = { confirmDelete = false },
@@ -432,8 +431,8 @@ fun PlaylistDetailScreen(
         confirmText = "确定",
         onConfirm = {
             confirmRemoveCover = false
-            val old = MusicLibrary.playlist(playlistId)?.cover.orEmpty()
-            MusicLibrary.setPlaylistCover(playlistId, "")
+            val old = appActions.library.playlist(playlistId)?.cover.orEmpty()
+            appActions.library.setPlaylistCover(playlistId, "")
             PlaylistCoverStore.delete(old)
             Toast.makeText(context, "已移除歌单封面", Toast.LENGTH_SHORT).show()
         },
@@ -456,7 +455,8 @@ fun FolderSongsScreen(
     onBatchAddToQueue: (List<Song>) -> Unit = {},
     onRequestDelete: (List<Song>) -> Unit = {},
 ) {
-    val localSongs by LocalLibrary.songs.collectAsStateWithLifecycle()
+    val appActions2 = LocalAppActions.current
+    val localSongs by appActions2.local.songs.collectAsStateWithLifecycle()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     var cloudFolderSongs by remember { mutableStateOf(emptyList<Song>()) }
@@ -474,7 +474,7 @@ fun FolderSongsScreen(
     LaunchedEffect(isCloud) {
         if (isCloud) cloudFolderSongs = WebDavApi.listSongs().getOrNull().orEmpty()
     }
-    val folderSort by MusicLibrary.librarySort.collectAsStateWithLifecycle()
+    val folderSort by appActions2.library.librarySort.collectAsStateWithLifecycle()
     val sortKey = folderSort.folder.key
     val sortDescending = folderSort.folder.descending
 
@@ -482,7 +482,7 @@ fun FolderSongsScreen(
         folderSongs.sortedForLibraryIndexed(sortKey, sortDescending)
     }
     val songs = indexedSongs.songs
-    val isDownload = isDownloadFolder(folderPath)
+    val isDownload = isDownloadFolder(folderPath, appActions2)
 
     val listFade = rememberContentFade(songs)
     val shownSongs = listFade.shown
@@ -760,7 +760,7 @@ fun FolderSongsScreen(
                         label = key.label,
                         selected = key == sortKey,
                     ) {
-                        MusicLibrary.setLibrarySort(
+                        appActions2.library.setLibrarySort(
                             target = LibrarySortTarget.FOLDER,
                             key = key,
                             descending = sortDescending,
@@ -774,7 +774,7 @@ fun FolderSongsScreen(
                         label = "倒序",
                         selected = sortDescending,
                     ) {
-                        MusicLibrary.setLibrarySort(
+                        appActions2.library.setLibrarySort(
                             target = LibrarySortTarget.FOLDER,
                             key = sortKey,
                             descending = !sortDescending,
@@ -798,7 +798,8 @@ fun FavoritesScreen(
     onBatchAddToPlaylist: (List<Song>) -> Unit = {},
     onBatchAddToQueue: (List<Song>) -> Unit = {},
 ) {
-    val favorites by MusicLibrary.favorites.collectAsStateWithLifecycle()
+    val appActions3 = LocalAppActions.current
+    val favorites by appActions3.library.favorites.collectAsStateWithLifecycle()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
 
@@ -1021,7 +1022,7 @@ fun FavoritesScreen(
             },
             reorderState = if (favoriteColumns == 1) reorderState else null,
             onReorderSettled = {
-                dragOrder?.let { MusicLibrary.applyFavoriteOrder(it) }
+                dragOrder?.let { appActions3.library.applyFavoriteOrder(it) }
             },
         )
     }
@@ -1034,7 +1035,7 @@ fun FavoritesScreen(
         onConfirm = {
             confirmUnfavorite = false
             val targets = songs.filter { it.id in selectedIds }
-            targets.forEach { MusicLibrary.removeFavorite(it.id) }
+            targets.forEach { appActions3.library.removeFavorite(it.id) }
             exitSelect()
         },
         onDismiss = { confirmUnfavorite = false },

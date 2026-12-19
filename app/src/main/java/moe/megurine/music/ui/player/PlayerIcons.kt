@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.playback.PlayMode
+import moe.megurine.music.ui.theme.AppColors
 
 internal val LyricsInlineIconGap = 10.dp
 internal val PlayModeVectorIconSize = 25.dp
@@ -143,7 +144,7 @@ val ShuffleIcon: ImageVector by lazy {
     ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f)
         .addPath(
             pathData = addPathNodes(SHUFFLE_PATH),
-            fill = SolidColor(Color.Black),
+            fill = SolidColor(AppColors.Black),
             pathFillType = PathFillType.EvenOdd,
         )
         .build()
@@ -153,29 +154,29 @@ val RepeatOneIcon: ImageVector by lazy {
     ImageVector.Builder("RepeatOne", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
             pathData = addPathNodes(REPEAT_ONE_STROKE_TOP),
-            stroke = SolidColor(Color.Black),
+            stroke = SolidColor(AppColors.Black),
             strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_ARROW_TOP),
-            fill = SolidColor(Color.Black),
+            fill = SolidColor(AppColors.Black),
             pathFillType = PathFillType.EvenOdd,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_ARROW_BOTTOM),
-            fill = SolidColor(Color.Black),
+            fill = SolidColor(AppColors.Black),
             pathFillType = PathFillType.EvenOdd,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_STROKE_BOTTOM),
-            stroke = SolidColor(Color.Black),
+            stroke = SolidColor(AppColors.Black),
             strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_DIGIT),
-            fill = SolidColor(Color.Black),
+            fill = SolidColor(AppColors.Black),
         )
     }.build()
 }
@@ -184,23 +185,23 @@ val RepeatAllIcon: ImageVector by lazy {
     ImageVector.Builder("RepeatAll", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
             pathData = addPathNodes(REPEAT_ONE_STROKE_TOP),
-            stroke = SolidColor(Color.Black),
+            stroke = SolidColor(AppColors.Black),
             strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_ARROW_TOP),
-            fill = SolidColor(Color.Black),
+            fill = SolidColor(AppColors.Black),
             pathFillType = PathFillType.EvenOdd,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_ARROW_BOTTOM),
-            fill = SolidColor(Color.Black),
+            fill = SolidColor(AppColors.Black),
             pathFillType = PathFillType.EvenOdd,
         )
         addPath(
             pathData = addPathNodes(REPEAT_ONE_STROKE_BOTTOM),
-            stroke = SolidColor(Color.Black),
+            stroke = SolidColor(AppColors.Black),
             strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
         )

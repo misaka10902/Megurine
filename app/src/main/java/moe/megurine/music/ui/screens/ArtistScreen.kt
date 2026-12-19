@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -78,10 +79,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.FollowedArtist
 import moe.megurine.music.music.Song
-import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalRailContentInset
-import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.ui.basic.chipBounce
@@ -129,6 +128,11 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import moe.megurine.music.ui.utils.displayCutoutPadding
+import moe.megurine.music.ui.utils.pageContentWindowInsets
+import moe.megurine.music.ui.utils.navigationBarsBottomPadding
+import moe.megurine.music.ui.theme.AppColors
+import moe.megurine.music.music.api.StreamApi.ArtistAlbum
 
 private val ArtistHeaderGap = 6.dp
 
@@ -147,12 +151,13 @@ fun ArtistScreen(
     onOpenAlbum: (String, String, String) -> Unit,
     onSearch: () -> Unit,
 ) {
+    val appActions = LocalAppActions.current
     val columns = songColumns()
     val albumColumns = artistAlbumColumns()
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val followedArtists by MusicLibrary.followedArtists.collectAsStateWithLifecycle()
+    val followedArtists by appActions.library.followedArtists.collectAsStateWithLifecycle()
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -166,7 +171,7 @@ fun ArtistScreen(
     var loadingMoreSongs by remember { mutableStateOf(false) }
     var hasMoreSongs by remember { mutableStateOf(true) }
 
-    var albums by remember { mutableStateOf<List<StreamApi.ArtistAlbum>>(emptyList()) }
+    var albums by remember { mutableStateOf<List<ArtistAlbum>>(emptyList()) }
     var albumPage by remember { mutableIntStateOf(1) }
     var albumLoading by remember { mutableStateOf(true) }
     var loadingMoreAlbums by remember { mutableStateOf(false) }
@@ -202,7 +207,7 @@ fun ArtistScreen(
         hasMoreAlbums = true
         if (pagerState.currentPage > 1) pagerState.scrollToPage(0)
 
-        val info = runCatching { StreamApi.artistInfo(artistId, artistName, pluginId) }.getOrNull()
+        val info = runCatching { appActions.stream.artistInfo(artistId, artistName, pluginId) }.getOrNull()
         val id = info?.id ?: artistId
         resolvedId = id
         artistPic = info?.avatar?.ifBlank { artistPic } ?: artistPic
@@ -221,8 +226,8 @@ fun ArtistScreen(
             return@LaunchedEffect
         }
         val (firstAlbums, albumMore) = runCatching {
-            StreamApi.artistAlbums(id, 1, pluginId, artistName)
-        }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
+            appActions.stream.artistAlbums(id, 1, pluginId, artistName)
+        }.getOrDefault(emptyList<ArtistAlbum>() to false)
         albums = firstAlbums
         hasMoreAlbums = albumMore && firstAlbums.isNotEmpty()
         albumLoading = false
@@ -234,7 +239,7 @@ fun ArtistScreen(
             loadingMoreSongs = true
             val page = songPage + 1
             val (more, next) = runCatching {
-                StreamApi.artistSongs(resolvedId, page, pluginId, artistName)
+                appActions.stream.artistSongs(resolvedId, page, pluginId, artistName)
             }.getOrDefault(emptyList<Song>() to false)
             val fresh = more.filter { s -> songs.none { it.id == s.id } }
             if (fresh.isNotEmpty()) {
@@ -252,8 +257,8 @@ fun ArtistScreen(
             loadingMoreAlbums = true
             val page = albumPage + 1
             val (more, next) = runCatching {
-                StreamApi.artistAlbums(resolvedId, page, pluginId, artistName)
-            }.getOrDefault(emptyList<StreamApi.ArtistAlbum>() to false)
+                appActions.stream.artistAlbums(resolvedId, page, pluginId, artistName)
+            }.getOrDefault(emptyList<ArtistAlbum>() to false)
             val fresh = more.filter { a -> albums.none { it.id == a.id } }
             if (fresh.isNotEmpty()) {
                 albums = albums + fresh
@@ -299,14 +304,14 @@ fun ArtistScreen(
     BackHandler(onBack = onBack)
 
     val railInset = LocalRailContentInset.current()
-    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val cutoutPadding = displayCutoutPadding()
     val contentStart = railInset + cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
 
     val contentEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
-        containerColor = Color.Transparent,
+        contentWindowInsets = pageContentWindowInsets(),
+        containerColor = AppColors.Transparent,
         topBar = {
             ArtistTopBar(
                 artistName = artistName,
@@ -317,7 +322,7 @@ fun ArtistScreen(
                 isFollowed = followedArtists.any { it.name == artistName && it.pluginId == pluginId },
                 onToggleFollow = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    MusicLibrary.toggleFollowedArtist(
+                    appActions.library.toggleFollowedArtist(
                         FollowedArtist(
                             name = artistName,
                             id = resolvedId,
@@ -382,8 +387,7 @@ fun ArtistScreen(
                             start = GlassTopAppBarDefaults.HorizontalPadding,
                             end = GlassTopAppBarDefaults.HorizontalPadding,
                             top = topBarHeight + ArtistHeaderGap,
-                            bottom = WindowInsets.navigationBarsIgnoringVisibility
-                                .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
+                            bottom = navigationBarsBottomPadding() + ArtistBottomReserve,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -433,8 +437,7 @@ fun ArtistScreen(
                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
                         contentPadding = PaddingValues(
                             top = topBarHeight + ArtistHeaderGap,
-                            bottom = WindowInsets.navigationBarsIgnoringVisibility
-                                .asPaddingValues().calculateBottomPadding() + ArtistBottomReserve,
+                            bottom = navigationBarsBottomPadding() + ArtistBottomReserve,
                         ),
                     ) {
                         if (!loading) {
@@ -807,10 +810,11 @@ private fun LazyListScope.infoContent(brief: String) {
 
 @Composable
 private fun AlbumGridCell(
-    album: StreamApi.ArtistAlbum,
+    album: ArtistAlbum,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val appActions2 = LocalAppActions.current
     val interactionSource = remember { MutableInteractionSource() }
     val bounce = rememberChipBounce(interactionSource)
     Column(
@@ -823,7 +827,7 @@ private fun AlbumGridCell(
             ),
     ) {
         NetCover(
-            url = StreamApi.sizedCover(album.cover, CoverSize.MEDIUM.request).ifBlank { null },
+            url = appActions2.stream.sizedCover(album.cover, CoverSize.MEDIUM.request).ifBlank { null },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
