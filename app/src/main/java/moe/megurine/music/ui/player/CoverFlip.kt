@@ -244,6 +244,14 @@ private fun FadingCover(
             ?: CoverLoader.load(url, maxSize, foreground = true)
         if (decoded != null && desiredUrl == url) readyUrl = url
     }
+    if (url == null) {
+        CoverPlaceholderFace(
+            corner = corner,
+            iconFraction = CoverPlaceholderIconFraction,
+            modifier = modifier,
+        )
+        return
+    }
     Crossfade(
         targetState = readyUrl,
         animationSpec = tween(durationMillis = CoverFadeMs, easing = FastOutSlowInEasing),
@@ -307,9 +315,7 @@ private fun FlipCover(
 
     LaunchedEffect(key) {
         if (url == null) {
-            if (flip.visibleValue is CoverFace.Placeholder) {
-                flip.transitionTo(CoverFace.Placeholder, PlaceholderCoverKey, latestDirection)
-            }
+            flip.setImmediate(CoverFace.Placeholder, PlaceholderCoverKey)
             return@LaunchedEffect
         }
         val target = CoverLoader.cached(url, maxSize) ?: CoverLoader.load(url, maxSize, foreground = true)
@@ -317,13 +323,13 @@ private fun FlipCover(
         flip.transitionTo(CoverFace.Bitmap(target), url, latestDirection)
     }
 
-    val face = flip.visibleValue
+    val face = if (url == null) CoverFace.Placeholder else flip.visibleValue
     Box(
         modifier = modifier.graphicsLayer {
             val current = flip.frame
-            rotationY = current.rotationY
+            rotationY = if (url == null) 0f else current.rotationY
 
-            rotationZ = if (spin) CoverSpinClock.angle * current.spinWeight else 0f
+            rotationZ = if (spin && url != null) CoverSpinClock.angle * current.spinWeight else 0f
             cameraDistance = coverFlipCameraDistance(size.width, size.height)
 
             clip = false
@@ -342,7 +348,7 @@ private fun FlipCover(
                 )
                 .graphicsLayer {
                     val current = flip.frame
-                    val radius = minOf(size.width, size.height) *
+                    val radius = if (url == null) 0f else minOf(size.width, size.height) *
                         BlurEdgeFraction * current.blurFraction
                     renderEffect = if (radius > 0.1f) {
                         BlurEffect(radius, radius, TileMode.Clamp)

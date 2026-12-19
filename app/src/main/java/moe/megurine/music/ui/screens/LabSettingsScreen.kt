@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.ShizukuPermissionHelper
+import moe.megurine.music.music.isXiaomi
 import moe.megurine.music.music.superisland.SuperIslandLyricBridge
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -105,7 +106,8 @@ fun LabSettingsScreen(
             SwitchPreference(
                 title = "小米超级岛歌词",
                 summary = "通过 Shizuku 临时阻断小米服务框架，实现在小米设备上显示焦点歌词，在小米澎湃OS3及更高版本上可在状态栏实时预览歌词",
-                checked = settings.xiaomiSuperIslandEnabled,
+                checked = settings.xiaomiSuperIslandEnabled && isXiaomi,
+                enabled = isXiaomi,
                 onCheckedChange = { enabled ->
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     if (!enabled) {
@@ -119,7 +121,7 @@ fun LabSettingsScreen(
                 },
             )
             AnimatedVisibility(
-                visible = settings.xiaomiSuperIslandEnabled,
+                visible = settings.xiaomiSuperIslandEnabled && isXiaomi,
                 modifier = Modifier.fillMaxWidth(),
                 enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
                 exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),

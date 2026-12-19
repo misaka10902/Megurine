@@ -171,7 +171,7 @@ fun SettingsScreen(
                     onClick = onOpenPlayerSettings,
                 )
                 ArrowPreference(
-                    title = "界面交互",
+                    title = "界面设置",
                     startAction = { SettingsBadge(SettingsBadgeGreen, MiuixIcons.Symbol.PhoneIcon) },
                     onClick = onOpenPlayInterfaceSettings,
                 )
