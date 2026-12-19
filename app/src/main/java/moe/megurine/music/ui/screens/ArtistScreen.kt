@@ -82,7 +82,6 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.NetCover
-import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyStateOverlay
@@ -358,8 +357,6 @@ fun ArtistScreen(
                     .matchParentSize()
                     .background(scheme.surface),
             )
-            WallpaperBackground()
-
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize().padding(start = contentStart, end = contentEnd),
