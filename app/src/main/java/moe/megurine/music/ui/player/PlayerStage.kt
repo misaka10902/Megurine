@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,8 +61,8 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.lyrics.LyricLine
+import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.ui.utils.CoverSaver
 import moe.megurine.music.ui.utils.rememberSetting
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
@@ -80,14 +79,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 
 private const val CoverFadeSpecMs = 320
-
 private const val LyricContentDurationMs = 400
 private const val LyricContentOverlapMs = 100
 private const val LyricContentPhaseMs = (LyricContentDurationMs + LyricContentOverlapMs) / 2
 private const val LyricContentEnterDelayMs = LyricContentDurationMs - LyricContentPhaseMs
 private const val LyricContentMinScale = 0.92f
-
-internal class ArtworkOverride(val bounds: Rect, val corner: Float)
 private const val CoverPage = 0
 private const val LyricPage = 1
 private const val PagerSnapThreshold = 0.15f
@@ -98,42 +94,26 @@ internal val CoverActionButtonSize = 62.dp
 internal val CoverActionButtonGap = 30.dp
 private val CoverActionIconSize = 28.dp
 
+internal class ArtworkOverride(val bounds: Rect, val corner: Float)
+
 @Composable
 internal fun PlayerStage(
     state: PlayerState,
     track: PlayerTrack,
-    circular: Boolean,
-    pageCorner: Dp,
-    coverFraction: Float,
-    coverScale: Float,
+    spec: PlayerStageSpec,
+    viewport: LyricViewportSpec,
+    lyrics: List<LyricLine>,
+    currentIndex: Int,
+    lyricsLoading: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
-    lines: List<LyricLine>,
-    currentIndex: Int,
-    lyricsLoading: Boolean = false,
-    showTranslation: Boolean,
-    lyricCentered: Boolean,
-    allowLyricSwitch: Boolean = true,
-    lyricInset: Dp?,
+    onPageProgress: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    alignment: Alignment = Alignment.Center,
-    contentInset: Dp = 0.dp,
-    coverOffsetY: Dp = 0.dp,
-    fixedCoverSize: Dp? = null,
-    lyricBottomReserve: Dp = 0.dp,
-    lyricViewportFrameHeight: Dp = 0.dp,
-    lyricViewportTopInset: Dp = 0.dp,
-    lyricViewportBottomInset: Dp = 0.dp,
-    lyricViewportCenterOffset: Dp = 0.dp,
-    lyricViewportImmersiveAlpha: State<Float>? = null,
-    onPageProgress: (Float) -> Unit = {},
-    coverFlipEnabled: Boolean = false,
-    coverFlipDirection: Int = 1,
 ) {
-    val stageModifier = if (lyricViewportFrameHeight > 0.dp) {
+    val stageModifier = if (viewport.frameHeight > 0.dp) {
         modifier.layout { measurable, constraints ->
-            val framePx = lyricViewportFrameHeight.roundToPx()
-            val topPx = lyricViewportTopInset.roundToPx()
+            val framePx = viewport.frameHeight.roundToPx()
+            val topPx = viewport.topInset.roundToPx()
             val placeable = measurable.measure(
                 Constraints.fixed(constraints.maxWidth, framePx),
             )
@@ -157,33 +137,14 @@ internal fun PlayerStage(
         SwipeSwitchStage(
             state = state,
             track = track,
-            circular = circular,
-            pageCorner = pageCorner,
-            coverFraction = coverFraction,
-            coverScale = coverScale,
-            showLyrics = showLyrics,
-            onShowLyricsChange = onShowLyricsChange,
-            lines = lines,
+            spec = spec,
+            viewport = viewport,
+            lyrics = lyrics,
             currentIndex = currentIndex,
             lyricsLoading = lyricsLoading,
-            showTranslation = showTranslation,
-            lyricCentered = lyricCentered,
-            allowLyricSwitch = allowLyricSwitch,
-            lyricInset = lyricInset,
-            modifier = Modifier.fillMaxSize(),
-            alignment = alignment,
-            contentInset = contentInset,
-            coverOffsetY = coverOffsetY,
-            fixedCoverSize = fixedCoverSize,
-            lyricBottomReserve = lyricBottomReserve,
-            lyricViewportFrameHeight = lyricViewportFrameHeight,
-            lyricViewportTopInset = lyricViewportTopInset,
-            lyricViewportBottomInset = lyricViewportBottomInset,
-            lyricViewportCenterOffset = lyricViewportCenterOffset,
-            lyricViewportImmersiveAlpha = lyricViewportImmersiveAlpha,
+            showLyrics = showLyrics,
+            onShowLyricsChange = onShowLyricsChange,
             onPageProgress = onPageProgress,
-            coverFlipEnabled = coverFlipEnabled,
-            coverFlipDirection = coverFlipDirection,
         )
     }
 }
@@ -192,38 +153,19 @@ internal fun PlayerStage(
 private fun SwipeSwitchStage(
     state: PlayerState,
     track: PlayerTrack,
-    circular: Boolean,
-    pageCorner: Dp,
-    coverFraction: Float,
-    coverScale: Float,
+    spec: PlayerStageSpec,
+    viewport: LyricViewportSpec,
+    lyrics: List<LyricLine>,
+    currentIndex: Int,
+    lyricsLoading: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
-    lines: List<LyricLine>,
-    currentIndex: Int,
-    lyricsLoading: Boolean = false,
-    showTranslation: Boolean,
-    lyricCentered: Boolean,
-    allowLyricSwitch: Boolean,
-    lyricInset: Dp?,
-    modifier: Modifier,
-    alignment: Alignment,
-    contentInset: Dp,
-    coverOffsetY: Dp,
-    fixedCoverSize: Dp? = null,
-    lyricBottomReserve: Dp = 0.dp,
-    lyricViewportFrameHeight: Dp = 0.dp,
-    lyricViewportTopInset: Dp = 0.dp,
-    lyricViewportBottomInset: Dp = 0.dp,
-    lyricViewportCenterOffset: Dp = 0.dp,
-    lyricViewportImmersiveAlpha: State<Float>? = null,
     onPageProgress: (Float) -> Unit,
-    coverFlipEnabled: Boolean = false,
-    coverFlipDirection: Int = 1,
 ) {
-    val coverContentShift = (lyricViewportTopInset - lyricViewportBottomInset) / 2
+    val coverContentShift = (viewport.topInset - viewport.bottomInset) / 2
     val pagerState = rememberPagerState(
         initialPage = if (showLyrics) LyricPage else CoverPage,
-        pageCount = { if (allowLyricSwitch) 2 else 1 },
+        pageCount = { if (spec.allowLyricSwitch) 2 else 1 },
     )
     val flingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
@@ -232,8 +174,8 @@ private fun SwipeSwitchStage(
     )
 
     LaunchedEffect(pagerState.settledPage) {
-        val lyrics = pagerState.settledPage == LyricPage
-        if (lyrics != showLyrics) onShowLyricsChange(lyrics)
+        val lyricsPage = pagerState.settledPage == LyricPage
+        if (lyricsPage != showLyrics) onShowLyricsChange(lyricsPage)
     }
 
     LaunchedEffect(pagerState) {
@@ -241,51 +183,52 @@ private fun SwipeSwitchStage(
             .collect { onPageProgress(it) }
     }
 
-    LaunchedEffect(allowLyricSwitch) {
-        if (!allowLyricSwitch && pagerState.currentPage != CoverPage) {
+    LaunchedEffect(spec.allowLyricSwitch) {
+        if (!spec.allowLyricSwitch && pagerState.currentPage != CoverPage) {
             pagerState.scrollToPage(CoverPage)
         }
     }
 
     HorizontalPager(
         state = pagerState,
-        modifier = modifier.clipToBounds(),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
         flingBehavior = flingBehavior,
         beyondViewportPageCount = 1,
-        userScrollEnabled = track.hasSong && allowLyricSwitch && !state.coverActionsVisible,
+        userScrollEnabled = track.hasSong && spec.allowLyricSwitch && !state.coverActionsVisible,
         key = { it },
     ) { page ->
         if (page == CoverPage) {
             PlayerCoverLayer(
                 state = state,
                 track = track,
-                circular = circular,
-                pageCorner = pageCorner,
-                coverFraction = coverFraction,
-                coverScale = coverScale,
-                contentInset = contentInset,
-                alignment = alignment,
-                offsetY = coverOffsetY,
-                fixedSize = fixedCoverSize,
-                contentShift = coverContentShift,
+                spec = CoverLayerSpec(
+                    circular = spec.circular,
+                    pageCorner = spec.pageCorner,
+                    coverFraction = spec.coverFraction,
+                    coverScale = spec.coverScale,
+                    contentInset = spec.contentInset,
+                    alignment = spec.alignment,
+                    offsetY = spec.coverOffsetY,
+                    fixedSize = spec.fixedCoverSize,
+                    contentShift = coverContentShift,
+                    flipEnabled = spec.coverFlipEnabled,
+                    flipDirection = spec.coverFlipDirection,
+                ),
                 onTap = null,
-                flipEnabled = coverFlipEnabled,
-                flipDirection = coverFlipDirection,
             )
         } else {
             PlayerLyricLayer(
                 state = state,
-                lines = lines,
-                currentIndex = currentIndex,
-                lyricsLoading = lyricsLoading,
-                showTranslation = showTranslation,
-                lyricCentered = lyricCentered,
-                lyricInset = lyricInset,
-                bottomReserve = lyricBottomReserve,
-                viewportTopInset = lyricViewportTopInset,
-                viewportBottomInset = lyricViewportBottomInset,
-                viewportCenterOffset = lyricViewportCenterOffset,
-                viewportImmersiveAlpha = lyricViewportImmersiveAlpha,
+                spec = LyricLayerSpec(
+                    lines = lyrics,
+                    currentIndex = currentIndex,
+                    loading = lyricsLoading,
+                    showTranslation = spec.showTranslation,
+                    centered = spec.lyricCentered,
+                    lyricInset = spec.lyricInset,
+                    bottomReserve = spec.lyricBottomReserve,
+                    viewport = viewport,
+                ),
                 onDismiss = null,
             )
         }
@@ -296,37 +239,26 @@ private fun SwipeSwitchStage(
 internal fun PlayerCoverLayer(
     state: PlayerState,
     track: PlayerTrack,
-    circular: Boolean,
-    pageCorner: Dp,
-    coverFraction: Float,
-    coverScale: Float,
-    contentInset: Dp,
-    alignment: Alignment,
-    offsetY: Dp = 0.dp,
-    fixedSize: Dp? = null,
-    contentShift: Dp = 0.dp,
-    onTap: (() -> Unit)?,
+    spec: CoverLayerSpec,
     modifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
     boundsOverride: (() -> ArtworkOverride?)? = null,
-
     pageDriftWeight: () -> Float = { 0f },
-
     pageFadeWeight: () -> Float = { 0f },
-    flipEnabled: Boolean = false,
-    flipDirection: Int = 1,
-    showActionButtons: Boolean = true,
 ) {
+    val circular = spec.circular
+    val pageCorner = spec.pageCorner
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .offset(y = contentShift),
-        contentAlignment = alignment,
+            .offset(y = spec.contentShift),
+        contentAlignment = spec.alignment,
     ) {
-        val contentWidth = (maxWidth - contentInset * 2).coerceAtLeast(0.dp)
+        val contentWidth = (maxWidth - spec.contentInset * 2).coerceAtLeast(0.dp)
 
-        val desiredOffset = offsetY.coerceAtLeast(0.dp)
+        val desiredOffset = spec.offsetY.coerceAtLeast(0.dp)
         val maxSizeForOffset = (maxHeight - desiredOffset * 2).coerceAtLeast(0.dp)
-        val coverSize = fixedSize ?: (minOf(contentWidth, maxHeight) * coverFraction)
+        val coverSize = spec.fixedSize ?: (minOf(contentWidth, maxHeight) * spec.coverFraction)
             .coerceAtMost(maxSizeForOffset)
             .coerceAtLeast(0.dp)
         val appliedOffset = desiredOffset.coerceAtMost(((maxHeight - coverSize) / 2).coerceAtLeast(0.dp))
@@ -375,7 +307,7 @@ internal fun PlayerCoverLayer(
             }
         }
 
-        SideEffect { report(coverScale) }
+        SideEffect { report(spec.coverScale) }
         Box(
             modifier = Modifier
                 .offset(y = appliedOffset)
@@ -388,13 +320,12 @@ internal fun PlayerCoverLayer(
                         alpha *= lerpF(1f, easeOutCubic((p - 0.1f) / 0.5f), fadeWeight)
                     }
                     if (flyable) {
-                        val yield = pageDriftWeight().coerceIn(0f, 1f)
-                        translationY = -sheet.contentDriftY(p) * (1f - yield)
+                        val yieldWeight = pageDriftWeight().coerceIn(0f, 1f)
+                        translationY = -sheet.contentDriftY(p) * (1f - yieldWeight)
                     } else {
                         alpha *= easeOutCubic((p - 0.1f) / 0.5f)
                     }
                 }
-
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionInRoot()
                     val scale = transform.scale.takeIf { it > 0.0001f } ?: 1f
@@ -404,12 +335,11 @@ internal fun PlayerCoverLayer(
                         (origin.x - transform.origin.x) / scale + coords.size.width / scale,
                         (origin.y - transform.origin.y) / scale + coords.size.height / scale,
                     )
-                    report(coverScale)
+                    report(spec.coverScale)
                 }
-
                 .graphicsLayer {
-                    scaleX = coverScale
-                    scaleY = coverScale
+                    scaleX = spec.coverScale
+                    scaleY = spec.coverScale
                 }
                 .then(
                     if (track.hasSong) {
@@ -428,10 +358,10 @@ internal fun PlayerCoverLayer(
                 track = track,
                 pageCorner = pageCorner,
                 circular = circular,
-                flipEnabled = flipEnabled,
-                flipDirection = flipDirection,
+                flipEnabled = spec.flipEnabled,
+                flipDirection = spec.flipDirection,
                 onTap = onTap,
-                showActionButtons = showActionButtons,
+                showActionButtons = spec.showActionButtons,
             )
         }
     }
@@ -440,21 +370,11 @@ internal fun PlayerCoverLayer(
 @Composable
 internal fun PlayerLyricLayer(
     state: PlayerState,
-    lines: List<LyricLine>,
-    currentIndex: Int,
-    lyricsLoading: Boolean = false,
-    showTranslation: Boolean,
-    lyricCentered: Boolean,
-    lyricInset: Dp?,
-    bottomReserve: Dp = 0.dp,
-    viewportTopInset: Dp = 0.dp,
-    viewportBottomInset: Dp = 0.dp,
-    viewportCenterOffset: Dp = 0.dp,
-    viewportImmersiveAlpha: State<Float>? = null,
-    onDismiss: (() -> Unit)?,
+    spec: LyricLayerSpec,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
 ) {
-    val hasLyrics = lines.isNotEmpty()
+    val hasLyrics = spec.lines.isNotEmpty()
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -465,7 +385,7 @@ internal fun PlayerLyricLayer(
     ) {
         if (hasLyrics) {
             AnimatedContent(
-                targetState = lines,
+                targetState = spec.lines,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     val enter = tween<Float>(
@@ -483,17 +403,17 @@ internal fun PlayerLyricLayer(
             ) { targetLines ->
                 LyricsView(
                     lines = targetLines,
-                    currentIndex = currentIndex,
-                    showTranslation = showTranslation,
-                    centered = lyricCentered,
+                    currentIndex = spec.currentIndex,
+                    showTranslation = spec.showTranslation,
+                    centered = spec.centered,
                     onSeek = { state.seekTo(it) },
                     modifier = Modifier.fillMaxSize(),
-                    horizontalInset = lyricInset,
-                    bottomReserve = bottomReserve,
-                    viewportTopInset = viewportTopInset,
-                    viewportBottomInset = viewportBottomInset,
-                    viewportCenterOffset = viewportCenterOffset,
-                    viewportImmersiveAlpha = viewportImmersiveAlpha,
+                    horizontalInset = spec.lyricInset,
+                    bottomReserve = spec.bottomReserve,
+                    viewportTopInset = spec.viewport.topInset,
+                    viewportBottomInset = spec.viewport.bottomInset,
+                    viewportCenterOffset = spec.viewport.centerOffset,
+                    viewportImmersiveAlpha = spec.viewport.immersiveAlpha,
                     onDismiss = onDismiss,
                     gesturesEnabled = !state.coverActionsVisible,
                 )
@@ -501,9 +421,9 @@ internal fun PlayerLyricLayer(
         } else {
             NoLyricsHint(
                 onBack = onDismiss,
-                loading = lyricsLoading,
-                topInset = viewportTopInset,
-                bottomInset = viewportBottomInset,
+                loading = spec.loading,
+                topInset = spec.viewport.topInset,
+                bottomInset = spec.viewport.bottomInset,
             )
         }
     }
@@ -550,11 +470,9 @@ private fun CoverArt(
             FlippingCover(
                 url = track.coverUrl,
                 enabled = flipEnabled,
-
                 spin = spin,
                 direction = flipDirection,
                 circular = circular,
-
                 corner = pageCorner,
                 contentDescription = track.title,
                 maxSize = CoverSize.LARGE.decode,
@@ -691,6 +609,7 @@ private fun NoLyricsHint(
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
 ) {
+    val palette = LocalPlayerPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -718,22 +637,17 @@ private fun NoLyricsHint(
                 imageVector = MiuixIcons.Symbol.AfterSalesPolicy.toImageVector(SymbolWeights.Demibold),
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
-                colorFilter = ColorFilter.tint(PlayerPagePalette.primary.copy(alpha = 0.42f)),
+                colorFilter = ColorFilter.tint(palette.primary.copy(alpha = 0.42f)),
             )
             Spacer(Modifier.height(14.dp))
             Text(
                 text = if (loading) "加载歌词中..." else "没有歌词",
-                color = PlayerPagePalette.secondary,
+                color = palette.secondary,
                 fontSize = 17.sp,
             )
         }
     }
 }
-
-internal val CoverRoundedCorner = 6.dp
-internal val PlayPageCoverCorner = 14.dp
-internal const val CoverSizeFraction = 0.92f
-internal val CoverCircleCorner = 999.dp
 
 @Composable
 internal fun Modifier.coverFrame(circular: Boolean, corner: Dp = CoverRoundedCorner): Modifier {

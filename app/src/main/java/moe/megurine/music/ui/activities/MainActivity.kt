@@ -217,7 +217,7 @@ import moe.megurine.music.ui.search.GlassSearchOverlay
 import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
-import moe.megurine.music.ui.theme.HyperTheme
+import moe.megurine.music.ui.theme.MegurineTheme
 import moe.megurine.music.ui.utils.AnimationBooster
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
         WallpaperManager.init(this)
         captureOpenIntent(intent)
         setContent {
-            HyperTheme {
+            MegurineTheme {
                 val context = LocalContext.current
                 val notifLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
@@ -2233,7 +2233,7 @@ fun MegurineApp() {
                         selectedTab = selectedTab,
                         onTabSelected = selectTab,
                         onExpandCollapsed = { homeDockCollapsed = false },
-                        hyperBackdrop = activeBackdrop,
+                        backdrop = activeBackdrop,
                         widthFraction = dockFraction,
                         width = if (!wideScreen) dockWidth else null,
                         dockInset = dockInset,
