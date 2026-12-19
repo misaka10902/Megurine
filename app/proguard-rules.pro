@@ -22,9 +22,10 @@
 -keep interface moe.shizuku.server.IRemoteProcess { *; }
 -keep class moe.shizuku.server.IShizukuService$Stub { *; }
 
--keep class moe.megurine.music.music.PrivilegedServiceImpl { *; }
+-keep class moe.megurine.music.music.playback.PrivilegedServiceImpl { *; }
 -keep interface moe.megurine.music.music.IPrivilegedService { *; }
 -keep class moe.megurine.music.music.IPrivilegedService$Stub { *; }
+-keep class moe.megurine.music.music.IPrivilegedService$Stub$Proxy { *; }
 
 -keep class top.yukonga.miuix.kmp.theme.ColorsKt {
     public static androidx.compose.runtime.ProvidableCompositionLocal getLocalColors();
