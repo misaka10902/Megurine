@@ -13,9 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,6 +93,7 @@ internal fun Modifier.dockPresenceLayer(presence: () -> Float): Modifier = graph
     scaleY = scale
     alpha = p
     transformOrigin = TransformOrigin.Center
+    outsets = LayerOutsets(all = 16.dp)
     val blur = (1f - p) * DockMotion.MaxBlurPx
     renderEffect = if (blur > 0.5f) {
         BlurEffect(blur, blur, TileMode.Decal)
