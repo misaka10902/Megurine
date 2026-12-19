@@ -204,8 +204,7 @@ fun PlayerPageContent(
                 label = "coverScale",
             )
 
-            val coverFlipEnabled = settings.coverFlipAnimation &&
-                !(immersiveCoverAllowed && settings.immersiveCover)
+            val coverFlipEnabled = !(immersiveCoverAllowed && settings.immersiveCover)
             val coverFlipDirection = state.playback.trackChangeDirection
 
             val trackSwitching = rememberTrackSwitchFreeze(track)

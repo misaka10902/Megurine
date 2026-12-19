@@ -70,7 +70,7 @@ object SuperIslandNotifier {
 
     private suspend fun consume(input: SuperIslandInput) {
         val activeBridge = bridge ?: return
-        val enabled = input.settings.xiaomiSuperIslandEnabled
+        val enabled = input.settings.xiaomiSuperIslandEnabled && isXiaomi
         val config = SuperIslandLyricBridge.Config(
             mode = input.settings.xiaomiSuperIslandMode,
             showCover = input.settings.xiaomiSuperIslandCover,

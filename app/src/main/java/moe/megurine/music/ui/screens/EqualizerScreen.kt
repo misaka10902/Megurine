@@ -18,9 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,7 +37,6 @@ import kotlin.math.roundToInt
 import moe.megurine.music.music.playback.EqualizerFrequencies
 import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.ui.components.EqualizerPickerSheet
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Surface
@@ -48,7 +45,6 @@ import top.yukonga.miuix.kmp.basic.VerticalSlider
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.theme.AppColors
@@ -74,7 +70,6 @@ fun EqualizerScreen(
     val resetInteraction = remember { MutableInteractionSource() }
     val advancedMaterial = LocalAdvancedMaterialEnabled.current
     val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
-    var pickerVisible by remember { mutableStateOf(false) }
     val equalizerInteractive = !settings.advancedEffectsEnabled
 
     SettingsPage(
@@ -211,18 +206,7 @@ fun EqualizerScreen(
                         }
                     }
                 }
-                SettingsSection {
-                    ArrowPreference(
-                        title = "外部均衡器",
-                        onClick = { pickerVisible = true },
-                    )
-                }
     }
-
-    EqualizerPickerSheet(
-        visible = pickerVisible,
-        onDismiss = { pickerVisible = false },
-    )
 }
 
 @Composable

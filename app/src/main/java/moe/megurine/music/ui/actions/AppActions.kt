@@ -170,7 +170,6 @@ interface LibraryActions {
     fun setBufferWaitSeconds(seconds: Int) = MusicLibrary.setBufferWaitSeconds(seconds)
     fun setControllerRightIcon(icon: String) = MusicLibrary.setControllerRightIcon(icon)
     fun setCoverCircular(circular: Boolean) = MusicLibrary.setCoverCircular(circular)
-    fun setCoverFlipAnimation(enabled: Boolean) = MusicLibrary.setCoverFlipAnimation(enabled)
     fun setCoverRotate(enabled: Boolean) = MusicLibrary.setCoverRotate(enabled)
     fun setDefaultHomeTab(tab: Int) = MusicLibrary.setDefaultHomeTab(tab)
     fun setDownloadMetadata(enabled: Boolean) = MusicLibrary.setDownloadMetadata(enabled)
