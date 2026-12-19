@@ -98,10 +98,22 @@ internal fun PortraitPlayerLayout(
                 val lyricViewportBottom = (
                     frameHeight - env.insets.contentTop - titleHeight - stageHeight
                     ).coerceAtLeast(0.dp)
-                val coverOffset = if (env.compact) titleLift / 2 else 6.dp
+                val progressLead = if (model.radioMode) {
+                    0.dp
+                } else {
+                    LyricsActionsHeight + PlayerSpacing.ProgressToTime
+                }
+                val progressCenterOffset =
+                    progressLead + PlayerProgressTouchHeight / 2
+                val coverOffset = if (env.compact) {
+                    progressCenterOffset / 2
+                } else {
+                    6.dp
+                }
                 val lyricCenterOffset = if (env.compact) {
-                    lyricViewportTop + stageHeight / 2 +
-                        coverOffset - frameHeight / 2
+                    val progressCenter = env.insets.contentTop + titleHeight +
+                        stageHeight + progressCenterOffset
+                    (lyricViewportTop + progressCenter) / 2 - frameHeight / 2
                 } else {
                     lyricViewportTop + (stageHeight + titleLift) / 2 +
                         coverOffset - frameHeight / 2
