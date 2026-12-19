@@ -1,7 +1,6 @@
 package moe.megurine.music.music.api
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,63 +14,38 @@ import moe.megurine.music.music.playback.LocalAudioProvider
 import moe.megurine.music.music.plugin.PlayerBridge
 
 object MetadataEditBridge {
-    enum class Target { LYRICO, MUSIC_TAGS, MUSIC_TAGGER, SALT_ANALYSIS }
-
     enum class Result { Launched, NotInstalled, Failed }
 
     private const val LYRICO_PACKAGE = "com.lonx.lyrico"
     private const val LYRICO_EDIT_ACTION = "com.lonx.lyrico.action.EDIT_TAG"
 
-    private const val MUSIC_TAGS_PACKAGE = "com.xjcheng.musictageditor"
-    private const val MUSIC_TAGS_ACTIVITY = "com.xjcheng.musictageditor.SongDetailActivity"
-
-    private const val MUSIC_TAGGER_PACKAGE = "com.musictag.app"
-
-    private const val SALT_ANALYSIS_PACKAGE = "com.xuncorp.saltaudioanalyzer"
-
     private val URI_GRANT_FLAGS =
         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
-    fun edit(context: Context, song: Song, target: Target): Result {
+    fun edit(context: Context, song: Song): Result {
         if (!song.isLocal) return Result.Failed
         val uris = editorUris(context, song) ?: return Result.Failed
         val mime = uris.file?.let { LocalAudioProvider.mimeOf(it.name) }
             ?: resolveMime(context, uris.editUri)
-        val candidates = when (target) {
-            Target.LYRICO -> listOf(lyricoIntent(context, uris, mime, song))
-            Target.MUSIC_TAGS -> musicTagsIntents(context, uris, mime, song)
-            Target.MUSIC_TAGGER -> musicTaggerIntents(context, uris, mime, song)
-            Target.SALT_ANALYSIS -> listOf(saltAnalysisIntent(uris, mime, song))
-        }
-        val packageName = when (target) {
-            Target.LYRICO -> LYRICO_PACKAGE
-            Target.MUSIC_TAGS -> MUSIC_TAGS_PACKAGE
-            Target.MUSIC_TAGGER -> MUSIC_TAGGER_PACKAGE
-            Target.SALT_ANALYSIS -> SALT_ANALYSIS_PACKAGE
-        }
-        if (!isInstalled(context, packageName) &&
-            candidates.none { canOpen(context, it) }
-        ) {
+        val candidate = lyricoIntent(context, uris, mime, song)
+        if (!isInstalled(context, LYRICO_PACKAGE) && !canOpen(context, candidate)) {
             return Result.NotInstalled
         }
-
         var notFound = false
         val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-        for (intent in candidates) {
-            val launched = runCatching {
-                val launchIntent = Intent(intent).apply { addFlags(launchFlags) }
-                grantUri(context, packageName, launchIntent.data)
-                grantUri(
-                    context,
-                    packageName,
-                    IntentCompat.getParcelableExtra(launchIntent, Intent.EXTRA_STREAM, Uri::class.java),
-                )
-                context.startActivity(launchIntent)
-                true
-            }.onFailure { if (it is ActivityNotFoundException) notFound = true }
-                .getOrDefault(false)
-            if (launched) return Result.Launched
-        }
+        val launched = runCatching {
+            val launchIntent = Intent(candidate).apply { addFlags(launchFlags) }
+            grantUri(context, LYRICO_PACKAGE, launchIntent.data)
+            grantUri(
+                context,
+                LYRICO_PACKAGE,
+                IntentCompat.getParcelableExtra(launchIntent, Intent.EXTRA_STREAM, Uri::class.java),
+            )
+            context.startActivity(launchIntent)
+            true
+        }.onFailure { if (it is ActivityNotFoundException) notFound = true }
+            .getOrDefault(false)
+        if (launched) return Result.Launched
         return if (notFound) Result.NotInstalled else Result.Failed
     }
 
@@ -164,19 +138,6 @@ object MetadataEditBridge {
         uris.mediaStoreUri?.let { putExtra("mediaStoreUri", it.toString()) }
     }
 
-    private fun Intent.putMusicTagsPathExtras(song: Song, uris: EditorUris) {
-        putExtra("display_name", song.name)
-        uris.file?.let { file ->
-            putExtra("filepath", file.absolutePath)
-            putExtra("path", file.absolutePath)
-            putExtra("filePath", file.absolutePath)
-        }
-        uris.mediaStoreUri?.let {
-            putExtra("uri", it.toString())
-            putExtra("mediaStoreUri", it.toString())
-        }
-    }
-
     private fun lyricoIntent(context: Context, uris: EditorUris, mime: String, song: Song): Intent =
         Intent(LYRICO_EDIT_ACTION).apply {
             setPackage(LYRICO_PACKAGE)
@@ -186,76 +147,5 @@ object MetadataEditBridge {
             putTrackExtras(song, uris)
             clipData = ClipData.newUri(context.contentResolver, song.name, uris.editUri)
             addFlags(URI_GRANT_FLAGS)
-        }
-
-    private fun musicTagsIntents(
-        context: Context,
-        uris: EditorUris,
-        mime: String,
-        song: Song,
-    ): List<Intent> {
-        val component = ComponentName(MUSIC_TAGS_PACKAGE, MUSIC_TAGS_ACTIVITY)
-        val label = song.name.ifBlank { "audio" }
-        fun baseIntent(action: String): Intent = Intent(action).apply {
-            addCategory(Intent.CATEGORY_DEFAULT)
-            putTrackExtras(song, uris)
-            clipData = ClipData.newUri(context.contentResolver, label, uris.editUri)
-            addFlags(URI_GRANT_FLAGS)
-        }
-
-        val editByPath = Intent(Intent.ACTION_EDIT).apply {
-            setComponent(component)
-            putMusicTagsPathExtras(song, uris)
-            putTrackExtras(song, uris)
-            clipData = ClipData.newUri(context.contentResolver, label, uris.editUri)
-            addFlags(URI_GRANT_FLAGS)
-        }
-        val explicitView = baseIntent(Intent.ACTION_VIEW).apply {
-            setComponent(component)
-            setDataAndType(uris.editUri, mime)
-        }
-        val packageView = baseIntent(Intent.ACTION_VIEW).apply {
-            setPackage(MUSIC_TAGS_PACKAGE)
-            setDataAndType(uris.editUri, mime)
-        }
-        val packageSend = baseIntent(Intent.ACTION_SEND).apply {
-            setPackage(MUSIC_TAGS_PACKAGE)
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uris.editUri)
-        }
-        return listOf(editByPath, explicitView, packageView, packageSend)
-    }
-
-    private fun musicTaggerIntents(
-        context: Context,
-        uris: EditorUris,
-        mime: String,
-        song: Song,
-    ): List<Intent> = listOf(
-        Intent(Intent.ACTION_VIEW).apply {
-            setPackage(MUSIC_TAGGER_PACKAGE)
-            addCategory(Intent.CATEGORY_DEFAULT)
-            setDataAndType(uris.editUri, mime)
-            putTrackExtras(song, uris)
-            addFlags(URI_GRANT_FLAGS)
-        },
-        Intent(Intent.ACTION_SEND).apply {
-            setPackage(MUSIC_TAGGER_PACKAGE)
-            addCategory(Intent.CATEGORY_DEFAULT)
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uris.editUri)
-            putTrackExtras(song, uris)
-            clipData = ClipData.newUri(context.contentResolver, song.name, uris.editUri)
-            addFlags(URI_GRANT_FLAGS)
-        },
-    )
-
-    private fun saltAnalysisIntent(uris: EditorUris, mime: String, song: Song): Intent =
-        Intent(Intent.ACTION_VIEW).apply {
-            setPackage(SALT_ANALYSIS_PACKAGE)
-            setDataAndType(uris.editUri, mime)
-            clipData = ClipData.newRawUri("audio", uris.editUri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (uris.file?.canWrite() == true) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
 }

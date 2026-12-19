@@ -211,3 +211,86 @@ fun SourceSwitchSheet(
     }
 }
 
+@Composable
+internal fun AppEntry(
+    icon: ImageVector,
+    text: String,
+    iconSize: Dp = AppIconSize,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    AppEntry(rememberVectorPainter(icon), text, iconSize, enabled, selected, trailing, onClick)
+}
+
+@Composable
+internal fun AppEntry(
+    icon: Painter,
+    text: String,
+    iconSize: Dp = AppIconSize,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val tint = when {
+        !enabled -> MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+        selected -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.onSurface
+    }
+    AppEntryContent(text, onClick, enabled, selected, trailing) {
+        Image(
+            painter = icon,
+            contentDescription = null,
+            modifier = Modifier.size(iconSize),
+            colorFilter = ColorFilter.tint(tint),
+        )
+    }
+}
+
+internal val AppIconSize = 24.dp
+
+@Composable
+internal fun AppEntryContent(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    icon: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(AppIconSize), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            color = when {
+                !enabled -> MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
+                selected -> MiuixTheme.colorScheme.primary
+                else -> MiuixTheme.colorScheme.onSurface
+            },
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}
+

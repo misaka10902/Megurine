@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -61,8 +62,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -737,9 +742,40 @@ private fun LyricRow(
     val translationSize = (baseFontSize * 0.81f).sp
     val mainLineHeight = (baseFontSize * 1.43f).sp
     val translationLineHeight = (baseFontSize * 1.14f).sp
+    val romanScale = baseFontSize / LYRIC_PRIMARY_FONT_SIZE_SP
+    val romanLineHeight = (16f * romanScale).sp
+    val romanFallbackSize = (14f * romanScale).sp
+    val rubySize = (12f * romanScale).sp
     val baseWeight = lyricFontWeight
     val fontWeight = FontWeight(baseWeight)
     val translationWeight = FontWeight((baseWeight - 100).coerceAtLeast(300))
+    val density = LocalDensity.current
+
+    val rubyAnchors = remember(romanParallel, line) {
+        if (romanParallel && line.text.isNotBlank()) lyricRubyAnchors(line) else null
+    }
+    val rubyStyle = remember(rubySize, romanLineHeight, translationWeight) {
+        TextStyle(
+            fontSize = rubySize,
+            fontWeight = translationWeight,
+            lineHeight = romanLineHeight,
+        )
+    }
+    val rubyMeasurer = rememberTextMeasurer()
+    val rubyLayouts = remember(rubyAnchors, rubyStyle, rubyMeasurer, density) {
+        rubyAnchors?.map { anchor ->
+            RubyChunkLayout(
+                anchor = anchor,
+                layout = rubyMeasurer.measure(
+                    text = anchor.text,
+                    style = rubyStyle,
+                    overflow = TextOverflow.Visible,
+                    softWrap = false,
+                    maxLines = 1,
+                ),
+            )
+        }
+    }
 
     val alignFraction = animateFloatAsState(
         targetValue = if (centered) 1f else 0f,
@@ -749,21 +785,29 @@ private fun LyricRow(
     var mainLayout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
     var secondaryLayout by remember(secondary) { mutableStateOf<TextLayoutResult?>(null) }
     var romanLayout by remember(romanAbove) { mutableStateOf<TextLayoutResult?>(null) }
-    val density = LocalDensity.current
     val secondaryGapPx = with(density) { LYRIC_TRANSLATION_GAP_DP.dp.roundToPx() }
     val blurRadiusPx = with(density) { blurDp.toPx() }
     val glyphOutsetPx = lyricGlyphOutsetPx(with(density) { fontSize.toPx() } * 1.43f)
     val glyphOutset = with(density) { glyphOutsetPx.toDp() }
     val blurOutset = with(density) { (blurRadiusPx * 3f).toDp() }
+    val romanLineHeightPx = with(density) { romanLineHeight.toPx() }
+    val rubyHeightPx = maxOf(
+        romanLineHeightPx,
+        rubyLayouts?.maxOfOrNull { it.layout.size.height.toFloat() } ?: 0f,
+    )
+    val mainTextLayout = mainLayout
+    val useRuby = hasRomanAbove && rubyLayouts != null &&
+        (mainTextLayout == null || mainTextLayout.lineCount <= 1)
+    val romanContentHeightPx = if (useRuby) {
+        rubyHeightPx
+    } else {
+        romanLayout?.size?.height?.toFloat() ?: romanLineHeightPx
+    }
     val secondaryFullPx = (
         secondaryLayout?.size?.height?.toFloat()
             ?: with(density) { translationLineHeight.toPx() }
         ) + secondaryGapPx
-    val romanAboveFullPx = if (hasRomanAbove) {
-        with(density) { translationLineHeight.toPx() } + secondaryGapPx
-    } else {
-        0f
-    }
+    val romanAboveFullPx = if (hasRomanAbove) romanContentHeightPx + secondaryGapPx else 0f
 
     val rowLayerOutsets = LayerOutsets(
         left = glyphOutset + blurOutset,
@@ -779,8 +823,9 @@ private fun LyricRow(
     }
     val drawsWords = wordByWord && line.words.isNotEmpty() && mainLayout != null &&
         (isCurrent || alpha > LyricRowRestingAlpha + 0.002f)
-    val drawsRomanWords = drawsWords && hasRomanAbove && line.romanWords.isNotEmpty() &&
+    val drawsRomanWords = drawsWords && hasRomanAbove && !useRuby && line.romanWords.isNotEmpty() &&
         romanLayout != null
+    val centeredRomanAlignment = remember { mutableFloatStateOf(0f) }
 
     Column(
         modifier = Modifier
@@ -826,7 +871,7 @@ private fun LyricRow(
                         outsets = LayerOutsets(
                             left = 0.dp,
                             top = with(density) {
-                                (translationLineHeight.toPx() + secondaryGapPx) *
+                                (romanContentHeightPx + secondaryGapPx) *
                                     (1f - romanExpansion.coerceIn(0f, 1f))
                             }.toDp(),
                             right = 0.dp,
@@ -834,39 +879,79 @@ private fun LyricRow(
                         )
                     },
             ) {
-                Text(
-                    text = romanAbove,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animatedTextAlignment(romanLayout, alignFraction)
-                        .graphicsLayer { this.alpha = if (drawsRomanWords) 0f else 1f }
-                        .then(
-                            if (romanOpacity == 0f) {
-                                Modifier.clearAndSetSemantics { }
+                if (useRuby) {
+                    val rubyColor = LocalPlayerPalette.current.primary.copy(alpha = alpha * 0.78f)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { rubyHeightPx.toDp() }),
+                    ) {
+                        val textLayout = mainLayout ?: return@Canvas
+                        val chunks = rubyLayouts
+                        if (textLayout.lineCount <= 0) return@Canvas
+                        val lineLeft = textLayout.getLineLeft(0)
+                        val lineWidth = textLayout.getLineRight(0) - lineLeft
+                        val alignmentOffset =
+                            ((size.width - lineWidth) / 2f - lineLeft) * alignFraction.value
+                        val textLength = textLayout.layoutInput.text.length
+                        for (chunk in chunks) {
+                            val start = chunk.anchor.startChar.coerceIn(0, textLength)
+                            val end = chunk.anchor.endChar.coerceIn(start, textLength)
+                            if (start >= end) continue
+                            val line = textLayout.getLineForOffset(start)
+                            val left = textLayout.getHorizontalPosition(start, true)
+                            val lineVisibleEnd = textLayout.getLineEnd(line, visibleEnd = true)
+                            val right = if (end < lineVisibleEnd) {
+                                textLayout.getHorizontalPosition(end, true).takeIf { it > left }
+                                    ?: lineLeft
                             } else {
-                                Modifier
-                            },
-                        ),
-                    color = LocalPlayerPalette.current.primary.copy(alpha = alpha * 0.78f),
-                    fontSize = translationSize,
-                    fontWeight = translationWeight,
-                    textAlign = TextAlign.Start,
-                    lineHeight = translationLineHeight,
-                    onTextLayout = { romanLayout = it },
-                )
-                if (drawsRomanWords && romanLayout != null) {
-                    WordRevealCanvas(
-                        layout = romanLayout,
-                        words = line.romanWords,
-                        position = wordPosition,
-                        color = LocalPlayerPalette.current.primary,
-                        rowAlpha = alpha * 0.78f,
-                        focused = isCurrent,
-                        liftStrength = liftStrength,
-                        alignFraction = alignFraction,
-                        fontSizePx = with(density) { translationSize.toPx() },
-                        modifier = Modifier.fillMaxWidth(),
+                                textLayout.getLineRight(line)
+                            }
+                            if (right <= left) continue
+                            val x = left + alignmentOffset +
+                                (right - left - chunk.layout.size.width) / 2f
+                            val y = size.height - chunk.layout.size.height
+                            drawText(
+                                textLayoutResult = chunk.layout,
+                                color = rubyColor,
+                                topLeft = Offset(x, y),
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = romanAbove,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { this.alpha = if (drawsRomanWords) 0f else 1f }
+                            .then(
+                                if (romanOpacity == 0f) {
+                                    Modifier.clearAndSetSemantics { }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        color = LocalPlayerPalette.current.primary.copy(alpha = alpha * 0.78f),
+                        fontSize = romanFallbackSize,
+                        fontWeight = translationWeight,
+                        textAlign = TextAlign.Center,
+                        lineHeight = romanLineHeight,
+                        onTextLayout = { romanLayout = it },
                     )
+                    if (drawsRomanWords && romanLayout != null) {
+                        WordRevealCanvas(
+                            layout = romanLayout,
+                            words = line.romanWords,
+                            position = wordPosition,
+                            color = LocalPlayerPalette.current.primary,
+                            rowAlpha = alpha * 0.78f,
+                            focused = isCurrent,
+                            liftStrength = liftStrength,
+                            alignFraction = centeredRomanAlignment,
+                            fontSizePx = with(density) { romanFallbackSize.toPx() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -959,4 +1044,74 @@ private fun LyricRow(
             }
         }
     }
+}
+
+private data class RubyAnchor(
+    val startChar: Int,
+    val endChar: Int,
+    val text: String,
+)
+
+private data class RubyChunkLayout(
+    val anchor: RubyAnchor,
+    val layout: TextLayoutResult,
+)
+
+private fun lyricRubyAnchors(line: LyricLine): List<RubyAnchor>? {
+    val words = line.words
+    val romanWords = line.romanWords
+    if (words.isEmpty() || romanWords.isEmpty()) return null
+    val text = line.text
+    if (text.isBlank()) return null
+    val ranges = ArrayList<IntRange>(words.size)
+    var cursor = 0
+    for (word in words) {
+        val start = cursor.coerceAtMost(text.length)
+        val end = (cursor + word.text.length).coerceAtMost(text.length)
+        if (end > start) ranges += start until end
+        cursor += word.text.length + if (word.hasTrailingSpace) 1 else 0
+    }
+    if (ranges.size != words.size) return null
+    val rubyTexts = arrayOfNulls<String>(words.size)
+    if (romanWords.size == words.size) {
+        romanWords.forEachIndexed { index, word ->
+            val token = word.text.trim()
+            if (token.isEmpty()) return@forEachIndexed
+            if (token.contains('\n')) return null
+            rubyTexts[index] = token
+        }
+    } else {
+        var previousIndex = -1
+        var previousStart = Long.MIN_VALUE
+        for (word in romanWords) {
+            val token = word.text.trim()
+            if (token.isEmpty()) continue
+            if (token.contains('\n')) return null
+            if (word.startTimeMs == previousStart) return null
+            var index = words.indexOfFirst {
+                word.startTimeMs >= it.startTimeMs && word.endTimeMs <= it.endTimeMs
+            }
+            if (index < 0) {
+                index = words.indexOfFirst {
+                    word.startTimeMs >= it.startTimeMs && word.startTimeMs < it.endTimeMs
+                }
+            }
+            if (index < 0 || index < previousIndex) return null
+            previousIndex = index
+            previousStart = word.startTimeMs
+            val existing = rubyTexts[index]
+            rubyTexts[index] = when {
+                existing.isNullOrEmpty() -> token
+                word.hasTrailingSpace -> "$existing $token"
+                else -> existing + token
+            }
+        }
+    }
+    val anchors = rubyTexts.mapIndexedNotNull { index, rubyText ->
+        val token = rubyText?.trim().orEmpty()
+        if (token.isEmpty()) return@mapIndexedNotNull null
+        val range = ranges[index]
+        RubyAnchor(range.first, range.last + 1, token)
+    }
+    return anchors.takeIf { it.isNotEmpty() }
 }

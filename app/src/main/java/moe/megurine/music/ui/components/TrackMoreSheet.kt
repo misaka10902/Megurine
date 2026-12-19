@@ -134,6 +134,16 @@ import moe.megurine.music.ui.theme.AppColors
 
 private val TrackHeaderCardLift = 6.dp
 
+private fun launchLyricoEditor(context: Context, song: Song) {
+    when (MetadataEditBridge.edit(context, song)) {
+        MetadataEditBridge.Result.NotInstalled ->
+            Toast.makeText(context, "还没有安装Lyrico", Toast.LENGTH_SHORT).show()
+        MetadataEditBridge.Result.Failed ->
+            Toast.makeText(context, "无法在Lyrico中编辑该歌曲", Toast.LENGTH_SHORT).show()
+        MetadataEditBridge.Result.Launched -> Unit
+    }
+}
+
 
 @Composable
 fun TrackMoreSheet(
@@ -145,7 +155,6 @@ fun TrackMoreSheet(
     onAddToFavorite: (Song) -> Unit,
     onOpenAlbum: (Song) -> Unit,
     onOpenArtist: (Song) -> Unit,
-    onEditMetadata: (Song) -> Unit,
     onDownload: (Song) -> Unit,
     onShare: (Song) -> Unit,
     onHide: ((Song) -> Unit)? = null,
@@ -335,9 +344,9 @@ fun TrackMoreSheet(
                         onDismiss()
                         onUploadToCloud(target)
                     }
-                    MenuEntry(MiuixIcons.Symbol.Edit.toImageVector(), "元数据编辑") {
+                    MenuEntry(MiuixIcons.Symbol.Edit.toImageVector(), "在 Lyrico 中编辑元数据") {
                         onDismiss()
-                        onEditMetadata(target)
+                        launchLyricoEditor(context, target)
                     }
                 }
 

@@ -130,7 +130,6 @@ import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
 import moe.megurine.music.music.store.LocalSongs
 import moe.megurine.music.music.store.PlaylistCoverStore
-import moe.megurine.music.ui.components.AppPickerSheet
 import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.BottomScrim
 import moe.megurine.music.ui.components.CommentsSheet
@@ -513,7 +512,6 @@ fun MegurineApp() {
     var showCreateDialog by remember { mutableStateOf(false) }
     var createForSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
-    var appPickerSong by remember { mutableStateOf<Song?>(null) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showProfileLayoutSheet by remember { mutableStateOf(false) }
@@ -645,7 +643,7 @@ fun MegurineApp() {
     }
 
     val overlayVisible = route != null || moreSong != null || pickerSongs.isNotEmpty() ||
-        showCreateDialog || renameTarget != null || appPickerSong != null ||
+        showCreateDialog || renameTarget != null ||
         showQueueSheet || showSleepTimer || showProfileLayoutSheet || confirmDeletePlaylists.isNotEmpty() ||
         appState.downloadDeleteConfirm != null ||
         appState.rematchRequest != null ||
@@ -805,7 +803,6 @@ fun MegurineApp() {
         artistPickerSong = null
         commentsSong = null
         sourceSwitchSong = null
-        appPickerSong = null
         showSleepTimer = false
         showQueueSheet = false
         showProfileLayoutSheet = false
@@ -2346,9 +2343,6 @@ fun MegurineApp() {
                         sourceSwitchSong = song
                     }
                 },
-                onEditMetadata = { song ->
-                    appPickerSong = song
-                },
                 onDownload = { song ->
                     Toast.makeText(context, "开始下载…", Toast.LENGTH_SHORT).show()
                     scope.launch {
@@ -2702,12 +2696,6 @@ fun MegurineApp() {
                 },
                 onDismiss = { appState.rematchRequest = null },
                 backdrop = activeBackdrop,
-            )
-
-            AppPickerSheet(
-                visible = appPickerSong != null,
-                song = appPickerSong,
-                onDismiss = { appPickerSong = null },
             )
 
             SleepTimerSheet(
