@@ -73,10 +73,10 @@ object AppCache {
         }
     }
 
-    internal const val MEDIA_DIR = "hyper_media_cache"
+    internal const val MEDIA_DIR = "media_cache"
     internal const val COVER_DIR = "cover_cache"
     internal const val LYRIC_DIR = "lyric_cache"
-    internal const val ARTWORK_DIR = "hyper_artwork"
+    internal const val ARTWORK_DIR = "artwork"
 
     fun usageBytes(context: Context): Long = MediaCache.usageBytes(context.applicationContext)
 

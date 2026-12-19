@@ -90,7 +90,7 @@ object PlaylistImporter {
     }
 
     fun exportJson(playlist: Playlist): String = JSONObject().apply {
-        put("format", "hyper-playlist")
+        put("format", "megurine-playlist")
         put("version", 1)
         put("name", playlist.name)
         put("exportedAt", System.currentTimeMillis())

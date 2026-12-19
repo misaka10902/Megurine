@@ -449,7 +449,7 @@ internal class SuperIslandLyricBridge(
                 "小米超级岛歌词",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "HyperOS Super Island lyric updates"
+                description = "Super Island lyric updates"
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)

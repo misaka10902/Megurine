@@ -3,7 +3,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,18 +42,20 @@ internal data class GlassMenuOption(
 internal data class GlassMenuSection(val options: List<GlassMenuOption>)
 
 @Composable
-internal fun GlassMenuPopup(
+internal fun GlassPopupHost(
     expanded: Boolean,
     anchor: GlassPopupAnchor,
     anchorContent: @Composable () -> Unit,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
-    items: List<GlassMenuEntry>,
+    content: @Composable (onItemClick: () -> Unit) -> Unit,
 ) {
     val mounted = rememberPopupMounted(expanded)
     if (!mounted.value) return
 
     val advanced = LocalAdvancedMaterialEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val show = rememberMenuShow(expanded)
 
     PopupLayout(
         visible = mounted,
@@ -65,20 +66,24 @@ internal fun GlassMenuPopup(
         renderInRootScaffold = true,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            GlassMenuTransformContent(
-                expanded = expanded,
+            GlassTransformPopup(
+                show = show.value,
+                onDismissRequest = onDismiss,
                 anchor = anchor,
-                anchorContent = anchorContent,
                 backdrop = backdrop?.takeIf { advanced },
-                onDismiss = onDismiss,
-                items = items,
-            )
+                anchorContent = anchorContent,
+            ) {
+                content {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onDismiss()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BoxScope.GlassMenuTransformContent(
+internal fun GlassMenuPopup(
     expanded: Boolean,
     anchor: GlassPopupAnchor,
     anchorContent: @Composable () -> Unit,
@@ -86,23 +91,13 @@ private fun BoxScope.GlassMenuTransformContent(
     onDismiss: () -> Unit,
     items: List<GlassMenuEntry>,
 ) {
-    val haptic = LocalHapticFeedback.current
-    val show = rememberMenuShow(expanded)
-
-    GlassTransformPopup(
-        show = show.value,
-        onDismissRequest = onDismiss,
-        anchor = anchor,
-        backdrop = backdrop,
-        anchorContent = anchorContent,
-    ) {
+    GlassPopupHost(expanded, anchor, anchorContent, backdrop, onDismiss) { onItemClick ->
         items.forEach { item ->
             GlassPopupItem(
                 text = item.label,
                 icon = item.icon,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onDismiss()
+                    onItemClick()
                     item.onClick()
                 },
             )
@@ -119,51 +114,7 @@ internal fun GlassMenuSectionsPopup(
     onDismiss: () -> Unit,
     sections: List<GlassMenuSection>,
 ) {
-    val mounted = rememberPopupMounted(expanded)
-    if (!mounted.value) return
-
-    val advanced = LocalAdvancedMaterialEnabled.current
-
-    PopupLayout(
-        visible = mounted,
-        enableWindowDim = false,
-        enableBackHandler = false,
-        enterTransition = EnterTransition.None,
-        exitTransition = ExitTransition.None,
-        renderInRootScaffold = true,
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            GlassMenuSectionsContent(
-                expanded = expanded,
-                anchor = anchor,
-                anchorContent = anchorContent,
-                backdrop = backdrop?.takeIf { advanced },
-                onDismiss = onDismiss,
-                sections = sections,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.GlassMenuSectionsContent(
-    expanded: Boolean,
-    anchor: GlassPopupAnchor,
-    anchorContent: @Composable () -> Unit,
-    backdrop: Backdrop?,
-    onDismiss: () -> Unit,
-    sections: List<GlassMenuSection>,
-) {
-    val haptic = LocalHapticFeedback.current
-    val show = rememberMenuShow(expanded)
-
-    GlassTransformPopup(
-        show = show.value,
-        onDismissRequest = onDismiss,
-        anchor = anchor,
-        backdrop = backdrop,
-        anchorContent = anchorContent,
-    ) {
+    GlassPopupHost(expanded, anchor, anchorContent, backdrop, onDismiss) { onItemClick ->
         sections.forEachIndexed { sectionIndex, section ->
             if (sectionIndex > 0) {
                 Box(
@@ -181,8 +132,7 @@ private fun BoxScope.GlassMenuSectionsContent(
                     selected = option.selected,
                     selectedContentColor = MiuixTheme.colorScheme.primary,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onDismiss()
+                        onItemClick()
                         option.onClick()
                     },
                 )

@@ -92,7 +92,7 @@ internal fun PickerSheet(
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    HyperSheet(
+    AppSheet(
         visible = visible,
         onDismiss = onDismiss,
         onDismissFinished = onDismissFinished,

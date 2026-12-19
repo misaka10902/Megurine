@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object BackupStore {
-    private const val KIND = "hypermusic-backup"
+    private const val KIND = "megurine-backup"
     private const val VERSION = 1
 
     data class Payload(

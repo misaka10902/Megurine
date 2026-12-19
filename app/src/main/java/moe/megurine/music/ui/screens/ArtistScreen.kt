@@ -88,6 +88,7 @@ import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
 import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.FavoriteHeartRed
+import moe.megurine.music.ui.components.iconSwapTransition
 import moe.megurine.music.ui.components.GlassExpandedTopBar
 import moe.megurine.music.ui.components.GlassTopBarBandHost
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -728,7 +729,7 @@ internal fun FavoriteHeartIcon(
 ) {
     AnimatedContent(
         targetState = liked,
-        transitionSpec = { artistFavoriteIconTransition() },
+        transitionSpec = { iconSwapTransition() },
         label = label,
     ) { likedState ->
         Image(
@@ -745,18 +746,6 @@ internal fun FavoriteHeartIcon(
         )
     }
 }
-
-private fun <S> AnimatedContentTransitionScope<S>.artistFavoriteIconTransition() =
-    (
-        fadeIn(tween(180, delayMillis = 130, easing = LinearOutSlowInEasing)) +
-            scaleIn(
-                tween(180, delayMillis = 130, easing = LinearOutSlowInEasing),
-                initialScale = 0.6f,
-            )
-        ).togetherWith(
-        fadeOut(tween(120, delayMillis = 20, easing = LinearEasing)) +
-            scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
-    )
 
 private fun LazyListScope.songsContent(
     songs: List<Song>,

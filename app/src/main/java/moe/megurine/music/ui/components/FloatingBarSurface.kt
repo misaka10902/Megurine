@@ -18,7 +18,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun hyperSurfaceColor(): Color {
+internal fun floatingBarSurfaceColor(): Color {
     val isLightTheme = !isAppDarkTheme()
 
     if (rememberDynamicColorEnabled()) return MiuixTheme.colorScheme.surfaceContainer
@@ -40,7 +40,7 @@ internal fun Modifier.floatingBarGlass(
         stroke = GlassNavigationBarDefaults.stroke(),
         shadow = null,
         shading = false,
-        fallback = Modifier.clip(shape).background(hyperSurfaceColor().copy(alpha = 1f)),
+        fallback = Modifier.clip(shape).background(floatingBarSurfaceColor().copy(alpha = 1f)),
     )
 }
 
