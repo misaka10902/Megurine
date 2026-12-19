@@ -41,6 +41,7 @@ import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.search.SearchResultBackdrop
 import moe.megurine.music.ui.search.SearchScrollStrengthEffect
+import moe.megurine.music.ui.search.SearchTabRowGap
 import moe.megurine.music.ui.search.SearchTabRowLayer
 import moe.megurine.music.ui.search.rememberSearchLayout
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -225,6 +226,9 @@ fun ColumnScope.ArtistSearchScreen(
                     top = listTop,
                     bottom = secondaryBottomInset(),
                 )
+                val emptyModifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = (listTop - SearchTabRowGap).coerceAtLeast(0.dp))
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         SearchResultBackdrop(wideScreen)
@@ -247,11 +251,13 @@ fun ColumnScope.ArtistSearchScreen(
                                         onMore = onMore,
                                         onLoadMore = {},
                                         loadingMore = false,
+                                        emptyModifier = emptyModifier,
                                     )
                                 } else {
                                     if (albums.isEmpty() && !loading) {
                                         EmptyHint(
                                             text = "没有找到相关专辑",
+                                            modifier = emptyModifier,
                                             centered = true,
                                             icon = MiuixIcons.Symbol.Album2.toImageVector(),
                                         )

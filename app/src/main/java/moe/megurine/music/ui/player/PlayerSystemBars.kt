@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.compose.ui.platform.LocalConfiguration
 import moe.megurine.music.ui.utils.WindowFocusState
 
 @Composable
@@ -29,21 +30,11 @@ internal fun SystemBarsVisibilityEffect(
     val originalBehavior = remember(controller) { controller?.systemBarsBehavior }
     var navigationVisibilityToRestore by remember(controller) { mutableStateOf<Boolean?>(null) }
     DisposableEffect(window, controller) {
-        val originallyVisible = window?.decorView?.let(ViewCompat::getRootWindowInsets)
-            ?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
         onDispose {
             controller?.let {
                 it.systemBarsBehavior = originalBehavior
                     ?: WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-                if (originallyVisible) {
-                    it.show(WindowInsetsCompat.Type.statusBars())
-                } else {
-                    it.hide(WindowInsetsCompat.Type.statusBars())
-                }
-                navigationVisibilityToRestore?.let { visible ->
-                    if (visible) it.show(WindowInsetsCompat.Type.navigationBars())
-                    else it.hide(WindowInsetsCompat.Type.navigationBars())
-                }
+                it.show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -86,15 +77,18 @@ internal fun SystemBarsVisibilityEffect(
     }
 
     val windowFocused = WindowFocusState.focused
-    LaunchedEffect(controller, hidden, navigationBarHidden, windowFocused) {
-        applyHiddenState(hidden, navigationBarHidden)
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(controller, hidden, navigationBarHidden, windowFocused, configuration) {
+        if (windowFocused) applyHiddenState(hidden, navigationBarHidden)
     }
 
     val lifecycleOwner = activity as? LifecycleOwner
     DisposableEffect(lifecycleOwner, controller, hidden, navigationBarHidden) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> applyHiddenState(hidden, navigationBarHidden)
+                Lifecycle.Event.ON_START -> {
+                    if (WindowFocusState.focused) applyHiddenState(hidden, navigationBarHidden)
+                }
                 else -> Unit
             }
         }
