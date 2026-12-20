@@ -2291,11 +2291,9 @@ fun MegurineApp() {
                 },
                 onPlayNext = {
                     appActions.playback.playNext(it)
-                    Toast.makeText(context, "下一首将播放该歌曲", Toast.LENGTH_SHORT).show()
                 },
                 onAddToQueue = {
                     appActions.playback.addToQueue(it)
-                    Toast.makeText(context, "已添加到队列", Toast.LENGTH_SHORT).show()
                 },
                 onAddToPlaylist = { song ->
                     scope.launch {

@@ -147,6 +147,8 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
+                        start = cardStart,
+                        end = cardEnd,
                         top = topInset + 4.dp,
                         bottom = ProfilePlayBarReserve + 24.dp,
                     ),
@@ -176,9 +178,7 @@ fun ProfileScreen(
                 }
                 Button(
                     onClick = onOpenCustomLayout,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = cardStart, end = cardEnd),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(),
                 ) {
                     Text(text = "自定义")

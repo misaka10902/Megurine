@@ -104,8 +104,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.Album2
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Delete
@@ -119,7 +123,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.NewWindow
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
-import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
+import top.yukonga.miuix.kmp.icon.symbol.Reply
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.StereoSpeaker
@@ -178,6 +182,12 @@ fun TrackMoreSheet(
     val context = LocalContext.current
     val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
+    val queueAddAnchor = rememberGlassPopupAnchor()
+    val queueAddExpanded = remember { mutableStateOf(false) }
+    val popupBackdrop = rememberPopupBackdrop()
+    LaunchedEffect(song) {
+        if (song == null) queueAddExpanded.value = false
+    }
 
     fun copyToClipboard(label: String, text: String) {
         if (text.isBlank()) return
@@ -308,10 +318,17 @@ fun TrackMoreSheet(
                     }
                 }
                 TrackActionTile(
-                    icon = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
+                    icon = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Max),
                     height = tileHeight,
-                    modifier = Modifier.weight(1f),
-                ) { onDismiss(); onAddToQueue(target) }
+                    iconModifier = Modifier.glassPopupAnchorContent(queueAddAnchor),
+                    modifier = Modifier
+                        .weight(1f)
+                        .glassPopupAnchor(
+                            anchor = queueAddAnchor,
+                            cornerRadius = 20.dp,
+                            floating = true,
+                        ),
+                ) { queueAddExpanded.value = !queueAddExpanded.value }
                 TrackActionTile(
                     icon = MiuixIcons.Symbol.NewWindow.toImageVector(),
                     height = tileHeight,
@@ -327,8 +344,6 @@ fun TrackMoreSheet(
                     .background(scheme.surfaceContainer.copy(alpha = SheetCardAlpha), RoundedCornerShape(20.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                MenuEntry(MiuixIcons.Symbol.Add.toImageVector(), "下一首播放") { onDismiss(); onPlayNext(target) }
-
                 if (target.isLocal) {
                     val cloudReady = settings.webdavUrl.isNotBlank()
                     MenuEntry(
@@ -356,7 +371,7 @@ fun TrackMoreSheet(
                         onDismiss()
                         onOpenSourceSwitch(target)
                     }
-                    MenuEntry(MiuixIcons.Symbol.ReplyAll.toImageVector(), "查看评论") {
+                    MenuEntry(MiuixIcons.Symbol.Reply.toImageVector(), "查看评论") {
                         onDismiss()
                         onOpenComments(target)
                     }
@@ -380,6 +395,34 @@ fun TrackMoreSheet(
         }
         }
         }
+    }
+    shownSong?.let { target ->
+        GlassMenuPopup(
+            expanded = queueAddExpanded.value,
+            anchor = queueAddAnchor,
+            anchorContent = {
+                Image(
+                    imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Max),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .glassPopupAnchorContent(queueAddAnchor),
+                    colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
+                )
+            },
+            backdrop = popupBackdrop,
+            onDismiss = { queueAddExpanded.value = false },
+            items = listOf(
+                GlassMenuEntry(
+                    label = "下一首播放",
+                    icon = MiuixIcons.Symbol.Add.toImageVector(SymbolWeights.Demibold),
+                ) { onPlayNext(target) },
+                GlassMenuEntry(
+                    label = "插入队列末尾",
+                    icon = MiuixIcons.Symbol.Playlist.toImageVector(SymbolWeights.Demibold),
+                ) { onAddToQueue(target) },
+            ),
+        )
     }
 }
 
@@ -566,6 +609,7 @@ private fun TrackActionTile(
     icon: ImageVector,
     height: Dp,
     modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -573,7 +617,7 @@ private fun TrackActionTile(
         Image(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(24.dp).then(iconModifier),
             colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
         )
     }
