@@ -16,8 +16,10 @@ import moe.megurine.music.ui.utils.safeWindowPaddingValues
 
 internal val PlayerSideMargin = 35.dp
 internal val PageSideInset = 18.dp
+internal val ProgressShift = 8.dp
 internal val LyricsActionsHeight = 30.dp
 internal val LandscapeSideInset = 24.dp
+internal val LandscapeTitleShift = 10.dp
 internal val LandscapePaneSpacing = 16.dp
 internal val LandscapeLyricInset = 24.dp
 internal const val LandscapeArtworkWeight = 0.45f

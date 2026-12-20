@@ -21,9 +21,14 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.utils.safeWindowPaddingValues
@@ -45,6 +50,14 @@ internal fun TabletPlayerLayout(
     val safeEnd = safePadding.calculateEndPadding(layoutDirection)
     val statusTop = safePadding.calculateTopPadding().coerceAtLeast(26.dp)
     val navBottom = safePadding.calculateBottomPadding().coerceAtLeast(16.dp)
+    val density = LocalDensity.current
+    var titleHeightPx by remember { mutableIntStateOf(0) }
+    var stageHeightPx by remember { mutableIntStateOf(0) }
+    val stageGap = 10.dp
+    val progressLead = LyricsActionsHeight + PlayerSpacing.ProgressToTime
+    val coverOffset = (
+        stageGap + progressLead + PlayerProgressTouchHeight / 2 + ProgressShift
+        ) / 2
 
     Row(
         modifier = modifier
@@ -76,7 +89,11 @@ internal fun TabletPlayerLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val titleAlpha by playerChromeAlpha(model.chromeVisible)
-                Box(modifier = Modifier.graphicsLayer { alpha = titleAlpha }) {
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer { alpha = titleAlpha }
+                        .onSizeChanged { titleHeightPx = it.height },
+                ) {
                     PlayerTitle(
                         track = track,
                         revealHeader = model.reveal.header,
@@ -92,7 +109,8 @@ internal fun TabletPlayerLayout(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .onSizeChanged { stageHeightPx = it.height },
                     contentAlignment = Alignment.Center,
                 ) {
                     PlayerCoverLayer(
@@ -105,7 +123,7 @@ internal fun TabletPlayerLayout(
                             coverScale = model.coverScale,
                             contentInset = 0.dp,
                             alignment = Alignment.Center,
-                            offsetY = 0.dp,
+                            offsetY = coverOffset,
                             flipEnabled = model.coverFlipEnabled,
                             flipDirection = model.coverFlipDirection,
                             shadow = true,
@@ -115,7 +133,7 @@ internal fun TabletPlayerLayout(
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(stageGap))
 
                 PlayerTransport(
                     state = state,
@@ -135,20 +153,39 @@ internal fun TabletPlayerLayout(
 
         Spacer(Modifier.width(32.dp))
 
-        PlayerLyricLayer(
-            state = state,
-            spec = LyricLayerSpec(
-                lines = model.lyrics,
-                currentIndex = model.lyricIndex,
-                loading = model.lyricsLoading,
-                showTranslation = settings.showLyricsTranslation,
-                centered = settings.lyricCentered,
-                lyricInset = 0.dp,
-            ),
-            onDismiss = null,
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-        )
+        ) {
+            val paneHeight = maxHeight
+            val titleHeight = with(density) { titleHeightPx.toDp() }
+            val stageHeight = with(density) { stageHeightPx.toDp() }
+            val progressTop = titleHeight + stageHeight + stageGap +
+                progressLead + ProgressShift
+            val progressCenter = progressTop + PlayerProgressTouchHeight / 2
+            val lyricTopInset = titleHeight
+            val lyricBottomInset = (paneHeight - progressTop).coerceAtLeast(0.dp)
+            val lyricCenterOffset = (lyricTopInset + progressCenter) / 2 - paneHeight / 2
+            PlayerLyricLayer(
+                state = state,
+                spec = LyricLayerSpec(
+                    lines = model.lyrics,
+                    currentIndex = model.lyricIndex,
+                    loading = model.lyricsLoading,
+                    showTranslation = settings.showLyricsTranslation,
+                    centered = settings.lyricCentered,
+                    lyricInset = 0.dp,
+                    viewport = LyricViewportSpec(
+                        frameHeight = paneHeight,
+                        topInset = lyricTopInset,
+                        bottomInset = lyricBottomInset,
+                        centerOffset = lyricCenterOffset,
+                    ),
+                ),
+                onDismiss = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

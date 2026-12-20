@@ -98,26 +98,18 @@ internal fun PortraitPlayerLayout(
                 val lyricViewportBottom = (
                     frameHeight - env.insets.contentTop - titleHeight - stageHeight
                     ).coerceAtLeast(0.dp)
-                val progressLead = if (model.radioMode) {
-                    0.dp
-                } else {
-                    LyricsActionsHeight + PlayerSpacing.ProgressToTime
+                val progressLead = when {
+                    model.radioMode -> 0.dp
+                    env.compact -> LyricsActionsHeight + PlayerSpacing.ProgressToTime
+                    else -> PlayerSpacing.ProgressToTime
                 }
                 val progressCenterOffset =
-                    progressLead + PlayerProgressTouchHeight / 2
-                val coverOffset = if (env.compact) {
-                    progressCenterOffset / 2
-                } else {
-                    6.dp
-                }
-                val lyricCenterOffset = if (env.compact) {
-                    val progressCenter = env.insets.contentTop + titleHeight +
-                        stageHeight + progressCenterOffset
+                    progressLead + PlayerProgressTouchHeight / 2 + ProgressShift
+                val coverOffset = progressCenterOffset / 2
+                val progressCenter = env.insets.contentTop + titleHeight +
+                    stageHeight + progressCenterOffset
+                val lyricCenterOffset =
                     (lyricViewportTop + progressCenter) / 2 - frameHeight / 2
-                } else {
-                    lyricViewportTop + (stageHeight + titleLift) / 2 +
-                        coverOffset - frameHeight / 2
-                }
                 val stageInset = if (env.compact) 4.dp else PageSideInset
                 val stageFraction = if (env.compact) 1f else CoverSizeFraction
                 val stageContentWidth = (maxWidth - stageInset * 2).coerceAtLeast(0.dp)
@@ -175,8 +167,9 @@ internal fun PortraitPlayerLayout(
                         frameHeight = frameHeight,
                         topInset = lyricViewportTop,
                         bottomInset = lyricViewportBottom,
-                        lyricBottomInset = if (env.compact && !model.radioMode) {
-                            (lyricViewportBottom - progressLead).coerceAtLeast(0.dp)
+                        lyricBottomInset = if (!model.radioMode) {
+                            (lyricViewportBottom - progressLead - ProgressShift)
+                                .coerceAtLeast(0.dp)
                         } else {
                             null
                         },

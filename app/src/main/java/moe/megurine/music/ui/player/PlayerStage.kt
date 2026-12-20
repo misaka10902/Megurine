@@ -446,7 +446,7 @@ internal fun PlayerLyricLayer(
                 onBack = onDismiss,
                 loading = spec.loading,
                 topInset = spec.viewport.topInset,
-                bottomInset = spec.viewport.bottomInset,
+                bottomInset = spec.viewport.lyricBottomInset ?: spec.viewport.bottomInset,
             )
         }
     }
