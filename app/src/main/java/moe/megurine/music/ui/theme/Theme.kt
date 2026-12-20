@@ -391,7 +391,6 @@ private fun rememberDesktopWallpaperSeedColor(enabled: Boolean): Color? {
 
 @Composable
 private fun rememberArtworkSeedColor(enabled: Boolean, prefs: SharedPreferences): Color? {
-    if (!enabled) return null
     val url = rememberPlayingCoverUrl()
     var seed by remember {
         mutableStateOf(prefs.lastArtworkSeedColor())
@@ -414,7 +413,7 @@ private fun rememberArtworkSeedColor(enabled: Boolean, prefs: SharedPreferences)
             seed = null
         }
     }
-    return seed
+    return if (enabled) seed else null
 }
 
 internal fun lerpColors(from: Colors, to: Colors, fraction: Float): Colors {
