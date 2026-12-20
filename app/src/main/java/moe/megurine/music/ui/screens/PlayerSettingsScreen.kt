@@ -540,7 +540,7 @@ fun LyricsSettingsScreen(
                 }
                 SettingsSection(title = "歌词优化") {
                     ArrowPreference(
-                        title = "获取 Lyrico 插件",
+                        title = "从 Lyrico 获取歌词插件",
                         summary = pluginSummary,
                         enabled = !lyricPlugins.busy,
                         onClick = {
