@@ -149,7 +149,7 @@ internal fun LyricsTranslationRows(
         },
     )
     SwitchPreference(
-        title = "显示罗马音和粤语拼音",
+        title = "显示音译",
         checked = settings.showLyricRoman,
         enabled = settings.showLyricsTranslation,
         onCheckedChange = {

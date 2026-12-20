@@ -142,25 +142,68 @@ fun ProfileScreen(
     Box(
         modifier = modifier.fillMaxSize(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
+        if (visibleSections.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = topInset + 4.dp,
+                        bottom = ProfilePlayBarReserve + 24.dp,
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "所有内容已隐藏",
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "您已隐藏所有内容，可在下方“自定义”中开启显示",
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.7f),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                Button(
+                    onClick = onOpenCustomLayout,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = cardStart, end = cardEnd),
+                    colors = ButtonDefaults.buttonColors(),
+                ) {
+                    Text(text = "自定义")
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
 
-                .overScrollVertical(onOffsetChanged = { offset ->
-                    scrollBehavior?.state?.overscrollOffset = offset
-                })
-                .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
-                .then(
-                    scrollBehavior?.let {
-                        Modifier.nestedScroll(it.nestedScrollConnection)
-                    } ?: Modifier,
-                )
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    top = topInset + 4.dp,
-                    bottom = ProfilePlayBarReserve + 24.dp,
-                ),
-        ) {
+                    .overScrollVertical(onOffsetChanged = { offset ->
+                        scrollBehavior?.state?.overscrollOffset = offset
+                    })
+                    .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove)
+                    .then(
+                        scrollBehavior?.let {
+                            Modifier.nestedScroll(it.nestedScrollConnection)
+                        } ?: Modifier,
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        top = topInset + 4.dp,
+                        bottom = ProfilePlayBarReserve + 24.dp,
+                    ),
+            ) {
             visibleSections.forEachIndexed { index, entry ->
                 if (index > 0) Spacer(Modifier.height(SectionSpacing))
                 key(entry.section) {
@@ -320,6 +363,7 @@ fun ProfileScreen(
                 colors = ButtonDefaults.buttonColors(),
             ) {
                 Text(text = "自定义")
+            }
             }
         }
     }
