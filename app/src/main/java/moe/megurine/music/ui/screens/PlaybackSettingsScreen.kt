@@ -142,7 +142,7 @@ fun PlaybackSettingsScreen(
                 },
             )
             SwitchPreference(
-                title = "启停播放时淡入淡出",
+                title = "播放或暂停时淡入淡出",
                 checked = musicSettings.audioFade,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)

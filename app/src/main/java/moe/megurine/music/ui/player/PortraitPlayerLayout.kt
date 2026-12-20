@@ -175,6 +175,11 @@ internal fun PortraitPlayerLayout(
                         frameHeight = frameHeight,
                         topInset = lyricViewportTop,
                         bottomInset = lyricViewportBottom,
+                        lyricBottomInset = if (env.compact && !model.radioMode) {
+                            (lyricViewportBottom - progressLead).coerceAtLeast(0.dp)
+                        } else {
+                            null
+                        },
                         centerOffset = lyricCenterOffset,
                         immersiveAlpha = immersiveAlpha,
                     ),

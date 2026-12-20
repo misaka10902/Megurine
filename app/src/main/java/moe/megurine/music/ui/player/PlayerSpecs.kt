@@ -81,6 +81,7 @@ internal data class LyricViewportSpec(
     val frameHeight: Dp = 0.dp,
     val topInset: Dp = 0.dp,
     val bottomInset: Dp = 0.dp,
+    val lyricBottomInset: Dp? = null,
     val centerOffset: Dp = 0.dp,
     val immersiveAlpha: State<Float>? = null,
 )
