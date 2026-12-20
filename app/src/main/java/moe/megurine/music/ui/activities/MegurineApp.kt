@@ -2052,11 +2052,7 @@ fun MegurineApp() {
                             backdrop = activeBackdrop,
                             touchEnabled = !dockTransitioning && !selectionActive && dockFullyShown,
                             onExpand = {
-                                if (playerState.track.hasSong) {
-                                    playerState.expand()
-                                } else {
-                                    Toast.makeText(context, "当前播放列表为空", Toast.LENGTH_SHORT).show()
-                                }
+                                if (playerState.track.hasSong) playerState.expand()
                             },
                             onOpenQueue = { showQueueSheet = true },
                             widthFraction = MiniPlayerWidthFraction,

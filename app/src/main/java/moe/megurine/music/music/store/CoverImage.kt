@@ -121,8 +121,22 @@ object CoverLoader {
         }
 
     private val locks = ConcurrentHashMap<String, Mutex>()
+    private val resolutions = ConcurrentHashMap<String, Pair<Int, Int>>()
 
     private val decodeLimiter = CoverDecodeLimiter()
+
+    suspend fun resolution(url: String): Pair<Int, Int>? {
+        if (url.isBlank()) return null
+        resolutions[url]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            resolutions[url]?.let { return@withContext it }
+            val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
+            val bounds = HttpClient.imageBounds(url, headers) ?: return@withContext null
+            if (resolutions.size > 256) resolutions.clear()
+            resolutions[url] = bounds
+            bounds
+        }
+    }
 
     private suspend fun decodeLimited(bytes: ByteArray, maxSize: Int, foreground: Boolean): ImageBitmap? =
         decodeLimiter.decode(foreground) {

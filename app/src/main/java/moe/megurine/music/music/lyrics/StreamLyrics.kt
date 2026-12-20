@@ -1,4 +1,5 @@
 package moe.megurine.music.music.lyrics
+import androidx.compose.runtime.mutableIntStateOf
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -18,6 +19,12 @@ private val lyricCache = LruCacheMap<String, LyricResult>(64)
 private val lyricTags = LruCacheMap<String, String>(64)
 private val lyricOverrides = ConcurrentHashMap<String, LyricResult>()
 private val lyricOverrideScanned = ConcurrentHashMap.newKeySet<String>()
+private val overrideRevision = mutableIntStateOf(0)
+
+private fun currentOverride(song: Song): LyricResult? {
+    val revision = overrideRevision.intValue
+    return if (revision >= 0) lyricOverrides[lyricOverrideKey(song)] else null
+}
 
 fun lyricTag(song: Song): String {
     val base = if (song.isLocal || song.isCloud || song.isRadio) {
@@ -27,17 +34,29 @@ fun lyricTag(song: Song): String {
         val item = song.lyricId.ifBlank { song.id }
         if (plugin.isBlank()) item else "$plugin@$item"
     }
-    val override = lyricOverrides[lyricOverrideKey(song)] ?: return base
+    val override = currentOverride(song) ?: return base
     return base + "@lyrico" + override.lyric.hashCode()
 }
 
 fun cachedLyric(song: Song): LyricResult? = lyricOverrideOf(song) ?: lyricCache[lyricTag(song)]
+
+fun hasLyricOverride(song: Song): Boolean = song.id.isNotBlank() && lyricOverrideOf(song) != null
+
+fun clearLyricOverride(song: Song) {
+    if (song.id.isBlank()) return
+    val key = lyricOverrideKey(song)
+    lyricOverrides.remove(key)
+    lyricOverrideScanned.remove(key)
+    runCatching { lyricOverrideFile(song).delete() }.let {}
+    overrideRevision.intValue++
+}
 
 fun setLyricOverride(song: Song, result: LyricResult) {
     if (song.id.isBlank() || result.lyric.isBlank()) return
     val key = lyricOverrideKey(song)
     lyricOverrides[key] = result
     lyricOverrideScanned.add(key)
+    overrideRevision.intValue++
     runCatching {
         val payload = JSONObject()
             .put("lyric", result.lyric)
@@ -151,6 +170,7 @@ fun clearLyricCache() {
 fun clearLyricOverrides() {
     lyricOverrides.clear()
     lyricOverrideScanned.clear()
+    overrideRevision.intValue++
     runCatching { AppCache.deleteDir(lyricOverrideDir()) }.let {}
 }
 

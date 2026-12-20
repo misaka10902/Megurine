@@ -294,6 +294,8 @@ object StreamApi {
     fun lyricTag(song: Song): String = StreamLyricStore.lyricTag(song)
     fun cachedLyric(song: Song): LyricResult? = StreamLyricStore.cachedLyric(song)
     fun setLyricOverride(song: Song, result: LyricResult) = StreamLyricStore.setLyricOverride(song, result)
+    fun hasLyricOverride(song: Song) = StreamLyricStore.hasLyricOverride(song)
+    fun clearLyricOverride(song: Song) = StreamLyricStore.clearLyricOverride(song)
     fun dropLyricCache(songId: String) = StreamLyricStore.dropLyricCache(songId)
     fun cacheLyric(song: Song, result: LyricResult) = StreamLyricStore.cacheLyric(song, result)
     suspend fun fullLyric(song: Song): LyricResult? = StreamLyricStore.fullLyric(song)

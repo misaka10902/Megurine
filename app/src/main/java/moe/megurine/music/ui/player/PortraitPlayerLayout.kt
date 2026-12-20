@@ -135,6 +135,12 @@ internal fun PortraitPlayerLayout(
                 } else {
                     stageHeight
                 }
+                val compactCoverHeight = if (env.compact && model.radioMode) {
+                    (lockedHeight - LyricsActionsHeight - PlayerSpacing.ProgressToTime)
+                        .coerceAtLeast(0.dp)
+                } else {
+                    lockedHeight
+                }
 
                 PlayerStage(
                     state = state,
@@ -152,7 +158,7 @@ internal fun PortraitPlayerLayout(
                         contentInset = stageInset,
                         coverOffsetY = coverOffset,
                         fixedCoverSize = if (env.compact) {
-                            minOf(compactArtworkSize(maxWidth), lockedHeight).coerceAtLeast(0.dp)
+                            minOf(compactArtworkSize(maxWidth), compactCoverHeight).coerceAtLeast(0.dp)
                         } else {
                             minOf(
                                 stageContentWidth,

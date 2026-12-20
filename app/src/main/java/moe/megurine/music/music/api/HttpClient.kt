@@ -1,4 +1,5 @@
 package moe.megurine.music.music.api
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import java.io.File
@@ -164,6 +165,28 @@ internal object HttpClient {
             headers.forEach { (k, v) -> builder.header(k, v) }
             imageClient.newCall(builder.build()).execute().use { response ->
                 if (response.isSuccessful) response.body()?.bytes() else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun imageBounds(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): Pair<Int, Int>? {
+        if (url.isBlank()) return null
+        return try {
+            val builder = Request.Builder().url(url).get()
+            headers.forEach { (k, v) -> builder.header(k, v) }
+            imageClient.newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val stream = response.body()?.byteStream() ?: return null
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                stream.use { BitmapFactory.decodeStream(it, null, options) }
+                val width = options.outWidth
+                val height = options.outHeight
+                if (width > 0 && height > 0) width to height else null
             }
         } catch (_: Throwable) {
             null
