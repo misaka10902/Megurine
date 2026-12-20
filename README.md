@@ -124,7 +124,8 @@
 ### 特色功能
 - **小米超级岛拖拽分享**：接入澎湃OS开放能力，依托网易云歌曲匹配算法，生成分享外链，拖拽分享在线歌曲
 - **Lyrico 歌词适配**：接入 [Lyrico 插件](https://github.com/Replica0110/Lyrico-Plugins)，手动匹配合适的歌词
-- 与澎湃OS视觉一致的辉光进度条效果
+- 跳转到 [Lyrico](https://github.com/Replica0110/Lyrico) 修改本地歌曲的元数据
+- 与澎湃OS视觉一致的辉光进度条效果、底部渐变效果、长按编辑过渡动画、封面翻转动画等视觉效果
 - 设备连接切换
 - 自动去除歌词中的空行
 - 封面旋转
@@ -132,13 +133,7 @@
 - 系统媒体控制器图标自定义
 - 逐字歌词适配
 - 内置均衡器
-
-### 外部应用接入
-- 支持跳转到 [Melox](https://github.com/Inefy-03/Melox)、[Halycon](https://github.com/Kifranei/Halcyon/)、[椒盐音乐](https://saltplayer.com/)播放本地歌曲
-- 支持跳转到 [Lyrico](https://github.com/Replica0110/Lyrico)、音乐标签、[椒盐音频分析](https://github.com/Moriafly/SaltAudioAnalyzerSource)、[音签 MusicTagger](https://github.com/Kastorice/MusicTagger) 修改本地歌曲的元数据
-- 支持跳转到 [Flowmix](https://docs.flowmix.ykload.com/) 调节均衡器
-
-**如果您想让开发者在应用内接入您的应用，欢迎提 issue 或 PR**
+- ……
 
 ## TODO
 - **音乐锁屏适配**<br>待小米官方支持该功能后适配
