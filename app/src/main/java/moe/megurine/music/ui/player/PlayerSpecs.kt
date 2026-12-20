@@ -18,6 +18,7 @@ internal val PlayerSideMargin = 35.dp
 internal val PageSideInset = 18.dp
 internal val ProgressShift = 8.dp
 internal val LyricsActionsHeight = 30.dp
+internal val LyricsActionsIconSize = 26.dp
 internal val LandscapeSideInset = 24.dp
 internal val LandscapeTitleShift = 10.dp
 internal val LandscapePaneSpacing = 16.dp
@@ -54,6 +55,18 @@ internal object PlayerSpacing {
     val MainControlGap = 20.dp
     val FunctionRowInset = PlayerSideMargin - PageSideInset
 }
+
+private val DurationGlyphTopInset = 3.dp
+private val LyricsActionIconInset = (LyricsActionsHeight - LyricsActionsIconSize) / 2
+private val ProgressTrackCenterFromActionsTop =
+    LyricsActionsHeight + PlayerSpacing.ProgressToTime + ProgressShift + PlayerProgressTouchHeight / 2
+private val DurationGlyphTopFromActionsTop =
+    LyricsActionsHeight + PlayerSpacing.ProgressToTime + PlayerProgressTouchHeight +
+        PlayerSpacing.ProgressToTime + (ProgressShift - 6.dp) + DurationGlyphTopInset
+private val LyricsActionIconBottomFromActionsTop = LyricsActionsHeight - LyricsActionIconInset
+internal val LyricsActionsVisualOffset: Dp =
+    (ProgressTrackCenterFromActionsTop * 2f - DurationGlyphTopFromActionsTop) -
+        LyricsActionIconBottomFromActionsTop
 
 @Immutable
 internal data class PlayerInsets(
