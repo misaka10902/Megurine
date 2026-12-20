@@ -87,6 +87,7 @@ internal fun PlayerTransport(
     radioMode: Boolean = false,
     fetchingOnline: Boolean = false,
     lyricSlide: Float = 1f,
+    lyricsActionsVerticalOffsetPx: Float = -8f,
     lyricsActionsPersistent: Boolean = false,
     lyricsActionsInFlow: Boolean = true,
     title: (@Composable () -> Unit)? = null,
@@ -148,6 +149,7 @@ internal fun PlayerTransport(
                 slideFraction = if (lyricsActionsPersistent) 0f else 1f - p,
                 haptic = haptic,
                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
+                verticalOffsetPx = lyricsActionsVerticalOffsetPx,
             )
         }
         if (lyricsActionsPersistent && showLyricsActions) {
@@ -447,6 +449,7 @@ internal fun LyricsActionsRow(
     onOpenLyricsSettings: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    verticalOffsetPx: Float = 0f,
 ) {
     val appActions2 = LocalAppActions.current
     val lyricsSettings by appActions2.library.settings.collectAsStateWithLifecycle()
@@ -455,6 +458,7 @@ internal fun LyricsActionsRow(
             .then(if (compact) Modifier else Modifier.fillMaxWidth())
             .graphicsLayer {
                 this.alpha = alpha
+                translationY = verticalOffsetPx
                 if (!compact) translationX = slideFraction * size.width
             }
             .then(
