@@ -256,25 +256,24 @@ fun MegurineTheme(
     var displayColors by remember { mutableStateOf(targetColors) }
     var lastPaletteKey by remember { mutableStateOf(paletteKey) }
     var themeEffectArmed by remember { mutableStateOf(false) }
+    var wasMonet by remember { mutableStateOf(useMonetColors) }
     LaunchedEffect(themeKey) {
         if (!themeEffectArmed) {
             themeEffectArmed = true
             lastPaletteKey = paletteKey
+            wasMonet = useMonetColors
             displayColors = targetColors
             return@LaunchedEffect
         }
 
-        val seedOnlyChange = lastPaletteKey == paletteKey
+        val monetEntered = !wasMonet && useMonetColors
+        wasMonet = useMonetColors
+        val seedOnlyChange = lastPaletteKey == paletteKey && !monetEntered
         lastPaletteKey = paletteKey
         val start = displayColors
         val target = targetColors
         if (start == target) return@LaunchedEffect
         if (seedOnlyChange) {
-            
-            
-            
-            
-            
             delay(ThemeSeedTransitionDelayMs)
             displayColors = target
             return@LaunchedEffect

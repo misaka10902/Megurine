@@ -14,10 +14,12 @@ internal object CoverSpinClock {
 
     private var settledKey: String? = null
 
-    fun resetForTrack(key: String?) {
-        if (key == null || key == settledKey) return
+    fun resetForTrack(key: String?): Float {
+        if (key == null || key == settledKey) return 0f
+        val previous = angle
         settledKey = key
         angle = 0f
+        return previous
     }
 }
 

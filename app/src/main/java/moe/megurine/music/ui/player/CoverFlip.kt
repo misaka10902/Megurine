@@ -85,6 +85,9 @@ internal class CoverFlipState(
     private var backKey: String? = null
     private var direction = 1
     private var initialResolved = initialKey != PlaceholderCoverKey
+    val reveal = Animatable(if (initialResolved) 1f else 0f)
+    private var spinBase = 0f
+    val spinAngle: Float get() = CoverSpinClock.angle + spinBase
     var spinTrackKey: String? = null
 
     val progress = Animatable(1f)
@@ -103,14 +106,20 @@ internal class CoverFlipState(
         frontKey = key
         back = null
         backKey = null
+        spinBase = 0f
     }
 
     suspend fun transitionTo(value: CoverFace, key: String, requestedDirection: Int) {
         if (!initialResolved) {
+            CoverSpinClock.resetForTrack(spinTrackKey ?: key)
             setImmediate(value, key)
-            if (value is CoverFace.Bitmap) initialResolved = true
+            if (value is CoverFace.Bitmap) {
+                initialResolved = true
+                reveal.animateTo(1f, tween(CoverFadeMs, easing = FastOutSlowInEasing))
+            }
             return
         }
+        if (reveal.value < 1f) reveal.snapTo(1f)
         if (isRunning) {
             if (key == backKey) {
                 back = value
@@ -135,6 +144,7 @@ internal class CoverFlipState(
             return
         }
 
+        spinBase = CoverSpinClock.resetForTrack(spinTrackKey ?: frontKey)
         progress.snapTo(0f)
         back = value
         backKey = key
@@ -145,6 +155,7 @@ internal class CoverFlipState(
     private suspend fun settleToFront() {
         val remaining = (FlipDurationMs * progress.value).toInt().coerceAtLeast(1)
         progress.animateTo(0f, tween(remaining, easing = FastOutSlowInEasing))
+        spinBase = 0f
         back = null
         backKey = null
     }
@@ -169,6 +180,7 @@ internal class CoverFlipState(
             front = incoming
             frontKey = backKey ?: frontKey
 
+            spinBase = 0f
             CoverSpinClock.resetForTrack(spinTrackKey ?: frontKey)
         }
         back = null
@@ -232,7 +244,13 @@ private fun FadingCover(
     maxSize: Int,
     modifier: Modifier,
 ) {
-    var readyUrl by remember { mutableStateOf(url) }
+    var readyUrl by remember(url, maxSize) {
+        mutableStateOf(
+            url?.takeIf {
+                CoverLoader.cached(it, maxSize) != null || CoverLoader.cachedBest(it) != null
+            },
+        )
+    }
     val desiredUrl by rememberUpdatedState(url)
     LaunchedEffect(url) {
         if (url == null) {
@@ -329,7 +347,7 @@ private fun FlipCover(
             val current = flip.frame
             rotationY = if (url == null) 0f else current.rotationY
 
-            rotationZ = if (spin && url != null) CoverSpinClock.angle * current.spinWeight else 0f
+            rotationZ = if (spin && url != null) flip.spinAngle * current.spinWeight else 0f
             cameraDistance = coverFlipCameraDistance(size.width, size.height)
 
             clip = false
@@ -358,13 +376,27 @@ private fun FlipCover(
                 },
         ) {
             when (face) {
-                is CoverFace.Bitmap -> Image(
-                    bitmap = face.image,
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                is CoverFace.Bitmap -> {
+                    val reveal = flip.reveal.value
+                    if (reveal < 1f) {
+                        CoverPlaceholderFace(
+                            corner = 0.dp,
+                            iconFraction = placeholderIconFraction,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = 1f - reveal },
+                        )
+                    }
+                    Image(
+                        bitmap = face.image,
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = reveal },
+                    )
+                }
 
                 CoverFace.Placeholder -> CoverPlaceholderFace(
                     corner = 0.dp,
