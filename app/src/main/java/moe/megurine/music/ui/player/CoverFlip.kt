@@ -86,8 +86,6 @@ internal class CoverFlipState(
     private var direction = 1
     private var initialResolved = initialKey != PlaceholderCoverKey
     val reveal = Animatable(if (initialResolved) 1f else 0f)
-    private var spinBase = 0f
-    val spinAngle: Float get() = CoverSpinClock.angle + spinBase
     var spinTrackKey: String? = null
 
     val progress = Animatable(1f)
@@ -106,7 +104,6 @@ internal class CoverFlipState(
         frontKey = key
         back = null
         backKey = null
-        spinBase = 0f
     }
 
     suspend fun transitionTo(value: CoverFace, key: String, requestedDirection: Int) {
@@ -144,7 +141,6 @@ internal class CoverFlipState(
             return
         }
 
-        spinBase = CoverSpinClock.resetForTrack(spinTrackKey ?: frontKey)
         progress.snapTo(0f)
         back = value
         backKey = key
@@ -155,7 +151,6 @@ internal class CoverFlipState(
     private suspend fun settleToFront() {
         val remaining = (FlipDurationMs * progress.value).toInt().coerceAtLeast(1)
         progress.animateTo(0f, tween(remaining, easing = FastOutSlowInEasing))
-        spinBase = 0f
         back = null
         backKey = null
     }
@@ -180,7 +175,6 @@ internal class CoverFlipState(
             front = incoming
             frontKey = backKey ?: frontKey
 
-            spinBase = 0f
             CoverSpinClock.resetForTrack(spinTrackKey ?: frontKey)
         }
         back = null
@@ -330,6 +324,10 @@ private fun FlipCover(
     }
     val latestDirection by rememberUpdatedState(direction)
     flip.spinTrackKey = spinKey
+    val mountSpinKey = remember { spinKey }
+    LaunchedEffect(Unit) {
+        if (spin) CoverSpinClock.resetForTrack(mountSpinKey)
+    }
 
     LaunchedEffect(key) {
         if (url == null) {
@@ -347,7 +345,7 @@ private fun FlipCover(
             val current = flip.frame
             rotationY = if (url == null) 0f else current.rotationY
 
-            rotationZ = if (spin && url != null) flip.spinAngle * current.spinWeight else 0f
+            rotationZ = if (spin && url != null) CoverSpinClock.angle * current.spinWeight else 0f
             cameraDistance = coverFlipCameraDistance(size.width, size.height)
 
             clip = false
