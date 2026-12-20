@@ -43,7 +43,7 @@ data class LyricoCandidate(
 object LyricoRuntime {
     private const val CALL_TIMEOUT_MS = 30_000L
     private const val LOAD_TIMEOUT_MS = 25_000L
-    private const val SHIM_ASSET = "lyrico.js"
+    private const val SHIM_ASSET = "plugin.js"
     private const val JS_BRIDGE = "LyricoHost"
     private const val SEARCH_PAGE_SIZE = 20
     private const val DEFAULT_CONNECT_MS = 15_000

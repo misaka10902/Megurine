@@ -1,6 +1,5 @@
 package moe.megurine.music.music.lyrics
 import java.io.File
-import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +84,6 @@ object LyricoPlugins {
     private const val LATEST_MANIFEST = REPO + "/releases/latest/download/release-manifest.json"
     private const val RELEASES_API =
         "https://api.github.com/repos/Replica0110/Lyrico-Plugins/releases?per_page=5"
-    private val MIRRORS = listOf("https://v4.gh-proxy.com/", "https://gh-proxy.com/")
     private const val DIR = "lyrico_plugins"
     private const val TEMP_DIR = "lyrico_plugins.tmp"
     private const val META = "meta.json"
@@ -316,17 +314,7 @@ object LyricoPlugins {
         return if (value.equals("latest", ignoreCase = true)) "" else value
     }
 
-    private fun mirrorOf(url: String): Boolean {
-        val host = runCatching { URI(url).host }.getOrNull().orEmpty().lowercase()
-        return host == "github.com" || host == "raw.githubusercontent.com" || host == "api.github.com"
-    }
-
-    private fun fetch(url: String): Fetched? {
-        if (mirrorOf(url)) {
-            MIRRORS.forEach { mirror -> fetchOnce(mirror + url)?.let { return it } }
-        }
-        return fetchOnce(url)
-    }
+    private fun fetch(url: String): Fetched? = fetchOnce(url)
 
     private fun fetchOnce(url: String): Fetched? = runCatching {
         val request = Request.Builder()
