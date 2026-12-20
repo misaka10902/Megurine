@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,7 +87,7 @@ internal fun PlayerTransport(
     radioMode: Boolean = false,
     fetchingOnline: Boolean = false,
     lyricSlide: Float = 1f,
-    lyricsActionsVerticalOffsetPx: Float = 8f,
+    lyricsActionsVerticalOffset: Dp = LyricsActionsVisualOffset,
     lyricsActionsPersistent: Boolean = false,
     lyricsActionsInFlow: Boolean = true,
     title: (@Composable () -> Unit)? = null,
@@ -96,7 +95,6 @@ internal fun PlayerTransport(
 ) {
     val appActions = LocalAppActions.current
     val haptic = SilentHapticFeedback
-    val density = LocalDensity.current
     val radio by ListenMoeController.state.collectAsStateWithLifecycle()
     val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
     val durationMs by remember { derivedStateOf { state.playback.durationMs } }
@@ -151,7 +149,7 @@ internal fun PlayerTransport(
                 slideFraction = if (lyricsActionsPersistent) 0f else 1f - p,
                 haptic = haptic,
                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
-                verticalOffsetPx = lyricsActionsVerticalOffsetPx,
+                verticalOffset = lyricsActionsVerticalOffset,
             )
         }
         if (lyricsActionsPersistent && showLyricsActions) {
@@ -451,7 +449,7 @@ internal fun LyricsActionsRow(
     onOpenLyricsSettings: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    verticalOffsetPx: Float = 0f,
+    verticalOffset: Dp = 0.dp,
 ) {
     val appActions2 = LocalAppActions.current
     val lyricsSettings by appActions2.library.settings.collectAsStateWithLifecycle()
@@ -460,7 +458,7 @@ internal fun LyricsActionsRow(
             .then(if (compact) Modifier else Modifier.fillMaxWidth())
             .graphicsLayer {
                 this.alpha = alpha
-                translationY = verticalOffsetPx
+                translationY = verticalOffset.toPx()
                 if (!compact) translationX = slideFraction * size.width
             }
             .then(
@@ -472,7 +470,7 @@ internal fun LyricsActionsRow(
         PageIconButton(
             imageVector = MiuixIcons.Symbol.EditSubtitle.toImageVector(SymbolWeights.Demibold),
             description = "歌词设置",
-            iconSize = 26.dp,
+            iconSize = LyricsActionsIconSize,
             tint = ControlTintDim,
             boxSize = LyricsActionsHeight,
             onClick = {
@@ -492,14 +490,14 @@ internal fun LyricsActionsRow(
                     Image(
                         imageVector = MiuixIcons.Symbol.Translate.toImageVector(SymbolWeights.Demibold),
                         contentDescription = "歌词翻译",
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(LyricsActionsIconSize),
                         colorFilter = ColorFilter.tint(
                             if (translationOn) ControlTint else ControlTint.copy(alpha = 0.45f),
                         ),
                     )
                 }
             },
-            iconSize = 26.dp,
+            iconSize = LyricsActionsIconSize,
             boxSize = LyricsActionsHeight,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)

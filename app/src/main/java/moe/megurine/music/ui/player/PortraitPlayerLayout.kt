@@ -211,7 +211,7 @@ internal fun PortraitPlayerLayout(
                                 haptic = SilentHapticFeedback,
                                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
                                 modifier = Modifier.padding(horizontal = PageSideInset),
-                                verticalOffsetPx = 0f,
+                                verticalOffset = LyricsActionsVisualOffset,
                             )
                         }
                     }
@@ -231,7 +231,7 @@ internal fun PortraitPlayerLayout(
                 fetchingOnline = model.fetchingOnline,
                 lyricSlide = lyricSlide,
                 lyricsActionsInFlow = env.compact,
-                lyricsActionsVerticalOffsetPx = if (env.compact) 8f else with(density) { 22.dp.toPx() },
+                lyricsActionsVerticalOffset = LyricsActionsVisualOffset,
                 sheet = state.sheet,
             )
         }
