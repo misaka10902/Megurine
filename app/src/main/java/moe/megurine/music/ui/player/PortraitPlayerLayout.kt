@@ -198,7 +198,8 @@ internal fun PortraitPlayerLayout(
                                 alpha = e
                                 val p = state.sheet.progress.coerceIn(0f, 1f)
                                 translationY = (1f - e) * 28.dp.toPx() +
-                                    state.sheet.contentDriftY(p)
+                                    state.sheet.contentDriftY(p) +
+                                    LyricsActionsVisualOffset.toPx()
                             },
                         enter = fadeIn(tween(ChromeFadeMs, easing = FastOutSlowInEasing)),
                         exit = fadeOut(tween(ChromeFadeMs - 60, easing = LinearOutSlowInEasing)),
@@ -211,7 +212,6 @@ internal fun PortraitPlayerLayout(
                                 haptic = SilentHapticFeedback,
                                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
                                 modifier = Modifier.padding(horizontal = PageSideInset),
-                                verticalOffset = LyricsActionsVisualOffset,
                             )
                         }
                     }
