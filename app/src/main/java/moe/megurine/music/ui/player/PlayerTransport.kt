@@ -151,7 +151,7 @@ internal fun PlayerTransport(
                 slideFraction = if (lyricsActionsPersistent) 0f else 1f - p,
                 haptic = haptic,
                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
-                verticalOffsetPx = lyricsActionsVerticalOffsetPx + if (lyricsActionsPersistent || !lyricsActionsInFlow) 0f else with(density) { 7.dp.toPx() },
+                verticalOffsetPx = lyricsActionsVerticalOffsetPx + if (lyricsActionsPersistent || !lyricsActionsInFlow) 0f else with(density) { 13.dp.toPx() },
             )
         }
         if (lyricsActionsPersistent && showLyricsActions) {
