@@ -180,13 +180,14 @@ internal fun PlayerTransport(
                     onSeek = progressSeek,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .offset(y = ProgressShift)
                         .padding(horizontal = PlayerSpacing.ProgressSideInset),
                 )
                 Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset(y = (-6).dp)
+                        .offset(y = ProgressShift - 6.dp)
                         .padding(horizontal = PlayerSpacing.ProgressSideInset),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -210,7 +211,7 @@ internal fun PlayerTransport(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-8).dp),
+                .offset(y = (-8).dp + ProgressShift / 2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
