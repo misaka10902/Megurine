@@ -13,21 +13,16 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.material.EdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 
@@ -53,9 +48,6 @@ internal fun GlassPopupHost(
     anchorContent: @Composable () -> Unit,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
-    materialBlurRadius: Dp? = null,
-    panelAlpha: Float? = null,
-    removeEdgeEffects: Boolean = false,
     content: @Composable (onItemClick: () -> Unit) -> Unit,
 ) {
     val mounted = rememberPopupMounted(expanded)
@@ -77,31 +69,12 @@ internal fun GlassPopupHost(
             LaunchedEffect(expanded) {
                 show.value = expanded
             }
-            val popupVisuals = GlassPopupDefaults.visuals()
-            val visuals = if (materialBlurRadius != null || panelAlpha != null || removeEdgeEffects) {
-                popupVisuals.copy(
-                    alpha = panelAlpha ?: popupVisuals.alpha,
-                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                    stroke = if (removeEdgeEffects) EdgeStrokes.Default.copy(width = 0.dp, bevel = 0.dp) else popupVisuals.stroke,
-                    shadow = if (removeEdgeEffects) {
-                        GlassShadows.Low.copy(color = Color.Transparent, radius = 0f, dispersion = 0f)
-                    } else {
-                        popupVisuals.shadow
-                    },
-                    material = popupVisuals.material?.let { material ->
-                        material.copy(blurRadius = materialBlurRadius ?: material.blurRadius)
-                    },
-                )
-            } else {
-                popupVisuals
-            }
             GlassTransformPopup(
                 show = show.value,
                 onDismissRequest = onDismiss,
                 anchor = anchor,
                 backdrop = backdrop?.takeIf { advanced },
                 anchorContent = anchorContent,
-                visuals = visuals,
             ) {
                 content {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -120,20 +93,8 @@ internal fun GlassMenuPopup(
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
     items: List<GlassMenuEntry>,
-    materialBlurRadius: Dp? = null,
-    panelAlpha: Float? = null,
-    removeEdgeEffects: Boolean = false,
 ) {
-    GlassPopupHost(
-        expanded = expanded,
-        anchor = anchor,
-        anchorContent = anchorContent,
-        backdrop = backdrop,
-        onDismiss = onDismiss,
-        materialBlurRadius = materialBlurRadius,
-        panelAlpha = panelAlpha,
-        removeEdgeEffects = removeEdgeEffects,
-    ) { onItemClick ->
+    GlassPopupHost(expanded, anchor, anchorContent, backdrop, onDismiss) { onItemClick ->
         items.forEach { item ->
             GlassPopupItem(
                 text = item.label,
