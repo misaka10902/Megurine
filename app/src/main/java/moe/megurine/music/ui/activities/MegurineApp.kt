@@ -2317,7 +2317,7 @@ fun MegurineApp() {
                     var added = 0
                     songs.forEach { if (appActions.library.addSongToPlaylist(playlist.id, it)) added++ }
                     val message = when {
-                        added == 0 -> "该歌单已有这首歌"
+                        added == 0 -> "歌单内已有该歌曲"
                         songs.size == 1 -> "已添加到「${playlist.name}」"
                         added == songs.size -> "已添加 ${added} 首到「${playlist.name}」"
                         else -> "已添加 ${added} 首，其余已在「${playlist.name}」"

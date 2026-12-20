@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -135,6 +136,9 @@ fun ProfileScreen(
     val titleEnd = titlePad + contentEndInset
     val cardStart = cardPad + contentStartInset
     val cardEnd = cardPad + contentEndInset
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val customButtonWidth = configuration.screenWidthDp.dp / 3
 
     val cardShape = rememberSquircleShape(20.dp)
     val cardColors = cardGlassColors()
@@ -176,13 +180,12 @@ fun ProfileScreen(
                         )
                     }
                 }
-                Button(
+                ProfileCustomLayoutButton(
                     onClick = onOpenCustomLayout,
+                    landscape = landscape,
+                    width = customButtonWidth,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(),
-                ) {
-                    Text(text = "自定义")
-                }
+                )
             }
         } else {
             Column(
@@ -355,16 +358,49 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(SectionSpacing))
 
-            Button(
+            ProfileCustomLayoutButton(
                 onClick = onOpenCustomLayout,
+                landscape = landscape,
+                width = customButtonWidth,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = cardStart, end = cardEnd),
+                    .padding(
+                        start = if (landscape) contentStartInset else cardStart,
+                        end = if (landscape) contentEndInset else cardEnd,
+                    ),
+            )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCustomLayoutButton(
+    onClick: () -> Unit,
+    landscape: Boolean,
+    width: Dp,
+    modifier: Modifier = Modifier,
+) {
+    if (landscape) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Button(
+                onClick = onClick,
+                modifier = Modifier.width(width),
                 colors = ButtonDefaults.buttonColors(),
             ) {
                 Text(text = "自定义")
             }
-            }
+        }
+    } else {
+        Button(
+            onClick = onClick,
+            modifier = modifier,
+            colors = ButtonDefaults.buttonColors(),
+        ) {
+            Text(text = "自定义")
         }
     }
 }

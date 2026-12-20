@@ -1,10 +1,6 @@
 package moe.megurine.music.ui.player
 import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,13 +29,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -50,7 +43,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
@@ -66,9 +58,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.launch
 import moe.megurine.music.ui.utils.saveCoverOnLongPress
 import top.yukonga.miuix.kmp.basic.Text
@@ -79,12 +68,10 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
-import moe.megurine.music.ui.theme.AppColors
 
 internal val ImmersiveCoverTitleGap = 4.dp
 internal val ImmersiveCoverAnchorLift = 42.dp
 internal const val ImmersivePagerSnapThreshold = 0.15f
-internal const val GlowCycleSeconds = 22f
 
 @Composable
 internal fun ImmersivePlayerLayout(
@@ -104,19 +91,6 @@ internal fun ImmersivePlayerLayout(
     val canPickCover by remember {
         derivedStateOf { state.canPickCover }
     }
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-
-    val glowAlpha by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = 640,
-            delayMillis = 90,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "immersiveCoverGlowAlpha",
-    )
-
     var lyricProgress by remember {
         mutableFloatStateOf(if (showLyrics) 1f else 0f)
     }
@@ -225,27 +199,6 @@ internal fun ImmersivePlayerLayout(
             )
         }
 
-        fun flyingArtworkRect(p: Float, pageRect: Rect): Rect? {
-            val bar = sheet.barArtworkBounds
-            if (bar.width <= 0f || bar.height <= 0f) return null
-
-            val target = sheet.pageArtworkBounds.takeIf { it.width > 0f } ?: pageRect
-            val bounded = p.coerceIn(0f, 1f)
-            val centerX = lerpF(bar.center.x, target.center.x, easeOutCubic(bounded))
-            val centerY = lerpF(
-                bar.center.y,
-                target.center.y,
-                lerpF(easeInCubic(bounded), bounded, 0.4f),
-            )
-            val side = lerpF(bar.width, target.width, bounded)
-            return Rect(
-                centerX - side / 2f,
-                centerY - side / 2f,
-                centerX + side / 2f,
-                centerY + side / 2f,
-            )
-        }
-
         LaunchedEffect(radioMode, coverTopPx) {
             if (radioMode) {
                 sheet.pageArtworkAnchored = false
@@ -274,39 +227,6 @@ internal fun ImmersivePlayerLayout(
                 sheet.pageProgress = 0f
             }
         }
-
-        val trackSwitching = rememberTrackSwitchFreeze(track)
-        val glowAnimate by remember {
-            derivedStateOf {
-                state.isPlaying && !sheet.isTransitionActive && !trackSwitching
-            }
-        }
-        ImmersiveCoverGlow(
-            palette = env.palette,
-            playing = glowAnimate,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = glowAlpha },
-        )
-
-        ImmersiveCoverBleed(
-            bitmap = env.coverBitmap,
-            bounds = {
-                val p = sheet.progress.coerceIn(0f, 1f)
-                val rect = coverRect(sheet.contentDriftY(p))
-                val flying = if (sheet.isTransitionActive && !sheet.pageArtworkAnchored) {
-                    flyingArtworkRect(p, rect)
-                } else {
-                    null
-                }
-                flying ?: rect
-            },
-            alpha = {
-                val p = sheet.progress.coerceIn(0f, 1f)
-                val base = if (p < 0.02f) 0f else 1f
-                base * (1f - lyricProgress.coerceIn(0f, 1f))
-            },
-        )
 
         Box(
             modifier = Modifier
@@ -632,68 +552,4 @@ internal fun ImmersiveLyricsHeader(
     }
 }
 
-@Composable
-internal fun ImmersiveCoverGlow(
-    palette: AlbumPalette?,
-    playing: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val accent = palette?.accent ?: MiuixTheme.colorScheme.primary
-    val base = palette?.middle ?: AppColors.PlayerNeutralFallback
 
-    val playingState = rememberUpdatedState(playing)
-    var phase by remember { mutableFloatStateOf(0.9f) }
-    LaunchedEffect(Unit) {
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val delta = (now - last) / 1_000_000_000f
-            last = now
-            if (playingState.value) {
-                phase += delta * (2f * PI.toFloat() / GlowCycleSeconds)
-            }
-        }
-    }
-
-    Canvas(modifier = modifier.clipToBounds()) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to base.copy(alpha = 0.50f),
-                0.34f to base.copy(alpha = 0.34f),
-                0.62f to base.copy(alpha = 0.14f),
-                0.88f to AppColors.Transparent,
-                1f to AppColors.Transparent,
-            ),
-        )
-        val w = size.width
-        val h = size.height
-        val firstRadius = w * 0.72f
-        val firstCenter = Offset(
-            x = w * (0.50f + 0.34f * sin(phase)),
-            y = h * (0.13f + 0.07f * cos(phase * 0.7f + 1.1f)),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.22f), AppColors.Transparent),
-                center = firstCenter,
-                radius = firstRadius,
-            ),
-            radius = firstRadius,
-            center = firstCenter,
-        )
-        val secondRadius = w * 0.60f
-        val secondCenter = Offset(
-            x = w * (0.55f + 0.29f * sin(phase * 1.3f + 0.6f)),
-            y = h * (0.15f + 0.03f * cos(phase * 1.1f + 2.3f)),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(base.copy(alpha = 0.18f), AppColors.Transparent),
-                center = secondCenter,
-                radius = secondRadius,
-            ),
-            radius = secondRadius,
-            center = secondCenter,
-        )
-    }
-}

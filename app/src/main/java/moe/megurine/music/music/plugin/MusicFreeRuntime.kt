@@ -36,7 +36,7 @@ object MusicFreeRuntime {
 
     private const val PROBE_TIMEOUT_MS = 8_000L
 
-    private const val SHIM_ASSET = "musicfree.js"
+    private const val SHIM_ASSET = "plugin.js"
 
     private const val UNWRAP_DEFAULT_JS =
         "if(m&&m.default&&typeof m.search!=='function'&&" +
