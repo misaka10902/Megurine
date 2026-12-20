@@ -404,9 +404,7 @@ fun TrackMoreSheet(
                 Image(
                     imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Max),
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .glassPopupAnchorContent(queueAddAnchor),
+                    modifier = Modifier.size(24.dp),
                     colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
                 )
             },
