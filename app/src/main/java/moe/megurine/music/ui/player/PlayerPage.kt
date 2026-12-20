@@ -294,7 +294,7 @@ fun PlayerPageContent(
                     Spacer(Modifier.height(8.dp))
                     LyricsSheetCard {
                         ArrowPreference(
-                            title = "从 Lyrico 插件选择歌词",
+                            title = "自定义歌词",
                             onClick = {
                                 showLyricsSheet = false
                                 scope.launch {
