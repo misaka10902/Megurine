@@ -87,7 +87,7 @@ internal fun PlayerTransport(
     radioMode: Boolean = false,
     fetchingOnline: Boolean = false,
     lyricSlide: Float = 1f,
-    lyricsActionsVerticalOffsetPx: Float = -8f,
+    lyricsActionsVerticalOffsetPx: Float = 8f,
     lyricsActionsPersistent: Boolean = false,
     lyricsActionsInFlow: Boolean = true,
     title: (@Composable () -> Unit)? = null,

@@ -211,7 +211,7 @@ internal fun PortraitPlayerLayout(
                                 haptic = SilentHapticFeedback,
                                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
                                 modifier = Modifier.padding(horizontal = PageSideInset),
-                                verticalOffsetPx = -8f,
+                                verticalOffsetPx = 8f,
                             )
                         }
                     }
