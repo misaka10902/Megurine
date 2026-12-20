@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -95,6 +96,7 @@ internal fun PlayerTransport(
 ) {
     val appActions = LocalAppActions.current
     val haptic = SilentHapticFeedback
+    val density = LocalDensity.current
     val radio by ListenMoeController.state.collectAsStateWithLifecycle()
     val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
     val durationMs by remember { derivedStateOf { state.playback.durationMs } }
@@ -149,7 +151,7 @@ internal fun PlayerTransport(
                 slideFraction = if (lyricsActionsPersistent) 0f else 1f - p,
                 haptic = haptic,
                 onOpenLyricsSettings = actions.onOpenLyricsSettings,
-                verticalOffsetPx = lyricsActionsVerticalOffsetPx,
+                verticalOffsetPx = lyricsActionsVerticalOffsetPx + if (lyricsActionsPersistent || !lyricsActionsInFlow) 0f else with(density) { 7.dp.toPx() },
             )
         }
         if (lyricsActionsPersistent && showLyricsActions) {
