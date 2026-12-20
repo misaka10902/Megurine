@@ -62,6 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.SoundVibration
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
 import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -75,6 +76,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     scrollBehavior: ScrollBehavior? = null,
+    onOpenWallpaper: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
     onOpenPlayInterfaceSettings: () -> Unit = {},
     onOpenLyricsSettings: () -> Unit = {},
@@ -159,8 +161,13 @@ fun SettingsScreen(
                     startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.HomeScreen) },
                 )
                 ArrowPreference(
+                    title = "更换壁纸",
+                    startAction = { SettingsBadge(SettingsBadgePink, MiuixIcons.Symbol.Wallpaper) },
+                    onClick = onOpenWallpaper,
+                )
+                ArrowPreference(
                     title = "主题风格",
-                    startAction = { SettingsBadge(SettingsBadgePink, MiuixIcons.Symbol.SystemPersonalization) },
+                    startAction = { InterfaceSettingsBadge() },
                     onClick = onOpenPlayerSettings,
                 )
                 ArrowPreference(
@@ -170,7 +177,7 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = "歌词设置",
-                    startAction = { SettingsBadge(SettingsBadgePurple, MiuixIcons.Symbol.AfterSalesPolicy) },
+                    startAction = { SettingsBadge(SettingsBadgeRed, MiuixIcons.Symbol.AfterSalesPolicy) },
                     onClick = onOpenLyricsSettings,
                 )
             }
@@ -248,6 +255,11 @@ private fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
         }
         Spacer(Modifier.width(SettingsBadgeTextGap - 8.dp))
     }
+}
+
+@Composable
+private fun InterfaceSettingsBadge() {
+    SettingsBadge(SettingsBadgePurple, MiuixIcons.Symbol.SystemPersonalization)
 }
 
 private val SettingsBadgeSize = 28.dp

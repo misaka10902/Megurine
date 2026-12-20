@@ -121,6 +121,7 @@ object MusicLibrary {
     private const val KEY_RADIO_SESSION = "radio_session_station"
 
     private const val SETTINGS_THEME_PREFS = ThemePrefsFile
+    private const val SETTINGS_WALLPAPER_PREFS = WallpaperManager.PREFS_FILE
     private const val SETTINGS_SEARCH_HISTORY_PREFS = SearchHistoryStore.PREFS_FILE
 
     private val BACKUP_FLOAT_KEYS = setOf(
@@ -405,6 +406,7 @@ object MusicLibrary {
         }
 
         obj.put(SETTINGS_THEME_PREFS, exportPrefsJson(SETTINGS_THEME_PREFS))
+        obj.put(SETTINGS_WALLPAPER_PREFS, exportPrefsJson(SETTINGS_WALLPAPER_PREFS))
         obj.put(SETTINGS_SEARCH_HISTORY_PREFS, exportPrefsJson(SETTINGS_SEARCH_HISTORY_PREFS))
         return obj
     }
@@ -419,6 +421,7 @@ object MusicLibrary {
         }
         editor.apply()
         importPrefsJson(SETTINGS_THEME_PREFS, json.optJSONObject(SETTINGS_THEME_PREFS))
+        importPrefsJson(SETTINGS_WALLPAPER_PREFS, json.optJSONObject(SETTINGS_WALLPAPER_PREFS))
         importPrefsJson(SETTINGS_SEARCH_HISTORY_PREFS, json.optJSONObject(SETTINGS_SEARCH_HISTORY_PREFS))
         SearchHistoryStore.reload()
         _settings.value = loadSettings()
@@ -430,6 +433,7 @@ object MusicLibrary {
         decodeFavoriteAlbumsChecked(prefs.getString(KEY_FAVORITE_ALBUMS, null)).let {
             if (!it.failed) _favoriteAlbums.value = it.items
         }
+        WallpaperManager.reloadSettings()
     }
 
     private fun exportPrefsJson(name: String): org.json.JSONObject =

@@ -26,6 +26,7 @@ import androidx.compose.ui.zIndex
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
 import moe.megurine.music.ui.utils.searchTopInsets
@@ -83,13 +84,17 @@ internal fun rememberSearchLayout(): SearchLayout {
 }
 
 @Composable
-internal fun SearchResultBackdrop(wideScreen: Boolean) {
+internal fun SearchResultBackdrop(wideScreen: Boolean, wallpaperShowing: Boolean) {
     if (wideScreen) return
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
-    )
+    if (wallpaperShowing) {
+        WallpaperBackground()
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MiuixTheme.colorScheme.surface),
+        )
+    }
 }
 
 @Composable

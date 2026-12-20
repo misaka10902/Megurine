@@ -15,10 +15,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.screens.SongResultList
 import moe.megurine.music.ui.screens.secondaryBottomInset
@@ -40,6 +42,7 @@ fun ColumnScope.PlaylistSearchScreen(
     val listState = rememberLazyListState()
     val layout = rememberSearchLayout()
     val wideScreen = layout.wideScreen
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
     val contentStartPadding = layout.contentStartPadding
     val contentEndPadding = layout.contentEndPadding
     val listTop = layout.listTop
@@ -75,7 +78,7 @@ fun ColumnScope.PlaylistSearchScreen(
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
-                SearchResultBackdrop(wideScreen)
+                SearchResultBackdrop(wideScreen, wallpaperState.showing)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

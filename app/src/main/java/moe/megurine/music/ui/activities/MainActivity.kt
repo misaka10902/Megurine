@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.megurine.music.music.playback.MiPlayAudioManager
 import moe.megurine.music.music.store.CoverLoader
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.oobe.OobeHost
 import moe.megurine.music.ui.theme.MegurineTheme
 import moe.megurine.music.ui.utils.WindowFocusState
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         applyThemeAwareSystemBars()
+        WallpaperManager.init(this)
         captureOpenIntent(intent)
         setContent {
             MegurineTheme {

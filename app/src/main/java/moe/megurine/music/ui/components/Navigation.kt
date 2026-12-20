@@ -375,7 +375,7 @@ internal fun NavigationRail(
             MiuixIcons.Symbol.MultiSplitScreen.toImageVector() to "曲库",
             MiuixIcons.Symbol.AccountsSync.toImageVector() to "我的",
             MiuixIcons.Symbol.AppSettings.toImageVector() to "设置",
-            MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold) to "搜索",
+            MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Medium) to "搜索",
         )
     }
     val secondary = remember {

@@ -268,6 +268,7 @@ fun AlbumScreen(
             bleedHeader = true,
             autoHideTitle = true,
             autoHideTitleInWideScreen = true,
+            hideWallpaper = true,
             activeBackdrop = albumBackdrop,
             background = {
                 val heroHeight = albumHeroHeight()
