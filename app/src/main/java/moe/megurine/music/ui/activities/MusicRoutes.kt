@@ -50,7 +50,6 @@ internal sealed interface MusicRoute : NavKey {
     data class HiddenFolders(override val navId: Long = 0L) : MusicRoute
     data class Wallpaper(override val navId: Long = 0L) : MusicRoute
     data class PlayerSettings(override val navId: Long = 0L) : MusicRoute
-    data class PlayInterfaceSettings(override val navId: Long = 0L) : MusicRoute
     data class LyricsSettings(override val navId: Long = 0L) : MusicRoute
     data class PlaybackSettings(override val navId: Long = 0L) : MusicRoute
     data class Equalizer(override val navId: Long = 0L) : MusicRoute

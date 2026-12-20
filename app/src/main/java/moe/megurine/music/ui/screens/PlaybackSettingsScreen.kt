@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -22,6 +23,8 @@ import kotlin.math.roundToInt
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -94,6 +97,54 @@ fun PlaybackSettingsScreen(
                     steps = 0,
                 )
             }
+        }
+
+        SettingsSection(title = "媒体控制器") {
+            SwitchPreference(
+                title = "实时歌词",
+                summary = "将歌词实时广播到系统媒体控制器以及智能穿戴、车载蓝牙等设备上",
+                checked = musicSettings.liveLyric,
+                onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    appActions.library.setLiveLyric(it)
+                    appActions.playback.refreshLiveLyric()
+                },
+            )
+            SwitchPreference(
+                title = "隐藏控制器图标",
+                checked = musicSettings.hideControllerIcons,
+                onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    appActions.library.setHideControllerIcons(it)
+                },
+            )
+            OverlayDropdownMenu(
+                title = "右侧图标",
+                enabled = !musicSettings.hideControllerIcons,
+                entry = remember(musicSettings.controllerRightIcon) {
+                    DropdownEntry(
+                        items = listOf(
+                            DropdownItem(
+                                text = "收藏",
+                                selected = musicSettings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_FAVORITE,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    appActions.library.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_FAVORITE)
+                                },
+                            ),
+                            DropdownItem(
+                                text = "关闭应用",
+                                selected = musicSettings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_CLOSE,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    appActions.library.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_CLOSE)
+                                },
+                            ),
+                        ),
+                    )
+                },
+                backdrop = dropdownBackdrop,
+            )
         }
 
         SettingsSection(title = "播放行为") {

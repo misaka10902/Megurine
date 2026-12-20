@@ -56,7 +56,6 @@ import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
-import top.yukonga.miuix.kmp.icon.symbol.PhoneIcon
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.SoundVibration
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
@@ -78,7 +77,6 @@ fun SettingsScreen(
     scrollBehavior: ScrollBehavior? = null,
     onOpenWallpaper: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
-    onOpenPlayInterfaceSettings: () -> Unit = {},
     onOpenLyricsSettings: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
     onOpenSourceSettings: () -> Unit = {},
@@ -169,11 +167,6 @@ fun SettingsScreen(
                     title = "主题风格",
                     startAction = { InterfaceSettingsBadge() },
                     onClick = onOpenPlayerSettings,
-                )
-                ArrowPreference(
-                    title = "界面设置",
-                    startAction = { SettingsBadge(SettingsBadgeGreen, MiuixIcons.Symbol.PhoneIcon) },
-                    onClick = onOpenPlayInterfaceSettings,
                 )
                 ArrowPreference(
                     title = "歌词设置",

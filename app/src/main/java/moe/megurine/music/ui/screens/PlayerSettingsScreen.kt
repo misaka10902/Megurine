@@ -71,6 +71,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -235,6 +236,25 @@ fun PlayerSettingsScreen(
                     )
                 }
 
+                SettingsSection(title = "主界面") {
+                    SwitchPreference(
+                        title = "歌曲列表隐藏时长数据",
+                        checked = settings.hideSongDuration,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            appActions.library.setHideSongDuration(it)
+                        },
+                    )
+                    SwitchPreference(
+                        title = "预测性返回手势",
+                        checked = settings.predictiveBack,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            appActions.library.setPredictiveBack(it)
+                        },
+                    )
+                }
+
                 SettingsSection(title = "播放界面") {
                     PlayInterfaceThemeRows(
                         settings = settings,
@@ -360,113 +380,6 @@ private fun ThemeModeIllustration(
 }
 
 @Composable
-fun PlayInterfaceSettingsScreen(
-    onBack: () -> Unit,
-    backdrop: LayerBackdrop,
-) {
-    val appActions2 = LocalAppActions.current
-    val settings by appActions2.library.settings.collectAsStateWithLifecycle()
-    val haptic = LocalHapticFeedback.current
-    val advancedMaterial = LocalAdvancedMaterialEnabled.current
-    val dropdownBackdrop = if (advancedMaterial) backdrop else null
-    SettingsPage(
-        title = "界面设置",
-        onBack = onBack,
-        backdrop = backdrop,
-        topPadding = 0.dp,
-    ) {
-                SettingsSection(title = "主界面") {
-                    SwitchPreference(
-                        title = "播放栏歌词",
-                        checked = settings.playBarLyrics,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions2.library.setPlayBarLyrics(it)
-                        },
-                    )
-                    AnimatedVisibility(
-                        visible = settings.playBarLyrics,
-                        modifier = Modifier.fillMaxWidth(),
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
-                    ) {
-                        SwitchPreference(
-                            title = "播放栏显示歌词翻译",
-                            checked = settings.playBarLyricsTranslation,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                appActions2.library.setPlayBarLyricsTranslation(it)
-                            },
-                        )
-                    }
-                    SwitchPreference(
-                        title = "歌曲列表隐藏时长数据",
-                        checked = settings.hideSongDuration,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions2.library.setHideSongDuration(it)
-                        },
-                    )
-                    SwitchPreference(
-                        title = "预测性返回手势",
-                        checked = settings.predictiveBack,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions2.library.setPredictiveBack(it)
-                        },
-                    )
-                }
-                SettingsSection(title = "媒体控制器") {
-                    SwitchPreference(
-                        title = "实时歌词",
-                        summary = "将歌词实时广播到系统媒体控制器以及智能穿戴、车载蓝牙等设备上",
-                        checked = settings.liveLyric,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions2.library.setLiveLyric(it)
-                            appActions2.playback.refreshLiveLyric()
-                        },
-                    )
-                    SwitchPreference(
-                        title = "隐藏控制器图标",
-                        checked = settings.hideControllerIcons,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            appActions2.library.setHideControllerIcons(it)
-                        },
-                    )
-                    OverlayDropdownMenu(
-                        title = "右侧图标",
-                        enabled = !settings.hideControllerIcons,
-                        entry = remember(settings.controllerRightIcon) {
-                            DropdownEntry(
-                                items = listOf(
-                                    DropdownItem(
-                                        text = "收藏",
-                                        selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_FAVORITE,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            appActions2.library.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_FAVORITE)
-                                                        },
-                                    ),
-                                    DropdownItem(
-                                        text = "关闭应用",
-                                        selected = settings.controllerRightIcon == MusicSettings.CONTROLLER_ICON_CLOSE,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            appActions2.library.setControllerRightIcon(MusicSettings.CONTROLLER_ICON_CLOSE)
-                                                        },
-                                    ),
-                                ),
-                            )
-                        },
-                        backdrop = dropdownBackdrop,
-                    )
-                }
-    }
-}
-
-@Composable
 fun LyricsSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
@@ -499,7 +412,7 @@ fun LyricsSettingsScreen(
         backdrop = backdrop,
         topPadding = 0.dp,
     ) {
-                SettingsSection(title = "布局") {
+                SettingsSection(title = "界面显示") {
                     OverlayDropdownMenu(
                         title = "标题位置",
                         entry = remember(settings.titleCentered) {
@@ -527,9 +440,31 @@ fun LyricsSettingsScreen(
                         backdrop = dropdownBackdrop,
                     )
                     LyricsPositionRows(backdrop = dropdownBackdrop)
-                }
-                SettingsSection(title = "排版") {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     LyricsFontRows(dropEmptyTitle = "删除空白行")
+                    SwitchPreference(
+                        title = "播放栏歌词",
+                        checked = settings.playBarLyrics,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            appActions3.library.setPlayBarLyrics(it)
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = settings.playBarLyrics,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                    ) {
+                        SwitchPreference(
+                            title = "播放栏显示歌词翻译",
+                            checked = settings.playBarLyricsTranslation,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                appActions3.library.setPlayBarLyricsTranslation(it)
+                            },
+                        )
+                    }
                 }
                 SettingsSection(title = "歌词翻译") {
                     LyricsTranslationRows(

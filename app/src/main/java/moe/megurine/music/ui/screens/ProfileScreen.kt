@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
@@ -184,6 +186,7 @@ fun ProfileScreen(
                     onClick = onOpenCustomLayout,
                     landscape = landscape,
                     width = customButtonWidth,
+                    shape = cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -362,6 +365,7 @@ fun ProfileScreen(
                 onClick = onOpenCustomLayout,
                 landscape = landscape,
                 width = customButtonWidth,
+                shape = cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
@@ -379,8 +383,13 @@ private fun ProfileCustomLayoutButton(
     onClick: () -> Unit,
     landscape: Boolean,
     width: Dp,
+    shape: Shape,
     modifier: Modifier = Modifier,
 ) {
+    val buttonColors = ButtonDefaults.buttonColors(
+        color = Color.Transparent,
+        contentColor = MiuixTheme.colorScheme.onSecondaryVariant,
+    )
     if (landscape) {
         Box(
             modifier = modifier,
@@ -388,8 +397,10 @@ private fun ProfileCustomLayoutButton(
         ) {
             Button(
                 onClick = onClick,
-                modifier = Modifier.width(width),
-                colors = ButtonDefaults.buttonColors(),
+                modifier = Modifier
+                    .width(width)
+                    .cardGlass(shape, baseColor = MiuixTheme.colorScheme.secondaryVariant),
+                colors = buttonColors,
             ) {
                 Text(text = "自定义")
             }
@@ -397,8 +408,8 @@ private fun ProfileCustomLayoutButton(
     } else {
         Button(
             onClick = onClick,
-            modifier = modifier,
-            colors = ButtonDefaults.buttonColors(),
+            modifier = modifier.cardGlass(shape, baseColor = MiuixTheme.colorScheme.secondaryVariant),
+            colors = buttonColors,
         ) {
             Text(text = "自定义")
         }

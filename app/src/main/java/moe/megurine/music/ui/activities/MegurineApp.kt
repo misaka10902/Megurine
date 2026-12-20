@@ -200,7 +200,6 @@ import moe.megurine.music.ui.screens.LibrarySearchScreen
 import moe.megurine.music.ui.screens.LyricsSettingsScreen
 import moe.megurine.music.ui.screens.OnlinePlaylistScreen
 import moe.megurine.music.ui.screens.OnlineSearchScreen
-import moe.megurine.music.ui.screens.PlayInterfaceSettingsScreen
 import moe.megurine.music.ui.screens.PlaybackSettingsScreen
 import moe.megurine.music.ui.screens.PlayerSettingsScreen
 import moe.megurine.music.ui.screens.PlaylistDetailScreen
@@ -1510,7 +1509,6 @@ fun MegurineApp() {
                             scrollBehavior = settingsRouteScrollBehavior,
                             onOpenWallpaper = { navigateFromPlayer(MusicRoute.Wallpaper()) },
                             onOpenPlayerSettings = { navigateFromPlayer(MusicRoute.PlayerSettings()) },
-                            onOpenPlayInterfaceSettings = { navigateFromPlayer(MusicRoute.PlayInterfaceSettings()) },
                             onOpenLyricsSettings = { navigateFromPlayer(MusicRoute.LyricsSettings()) },
                             onOpenPlaybackSettings = { navigateFromPlayer(MusicRoute.PlaybackSettings()) },
                             onOpenSourceSettings = { navigateFromPlayer(MusicRoute.SourceSettings()) },
@@ -1688,14 +1686,6 @@ fun MegurineApp() {
             entry<MusicRoute.PlayerSettings> {
                 NavPage { pageBackdrop ->
                     PlayerSettingsScreen(
-                        onBack = { popRoute() },
-                        backdrop = pageBackdrop,
-                    )
-                }
-            }
-            entry<MusicRoute.PlayInterfaceSettings> {
-                NavPage { pageBackdrop ->
-                    PlayInterfaceSettingsScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )
