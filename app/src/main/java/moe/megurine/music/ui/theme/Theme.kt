@@ -250,30 +250,24 @@ fun MegurineTheme(
     }
     val targetColors = if (useMonetColors) themeController.currentColors() else presetColors
 
-    val paletteKey = "${themeMode.value}|${themeColor.value}|$dark|${dynamicColor.enabled}|" +
-        "${dynamicColor.source}"
-    val themeKey = "$paletteKey|${targetColors.primary.toArgb()}|${keyColor?.toArgb() ?: 0}"
+    val seedArgb = keyColor?.toArgb()
+    val colorCategory = if (useMonetColors) {
+        "monet|$dark|${dynamicColor.source}|$controllerMode"
+    } else {
+        "preset|$dark|${themeColor.value}"
+    }
     var displayColors by remember { mutableStateOf(targetColors) }
-    var lastPaletteKey by remember { mutableStateOf(paletteKey) }
-    var themeEffectArmed by remember { mutableStateOf(false) }
-    var wasMonet by remember { mutableStateOf(useMonetColors) }
-    LaunchedEffect(themeKey) {
-        if (!themeEffectArmed) {
-            themeEffectArmed = true
-            lastPaletteKey = paletteKey
-            wasMonet = useMonetColors
-            displayColors = targetColors
-            return@LaunchedEffect
-        }
-
-        val monetEntered = !wasMonet && useMonetColors
-        wasMonet = useMonetColors
-        val seedOnlyChange = lastPaletteKey == paletteKey && !monetEntered
-        lastPaletteKey = paletteKey
+    var lastCategory by remember { mutableStateOf(colorCategory) }
+    var lastSeedArgb by remember { mutableStateOf(seedArgb) }
+    LaunchedEffect(colorCategory, seedArgb) {
+        val categoryChanged = lastCategory != colorCategory
+        val seedChanged = lastSeedArgb != seedArgb
+        lastCategory = colorCategory
+        lastSeedArgb = seedArgb
         val start = displayColors
         val target = targetColors
         if (start == target) return@LaunchedEffect
-        if (seedOnlyChange) {
+        if (!categoryChanged && seedChanged && useMonetColors) {
             delay(ThemeSeedTransitionDelayMs)
             displayColors = target
             return@LaunchedEffect

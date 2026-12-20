@@ -434,7 +434,7 @@ internal fun PlayerLyricLayer(
                     horizontalInset = spec.lyricInset,
                     bottomReserve = spec.bottomReserve,
                     viewportTopInset = spec.viewport.topInset,
-                    viewportBottomInset = spec.viewport.bottomInset,
+                    viewportBottomInset = spec.viewport.lyricBottomInset ?: spec.viewport.bottomInset,
                     viewportCenterOffset = spec.viewport.centerOffset,
                     viewportImmersiveAlpha = spec.viewport.immersiveAlpha,
                     onDismiss = onDismiss,
