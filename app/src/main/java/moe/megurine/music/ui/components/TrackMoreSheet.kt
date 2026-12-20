@@ -97,6 +97,7 @@ import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.miuix.GlassSurfaceBlurRadius
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.miuix.rememberPopupBackdrop
 import moe.megurine.music.ui.screens.LibraryEmptyState
@@ -318,7 +319,7 @@ fun TrackMoreSheet(
                     }
                 }
                 TrackActionTile(
-                    icon = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Max),
+                    icon = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Demibold),
                     height = tileHeight,
                     iconModifier = Modifier.glassPopupAnchorContent(queueAddAnchor),
                     modifier = Modifier
@@ -402,7 +403,7 @@ fun TrackMoreSheet(
             anchor = queueAddAnchor,
             anchorContent = {
                 Image(
-                    imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Max),
+                    imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Demibold),
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
                     colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
@@ -410,6 +411,9 @@ fun TrackMoreSheet(
             },
             backdrop = popupBackdrop,
             onDismiss = { queueAddExpanded.value = false },
+            materialBlurRadius = GlassSurfaceBlurRadius,
+            panelAlpha = SheetCardAlpha,
+            removeEdgeEffects = true,
             items = listOf(
                 GlassMenuEntry(
                     label = "下一首播放",
