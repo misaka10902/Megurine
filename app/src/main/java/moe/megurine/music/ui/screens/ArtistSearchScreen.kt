@@ -36,6 +36,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.EmptyHint
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.contentCrossfade
@@ -65,6 +66,7 @@ fun ColumnScope.ArtistSearchScreen(
     val appActions = LocalAppActions.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var albums by remember { mutableStateOf<List<SearchAlbum>>(emptyList()) }
@@ -231,7 +233,7 @@ fun ColumnScope.ArtistSearchScreen(
                     .padding(top = (listTop - SearchTabRowGap).coerceAtLeast(0.dp))
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        SearchResultBackdrop(wideScreen)
+                        SearchResultBackdrop(wideScreen, wallpaperState.showing)
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier

@@ -41,6 +41,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -72,12 +73,15 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.floor
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.CoverSize
+import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.store.PlaylistCoverStore
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.store.WallpaperBackground
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.EmptyStateOverlay
 import moe.megurine.music.ui.components.GlassTopBarBandDefaults
 import moe.megurine.music.ui.components.GlassTopBarBandHost
@@ -124,6 +128,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import moe.megurine.music.ui.utils.displayCutoutPadding
 import moe.megurine.music.ui.utils.pageContentWindowInsets
 import moe.megurine.music.music.api.StreamApi.OnlinePlaylistInfo
+import moe.megurine.music.ui.theme.AppColors
 
 private val SecondaryBottomGap = 20.dp
 
@@ -181,6 +186,7 @@ internal fun DetailPage(
 
     pagerPageOverlay: (@Composable (Int) -> Unit)? = null,
 
+    hideWallpaper: Boolean = false,
     activeBackdrop: LayerBackdrop? = null,
 
     listModifier: Modifier = Modifier,
@@ -210,6 +216,8 @@ internal fun DetailPage(
 
     val isWideScreen = LocalIsWideScreen.current
     val railObstructionStart = LocalRailObstructionStart.current()
+    val fixedWallpaperBackdrop = LocalFixedWallpaperBackdrop.current
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     val cutoutPadding = displayCutoutPadding()
     val cutoutStart = cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
@@ -390,7 +398,13 @@ internal fun DetailPage(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = pageContentWindowInsets(),
-        containerColor = MiuixTheme.colorScheme.surface,
+        containerColor = if (
+            !hideWallpaper && wallpaperState.showing
+        ) {
+            AppColors.Transparent
+        } else {
+            MiuixTheme.colorScheme.surface
+        },
         topBar = {
             val tabCollapsed = if (glassTabBar) tabRowCollapse.value else 0f
             val tabTopPadding = 12.dp * (1f - tabCollapsed) + 6.dp * tabCollapsed
@@ -500,6 +514,17 @@ internal fun DetailPage(
                             .matchParentSize()
                             .background(MiuixTheme.colorScheme.surface),
                     )
+                    if (!hideWallpaper) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(wallpaperBackdrop),
+                        ) {
+                            WallpaperBackground(
+                                fixedBackdrop = fixedWallpaperBackdrop,
+                            )
+                        }
+                    }
                     CompositionLocalProvider(LocalAlbumPullOffset provides { scrollBehavior.state.overscrollOffset }) {
                         Box(Modifier.matchParentSize()) { background() }
                     }

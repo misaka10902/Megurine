@@ -51,6 +51,7 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.StreamApi.SearchAlbum
 import moe.megurine.music.music.api.StreamApi.SearchArtist
 import moe.megurine.music.music.api.StreamApi.SearchPlaylist
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.basic.SearchImeBridge
 import moe.megurine.music.ui.components.ConfirmDialog
 import moe.megurine.music.ui.components.RefreshIndicator
@@ -135,6 +136,7 @@ fun ColumnScope.OnlineSearchScreen(
     }
 
     val density = LocalDensity.current
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     val searchSongColumns = songColumns()
 
@@ -457,7 +459,7 @@ fun ColumnScope.OnlineSearchScreen(
                     }
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
-                    SearchResultBackdrop(wideScreen)
+                    SearchResultBackdrop(wideScreen, wallpaperState.showing)
                     HorizontalPager(
                         state = pagerState,
 

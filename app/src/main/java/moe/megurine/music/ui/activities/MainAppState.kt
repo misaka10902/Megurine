@@ -54,6 +54,7 @@ internal class MainAppState(
             is MusicRoute.FollowedArtists -> target.copy(navId = ++routeSeq)
             is MusicRoute.HiddenSongs -> target.copy(navId = ++routeSeq)
             is MusicRoute.HiddenFolders -> target.copy(navId = ++routeSeq)
+            is MusicRoute.Wallpaper -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlayerSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlayInterfaceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.LyricsSettings -> target.copy(navId = ++routeSeq)

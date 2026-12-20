@@ -109,6 +109,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
 
         compactTitle = true,
         autoHideTitle = true,
+        hideWallpaper = true,
         activeBackdrop = auroraBackdrop,
 
         listState = listState,

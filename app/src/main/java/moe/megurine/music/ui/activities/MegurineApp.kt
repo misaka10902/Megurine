@@ -22,6 +22,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -125,11 +126,14 @@ import moe.megurine.music.music.playback.PlayMode
 import moe.megurine.music.music.playback.PlaybackService
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.HiddenLibrary
+import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
 import moe.megurine.music.music.store.LocalSongs
 import moe.megurine.music.music.store.PlaylistCoverStore
+import moe.megurine.music.music.store.WallpaperBackground
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.components.ArtistPickerSheet
 import moe.megurine.music.ui.components.BottomScrim
 import moe.megurine.music.ui.components.CommentsSheet
@@ -206,6 +210,7 @@ import moe.megurine.music.ui.screens.RankingScreen
 import moe.megurine.music.ui.screens.ScanMusicScreen
 import moe.megurine.music.ui.screens.SettingsScreen
 import moe.megurine.music.ui.screens.SourceSettingsScreen
+import moe.megurine.music.ui.screens.WallpaperScreen
 import moe.megurine.music.ui.search.GlassSearchOverlay
 import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
@@ -698,20 +703,36 @@ fun MegurineApp() {
 
     val backgroundColor = MiuixTheme.colorScheme.surface
 
-    val animatedWallpaperBgColor = backgroundColor
+    val wallpaperDisplay by WallpaperManager.displayFlow.collectAsStateWithLifecycle(
+        initialValue = WallpaperManager.display(),
+    )
+
+    val animatedWallpaperBgColor by animateColorAsState(
+        targetValue = if (wallpaperDisplay.hasImage) AppColors.Transparent else backgroundColor,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "wallpaperBgColor",
+    )
+
+    val wallpaperBackdrop = key(wideScreen) {
+        rememberLayerBackdrop(backgroundColor = backgroundColor)
+    }
 
     val backdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
     val navDisplayBackdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
+    val wallpaperDisplayState = rememberUpdatedState(wallpaperDisplay)
     val searchPageBackdrop = key(backgroundColor) {
         rememberLayerBackdrop(
             backgroundColor = backgroundColor,
-            onDrawUnderlay = {},
+            onDrawUnderlay = underlay@{
+                if (!wallpaperDisplayState.value.hasImage) return@underlay
+                with(wallpaperBackdrop) { drawLayer(graphicsLayer) }
+            },
         )
     }
 
-    val searchPageBackdropState = rememberUpdatedState<Backdrop?>(searchPageBackdrop)
+    val searchPageBackdropState = rememberUpdatedState<Backdrop?>(wallpaperBackdrop)
 
     val activeBackdrop: Backdrop = navDisplayBackdrop
 
@@ -806,9 +827,10 @@ fun MegurineApp() {
 
     CompositionLocalProvider(
         LocalAdvancedMaterialEnabled provides advancedMaterial,
-        LocalActiveBackdrop provides navDisplayBackdrop,
+        LocalActiveBackdrop provides wallpaperBackdrop,
         LocalCardGlassStyle provides cardGlassStyle,
         LocalPageBackdrop provides activePageLayer,
+        LocalFixedWallpaperBackdrop provides wallpaperBackdrop,
         LocalIsWideScreen provides wideScreen,
         LocalRailContentInset provides railInset,
 
@@ -869,6 +891,13 @@ fun MegurineApp() {
                     renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Clamp) else null
                 },
         ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(wallpaperBackdrop),
+        ) {
+            WallpaperBackground()
+        }
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides navEventOwner) {
         val navDisplay: @Composable (Modifier) -> Unit = { navModifier ->
         NavDisplay(
@@ -1087,7 +1116,7 @@ fun MegurineApp() {
                 1 -> GlassTabRowDefaults.Height + rankingTabTopPadding + rankingTabBottomPadding
                 2 -> GlassSegmentedTabRowDefaults.Height + libraryTabTopPadding + libraryTabBottomPadding
                 3 -> 12.dp
-                else -> 0.dp
+                else -> null
             },
         ) {
         StableTopAppBarInset {
@@ -1192,8 +1221,8 @@ fun MegurineApp() {
                             userScrollEnabled = !selectionActive,
                         ) { tab ->
 
-                            val pageGlassBackdrop = key(tab, wideScreen) {
-                                rememberLayerBackdrop()
+                            val pageGlassBackdrop = key(tab, wideScreen, backgroundColor) {
+                                rememberLayerBackdrop(backgroundColor = backgroundColor)
                             }
                             Scaffold(
                                 modifier = Modifier.then(
@@ -1226,6 +1255,14 @@ fun MegurineApp() {
                                     .matchParentSize()
                                     .background(animatedWallpaperBgColor),
                             )
+                            Box(modifier = Modifier.matchParentSize()) {
+                                WallpaperBackground(
+                                    fixedBackdrop = wallpaperBackdrop,
+                                    refresh = {
+                                        pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                    },
+                                )
+                            }
 
                             val contentStartInset = cutoutStart + railInset()
                             when (tab) {
@@ -1471,6 +1508,7 @@ fun MegurineApp() {
                             modifier = Modifier.fillMaxSize(),
                             topInset = topInset,
                             scrollBehavior = settingsRouteScrollBehavior,
+                            onOpenWallpaper = { navigateFromPlayer(MusicRoute.Wallpaper()) },
                             onOpenPlayerSettings = { navigateFromPlayer(MusicRoute.PlayerSettings()) },
                             onOpenPlayInterfaceSettings = { navigateFromPlayer(MusicRoute.PlayInterfaceSettings()) },
                             onOpenLyricsSettings = { navigateFromPlayer(MusicRoute.LyricsSettings()) },
@@ -1636,6 +1674,14 @@ fun MegurineApp() {
                         onPlay = { list, index -> playList(list, index, preferFirstSource = true) },
                         onShuffle = { list -> shuffleList(list, preferFirstSource = true) },
                         onMore = { song -> openMore(song, null, "删除歌曲") },
+                    )
+                }
+            }
+            entry<MusicRoute.Wallpaper> {
+                NavPage(scrim = false) { pageBackdrop ->
+                    WallpaperScreen(
+                        onBack = { popRoute() },
+                        backdrop = pageBackdrop,
                     )
                 }
             }
@@ -2032,7 +2078,7 @@ fun MegurineApp() {
                 (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockBarShrink
 
             AnimatedVisibility(
-                visible = route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
+                visible = route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.contentCrossfade
@@ -59,6 +60,7 @@ fun ColumnScope.LibrarySearchScreen(
     val localSongs by appActions.local.songs.collectAsStateWithLifecycle()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
+    val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
     var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
     var cloudLoading by remember { mutableStateOf(false) }
@@ -147,7 +149,7 @@ fun ColumnScope.LibrarySearchScreen(
                     .padding(top = (listTop - SearchTabRowGap).coerceAtLeast(0.dp))
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        SearchResultBackdrop(wideScreen)
+                        SearchResultBackdrop(wideScreen, wallpaperState.showing)
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier

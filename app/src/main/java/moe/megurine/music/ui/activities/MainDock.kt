@@ -185,7 +185,7 @@ internal fun DockSlot(
                     backdrop = searchBackdrop,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold),
+                        imageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Medium),
                         contentDescription = "搜索",
                         modifier = Modifier.size(26.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f),
