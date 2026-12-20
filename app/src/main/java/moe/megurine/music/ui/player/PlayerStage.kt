@@ -78,6 +78,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
+import top.yukonga.miuix.kmp.icon.symbol.DeletedApps
 import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
@@ -534,6 +535,7 @@ internal fun CoverActionOverlay(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scheme = MiuixTheme.colorScheme
+    val hasCoverOverride = state.hasCoverOverride
     if (!transition.currentState && !transition.targetState) return
     Box(modifier = modifier) {
         if (showScrim) {
@@ -595,6 +597,20 @@ internal fun CoverActionOverlay(
                     description = "更换封面",
                     tint = scheme.onSurface,
                 )
+                if (hasCoverOverride) {
+                    CoverActionButton(
+                        onClick = {
+                            if (visible) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                state.coverActionsVisible = false
+                                state.resetCoverOverride()
+                            }
+                        },
+                        icon = MiuixIcons.Symbol.DeletedApps.toImageVector(SymbolWeights.Demibold),
+                        description = "还原封面",
+                        tint = scheme.onSurface,
+                    )
+                }
             }
         }
     }

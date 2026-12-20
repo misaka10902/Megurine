@@ -176,7 +176,7 @@ fun MiniPlayer(
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Vertical,
-                    enabled = touchEnabled && !state.isExpanded,
+                    enabled = touchEnabled && state.track.hasSong && !state.isExpanded,
                     onDragStarted = { sheet.dragStart() },
                     onDragStopped = { velocity -> sheet.dragEnd(velocity, density) },
                 )

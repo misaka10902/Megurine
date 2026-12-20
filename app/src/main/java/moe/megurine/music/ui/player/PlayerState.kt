@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import moe.megurine.music.music.api.CoverResolver
 import moe.megurine.music.music.playback.PlayMode
 import moe.megurine.music.music.playback.PlaybackUiState
+import moe.megurine.music.music.store.CoverOverrideStore
 
 data class PlayerTrack(
     val title: String,
@@ -56,6 +57,22 @@ class PlayerState(
             val song = playback.song ?: return false
             return !playback.radio && song.isOnline
         }
+
+    val hasCoverOverride: Boolean
+        get() {
+            val song = playback.song ?: return false
+            if (!playback.radio && song.isOnline) {
+                return CoverOverrideStore.get(song).isNotBlank()
+            }
+            return false
+        }
+
+    fun resetCoverOverride() {
+        val song = playback.song ?: return
+        if (playback.radio || !song.isOnline) return
+        CoverOverrideStore.remove(song)
+        actions.playback.refreshArtwork(song)
+    }
 
     val track: PlayerTrack
         get() {

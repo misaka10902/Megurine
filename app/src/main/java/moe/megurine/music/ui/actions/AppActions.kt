@@ -89,6 +89,8 @@ interface StreamActions {
     ) = StreamApi.searchSongs(keyword, count, page, onPartial)
     fun selectedSearchPlugin() = StreamApi.selectedSearchPlugin()
     fun setLyricOverride(song: Song, result: LyricResult) = StreamApi.setLyricOverride(song, result)
+    fun hasLyricOverride(song: Song) = StreamApi.hasLyricOverride(song)
+    fun clearLyricOverride(song: Song) = StreamApi.clearLyricOverride(song)
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) = StreamApi.setPreferredSource(song, pluginId, matched)
     fun sizedCover(url: String, size: Int = CoverResolver.THUMB) = StreamApi.sizedCover(url, size)
     fun streamPluginId(song: Song) = StreamApi.streamPluginId(song)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,7 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.CoverOverrideStore
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.NetCover
@@ -55,6 +58,7 @@ fun CoverPickerSheet(
     val scheme = MiuixTheme.colorScheme
     val state = remember { PickerSheetState(PickerSheetPhase.Loading("正在搜索封面")) }
     var candidates by remember(target.id) { mutableStateOf<List<CoverCandidate>>(emptyList()) }
+    val resolutions = remember(target.id) { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(target.id, visible) {
         if (!visible) return@LaunchedEffect
@@ -64,6 +68,16 @@ fun CoverPickerSheet(
         }
         candidates = found
         state.submit(found, MiuixIcons.Symbol.Music2.toImageVector(), "没有可选封面")
+        found.forEach { candidate ->
+            val raw = candidate.song.cover
+            val chosen = appActions.stream.coverUrl(candidate.song, CoverSize.LARGE.request).ifBlank { raw }
+            if (chosen.isNotBlank()) {
+                launch {
+                    val bounds = runCatching { CoverLoader.resolution(chosen) }.getOrNull() ?: return@launch
+                    resolutions[chosen] = "${bounds.first}×${bounds.second}"
+                }
+            }
+        }
     }
 
     PickerSheet(
@@ -77,6 +91,9 @@ fun CoverPickerSheet(
             val display = appActions.stream.coverUrl(candidate.song, CoverSize.SMALL.request)
                 .ifBlank { raw }
                 .ifBlank { null }
+            val chosen = appActions.stream.coverUrl(candidate.song, CoverSize.LARGE.request)
+                .ifBlank { raw }
+            val resolution = resolutions[chosen]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -84,8 +101,6 @@ fun CoverPickerSheet(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {
-                        val chosen = appActions.stream.coverUrl(candidate.song, CoverSize.LARGE.request)
-                            .ifBlank { raw }
                         if (chosen.isBlank()) return@clickable
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         CoverOverrideStore.put(target, chosen)
@@ -129,6 +144,15 @@ fun CoverPickerSheet(
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!resolution.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = resolution,
+                        color = scheme.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
                     )
                 }
             }
