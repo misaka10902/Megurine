@@ -1,7 +1,6 @@
 package moe.megurine.music.music.store
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Looper
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -11,7 +10,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import moe.megurine.music.music.AudioQuality
 import moe.megurine.music.music.FavoriteAlbum
 import moe.megurine.music.music.FollowedArtist
@@ -220,14 +218,6 @@ object MusicLibrary {
             if (!dir.isDirectory) dir.mkdirs()
             File(dir, "$key-${System.currentTimeMillis()}.json").writeText(raw)
         }.let {}
-    }
-
-    private fun SharedPreferences.Editor.commitOffMain() {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            runBlocking(Dispatchers.IO) { commit() }
-        } else {
-            commit()
-        }
     }
 
     private fun loadLibrarySort(): LibrarySortState = LibrarySortState(
@@ -1036,39 +1026,18 @@ object MusicLibrary {
         mode: PlayMode,
         blocking: Boolean = false,
     ) {
-        if (songs.isEmpty()) {
-            clearSession()
-            return
-        }
-        val editor = prefs.edit()
-            .putString(KEY_SESSION_QUEUE, encodeSongs(songs))
-            .putInt(KEY_SESSION_INDEX, index)
-            .putLong(KEY_SESSION_POSITION, positionMs)
-            .putString(KEY_SESSION_MODE, mode.name)
-        if (blocking) editor.commitOffMain() else editor.apply()
-    }
-
-    fun loadSession(): SavedSession? {
-        val songs = decodeSongs(prefs.getString(KEY_SESSION_QUEUE, null))
-        if (songs.isEmpty()) return null
-        val index = prefs.getInt(KEY_SESSION_INDEX, 0).coerceIn(0, songs.lastIndex)
-        val mode = prefs.getString(KEY_SESSION_MODE, null)
-            ?.let { runCatching { PlayMode.valueOf(it) }.getOrNull() } ?: PlayMode.ORDER
-        return SavedSession(
-            songs,
-            index,
-            prefs.getLong(KEY_SESSION_POSITION, 0L).coerceAtLeast(0L),
-            mode,
+        SessionPersistence.save(
+            prefs, KEY_SESSION_QUEUE, KEY_SESSION_INDEX, KEY_SESSION_POSITION, KEY_SESSION_MODE,
+            songs, index, positionMs, mode, blocking,
         )
     }
 
+    fun loadSession(): SavedSession? = SessionPersistence.load(
+        prefs, KEY_SESSION_QUEUE, KEY_SESSION_INDEX, KEY_SESSION_POSITION, KEY_SESSION_MODE,
+    )?.let { SavedSession(it.songs, it.index, it.positionMs, it.mode) }
+
     fun clearSession() {
-        prefs.edit()
-            .remove(KEY_SESSION_QUEUE)
-            .remove(KEY_SESSION_INDEX)
-            .remove(KEY_SESSION_POSITION)
-            .remove(KEY_SESSION_MODE)
-            .apply()
+        SessionPersistence.clear(prefs, KEY_SESSION_QUEUE, KEY_SESSION_INDEX, KEY_SESSION_POSITION, KEY_SESSION_MODE)
     }
 
     fun saveRadioSession(stationKey: String) {

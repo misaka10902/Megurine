@@ -28,8 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -89,9 +89,6 @@ fun PlayerPageContent(
     LaunchedEffect(statusBarDark) {
         (context as? Activity)?.applyThemeAwareSystemBars(statusBarDark)
     }
-
-    val circular = settings.coverCircular && !settings.immersiveCover
-    val pageCorner = if (circular) CoverCircleCorner else PlayPageCoverCorner
 
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
@@ -165,8 +162,16 @@ fun PlayerPageContent(
             val windowSize = rememberWindowSizeDp()
             val isLandscape = maxWidth > maxHeight
             val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
-            val immersiveModeAllowed = !isLandscape && !isTablet
             val immersiveCoverAllowed = rememberImmersiveCoverAllowed()
+            val screenMode = rememberPlayerScreenMode(
+                settings = settings,
+                isLandscape = isLandscape,
+                isTablet = isTablet,
+                compact = !isLandscape && !isTablet &&
+                    (maxHeight < 720.dp || isCompactWindow(windowSize)),
+                immersiveCoverAllowed = immersiveCoverAllowed,
+            )
+            val immersiveModeAllowed = screenMode.immersiveModeAllowed
 
             SystemBarsVisibilityEffect(
                 activity = context as? Activity,
@@ -186,8 +191,7 @@ fun PlayerPageContent(
                     }
                 }
             }
-            val compact = !isLandscape && !isTablet &&
-                (maxHeight < 720.dp || isCompactWindow(windowSize))
+            val compact = screenMode.compact
             val scale = if (compact) {
                 minOf(maxWidth / 400.dp, maxHeight / 620.dp).coerceIn(0.68f, 1f)
             } else {
@@ -211,7 +215,7 @@ fun PlayerPageContent(
                 label = "coverScale",
             )
 
-            val coverFlipEnabled = !(immersiveCoverAllowed && settings.immersiveCover)
+            val coverFlipEnabled = screenMode.coverFlipEnabled
             val coverFlipDirection = state.playback.trackChangeDirection
 
             val trackSwitching = rememberTrackSwitchFreeze(track)
@@ -240,13 +244,12 @@ fun PlayerPageContent(
                 onToggleImmersive = toggleImmersiveHere,
                 onFetchOnline = onFetchOnline,
             )
-            val model = PlayerLayoutModel(
+            PlayerPagesLayout(
+                mode = screenMode,
                 state = state,
                 track = track,
                 reveal = reveal,
                 settings = settings,
-                circular = circular,
-                pageCorner = pageCorner,
                 coverScale = coverScale,
                 lyrics = lyricsUi.lines,
                 lyricIndex = lyricsUi.currentIndex,
@@ -256,23 +259,13 @@ fun PlayerPageContent(
                 radioMode = radioActive,
                 fetchingOnline = fetchingOnline,
                 chromeVisible = chromeVisible,
-                coverFlipEnabled = coverFlipEnabled,
                 coverFlipDirection = coverFlipDirection,
-            )
-            val env = PlayerLayoutEnv(
                 insets = insets,
-                compact = compact,
                 scale = scale,
                 palette = artwork.second,
                 coverBitmap = artwork.first,
+                actions = actions,
             )
-
-            when {
-                isTablet -> TabletPlayerLayout(model, actions, env)
-                isLandscape -> LandscapePlayerLayout(model, actions, env)
-                immersiveCoverAllowed && settings.immersiveCover -> ImmersivePlayerLayout(model, actions, env)
-                else -> PortraitPlayerLayout(model, actions, env)
-            }
 
             AppSheet(
                 visible = showLyricsSheet,

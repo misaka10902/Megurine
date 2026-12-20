@@ -34,7 +34,6 @@ import moe.megurine.music.music.lyrics.BarLyricLine
 import moe.megurine.music.music.lyrics.LocalLyrics
 import moe.megurine.music.music.lyrics.LyricLine
 import moe.megurine.music.music.lyrics.buildLyrics
-import moe.megurine.music.music.lyrics.currentLineIndex
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.store.MusicLibrary
@@ -1111,26 +1110,14 @@ object PlaybackController {
     private fun publishCurrentLyric() {
         val p = player ?: return
         val song = _state.value.song ?: return
-        val index = currentLineIndex(liveLyricLines, p.currentPosition)
-        val current = liveLyricLines.getOrNull(index)
-        val line = current?.text.orEmpty()
-        if (_playBarLyric.value != line) _playBarLyric.value = line
-        val translation = current?.translation.orEmpty()
-        if (_playBarLyricTranslation.value != translation) {
-            _playBarLyricTranslation.value = translation
+        val projection = projectLiveLyric(liveLyricLines, p.currentPosition)
+        if (_playBarLyric.value != projection.text) _playBarLyric.value = projection.text
+        if (_playBarLyricTranslation.value != projection.translation) {
+            _playBarLyricTranslation.value = projection.translation
         }
-        val barLine = current?.takeIf { it.text.isNotBlank() }?.let { lyricLine ->
-            val nextStart = liveLyricLines.getOrNull(index + 1)?.timeMs
-            val endTimeMs = if (nextStart != null && nextStart > lyricLine.timeMs) {
-                nextStart
-            } else {
-                lyricLine.timeMs + 8_000L
-            }
-            BarLyricLine(lyricLine, endTimeMs)
-        }
-        if (_playBarLyricLine.value != barLine) _playBarLyricLine.value = barLine
+        if (_playBarLyricLine.value != projection.barLine) _playBarLyricLine.value = projection.barLine
         if (!MusicLibrary.settings.value.liveLyric) return
-        publishTitle(line.takeIf { it.isNotBlank() } ?: song.name)
+        publishTitle(projection.text.takeIf { it.isNotBlank() } ?: song.name)
     }
 
     private fun publishTitle(title: String?) {
