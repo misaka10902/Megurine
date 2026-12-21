@@ -261,7 +261,6 @@ internal fun GlassSearchOverlay(
                 val columnScope = this
                 Box(modifier = Modifier.fillMaxSize()) {
                     columnScope.content(query)
-                    BottomScrim(modifier = Modifier.align(Alignment.BottomCenter))
                 }
             }
 
@@ -391,6 +390,11 @@ internal fun GlassSearchOverlay(
                 }
             }
         }
+        BottomScrim(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .graphicsLayer { alpha = progress.value },
+        )
     }
 }
 
