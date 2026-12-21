@@ -859,9 +859,23 @@ fun MegurineApp() {
             ?.takeIf { predictiveBack && !withinPageBack }
             ?: noPredictiveBackOwner
 
+        val searchOverlayFading by remember {
+            derivedStateOf { searchOverlayProgress.value > 0f }
+        }
+        if (searchOverlayFading) {
+            WallpaperBackground()
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    alpha = if (searchExpanded || searchOverlayProgress.value > 0f) {
+                        (1f - searchOverlayProgress.value).coerceIn(0f, 1f)
+                    } else {
+                        1f
+                    }
+                }
                 .layerBackdrop(navDisplayBackdrop),
         ) {
         Box(
@@ -901,14 +915,7 @@ fun MegurineApp() {
         NavDisplay(
             backStack = appState.navBackStack,
 
-            modifier = navModifier
-                .graphicsLayer {
-                    alpha = if (searchExpanded || searchOverlayProgress.value > 0f) {
-                        (1f - searchOverlayProgress.value).coerceIn(0f, 1f)
-                    } else {
-                        1f
-                    }
-                },
+            modifier = navModifier,
 
             onBack = {
                 if (selectionActive) exitSelection() else popRoute()
