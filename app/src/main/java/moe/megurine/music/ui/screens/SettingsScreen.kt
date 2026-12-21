@@ -164,7 +164,7 @@ fun SettingsScreen(
                     onClick = onOpenWallpaper,
                 )
                 ArrowPreference(
-                    title = "主题风格",
+                    title = "主题与个性化",
                     startAction = { InterfaceSettingsBadge() },
                     onClick = onOpenPlayerSettings,
                 )

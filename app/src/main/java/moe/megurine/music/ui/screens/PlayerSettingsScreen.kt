@@ -130,7 +130,7 @@ fun PlayerSettingsScreen(
     val effectiveDark = resolveDarkTheme(themeMode, systemDark)
 
     SettingsPage(
-        title = "主题风格",
+        title = "主题与个性化",
         onBack = onBack,
         backdrop = backdrop,
     ) {
