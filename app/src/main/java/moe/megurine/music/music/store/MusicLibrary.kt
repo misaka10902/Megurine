@@ -185,10 +185,10 @@ object MusicLibrary {
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        WebDavApi.init(context)
         HomeRecommendStore.load()
 
         _settings.value = loadSettings()
+        WebDavApi.init(context)
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 3)
         _librarySort.value = loadLibrarySort()
 

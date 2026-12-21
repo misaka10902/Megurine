@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.lyrics.LyricLine
 import moe.megurine.music.music.store.CoverSize
@@ -536,7 +537,19 @@ internal fun CoverActionOverlay(
     val scope = rememberCoroutineScope()
     val scheme = MiuixTheme.colorScheme
     val hasCoverOverride = state.hasCoverOverride
-    if (!transition.currentState && !transition.targetState) return
+    val restorePending = remember { mutableStateOf(false) }
+    LaunchedEffect(restorePending.value, visible) {
+        if (!restorePending.value) return@LaunchedEffect
+        if (visible) {
+            restorePending.value = false
+            return@LaunchedEffect
+        }
+        snapshotFlow { progress.value }.first { it <= 0f }
+        restorePending.value = false
+        state.resetCoverOverride()
+    }
+    val keepRestoreButton = hasCoverOverride || restorePending.value
+    if (!transition.currentState && !transition.targetState && !restorePending.value) return
     Box(modifier = modifier) {
         if (showScrim) {
             Box(
@@ -597,13 +610,13 @@ internal fun CoverActionOverlay(
                     description = "更换封面",
                     tint = scheme.onSurface,
                 )
-                if (hasCoverOverride) {
+                if (keepRestoreButton) {
                     CoverActionButton(
                         onClick = {
                             if (visible) {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                restorePending.value = true
                                 state.coverActionsVisible = false
-                                state.resetCoverOverride()
                             }
                         },
                         icon = MiuixIcons.Symbol.DeletedApps.toImageVector(SymbolWeights.Demibold),
