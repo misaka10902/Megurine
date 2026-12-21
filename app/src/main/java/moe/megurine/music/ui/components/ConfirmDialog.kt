@@ -30,8 +30,6 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     confirmText: String = "删除",
 
-    destructive: Boolean = false,
-
     backdrop: Backdrop? = rememberPopupBackdrop(),
 
     cancelText: String = "取消",
@@ -75,33 +73,20 @@ fun ConfirmDialog(
             ) {
                 Text(cancelText, style = MiuixTheme.textStyles.button)
             }
-            if (destructive) {
-                GlassDialogButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onConfirm()
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Destructive,
-                ) {
-                    Text(confirmText, style = MiuixTheme.textStyles.button)
-                }
-            } else {
-                TextButton(
-                    text = confirmText,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onConfirm()
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColors(
-                        color = scheme.error,
-                        disabledColor = scheme.error,
-                        textColor = AppColors.White,
-                        disabledTextColor = AppColors.White,
-                    ),
-                )
-            }
+            TextButton(
+                text = confirmText,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onConfirm()
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColors(
+                    color = scheme.error,
+                    disabledColor = scheme.error,
+                    textColor = AppColors.White,
+                    disabledTextColor = AppColors.White,
+                ),
+            )
         }
     }
 }

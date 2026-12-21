@@ -1,6 +1,7 @@
 package moe.megurine.music.ui.screens
 import moe.megurine.music.ui.actions.LocalAppActions
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -41,8 +44,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -51,6 +56,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,6 +91,8 @@ import moe.megurine.music.ui.components.GlassMenuEntry
 import moe.megurine.music.ui.components.GlassMenuPopup
 import moe.megurine.music.ui.components.LoadingDialog
 import moe.megurine.music.ui.components.ReorderGeom
+import moe.megurine.music.ui.components.SelectionAction
+import moe.megurine.music.ui.components.SelectionBarState
 import moe.megurine.music.ui.components.TopBarIcon
 import moe.megurine.music.ui.components.TopBarSlotGlassButton
 import moe.megurine.music.ui.components.dragReorderItem
@@ -96,6 +104,7 @@ import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -129,6 +138,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun SourceSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
+    onSelectionChange: (SelectionBarState?) -> Unit = {},
 ) {
     val appActions = LocalAppActions.current
     val haptic = LocalHapticFeedback.current
@@ -192,6 +202,40 @@ fun SourceSettingsScreen(
     var deleteAnchor by remember { mutableIntStateOf(-1) }
     var renamePlugin by remember { mutableStateOf<MusicFreePlugin?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchDeleteDialog by remember { mutableStateOf(false) }
+
+    fun exitSelect() {
+        selecting = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = selecting) { exitSelect() }
+    val errorColor = MiuixTheme.colorScheme.error
+    LaunchedEffect(selecting, selectedIds, plugins) {
+        if (!selecting) {
+            onSelectionChange(null)
+            return@LaunchedEffect
+        }
+        val picked = plugins.filter { it.id in selectedIds }
+        onSelectionChange(
+            SelectionBarState(
+                count = picked.size,
+                actions = listOf(
+                    SelectionAction(
+                        label = "删除",
+                        icon = MiuixIcons.Symbol.Delete.toImageVector(),
+                        tint = errorColor,
+                        enabled = picked.isNotEmpty(),
+                    ) { showBatchDeleteDialog = true },
+                ),
+                onExit = { exitSelect() },
+            )
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionChange(null) }
+    }
 
     val listState = rememberLazyListState()
 
@@ -259,7 +303,12 @@ fun SourceSettingsScreen(
         backdrop = backdrop,
         header = {},
         listState = listState,
-        listModifier = Modifier.dragReorderSurface(dragState, true) { pluginGeoms() },
+        multiSelect = selecting,
+        selectionCount = selectedIds.size,
+        selectionCrossFade = true,
+        onExitMultiSelect = { exitSelect() },
+        listModifier = Modifier.dragReorderSurface(dragState, selecting) { pluginGeoms() },
+        endActionSelecting = {},
         endAction = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -340,9 +389,23 @@ fun SourceSettingsScreen(
                             id = plugin.id,
                             index = index,
                             state = dragState,
-                            enabled = true,
+                            enabled = selecting,
                             snapshot = { pluginGeoms() },
                         ),
+                                selectionMode = selecting,
+                                selected = plugin.id in selectedIds,
+                                onLongPress = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selecting = true
+                                    selectedIds = selectedIds + plugin.id
+                                },
+                                onToggleSelect = {
+                                    selectedIds = if (plugin.id in selectedIds) {
+                                        selectedIds - plugin.id
+                                    } else {
+                                        selectedIds + plugin.id
+                                    }
+                                },
                                 onToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     MusicFreePluginStore.setEnabled(plugin.id, !plugin.enabled)
@@ -531,9 +594,30 @@ fun SourceSettingsScreen(
             onDismiss = dismissDelete,
             onDismissFinished = { pendingDelete = null },
             backdrop = popupBackdrop,
-            destructive = true,
         )
     }
+
+    ConfirmDialog(
+        show = showBatchDeleteDialog,
+        title = "删除音源",
+        summary = "确定删除${selectedIds.size}个音源吗？",
+        onConfirm = {
+            showBatchDeleteDialog = false
+            val ids = selectedIds.toSet()
+            exitSelect()
+            deleteAnchor = plugins.indexOfFirst { it.id in ids }.coerceAtLeast(0)
+            ids.forEach { MusicFreePluginStore.remove(it) }
+            appActions.stream.invalidateAutoOrder()
+            scope.launch { MusicFreeRuntime.reloadAll() }
+            toast("已删除")
+            scope.launch {
+                delay(600)
+                deleteAnchor = -1
+            }
+        },
+        onDismiss = { showBatchDeleteDialog = false },
+        backdrop = popupBackdrop,
+    )
 
     renamePlugin?.let { plugin ->
         RenameSourceDialog(
@@ -649,14 +733,24 @@ fun SourceSettingsScreen(
 private fun PluginCard(
     plugin: MusicFreePlugin,
     dragModifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onLongPress: () -> Unit = {},
+    onToggleSelect: () -> Unit = {},
     onToggle: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val gestureModifier = if (selectionMode) {
+        Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onToggleSelect() }) }
+    } else {
+        Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onLongPress() }) }
+    }
     Card(
         modifier = dragModifier
+            .then(gestureModifier)
             .fillMaxWidth()
             .cardGlass(RoundedCornerShape(20.dp)),
         insideMargin = PaddingValues(16.dp),
@@ -671,7 +765,21 @@ private fun PluginCard(
                 color = MiuixTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.width(8.dp))
-            Switch(checked = plugin.enabled, onCheckedChange = { onToggle() })
+            if (selectionMode) {
+                Checkbox(
+                    state = if (selected) ToggleableState.On else ToggleableState.Off,
+                    onClick = null,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .scale(20f / 26f),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Switch(
+                checked = plugin.enabled,
+                enabled = !selectionMode,
+                onCheckedChange = { onToggle() },
+            )
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -690,24 +798,28 @@ private fun PluginCard(
             PluginIconButton(
                 imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
                 description = "自定义名称",
+                enabled = !selectionMode,
                 onClick = onRename,
             )
             Spacer(Modifier.width(8.dp))
             PluginIconButton(
                 imageVector = MiuixIcons.Symbol.Share.toImageVector(),
                 description = "分享",
+                enabled = !selectionMode,
                 onClick = onShare,
             )
             Spacer(Modifier.width(8.dp))
             PluginIconButton(
                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                 description = "更新",
+                enabled = !selectionMode,
                 onClick = onRefresh,
             )
             Spacer(Modifier.width(8.dp))
             PluginIconButton(
                 imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                 description = "删除",
+                enabled = !selectionMode,
                 onClick = onDelete,
             )
         }
@@ -752,10 +864,12 @@ private fun PreferenceTile(
 private fun PluginIconButton(
     imageVector: ImageVector,
     description: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         minHeight = 35.dp,
         minWidth = 35.dp,
         backgroundColor = MiuixTheme.colorScheme.secondaryContainer,

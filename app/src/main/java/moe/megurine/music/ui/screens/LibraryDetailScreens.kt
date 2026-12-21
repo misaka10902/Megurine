@@ -85,6 +85,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.Cutout
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
@@ -660,7 +661,9 @@ fun FolderSongsScreen(
             }
             if (shownSongs.isEmpty()) {
                 EmptyStateOverlay(
-                    icon = if (isDownload) {
+                    icon = if (isCloud) {
+                        MiuixIcons.Symbol.CloudFill.toImageVector()
+                    } else if (isDownload) {
                         MiuixIcons.Symbol.FileDownloads.toImageVector()
                     } else {
                         MiuixIcons.Symbol.FolderFill.toImageVector()
@@ -677,7 +680,9 @@ fun FolderSongsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 EmptyCoverCard(
-                    icon = if (isDownload) {
+                    icon = if (isCloud) {
+                        MiuixIcons.Symbol.CloudFill.toImageVector()
+                    } else if (isDownload) {
                         MiuixIcons.Symbol.FileDownloads.toImageVector()
                     } else {
                         MiuixIcons.Symbol.FolderFill.toImageVector()

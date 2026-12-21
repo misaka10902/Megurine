@@ -1726,6 +1726,7 @@ fun MegurineApp() {
                     SourceSettingsScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
+                        onSelectionChange = { selectionBar = it },
                     )
                 }
             }
