@@ -16,8 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlin.math.abs
 import kotlin.math.roundToInt
+import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -112,14 +112,14 @@ internal fun LyricsFontRows(dropEmptyTitle: String = "删除歌词中的空白�
     SliderPreference(
         value = settings.lyricFontWeight.toFloat(),
         onValueChange = { raw ->
-            val snapped = (raw / 100f).roundToInt() * 100
-            appActions3.library.setLyricFontWeight(snapped.coerceIn(300, 900))
+            appActions3.library.setLyricFontWeight(raw.roundToInt())
         },
         title = "歌词字重",
-        valueText = LyricWeights
-            .minByOrNull { abs(it.first - settings.lyricFontWeight) }?.second,
-        valueRange = 300f..900f,
-        steps = LyricWeights.size - 2,
+        valueText = "${settings.lyricFontWeight}",
+        valueRange = MusicSettings.LYRIC_FONT_WEIGHT_MIN.toFloat()..
+            MusicSettings.LYRIC_FONT_WEIGHT_MAX.toFloat(),
+        steps = (MusicSettings.LYRIC_FONT_WEIGHT_MAX - MusicSettings.LYRIC_FONT_WEIGHT_MIN) /
+            MusicSettings.LYRIC_FONT_WEIGHT_STEP - 1,
         showKeyPoints = true,
     )
     SwitchPreference(
@@ -191,13 +191,3 @@ internal fun LyricsTranslationRows(
         )
     }
 }
-
-private val LyricWeights = listOf(
-    300 to "细",
-    400 to "常规",
-    500 to "中等",
-    600 to "半粗",
-    700 to "粗",
-    800 to "特粗",
-    900 to "极粗",
-)
