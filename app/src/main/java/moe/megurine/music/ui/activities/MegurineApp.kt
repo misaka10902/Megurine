@@ -69,7 +69,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -720,9 +719,9 @@ fun MegurineApp() {
 
     val navDisplayBackdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
-    val searchPageBackdropState = rememberUpdatedState<Backdrop?>(wallpaperBackdrop)
+    val searchOverlayBackdrop = remember { mutableStateOf<Backdrop?>(null) }
 
-    val activeBackdrop: Backdrop = navDisplayBackdrop
+    val activeBackdrop: Backdrop = searchOverlayBackdrop.value ?: navDisplayBackdrop
 
     fun contentPlayable(uri: Uri): Boolean = appState.contentPlayable(uri)
 
@@ -793,6 +792,10 @@ fun MegurineApp() {
 
     val activePageLayer = remember { mutableStateOf<Backdrop?>(navDisplayBackdrop) }
 
+    val pageBackdropState = remember {
+        derivedStateOf<Backdrop?> { searchOverlayBackdrop.value ?: activePageLayer.value }
+    }
+
     val playerPageLayer = rememberLayerBackdrop()
     var pageLayerBeforePlayer by remember { mutableStateOf<Backdrop?>(null) }
     LaunchedEffect(playerState.isExpanded) {
@@ -807,7 +810,7 @@ fun MegurineApp() {
 
     val sheetBackdrop: Backdrop? = when {
         playerState.isExpanded -> playerPageLayer
-        searchExpanded -> wallpaperBackdrop
+        searchExpanded -> searchOverlayBackdrop.value ?: wallpaperBackdrop
         else -> null
     }
 
@@ -817,7 +820,7 @@ fun MegurineApp() {
         LocalAdvancedMaterialEnabled provides advancedMaterial,
         LocalActiveBackdrop provides wallpaperBackdrop,
         LocalCardGlassStyle provides cardGlassStyle,
-        LocalPageBackdrop provides activePageLayer,
+        LocalPageBackdrop provides pageBackdropState,
         LocalFixedWallpaperBackdrop provides wallpaperBackdrop,
         LocalIsWideScreen provides wideScreen,
         LocalRailContentInset provides railInset,
@@ -1866,6 +1869,7 @@ fun MegurineApp() {
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
             progressState = searchOverlayProgress,
+            onContentBackdropChanged = { searchOverlayBackdrop.value = it },
             scrollStrength = { searchScrollStrength.value },
             label = when (searchMode) {
                 SearchMode.Library -> "搜索本地和云端歌曲..."
@@ -1960,7 +1964,6 @@ fun MegurineApp() {
                 )
             } else {
             CompositionLocalProvider(
-                LocalPageBackdrop provides searchPageBackdropState,
                 LocalRailContentInset provides railInset,
                 LocalIsWideScreen provides wideScreen,
             ) {
@@ -2026,7 +2029,7 @@ fun MegurineApp() {
                     searchExpanded = true
                 },
                 state = railState,
-                backdrop = navDisplayBackdrop.takeIf { advancedMaterial },
+                backdrop = activeBackdrop.takeIf { advancedMaterial },
             )
         }
 
