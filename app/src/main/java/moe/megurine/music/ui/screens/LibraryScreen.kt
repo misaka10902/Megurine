@@ -87,8 +87,6 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private val LibraryBottomGap = 12.dp
 
-private var cloudBootScanKey: String? = null
-
 internal fun downloadFolderPath(actions: AppActions): String {
     val configured = actions.library.settings.value.downloadPath.trim()
     val raw = configured.ifBlank { MusicSettings.DEFAULT_DOWNLOAD_PATH }
@@ -147,7 +145,6 @@ fun LibraryScreen(
     cloudSortKey: LibrarySortKey = LibrarySortKey.TITLE,
     cloudSortDescending: Boolean = false,
     topInset: Dp = 0.dp,
-    active: Boolean = true,
     onPlay: (List<Song>, Int) -> Unit,
     onMore: (Song) -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
@@ -172,9 +169,8 @@ fun LibraryScreen(
     var tab by remember { mutableIntStateOf(selectedTab) }
 
     val localSongs by appActions.local.songs.collectAsStateWithLifecycle()
-    var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
-    var cloudLoading by remember { mutableStateOf(true) }
-    var cloudSignal by remember { mutableIntStateOf(0) }
+    val cloudSongs by WebDavApi.songs.collectAsStateWithLifecycle()
+    var cloudLoading by remember { mutableStateOf(false) }
 
     val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val downloadPath = remember(settings.downloadPath) { downloadFolderPath(appActions) }
@@ -230,40 +226,6 @@ fun LibraryScreen(
             tab = selectedTab
             pagerState.animateScrollToPage(selectedTab)
         }
-    }
-
-    LaunchedEffect(active, cloudSignal, WebDavApi.configured(), settings.webdavFullScan) {
-        if (!active) return@LaunchedEffect
-        if (!WebDavApi.configured()) {
-            cloudSongs = emptyList()
-            cloudLoading = false
-            cloudBootScanKey = null
-            return@LaunchedEffect
-        }
-        val scanKey = settings.webdavFullScan.toString()
-        if (cloudSignal == 0 && cloudBootScanKey == scanKey) {
-            cloudLoading = false
-            return@LaunchedEffect
-        }
-        cloudBootScanKey = scanKey
-        cloudLoading = true
-        val result = WebDavApi.listSongs()
-        val loaded = result.getOrNull()
-        if (loaded != null) {
-            cloudSongs = loaded
-        } else {
-            cloudSongs = emptyList()
-            if (cloudSignal > 0) {
-                Toast.makeText(
-                    context,
-                    result.exceptionOrNull()?.message ?: "云端歌曲读取失败",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
-        cloudLoading = false
-
-        if (loaded != null) WebDavApi.enrichSongs(loaded) { cloudSongs = it }
     }
 
     val localIndex = remember(visibleLocalSongs, localSortKey, localSortDescending) {
@@ -425,7 +387,20 @@ fun LibraryScreen(
                             localRefreshing = false
                         }
                     }
-                    1 -> cloudSignal++
+                    1 -> {
+                        cloudLoading = true
+                        refreshScope.launch {
+                            val result = WebDavApi.refresh()
+                            cloudLoading = false
+                            result.exceptionOrNull()?.let { error ->
+                                Toast.makeText(
+                                    context,
+                                    error.message ?: "云端歌曲读取失败",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
                 }
             },
             pullToRefreshState = pullState,

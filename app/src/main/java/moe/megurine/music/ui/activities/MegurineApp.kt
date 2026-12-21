@@ -1325,7 +1325,6 @@ fun MegurineApp() {
 
                             2 -> LibraryScreen(
                                 selectedTab = libraryTab,
-                                active = selectedTab.intValue == 2 && !overlayVisible && !playerState.isExpanded,
                                 localSortKey = libraryLocalSortKey,
                                 localSortDescending = libraryLocalSortDescending,
                                 cloudSortKey = libraryCloudSortKey,

@@ -837,6 +837,7 @@ object MusicLibrary {
 
     fun setWebDavConfig(url: String, username: String, password: String) {
         val normalized = url.trim().trimEnd('/')
+        val previousUrl = _settings.value.webdavUrl
         _settings.value = _settings.value.copy(
             webdavUrl = normalized,
             webdavUsername = username.trim(),
@@ -847,6 +848,11 @@ object MusicLibrary {
             .putString(KEY_WEBDAV_USERNAME, username.trim())
             .putString(KEY_WEBDAV_PASSWORD, password)
             .apply()
+        if (normalized.isBlank()) {
+            WebDavApi.clearSongs()
+        } else if (normalized != previousUrl) {
+            initScope.launch { WebDavApi.refresh() }
+        }
     }
 
     fun setWebDavCacheWhileListening(enabled: Boolean) {

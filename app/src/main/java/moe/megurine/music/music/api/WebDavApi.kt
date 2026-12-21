@@ -14,6 +14,9 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.Song
@@ -32,6 +35,8 @@ import org.xmlpull.v1.XmlPullParserFactory
 object WebDavApi {
     const val SOURCE = "webdav"
     private const val FOLDER = "Megurine"
+    private val _songs = MutableStateFlow<List<Song>>(emptyList())
+    val songs: StateFlow<List<Song>> = _songs.asStateFlow()
     private const val BACKUP_PREFIX = "Megurine-backup"
     private const val LEGACY_BACKUP_FILE = "Megurine-backup.json"
     private const val CACHE_DIR = "webdav_offline"
@@ -163,29 +168,66 @@ object WebDavApi {
     suspend fun listSongs(): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!configured()) throw IOException("尚未配置 WebDAV 服务器")
-            val target = if (settings().webdavFullScan) baseUrl() else folderUrl()
-            val response = request("PROPFIND", target, depth = "infinity")
-            val entries = response.use { resp ->
-                when (resp.code()) {
-                    404 -> throw IOException("服务器根目录下没有 $FOLDER 文件夹")
-                    401, 403 -> throw IOException("没有访问 $FOLDER 文件夹的权限")
-                }
-                if (!resp.isSuccessful) throw IOException("云端歌曲读取失败（${resp.code()}）")
-                parsePropfind(resp.body()?.string().orEmpty())
+            val fullScan = settings().webdavFullScan
+            val songs = if (fullScan) {
+                val all = songEntries(baseUrl(), strict = false)
+                val folder = songEntries(folderUrl(), strict = all.isEmpty())
+                (all + folder).distinctBy { it.id }
+            } else {
+                songEntries(folderUrl(), strict = true)
             }
-            entries.asSequence()
-                .filterNot { it.isCollection }
-                .map { entry -> Triple(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs) }
-                .filter { (path, _, _) ->
-                    path.isNotBlank() &&
-                        audioExtensions.contains(path.substringAfterLast('.', "").lowercase(Locale.US)) &&
-                        !HiddenLibrary.isFolderHidden(path.substringBeforeLast('/', ""))
-                }
-                .distinctBy { it.first }
-                .map { (path, size, modified) -> songWithTags(path, size, modified) }
-                .sortedBy { it.name.lowercase(Locale.US) }
-                .toList()
+            songs.sortedBy { it.name.lowercase(Locale.US) }
         }
+    }
+
+    private suspend fun songEntries(target: String, strict: Boolean): List<Song> {
+        val response = request("PROPFIND", target, depth = "infinity")
+        val entries = response.use { resp ->
+            when (resp.code()) {
+                404 -> {
+                    if (strict) throw IOException("服务器根目录下没有 $FOLDER 文件夹")
+                    return emptyList()
+                }
+                401, 403 -> {
+                    if (strict) throw IOException("没有访问 $FOLDER 文件夹的权限")
+                    return emptyList()
+                }
+            }
+            if (!resp.isSuccessful) {
+                if (strict) throw IOException("云端歌曲读取失败（${resp.code()}）")
+                return emptyList()
+            }
+            parsePropfind(resp.body()?.string().orEmpty())
+        }
+        return entries.asSequence()
+            .filterNot { it.isCollection }
+            .map { entry -> Triple(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs) }
+            .filter { (path, _, _) ->
+                path.isNotBlank() &&
+                    audioExtensions.contains(path.substringAfterLast('.', "").lowercase(Locale.US)) &&
+                    !HiddenLibrary.isFolderHidden(path.substringBeforeLast('/', ""))
+            }
+            .distinctBy { it.first }
+            .map { (path, size, modified) -> songWithTags(path, size, modified) }
+            .toList()
+    }
+
+    suspend fun refresh(): Result<List<Song>> = withContext(Dispatchers.IO) {
+        if (!configured()) {
+            _songs.value = emptyList()
+            return@withContext Result.success(emptyList())
+        }
+        val result = listSongs()
+        val loaded = result.getOrNull()
+        if (loaded != null) {
+            _songs.value = loaded
+            enrichSongs(loaded) { _songs.value = it }
+        }
+        result
+    }
+
+    fun clearSongs() {
+        _songs.value = emptyList()
     }
 
     suspend fun enrichSongs(songs: List<Song>, onUpdate: (List<Song>) -> Unit) =
