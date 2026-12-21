@@ -721,7 +721,8 @@ fun MegurineApp() {
 
     val searchOverlayBackdrop = remember { mutableStateOf<Backdrop?>(null) }
 
-    val activeBackdrop: Backdrop = searchOverlayBackdrop.value ?: navDisplayBackdrop
+    val activeBackdrop: Backdrop =
+        if (searchExpanded) searchOverlayBackdrop.value ?: navDisplayBackdrop else navDisplayBackdrop
 
     fun contentPlayable(uri: Uri): Boolean = appState.contentPlayable(uri)
 
@@ -793,7 +794,13 @@ fun MegurineApp() {
     val activePageLayer = remember { mutableStateOf<Backdrop?>(navDisplayBackdrop) }
 
     val pageBackdropState = remember {
-        derivedStateOf<Backdrop?> { searchOverlayBackdrop.value ?: activePageLayer.value }
+        derivedStateOf<Backdrop?> {
+            if (searchExpanded) {
+                searchOverlayBackdrop.value ?: activePageLayer.value
+            } else {
+                activePageLayer.value
+            }
+        }
     }
 
     val playerPageLayer = rememberLayerBackdrop()
