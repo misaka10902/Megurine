@@ -12,6 +12,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -47,6 +50,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -397,7 +402,7 @@ fun SourceSettingsScreen(
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     selecting = true
-                                    selectedIds = selectedIds + plugin.id
+                                    selectedIds = setOf(plugin.id)
                                 },
                                 onToggleSelect = {
                                     selectedIds = if (plugin.id in selectedIds) {
@@ -743,10 +748,31 @@ private fun PluginCard(
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val gestureModifier = if (selectionMode) {
-        Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onToggleSelect() }) }
-    } else {
-        Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onLongPress() }) }
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentOnToggleSelect by rememberUpdatedState(onToggleSelect)
+    val gestureModifier = Modifier.pointerInput(selectionMode) {
+        if (!selectionMode) {
+            detectTapGestures(onLongPress = { currentOnLongPress() })
+            return@pointerInput
+        }
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var cancelled = false
+            var tapped = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                if (event.changes.any { it.isConsumed }) {
+                    cancelled = true
+                    break
+                }
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.changedToUpIgnoreConsumed()) {
+                    tapped = true
+                    break
+                }
+            }
+            if (tapped && !cancelled) currentOnToggleSelect()
+        }
     }
     Card(
         modifier = dragModifier
