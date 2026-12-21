@@ -320,7 +320,9 @@ object MusicLibrary {
         playerBackground = prefs.getString(KEY_PLAYER_BACKGROUND, "blur") ?: "blur",
         flowStyle = prefs.getString(KEY_FLOW_STYLE, "system") ?: "system",
         lyricFontSize = prefs.getFloat(KEY_LYRIC_FONT_SIZE, 24f).coerceIn(14f, 36f),
-        lyricFontWeight = prefs.getInt(KEY_LYRIC_FONT_WEIGHT, 500).coerceIn(300, 900),
+        lyricFontWeight = MusicSettings.normalizeLyricFontWeight(
+            prefs.getInt(KEY_LYRIC_FONT_WEIGHT, MusicSettings.LYRIC_FONT_WEIGHT_DEFAULT),
+        ),
         dropEmptyLyricLines = prefs.getBoolean(KEY_DROP_EMPTY_LYRIC_LINES, true),
         titleCentered = prefs.getBoolean(KEY_TITLE_CENTERED, true),
         showLyricsTranslation = prefs.getBoolean(KEY_LYRIC_TRANSLATION, true),
@@ -678,7 +680,7 @@ object MusicLibrary {
     }
 
     fun setLyricFontWeight(weight: Int) {
-        val v = weight.coerceIn(300, 900)
+        val v = MusicSettings.normalizeLyricFontWeight(weight)
         _settings.value = _settings.value.copy(lyricFontWeight = v)
         prefs.edit().putInt(KEY_LYRIC_FONT_WEIGHT, v).apply()
     }

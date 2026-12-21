@@ -182,7 +182,7 @@ data class MusicSettings(
     val flowStyle: String = "system",
     val lyricFontSize: Float = 24f,
 
-    val lyricFontWeight: Int = 500,
+    val lyricFontWeight: Int = LYRIC_FONT_WEIGHT_DEFAULT,
 
     val dropEmptyLyricLines: Boolean = true,
     val titleCentered: Boolean = true,
@@ -264,6 +264,14 @@ data class MusicSettings(
         )
         val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
         const val DEFAULT_BUFFER_WAIT_SECONDS = 15
+        const val LYRIC_FONT_WEIGHT_MIN = 100
+        const val LYRIC_FONT_WEIGHT_MAX = 900
+        const val LYRIC_FONT_WEIGHT_STEP = 100
+        const val LYRIC_FONT_WEIGHT_DEFAULT = 400
+
+        fun normalizeLyricFontWeight(weight: Int): Int =
+            ((weight.coerceIn(LYRIC_FONT_WEIGHT_MIN, LYRIC_FONT_WEIGHT_MAX) +
+                LYRIC_FONT_WEIGHT_STEP / 2) / LYRIC_FONT_WEIGHT_STEP) * LYRIC_FONT_WEIGHT_STEP
 
         val PLAYLIST_PREFERENCES = listOf(
             "华语",

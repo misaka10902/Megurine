@@ -76,6 +76,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.music.lyrics.LyricLine
 import moe.megurine.music.music.lyrics.currentLineIndex
 import top.yukonga.miuix.kmp.basic.Text
@@ -742,7 +743,10 @@ private fun LyricRow(
     val romanLineHeight = (16f * lyricFontScale).sp
     val baseWeight = lyricFontWeight
     val fontWeight = FontWeight(baseWeight)
-    val translationWeight = FontWeight((baseWeight - 100).coerceAtLeast(300))
+    val translationWeight = FontWeight(
+        (baseWeight - MusicSettings.LYRIC_FONT_WEIGHT_STEP)
+            .coerceAtLeast(MusicSettings.LYRIC_FONT_WEIGHT_MIN),
+    )
 
     val alignFraction = animateFloatAsState(
         targetValue = if (centered) 1f else 0f,
