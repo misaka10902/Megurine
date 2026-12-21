@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -186,20 +187,29 @@ internal fun PlayerTransport(
                         .padding(horizontal = PlayerSpacing.ProgressSideInset),
                 )
                 Spacer(Modifier.height(PlayerSpacing.ProgressToTime))
-                Row(
+                val outputDevice = rememberPlaybackOutputDevice()
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .offset(y = ProgressShift - 6.dp)
                         .padding(horizontal = PlayerSpacing.ProgressSideInset),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    PlayerPositionText(
-                        position = { if (radioMode) radioPosition else state.positionMs },
-                    )
-                    Text(
-                        text = formatDuration(progressDurationMs),
-                        color = PageTextSecondary,
-                        style = MiuixTheme.textStyles.footnote1,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        PlayerPositionText(
+                            position = { if (radioMode) radioPosition else state.positionMs },
+                        )
+                        Text(
+                            text = formatDuration(progressDurationMs),
+                            color = PageTextSecondary,
+                            style = MiuixTheme.textStyles.footnote1,
+                        )
+                    }
+                    PlaybackOutputDeviceLabel(
+                        device = outputDevice,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
