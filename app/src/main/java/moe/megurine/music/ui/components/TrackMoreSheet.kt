@@ -61,6 +61,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -71,6 +72,8 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -104,9 +107,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
@@ -182,7 +182,7 @@ fun TrackMoreSheet(
     val context = LocalContext.current
     val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val favorites by appActions.library.favorites.collectAsStateWithLifecycle()
-    val queueAddAnchor = rememberGlassPopupAnchor()
+    var queueAddBounds by remember { mutableStateOf(Rect.Zero) }
     val queueAddExpanded = remember { mutableStateOf(false) }
     val popupBackdrop = rememberPopupBackdrop()
     LaunchedEffect(song) {
@@ -320,14 +320,9 @@ fun TrackMoreSheet(
                 TrackActionTile(
                     icon = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Demibold),
                     height = tileHeight,
-                    iconModifier = Modifier.glassPopupAnchorContent(queueAddAnchor),
                     modifier = Modifier
                         .weight(1f)
-                        .glassPopupAnchor(
-                            anchor = queueAddAnchor,
-                            cornerRadius = 20.dp,
-                            floating = true,
-                        ),
+                        .onGloballyPositioned { queueAddBounds = it.boundsInWindow() },
                 ) { queueAddExpanded.value = !queueAddExpanded.value }
                 TrackActionTile(
                     icon = MiuixIcons.Symbol.NewWindow.toImageVector(),
@@ -397,17 +392,9 @@ fun TrackMoreSheet(
         }
     }
     shownSong?.let { target ->
-        GlassMenuPopup(
+        GlassDropdownMenuPopup(
             expanded = queueAddExpanded.value,
-            anchor = queueAddAnchor,
-            anchorContent = {
-                Image(
-                    imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(SymbolWeights.Demibold),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
-                )
-            },
+            anchorBounds = queueAddBounds,
             backdrop = popupBackdrop,
             onDismiss = { queueAddExpanded.value = false },
             items = listOf(
@@ -607,7 +594,6 @@ private fun TrackActionTile(
     icon: ImageVector,
     height: Dp,
     modifier: Modifier = Modifier,
-    iconModifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -615,7 +601,7 @@ private fun TrackActionTile(
         Image(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(24.dp).then(iconModifier),
+            modifier = Modifier.size(24.dp),
             colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),
         )
     }

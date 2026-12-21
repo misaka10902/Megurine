@@ -13,6 +13,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -104,6 +106,55 @@ internal fun GlassMenuPopup(
                     item.onClick()
                 },
             )
+        }
+    }
+}
+
+@Composable
+internal fun GlassDropdownMenuPopup(
+    expanded: Boolean,
+    anchorBounds: Rect,
+    backdrop: Backdrop?,
+    onDismiss: () -> Unit,
+    items: List<GlassMenuEntry>,
+) {
+    val mounted = rememberPopupMounted(expanded)
+    if (!mounted.value) return
+
+    val advanced = LocalAdvancedMaterialEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val show = remember { mutableStateOf(false) }
+
+    PopupLayout(
+        visible = mounted,
+        enableWindowDim = false,
+        enableBackHandler = false,
+        enterTransition = EnterTransition.None,
+        exitTransition = ExitTransition.None,
+        renderInRootScaffold = true,
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            LaunchedEffect(expanded) {
+                show.value = expanded
+            }
+            GlassDropdownPopup(
+                show = show.value,
+                onDismissRequest = onDismiss,
+                anchorBounds = anchorBounds,
+                backdrop = backdrop?.takeIf { advanced },
+            ) {
+                items.forEach { item ->
+                    GlassPopupItem(
+                        text = item.label,
+                        icon = item.icon,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onDismiss()
+                            item.onClick()
+                        },
+                    )
+                }
+            }
         }
     }
 }
