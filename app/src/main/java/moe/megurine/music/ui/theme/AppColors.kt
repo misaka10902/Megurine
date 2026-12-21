@@ -46,9 +46,6 @@ object AppColors {
     val BlendBurnGray = Color(0xCC4A4A4A)
     val BlendMidGray = Color(0xFF4F4F4F)
     val BlendLabGreenSoft = Color(0xFF1AF200)
-    val OobeDiscDark = Color(0xFF494167)
-    val OobeDiscLight = Color(0xFF9B86EA)
-    val OobeLogoBlendBase = Color(0xFF2E2E2E)
 
     val FlowFallbackDark = Color(0xFF242424)
     val FlowFallbackLight = Color(0xFFF2F2F2)

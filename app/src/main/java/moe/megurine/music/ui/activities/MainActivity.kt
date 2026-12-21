@@ -2,6 +2,7 @@ package moe.megurine.music.ui.activities
 import moe.megurine.music.ui.actions.AppActions
 import moe.megurine.music.ui.actions.LocalAppActions
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,17 +13,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.megurine.music.music.playback.MiPlayAudioManager
 import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.WallpaperManager
-import moe.megurine.music.ui.oobe.OobeHost
 import moe.megurine.music.ui.theme.MegurineTheme
 import moe.megurine.music.ui.utils.WindowFocusState
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import android.graphics.Color as AndroidColor
+
+private const val LaunchPrefs = "launch"
+private const val KeyNotificationRequested = "notification_requested"
+
+private fun Context.shouldRequestNotificationPermission(): Boolean {
+    val prefs = applicationContext.getSharedPreferences(LaunchPrefs, Context.MODE_PRIVATE)
+    if (prefs.getBoolean(KeyNotificationRequested, false)) return false
+    prefs.edit().putBoolean(KeyNotificationRequested, true).apply()
+    val granted = ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ) == PackageManager.PERMISSION_GRANTED
+    if (granted) return false
+    return runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        info.firstInstallTime == info.lastUpdateTime
+    }.getOrDefault(false)
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var appActions: AppActions
@@ -49,19 +68,12 @@ class MainActivity : ComponentActivity() {
                 val notifLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) { }
-                OobeHost(
-                    onEntered = {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (!granted) {
-                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                ) {
-                    MegurineApp()
+                LaunchedEffect(Unit) {
+                    if (context.shouldRequestNotificationPermission()) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
+                MegurineApp()
             }
         }
     }
