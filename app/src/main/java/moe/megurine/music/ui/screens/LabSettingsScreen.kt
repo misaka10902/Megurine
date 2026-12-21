@@ -104,6 +104,18 @@ fun LabSettingsScreen(
 
         SettingsSection {
             SwitchPreference(
+                title = "Modern Standby",
+                summary = "开启后，在手机接入电源时，应用将自动横屏并进入播放界面，且保持屏幕常亮",
+                checked = settings.modernStandby,
+                onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    appActions.library.setModernStandby(it)
+                },
+            )
+        }
+
+        SettingsSection {
+            SwitchPreference(
                 title = "小米超级岛歌词",
                 summary = "通过 Shizuku 临时阻断小米服务框架，实现在小米设备上显示焦点歌词，在小米澎湃OS3及更高版本上可在状态栏实时预览歌词",
                 checked = settings.xiaomiSuperIslandEnabled && isXiaomi,

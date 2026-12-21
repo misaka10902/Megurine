@@ -223,7 +223,7 @@ internal fun PlayerTransport(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-8).dp + ProgressShift / 2),
+                .offset(y = playerControlsVerticalOffset(scale)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {

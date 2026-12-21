@@ -172,6 +172,7 @@ import moe.megurine.music.ui.effects.miuix.rememberAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberCardGlassStyleState
 import moe.megurine.music.ui.glass.localGlassTopAppBarContext
 import moe.megurine.music.ui.player.MiniPlayer
+import moe.megurine.music.ui.player.ModernStandbyEffect
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
 import moe.megurine.music.ui.player.MiniPlayerWidthFraction
@@ -396,6 +397,7 @@ fun MegurineApp() {
     val profileScrollBehavior = MiuixScrollBehavior()
 
     val playerState = rememberPlayerState()
+    ModernStandbyEffect(playerState)
     val rootDark = isAppDarkTheme()
     LaunchedEffect(rootDark, playerState.isExpanded) {
         if (!playerState.isExpanded) (context as? Activity)?.applyThemeAwareSystemBars(rootDark)
