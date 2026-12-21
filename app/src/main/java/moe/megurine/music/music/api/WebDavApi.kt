@@ -97,8 +97,10 @@ object WebDavApi {
     private fun encodePath(path: String): String =
         path.split('/').joinToString("/") { Uri.encode(it, "-_.~") }
 
+    internal fun probeUrl(path: String): String = "${baseUrl()}/${encodePath(path)}"
+
     private fun remoteUrl(song: Song): String =
-        "${baseUrl()}/${encodePath(song.remotePath.ifBlank { song.id.removePrefix("$SOURCE:") })}"
+        probeUrl(song.remotePath.ifBlank { song.id.removePrefix("$SOURCE:") })
 
     fun streamUrl(song: Song): String {
         if (!song.isCloud) return ""
@@ -235,8 +237,9 @@ object WebDavApi {
             val ctx = appContext ?: return@withContext
             var current = songs
             for (song in songs) {
-                if (CloudTags.read(ctx, song.remotePath) != null) continue
-                val tags = CloudTags.fetch(ctx, song.remotePath) ?: continue
+                val cached = CloudTags.read(ctx, song.remotePath)
+                if (cached != null && cached.durationMs > 0L) continue
+                val tags = CloudTags.fetch(ctx, song.remotePath, cached) ?: continue
                 current = current.map { if (it.id == song.id) CloudTags.apply(it, tags) else it }
                 val snapshot = current
                 withContext(Dispatchers.Main) { onUpdate(snapshot) }

@@ -1,10 +1,13 @@
 package moe.megurine.music.music.api
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.lyrics.LocalLyrics
 import moe.megurine.music.music.lyrics.LyricResult
@@ -18,10 +21,11 @@ data class CloudTagInfo(
     val lyric: String? = null,
     val translation: String? = null,
     val cover: File? = null,
+    val durationMs: Long = 0L,
 ) {
     val isEmpty: Boolean
         get() = title.isNullOrBlank() && artist.isNullOrBlank() && album.isNullOrBlank() &&
-            lyric.isNullOrBlank() && cover == null
+            lyric.isNullOrBlank() && cover == null && durationMs <= 0L
 }
 
 object CloudTags {
@@ -59,15 +63,24 @@ object CloudTags {
                 lyric = json.optString("lyric").takeIf { it.isNotBlank() },
                 translation = json.optString("translation").takeIf { it.isNotBlank() },
                 cover = img?.let { File(dir(context), it) }?.takeIf { it.isFile && it.length() > 0L },
+                durationMs = json.optLong("duration"),
             )
         }.getOrNull() ?: return null
         memory[path] = info
         return info
     }
 
-    suspend fun fetch(context: Context, path: String): CloudTagInfo? {
+    suspend fun fetch(context: Context, path: String, existing: CloudTagInfo? = null): CloudTagInfo? {
         if (path.isBlank()) return null
         val ctx = context.applicationContext
+        if (existing != null && existing.durationMs <= 0L) {
+            val duration = probeDuration(path)
+            if (duration <= 0L) return null
+            val merged = existing.copy(durationMs = duration)
+            save(ctx, path, merged)
+            memory[path] = merged
+            return merged
+        }
         val bytes = WebDavApi.readHead(path, HEAD_LIMIT) ?: return null
         val ext = path.substringAfterLast('.', "").lowercase(Locale.US)
         val title = LocalTagReader.read(bytes, ext)
@@ -84,12 +97,26 @@ object CloudTags {
             lyric = lyric?.lyric,
             translation = lyric?.translation,
             cover = cover?.let { writeCover(ctx, path, it) },
+            durationMs = probeDuration(path),
         )
         if (info.isEmpty) return null
         save(ctx, path, info)
         missing.remove(path)
         memory[path] = info
         return info
+    }
+
+    private suspend fun probeDuration(path: String): Long = withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        runCatching {
+            val url = WebDavApi.probeUrl(path)
+            val headers = WebDavApi.authorizationHeader()?.let {
+                mapOf("Authorization" to it)
+            }.orEmpty()
+            retriever.setDataSource(url, headers)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+        }.getOrDefault(0L).also { val _ = runCatching { retriever.release() } }
     }
 
     suspend fun lyric(context: Context, path: String): LyricResult? {
@@ -114,6 +141,7 @@ object CloudTags {
             artists = artists?.takeIf { it.isNotEmpty() } ?: song.artists,
             album = info.album?.takeIf { it.isNotBlank() } ?: song.album,
             cover = info.cover?.let { Uri.fromFile(it).toString() } ?: song.cover,
+            durationMs = info.durationMs.takeIf { it > 0L } ?: song.durationMs,
         )
     }
 
@@ -132,6 +160,7 @@ object CloudTags {
                 put("album", info.album.orEmpty())
                 put("lyric", info.lyric.orEmpty())
                 put("translation", info.translation.orEmpty())
+                put("duration", info.durationMs)
                 put("img", info.cover?.name.orEmpty())
             }
             val target = File(dir, "${key(path)}.json")
