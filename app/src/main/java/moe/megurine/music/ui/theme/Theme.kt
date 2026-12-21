@@ -22,18 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.MusicSettings
-import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.ui.player.PlayerArtwork
 import moe.megurine.music.ui.utils.ThemeModeKey
 import moe.megurine.music.ui.utils.resolveDarkTheme
@@ -52,10 +48,6 @@ private const val THEME_COLOR_KEY = "theme_color"
 private const val SEED_ARTWORK_URL_KEY = "dynamic_seed_artwork_url"
 
 private const val SEED_ARTWORK_COLOR_KEY = "dynamic_seed_artwork_color"
-
-private const val SEED_WALLPAPER_VERSION_KEY = "dynamic_seed_wallpaper_version"
-
-private const val SEED_WALLPAPER_COLOR_KEY = "dynamic_seed_wallpaper_color"
 
 private const val THEME_COLOR_MIKU = "miku"
 
@@ -184,19 +176,6 @@ private fun SharedPreferences.putArtworkSeedColor(url: String, color: Color) {
         .apply()
 }
 
-private fun SharedPreferences.wallpaperSeedColor(version: Int): Color? {
-    if (getInt(SEED_WALLPAPER_VERSION_KEY, -1) != version) return null
-    val argb = getInt(SEED_WALLPAPER_COLOR_KEY, 0)
-    return if (argb == 0) null else Color(argb)
-}
-
-private fun SharedPreferences.putWallpaperSeedColor(version: Int, color: Color) {
-    edit()
-        .putInt(SEED_WALLPAPER_VERSION_KEY, version)
-        .putInt(SEED_WALLPAPER_COLOR_KEY, color.toArgb())
-        .apply()
-}
-
 @Composable
 fun MegurineTheme(
     content: @Composable () -> Unit
@@ -253,11 +232,10 @@ fun MegurineTheme(
     val useDesktopSeed = dynamicColor.enabled &&
         dynamicColor.source == MusicSettings.DYNAMIC_COLOR_SOURCE_DESKTOP
     val artworkSeed = rememberArtworkSeedColor(enabled = useArtworkSeed, prefs = prefs)
-    val wallpaperSeed = rememberWallpaperSeedColor(enabled = useDesktopSeed, prefs = prefs)
-    val desktopSeed = rememberDesktopWallpaperSeedColor(enabled = useDesktopSeed && wallpaperSeed == null)
+    val desktopSeed = rememberDesktopWallpaperSeedColor(enabled = useDesktopSeed)
     val keyColor = when {
         useArtworkSeed -> artworkSeed
-        useDesktopSeed -> wallpaperSeed ?: desktopSeed
+        useDesktopSeed -> desktopSeed
         else -> null
     }
     val useMonetColors = dynamicColor.enabled && keyColor != null
@@ -409,43 +387,6 @@ private fun rememberDesktopWallpaperSeedColor(enabled: Boolean): Color? {
         onDispose { resolver.unregisterContentObserver(observer) }
     }
     return remember(enabled, setting) { if (enabled) systemPaletteSeedColor(context, setting) else null }
-}
-
-@Composable
-private fun rememberWallpaperSeedColor(enabled: Boolean, prefs: SharedPreferences): Color? {
-    val state by WallpaperManager.state.collectAsStateWithLifecycle()
-    val initialState = remember { WallpaperManager.state.value }
-    var seed by remember {
-        mutableStateOf(
-            if (initialState.showing) prefs.wallpaperSeedColor(initialState.version) else null,
-        )
-    }
-    LaunchedEffect(enabled, state.showing, state.version) {
-        if (!enabled || !state.showing) {
-            seed = null
-            return@LaunchedEffect
-        }
-        val cached = prefs.wallpaperSeedColor(state.version)
-        if (cached != null) {
-            seed = cached
-            return@LaunchedEffect
-        }
-        val bitmap = withContext(Dispatchers.IO) { WallpaperManager.loadBitmap() }
-        val loaded = if (bitmap == null) {
-            null
-        } else {
-            withContext(Dispatchers.Default) {
-                runCatching { bitmap.asAndroidBitmap().extractArtworkColor() }.getOrNull()
-            }
-        }
-        if (loaded != null) {
-            seed = loaded
-            prefs.putWallpaperSeedColor(state.version, loaded)
-        } else {
-            seed = null
-        }
-    }
-    return seed
 }
 
 @Composable

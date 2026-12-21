@@ -81,7 +81,6 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -721,17 +720,6 @@ fun MegurineApp() {
 
     val navDisplayBackdrop = rememberLayerBackdrop(backgroundColor = backgroundColor)
 
-    val wallpaperDisplayState = rememberUpdatedState(wallpaperDisplay)
-    val searchPageBackdrop = key(backgroundColor) {
-        rememberLayerBackdrop(
-            backgroundColor = backgroundColor,
-            onDrawUnderlay = underlay@{
-                if (!wallpaperDisplayState.value.hasImage) return@underlay
-                with(wallpaperBackdrop) { drawLayer(graphicsLayer) }
-            },
-        )
-    }
-
     val searchPageBackdropState = rememberUpdatedState<Backdrop?>(wallpaperBackdrop)
 
     val activeBackdrop: Backdrop = navDisplayBackdrop
@@ -819,7 +807,7 @@ fun MegurineApp() {
 
     val sheetBackdrop: Backdrop? = when {
         playerState.isExpanded -> playerPageLayer
-        searchExpanded -> searchPageBackdrop
+        searchExpanded -> wallpaperBackdrop
         else -> null
     }
 
@@ -1877,7 +1865,6 @@ fun MegurineApp() {
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            backdrop = searchPageBackdrop,
             progressState = searchOverlayProgress,
             scrollStrength = { searchScrollStrength.value },
             label = when (searchMode) {
