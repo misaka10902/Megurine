@@ -23,12 +23,16 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.store.BackupStore
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.store.MusicLibrary
+import moe.megurine.music.music.store.decodeSongsChecked
+import moe.megurine.music.music.store.encodeSongs
 import okhttp3.Credentials
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
@@ -40,6 +44,7 @@ object WebDavApi {
     private const val BACKUP_PREFIX = "Megurine-backup"
     private const val LEGACY_BACKUP_FILE = "Megurine-backup.json"
     private const val CACHE_DIR = "webdav_offline"
+    private const val SONG_CACHE_FILE = "webdav_songs_cache.json"
 
     data class CloudBackup(
         val name: String,
@@ -70,9 +75,45 @@ object WebDavApi {
         .build()
 
     @Volatile private var appContext: Context? = null
+    private val cacheLock = Any()
+    private var cacheLoaded = false
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        synchronized(cacheLock) {
+            if (cacheLoaded) return
+            cacheLoaded = true
+            val ctx = appContext ?: return
+            val file = File(ctx.filesDir, SONG_CACHE_FILE)
+            if (!file.isFile) return
+            val cached = runCatching {
+                val json = JSONObject(file.readText(Charsets.UTF_8))
+                if (json.optString("url") != baseUrl() ||
+                    json.optString("user") != settings().webdavUsername
+                ) return@runCatching emptyList()
+                val arr = json.optJSONArray("songs") ?: return@runCatching emptyList()
+                decodeSongsChecked(arr.toString()).items.filter { it.isCloud }
+            }.getOrElse { emptyList() }
+            _songs.value = cached
+        }
+    }
+
+    private fun saveCachedSongs(songs: List<Song>) {
+        val ctx = appContext ?: return
+        val _ = runCatching {
+            val json = JSONObject().apply {
+                put("url", baseUrl())
+                put("user", settings().webdavUsername)
+                put("songs", JSONArray(encodeSongs(songs)))
+            }
+            val file = File(ctx.filesDir, SONG_CACHE_FILE)
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(json.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }
     }
 
     private fun settings(): MusicSettings = MusicLibrary.settings.value
@@ -183,24 +224,7 @@ object WebDavApi {
     }
 
     private suspend fun songEntries(target: String, strict: Boolean): List<Song> {
-        val response = request("PROPFIND", target, depth = "infinity")
-        val entries = response.use { resp ->
-            when (resp.code()) {
-                404 -> {
-                    if (strict) throw IOException("服务器根目录下没有 $FOLDER 文件夹")
-                    return emptyList()
-                }
-                401, 403 -> {
-                    if (strict) throw IOException("没有访问 $FOLDER 文件夹的权限")
-                    return emptyList()
-                }
-            }
-            if (!resp.isSuccessful) {
-                if (strict) throw IOException("云端歌曲读取失败（${resp.code()}）")
-                return emptyList()
-            }
-            parsePropfind(resp.body()?.string().orEmpty())
-        }
+        val entries = collectEntries(target, strict)
         return entries.asSequence()
             .filterNot { it.isCollection }
             .map { entry -> Triple(relativePath(entry.href), entry.sizeBytes, entry.modifiedMs) }
@@ -214,15 +238,75 @@ object WebDavApi {
             .toList()
     }
 
+    private suspend fun collectEntries(target: String, strict: Boolean): List<DavEntry> {
+        val collected = mutableListOf<DavEntry>()
+        val visited = HashSet<String>()
+        val pending = ArrayDeque<String>()
+        pending.addLast(target)
+        val rootKey = target.trimEnd('/').lowercase(Locale.US)
+        while (pending.isNotEmpty()) {
+            val url = pending.removeFirst()
+            val key = url.trimEnd('/').lowercase(Locale.US)
+            if (!visited.add(key)) continue
+            val response = request("PROPFIND", url, depth = "1")
+            val entries = response.use { resp ->
+                when (resp.code()) {
+                    404 -> if (strict && key == rootKey) {
+                        throw IOException("服务器根目录下没有 $FOLDER 文件夹")
+                    } else emptyList()
+                    401, 403 -> if (strict && key == rootKey) {
+                        throw IOException("没有访问 $FOLDER 文件夹的权限")
+                    } else emptyList()
+                    else -> if (!resp.isSuccessful) {
+                        if (strict && key == rootKey) {
+                            throw IOException("云端歌曲读取失败（${resp.code()}）")
+                        }
+                        emptyList()
+                    } else {
+                        parsePropfind(resp.body()?.string().orEmpty())
+                    }
+                }
+            }
+            collected.addAll(entries)
+            for (entry in entries) {
+                if (!entry.isCollection) continue
+                val path = relativePath(entry.href).trimEnd('/')
+                if (path.isBlank() || HiddenLibrary.isFolderHidden(path)) continue
+                val child = resolveHref(entry.href) ?: continue
+                pending.addLast(child)
+            }
+        }
+        return collected
+    }
+
+    private fun resolveHref(href: String): String? {
+        val raw = href.substringBefore('?').trim().trimEnd('/')
+        if (raw.isBlank()) return null
+        if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            return raw
+        }
+        val base = baseUrl()
+        return if (raw.startsWith("/")) {
+            runCatching { URI(base).resolve(URI(raw)).toString().trimEnd('/') }.getOrNull()
+                ?: runCatching {
+                    val uri = URI(base)
+                    "${uri.scheme}://${uri.authority}$raw"
+                }.getOrNull()
+        } else {
+            "$base/$raw"
+        }
+    }
+
     suspend fun refresh(): Result<List<Song>> = withContext(Dispatchers.IO) {
         if (!configured()) {
-            _songs.value = emptyList()
+            clearSongs()
             return@withContext Result.success(emptyList())
         }
         val result = listSongs()
         val loaded = result.getOrNull()
         if (loaded != null) {
             _songs.value = loaded
+            saveCachedSongs(loaded)
             enrichSongs(loaded) { _songs.value = it }
         }
         result
@@ -230,6 +314,8 @@ object WebDavApi {
 
     fun clearSongs() {
         _songs.value = emptyList()
+        val ctx = appContext ?: return
+        val _ = runCatching { File(ctx.filesDir, SONG_CACHE_FILE).delete() }
     }
 
     suspend fun enrichSongs(songs: List<Song>, onUpdate: (List<Song>) -> Unit) =
