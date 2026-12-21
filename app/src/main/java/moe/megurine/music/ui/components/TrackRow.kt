@@ -155,7 +155,7 @@ fun TrackRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val showDuration = showTrackDuration && !hideSongDuration && !song.isCloud
+    val showDuration = showTrackDuration && !hideSongDuration
 
     Row(
         modifier = modifier

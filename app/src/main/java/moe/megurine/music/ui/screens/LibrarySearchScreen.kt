@@ -19,12 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -33,7 +30,6 @@ import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.store.WallpaperManager
 import moe.megurine.music.music.api.WebDavApi
-import moe.megurine.music.ui.components.RefreshIndicator
 import moe.megurine.music.ui.effects.contentCrossfade
 import moe.megurine.music.ui.search.SearchResultBackdrop
 import moe.megurine.music.ui.search.SearchScrollStrengthEffect
@@ -62,8 +58,7 @@ fun ColumnScope.LibrarySearchScreen(
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
     val wallpaperState by WallpaperManager.state.collectAsStateWithLifecycle()
 
-    var cloudSongs by remember { mutableStateOf(emptyList<Song>()) }
-    var cloudLoading by remember { mutableStateOf(false) }
+    val cloudSongs by WebDavApi.songs.collectAsStateWithLifecycle()
 
     val pagerState = rememberPagerState(pageCount = { 2 })
     val localListState = rememberLazyListState()
@@ -73,13 +68,7 @@ fun ColumnScope.LibrarySearchScreen(
     }
 
     LaunchedEffect(active) {
-        if (!active) {
-            onScrollStrengthChange(0f)
-            return@LaunchedEffect
-        }
-        cloudLoading = true
-        cloudSongs = WebDavApi.listSongs().getOrNull() ?: emptyList()
-        cloudLoading = false
+        if (!active) onScrollStrengthChange(0f)
     }
 
     val visibleLocal = remember(localSongs, hiddenSongIds, hiddenFolderPaths) {
@@ -159,28 +148,17 @@ fun ColumnScope.LibrarySearchScreen(
                             beyondViewportPageCount = 1,
                         ) { page ->
                             Box(modifier = Modifier.fillMaxSize()) {
-                                if (page == 1 && cloudLoading) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(top = listTop),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        RefreshIndicator(text = "正在搜索", size = 22.dp, strokeWidth = 2.dp)
-                                    }
-                                } else {
-                                    SongResultList(
-                                        songs = if (page == 0) localResults else cloudResults,
-                                        loading = false,
-                                        listState = listStates[page],
-                                        contentPadding = contentPadding,
-                                        onPlaySongs = onPlaySongs,
-                                        onMore = onMore,
-                                        onLoadMore = {},
-                                        loadingMore = false,
-                                        emptyModifier = emptyModifier,
-                                    )
-                                }
+                                SongResultList(
+                                    songs = if (page == 0) localResults else cloudResults,
+                                    loading = false,
+                                    listState = listStates[page],
+                                    contentPadding = contentPadding,
+                                    onPlaySongs = onPlaySongs,
+                                    onMore = onMore,
+                                    onLoadMore = {},
+                                    loadingMore = false,
+                                    emptyModifier = emptyModifier,
+                                )
                             }
                         }
                     }

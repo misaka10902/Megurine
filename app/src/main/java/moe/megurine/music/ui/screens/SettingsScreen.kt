@@ -231,6 +231,7 @@ private fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
     val dynamicColor = rememberDynamicColorEnabled()
 
     val fill = if (dynamicColor) MiuixTheme.colorScheme.primary else badgeColor
+    val glyph = if (dynamicColor) MiuixTheme.colorScheme.onPrimary else SettingsBadgeGlyphColor
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -243,7 +244,7 @@ private fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
                 painter = rememberVectorPainter(icon),
                 contentDescription = null,
                 modifier = Modifier.size(SettingsBadgeGlyphSize),
-                colorFilter = ColorFilter.tint(SettingsBadgeGlyphColor),
+                colorFilter = ColorFilter.tint(glyph),
             )
         }
         Spacer(Modifier.width(SettingsBadgeTextGap - 8.dp))

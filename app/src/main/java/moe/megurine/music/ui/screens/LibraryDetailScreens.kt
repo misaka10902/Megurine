@@ -459,7 +459,7 @@ fun FolderSongsScreen(
     val localSongs by appActions2.local.songs.collectAsStateWithLifecycle()
     val hiddenSongIds by HiddenLibrary.songIds.collectAsStateWithLifecycle()
     val hiddenFolderPaths by HiddenLibrary.folders.collectAsStateWithLifecycle()
-    var cloudFolderSongs by remember { mutableStateOf(emptyList<Song>()) }
+    val cloudFolderSongs by WebDavApi.songs.collectAsStateWithLifecycle()
     val folderSongs = remember(localSongs, cloudFolderSongs, folderPath, isCloud, hiddenSongIds, hiddenFolderPaths) {
         val target = folderPath.trimEnd('/')
         if (isCloud) {
@@ -470,9 +470,6 @@ fun FolderSongsScreen(
                     !HiddenLibrary.isHidden(it, hiddenSongIds, hiddenFolderPaths)
             }
         }
-    }
-    LaunchedEffect(isCloud) {
-        if (isCloud) cloudFolderSongs = WebDavApi.listSongs().getOrNull().orEmpty()
     }
     val folderSort by appActions2.library.librarySort.collectAsStateWithLifecycle()
     val sortKey = folderSort.folder.key

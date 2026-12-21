@@ -267,7 +267,7 @@ data class MusicSettings(
         const val LYRIC_FONT_WEIGHT_MIN = 100
         const val LYRIC_FONT_WEIGHT_MAX = 900
         const val LYRIC_FONT_WEIGHT_STEP = 100
-        const val LYRIC_FONT_WEIGHT_DEFAULT = 400
+        const val LYRIC_FONT_WEIGHT_DEFAULT = 600
 
         fun normalizeLyricFontWeight(weight: Int): Int =
             ((weight.coerceIn(LYRIC_FONT_WEIGHT_MIN, LYRIC_FONT_WEIGHT_MAX) +
