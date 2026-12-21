@@ -80,6 +80,7 @@ object MusicLibrary {
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
     private const val KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION = "live_lyric_notification_translation"
+    private const val KEY_MODERN_STANDBY = "modern_standby"
     private const val KEY_XIAOMI_SUPER_ISLAND_ENABLED = "xiaomi_super_island_enabled"
     private const val KEY_XIAOMI_SUPER_ISLAND_MODE = "xiaomi_super_island_mode"
     private const val KEY_XIAOMI_SUPER_ISLAND_COVER = "xiaomi_super_island_cover"
@@ -348,6 +349,7 @@ object MusicLibrary {
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
         liveLyricNotificationTranslation = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, false),
+        modernStandby = prefs.getBoolean(KEY_MODERN_STANDBY, false),
         xiaomiSuperIslandEnabled = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, false),
         xiaomiSuperIslandMode = prefs.getInt(KEY_XIAOMI_SUPER_ISLAND_MODE, 0).coerceIn(0, 2),
         xiaomiSuperIslandCover = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_COVER, false),
@@ -605,6 +607,11 @@ object MusicLibrary {
     fun setLiveLyricNotificationTranslation(enabled: Boolean) {
         _settings.value = _settings.value.copy(liveLyricNotificationTranslation = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, enabled).apply()
+    }
+
+    fun setModernStandby(enabled: Boolean) {
+        _settings.value = _settings.value.copy(modernStandby = enabled)
+        prefs.edit().putBoolean(KEY_MODERN_STANDBY, enabled).apply()
     }
 
     fun setXiaomiSuperIslandEnabled(enabled: Boolean) {

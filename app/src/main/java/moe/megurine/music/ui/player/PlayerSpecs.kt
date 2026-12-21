@@ -57,6 +57,9 @@ internal object PlayerSpacing {
 }
 
 private val DurationGlyphTopInset = 3.dp
+private val DurationGlyphBottomInset = 3.dp
+private val TransportFunctionBoxSize = 44.dp
+private val TransportFunctionIconSize = 24.dp
 private val LyricsActionIconInset = (LyricsActionsHeight - LyricsActionsIconSize) / 2
 private val ProgressTrackCenterFromActionsTop =
     LyricsActionsHeight + PlayerSpacing.ProgressToTime + ProgressShift + PlayerProgressTouchHeight / 2
@@ -67,6 +70,13 @@ private val LyricsActionIconBottomFromActionsTop = LyricsActionsHeight - LyricsA
 internal val LyricsActionsVisualOffset: Dp =
     (ProgressTrackCenterFromActionsTop * 2f - DurationGlyphTopFromActionsTop) -
         LyricsActionIconBottomFromActionsTop
+internal fun playerControlsVerticalOffset(scale: Float): Dp {
+    val functionIconTopInset = (TransportFunctionBoxSize * scale - TransportFunctionIconSize) / 2
+    return (
+        (ProgressShift - 6.dp) - DurationGlyphBottomInset - PlayerSpacing.TimeToControls +
+            PlayerSpacing.ControlsToFunctions + functionIconTopInset
+    ) / 2f
+}
 
 @Immutable
 internal data class PlayerInsets(

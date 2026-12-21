@@ -202,6 +202,7 @@ interface LibraryActions {
     fun setLyricFontSize(size: Float) = MusicLibrary.setLyricFontSize(size)
     fun setLyricFontWeight(weight: Int) = MusicLibrary.setLyricFontWeight(weight)
     fun setLyricRomanMode(mode: String) = MusicLibrary.setLyricRomanMode(mode)
+    fun setModernStandby(enabled: Boolean) = MusicLibrary.setModernStandby(enabled)
     fun setNativePreviousSwitch(enabled: Boolean) = MusicLibrary.setNativePreviousSwitch(enabled)
     fun setPlayBarLyrics(enabled: Boolean) = MusicLibrary.setPlayBarLyrics(enabled)
     fun setPlayBarLyricsTranslation(enabled: Boolean) = MusicLibrary.setPlayBarLyricsTranslation(enabled)
