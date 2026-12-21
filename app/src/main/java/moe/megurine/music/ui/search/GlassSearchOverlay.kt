@@ -156,6 +156,7 @@ internal fun GlassSearchOverlay(
     onQueryChange: (String) -> Unit,
     backEnabled: Boolean = true,
     progressState: State<Float>? = null,
+    onContentBackdropChanged: ((LayerBackdrop?) -> Unit)? = null,
     scrollStrength: () -> Float = { 0f },
     searchTopPadding: () -> Dp = { 0.dp },
     contentStartInset: Dp = 0.dp,
@@ -211,6 +212,11 @@ internal fun GlassSearchOverlay(
 
     val glassActive = LocalAdvancedMaterialEnabled.current && isRuntimeShaderSupported()
     val contentBackdrop = if (glassActive) rememberLayerBackdrop() else null
+    val currentBackdropChanged by rememberUpdatedState(onContentBackdropChanged)
+    DisposableEffect(contentBackdrop) {
+        currentBackdropChanged?.invoke(contentBackdrop)
+        onDispose { currentBackdropChanged?.invoke(null) }
+    }
     val currentScrollStrength by rememberUpdatedState(scrollStrength)
 
     val pillStrength by animateFloatAsState(
