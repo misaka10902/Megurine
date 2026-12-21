@@ -153,7 +153,6 @@ fun WallpaperScreen(
         title = "移除壁纸",
         summary = "是否确认移除壁纸？",
         confirmText = "移除",
-        destructive = true,
         onConfirm = {
             showDeleteDialog = false
             WallpaperManager.clear()

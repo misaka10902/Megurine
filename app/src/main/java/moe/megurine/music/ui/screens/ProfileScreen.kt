@@ -143,6 +143,7 @@ fun ProfileScreen(
     val customButtonWidth = configuration.screenWidthDp.dp / 3
 
     val cardShape = rememberSquircleShape(20.dp)
+    val buttonShape = rememberSquircleShape(ButtonDefaults.CornerRadius)
     val cardColors = cardGlassColors()
 
     Box(
@@ -185,8 +186,8 @@ fun ProfileScreen(
                 ProfileCustomLayoutButton(
                     onClick = onOpenCustomLayout,
                     landscape = landscape,
-                    width = customButtonWidth,
-                    shape = cardShape,
+                            width = customButtonWidth,
+                            shape = buttonShape,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -365,7 +366,7 @@ fun ProfileScreen(
                 onClick = onOpenCustomLayout,
                 landscape = landscape,
                 width = customButtonWidth,
-                shape = cardShape,
+                shape = buttonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
