@@ -422,7 +422,7 @@ internal class SuperIslandLyricBridge(
 
         val notificationExtras = focusExtras
         val builder = Notification.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_recording)
+            .setSmallIcon(R.drawable.ic_monochrome)
             .setLargeIcon(cached?.coverBitmap)
             .setContentTitle(request.primary)
             .setContentText(request.subText)

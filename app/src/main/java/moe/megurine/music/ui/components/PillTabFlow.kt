@@ -24,7 +24,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val PillHeight = 36.dp
-private val PillMinWidth = 64.dp
+private val PillMinWidth = 74.dp
 private val PillPaddingHorizontal = 14.dp
 private val PillGap = 10.dp
 private val PillShape = RoundedCornerShape(percent = 50)
