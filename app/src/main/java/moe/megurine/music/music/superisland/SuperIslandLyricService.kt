@@ -123,7 +123,7 @@ internal class SuperIslandLyricService : Service() {
 
     private fun buildWarmNotification(): Notification =
         Notification.Builder(this, SuperIslandLyricBridge.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_recording)
+            .setSmallIcon(R.drawable.ic_monochrome)
             .setContentTitle("")
             .setContentText("")
             .setOngoing(true)
