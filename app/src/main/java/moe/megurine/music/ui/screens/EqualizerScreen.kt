@@ -1,19 +1,17 @@
 package moe.megurine.music.ui.screens
 import moe.megurine.music.ui.actions.LocalAppActions
+import moe.megurine.music.ui.components.PillTabFlow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,7 +36,6 @@ import moe.megurine.music.music.playback.EqualizerFrequencies
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalSlider
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -54,9 +51,6 @@ private val BandSliderHeight = 224.dp
 private val BandRailWidth = 18.dp
 
 private val DisabledAlpha = 0.35f
-
-private val EffectTileGap = 8.dp
-private val EffectTileMinWidth = 92.dp
 
 @Composable
 fun EqualizerScreen(
@@ -168,40 +162,18 @@ fun EqualizerScreen(
                             .fillMaxWidth()
                             .alpha(if (settings.advancedEffectsEnabled) 1f else DisabledAlpha),
                     ) {
-                        BoxWithConstraints(
+                        PillTabFlow(
+                            titles = MusicSettings.ADVANCED_EFFECT_TITLES,
+                            isSelected = { index -> settings.advancedEffect == index },
+                            enabled = settings.advancedEffectsEnabled,
+                            onSelect = { index ->
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                appActions.library.setAdvancedEffect(index)
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
-                        ) {
-                            val columns = if (maxWidth >= EffectTileMinWidth * 6 + EffectTileGap * 5) 6 else 3
-                            val tileWidth = (maxWidth - EffectTileGap * (columns - 1)) / columns.toFloat()
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(EffectTileGap),
-                            ) {
-                                MusicSettings.ADVANCED_EFFECT_TITLES.indices
-                                    .chunked(columns)
-                                    .forEach { indices ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(EffectTileGap),
-                                        ) {
-                                            indices.forEach { index ->
-                                                EffectTile(
-                                                    title = MusicSettings.ADVANCED_EFFECT_TITLES[index],
-                                                    selected = settings.advancedEffect == index,
-                                                    enabled = settings.advancedEffectsEnabled,
-                                                    modifier = Modifier.width(tileWidth),
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                        appActions.library.setAdvancedEffect(index)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                            }
-                        }
+                        )
                     }
                 }
     }
@@ -269,38 +241,4 @@ private fun gainLabel(gain: Float): String {
         (halfSteps / 2f).toString()
     }
     return if (halfSteps > 0) "+$decibels" else decibels
-}
-
-@Composable
-private fun EffectTile(
-    title: String,
-    selected: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val colors = MiuixTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier.aspectRatio(2f),
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) colors.primary else colors.secondaryContainer,
-        contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
-        shadowElevation = 0.dp,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.subtitle,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-        }
-    }
 }
