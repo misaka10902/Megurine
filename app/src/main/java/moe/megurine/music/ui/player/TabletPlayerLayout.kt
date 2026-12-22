@@ -52,8 +52,8 @@ internal fun TabletPlayerLayout(
     val navBottom = safePadding.calculateBottomPadding().coerceAtLeast(16.dp)
     val density = LocalDensity.current
     var titleHeightPx by remember { mutableIntStateOf(0) }
-    var stageHeightPx by remember { mutableIntStateOf(0) }
     val stageGap = 10.dp
+    val transportScale = 0.95f
     val progressLead = LyricsActionsHeight + PlayerSpacing.ProgressToTime
     val coverOffset = (
         stageGap + progressLead + PlayerProgressTouchHeight / 2 + ProgressShift
@@ -109,8 +109,7 @@ internal fun TabletPlayerLayout(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .onSizeChanged { stageHeightPx = it.height },
+                        .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
                     PlayerCoverLayer(
@@ -140,7 +139,7 @@ internal fun TabletPlayerLayout(
                     track = track,
                     actions = actions,
                     modifier = Modifier.fillMaxWidth(),
-                    scale = 0.95f,
+                    scale = transportScale,
                     chromeVisible = model.chromeVisible,
                     radioMode = model.radioMode,
                     fetchingOnline = model.fetchingOnline,
@@ -160,13 +159,10 @@ internal fun TabletPlayerLayout(
         ) {
             val paneHeight = maxHeight
             val titleHeight = with(density) { titleHeightPx.toDp() }
-            val stageHeight = with(density) { stageHeightPx.toDp() }
-            val progressTop = titleHeight + stageHeight + stageGap +
-                progressLead + ProgressShift
-            val progressCenter = progressTop + PlayerProgressTouchHeight / 2
+            val functionRowHeight = 44.dp * transportScale
             val lyricTopInset = titleHeight
-            val lyricBottomInset = (paneHeight - progressTop).coerceAtLeast(0.dp)
-            val lyricCenterOffset = (lyricTopInset + progressCenter) / 2 - paneHeight / 2
+            val lyricBottomInset = functionRowHeight
+            val lyricCenterOffset = (lyricTopInset - lyricBottomInset) / 2
             PlayerLyricLayer(
                 state = state,
                 spec = LyricLayerSpec(
