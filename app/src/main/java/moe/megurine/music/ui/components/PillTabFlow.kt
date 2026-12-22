@@ -23,10 +23,10 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val PillHeight = 40.dp
-private val PillMinWidth = 76.dp
-private val PillPaddingHorizontal = 16.dp
-private val PillGap = 12.dp
+private val PillHeight = 36.dp
+private val PillMinWidth = 64.dp
+private val PillPaddingHorizontal = 14.dp
+private val PillGap = 10.dp
 private val PillShape = RoundedCornerShape(percent = 50)
 private val PillColorSpec = tween<Color>(durationMillis = 300, easing = FastOutSlowInEasing)
 
@@ -74,7 +74,7 @@ fun PillTabFlow(
                 ) {
                     Text(
                         text = title,
-                        style = MiuixTheme.textStyles.subtitle,
+                        style = MiuixTheme.textStyles.body2,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
