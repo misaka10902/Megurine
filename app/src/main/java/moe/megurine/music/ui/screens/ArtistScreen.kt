@@ -464,7 +464,7 @@ fun ArtistScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(top = topBarHeight)
+                        .padding(start = contentStart, end = contentEnd, top = topBarHeight)
                         .graphicsLayer { alpha = loadingAlpha },
                 ) {
                     RefreshIndicator(text = "正在刷新")
@@ -485,6 +485,7 @@ fun ArtistScreen(
                         },
                         text = if (page == 1) "没有专辑" else "暂无歌曲",
                         modifier = Modifier
+                            .padding(start = contentStart, end = contentEnd)
                             .padding(top = topBarHeight)
                             .graphicsLayer { alpha = contentFade.alpha },
                     )
