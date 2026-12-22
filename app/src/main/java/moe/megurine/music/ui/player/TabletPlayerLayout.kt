@@ -100,7 +100,7 @@ internal fun TabletPlayerLayout(
                         centered = settings.titleCentered,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 14.dp),
+                            .padding(top = 14.dp),
                         sheet = state.sheet,
                         direction = trackChangeDirection,
                     )
