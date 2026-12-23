@@ -149,11 +149,15 @@ internal class MainAppState(
             rematchRequest = SourceRematchRequest(songs, index, target, onUnavailableSource)
             return
         }
-        if (preferFirstSource && target.isAutoSource) {
-            actions.stream.preferFirstAutoSource(
-                target.id,
-                actions.library.settings.value.quality.br,
-            )
+        if (preferFirstSource) {
+            if (target.isAutoSource) {
+                actions.stream.preferFirstAutoSource(
+                    target.id,
+                    actions.library.settings.value.quality.br,
+                )
+            } else {
+                actions.stream.preferEntrySources(songs)
+            }
         }
         if (target.isLocal && !localSongPlayable(target.localUri)) {
             Toast.makeText(context, "无法播放该歌曲", Toast.LENGTH_SHORT).show()

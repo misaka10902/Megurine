@@ -99,11 +99,17 @@ internal object StreamResolver {
         title: String,
         artist: String,
         br: Int,
+        durationMs: Long = 0L,
         probe: Boolean = false,
     ): Pair<MediaSource, Song>? {
         if (misses.contains("$pluginId@$title@$artist")) return null
         val target = SourceApi.enabled(pluginId) ?: return null
-        val song = SongMatcher.matchInPlugin(target, title, artist)
+        val song = SongMatcher.pickMatched(
+            candidates = SongMatcher.matchCandidates(target, title, artist),
+            title = title,
+            artists = SongText.splitArtists(artist),
+            durationMs = durationMs,
+        )
         if (song == null) {
             rememberMiss(pluginId, title, artist)
             return null
@@ -213,13 +219,12 @@ internal object StreamResolver {
     suspend fun resolveStream(song: Song, br: Int, force: Boolean = false): StreamInfo? {
         if (song.isLocal || song.isCloud || song.id.isBlank()) return null
         val title = SongMatcher.switchTitle(song)
-        val artist = SongMatcher.matchArtist(song)
         if (song.isMusicFree) {
-            resolveStreamUrl(song.id, br, song.source, force, title, artist)
+            resolveStreamUrl(song.id, br, song.source, force, title, song.artistText)
                 ?.let { return StreamInfo(it) }
             return null
         }
-        val url = resolveAutoStreamUrl(song.id, br, title, artist, song.album, force)
+        val url = resolveAutoStreamUrl(song.id, br, title, song.artistText, song.album, force)
             ?: return null
         return StreamInfo(url)
     }
@@ -234,9 +239,8 @@ internal object StreamResolver {
         }
         if (cachedStreamUrl(song.id, br, StreamApi.AUTO_SOURCE) == null) {
             val title = SongMatcher.switchTitle(song)
-            val artist = SongMatcher.matchArtist(song)
             runCatching {
-                resolveAutoStreamUrl(song.id, br, title, artist, song.album, limit = 1)
+                resolveAutoStreamUrl(song.id, br, title, song.artistText, song.album, limit = 1)
             }.let {}
         }
     }
@@ -251,9 +255,8 @@ internal object StreamResolver {
         val from = order.indexOf(current)
         val chain = if (from < 0) order else order.drop(from + 1) + order.take(from)
         val title = SongMatcher.switchTitle(song)
-        val artist = SongMatcher.matchArtist(song)
         for (pluginId in chain) {
-            val hit = pick(pluginId, title, artist, br, probe = true) ?: continue
+            val hit = pick(pluginId, title, song.artistText, br, song.durationMs, probe = true) ?: continue
             val (media, matched) = hit
             sourceOverrides[song.id] = SourceOverride(pluginId, matched)
             streamPlugins[song.id] = pluginId
@@ -297,6 +300,23 @@ internal object StreamResolver {
         streamItemIds.remove(songId)
         actualPlatforms.remove(songId)
         invalidateSongStream(songId)
+    }
+
+    fun preferEntrySources(songs: List<Song>) {
+        var changed = false
+        for (song in songs) {
+            if (!song.isMusicFree) continue
+            val songId = song.id
+            if (songId.isBlank()) continue
+            if (SourcePreferenceStore.preferred(songId) != null) {
+                SourcePreferenceStore.removePreferred(songId)
+                changed = true
+            }
+            sourceOverrides.remove(songId)
+            autoStates.removeIf { it.startsWith("$songId@") }
+            invalidateSongStream(songId)
+        }
+        if (changed) SourcePreferenceStore.persist()
     }
 
     fun streamEndpoint(

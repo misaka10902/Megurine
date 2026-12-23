@@ -59,6 +59,7 @@ interface StreamActions {
     suspend fun playlistFirstCover(playlistId: String) = StreamApi.playlistFirstCover(playlistId)
     suspend fun playlistTracks(id: String) = StreamApi.playlistTracks(id)
     fun preferFirstAutoSource(songId: String, br: Int) = StreamApi.preferFirstAutoSource(songId, br)
+    fun preferEntrySources(songs: List<Song>) = StreamApi.preferEntrySources(songs)
     suspend fun rankingBoards() = StreamApi.rankingBoards()
     suspend fun refreshBoards() = StreamApi.refreshBoards()
     suspend fun rematchSong(song: Song) = StreamApi.rematchSong(song)
