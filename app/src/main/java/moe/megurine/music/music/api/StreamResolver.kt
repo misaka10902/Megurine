@@ -85,6 +85,28 @@ internal object StreamResolver {
         return SourceApi.enabled(pluginId) == null
     }
 
+    private suspend fun preparePlugins() {
+        MusicFreePluginStore.load()
+        MusicFreeRuntime.prepare()
+    }
+
+    private suspend fun enabledPlugins(): List<String> {
+        preparePlugins()
+        return MusicFreePluginStore.enabledPlugins().map { it.id }
+    }
+
+    private fun rememberRoute(songId: String, pluginId: String, itemId: String, platform: String) {
+        streamPlugins[songId] = pluginId
+        streamItemIds[songId] = itemId
+        actualPlatforms[songId] = platform
+    }
+
+    private fun forgetRoute(songId: String) {
+        streamPlugins.remove(songId)
+        streamItemIds.remove(songId)
+        actualPlatforms.remove(songId)
+    }
+
     private fun autoOrder(songId: String): List<String> {
         val enabled = MusicFreePluginStore.enabledPlugins().map { it.id }
         if (enabled.isEmpty()) return emptyList()
@@ -136,9 +158,7 @@ internal object StreamResolver {
         override: Boolean,
     ) {
         if (override) sourceOverrides[songId] = SourceOverride(pluginId, matched)
-        streamPlugins[songId] = pluginId
-        streamItemIds[songId] = matched.id
-        actualPlatforms[songId] = matched.platformKey.ifBlank { pluginId }
+        rememberRoute(songId, pluginId, matched.id, matched.platformKey.ifBlank { pluginId })
         rememberResolved(songId, br, source, media)
         StreamPlugins.setActivePlugin(pluginId)
     }
@@ -155,8 +175,7 @@ internal object StreamResolver {
         if (force) invalidateStreamUrl(id, br, StreamApi.AUTO_SOURCE)
         else cachedStreamUrl(id, br, StreamApi.AUTO_SOURCE)?.let { return@withContext it }
 
-        MusicFreePluginStore.load()
-        MusicFreeRuntime.prepare()
+        preparePlugins()
         val order = autoOrder(id)
         if (order.isEmpty()) return@withContext null
 
@@ -198,8 +217,7 @@ internal object StreamResolver {
             it.isNotBlank() && it != originalPlugin && override == null && SourceApi.enabled(it) != null
         }
         if (preferred != null && title.isNotBlank()) {
-            MusicFreePluginStore.load()
-            MusicFreeRuntime.prepare()
+            preparePlugins()
             val hit = pick(preferred, title, artist, br)
             if (hit != null) {
                 val (media, matched) = hit
@@ -249,9 +267,7 @@ internal object StreamResolver {
 
     suspend fun fallbackPlaybackSource(song: Song, br: Int): Song? = withContext(Dispatchers.IO) {
         if (!song.isOnline) return@withContext null
-        MusicFreePluginStore.load()
-        MusicFreeRuntime.prepare()
-        val order = MusicFreePluginStore.enabledPlugins().map { it.id }
+        val order = enabledPlugins()
         if (order.isEmpty()) return@withContext null
         val current = streamPluginId(song).orEmpty()
         val from = order.indexOf(current)
@@ -273,13 +289,9 @@ internal object StreamResolver {
         SourcePreferenceStore.persist()
         if (song.isMusicFree && matched != null) {
             sourceOverrides[songId] = SourceOverride(pluginId, matched)
-            streamPlugins[songId] = pluginId
-            streamItemIds[songId] = matched.id
-            actualPlatforms[songId] = matched.platformKey.ifBlank { pluginId }
+            rememberRoute(songId, pluginId, matched.id, matched.platformKey.ifBlank { pluginId })
         } else {
-            streamPlugins.remove(songId)
-            streamItemIds.remove(songId)
-            actualPlatforms.remove(songId)
+            forgetRoute(songId)
         }
         autoStates.removeIf { it.startsWith("$songId@") }
         invalidateSongStream(songId)
@@ -293,9 +305,7 @@ internal object StreamResolver {
         SourcePreferenceStore.persist()
         sourceOverrides.remove(songId)
         autoStates.remove(autoKey(songId, br))
-        streamPlugins.remove(songId)
-        streamItemIds.remove(songId)
-        actualPlatforms.remove(songId)
+        forgetRoute(songId)
         invalidateSongStream(songId)
     }
 
@@ -385,8 +395,7 @@ internal object StreamResolver {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) {
             return@withContext CommentPage(endReached = true)
         }
-        MusicFreePluginStore.load()
-        MusicFreeRuntime.prepare()
+        preparePlugins()
         val safePage = page.coerceAtLeast(1)
         val pluginId = commentPlugin(song) ?: return@withContext CommentPage(endReached = true)
         val target = SourceApi.enabled(pluginId) ?: return@withContext CommentPage(endReached = true)
