@@ -43,8 +43,11 @@ internal object SongText {
             MusicFreePlatforms.NETEASE -> text
                 .split(NETEASE_AMP)
                 .flatMap { it.split(NETEASE_AMP_WIDE) }
-            MusicFreePlatforms.QQ,
-            MusicFreePlatforms.KUWO -> text.split(COMMA_SPACE)
+            MusicFreePlatforms.QQ -> text.split(COMMA_SPACE)
+            MusicFreePlatforms.KUWO -> text
+                .split(NETEASE_AMP)
+                .flatMap { it.split(NETEASE_AMP_WIDE) }
+                .flatMap { it.split(COMMA_SPACE) }
             MusicFreePlatforms.KUGOU -> text.split(KUGOU_SEP)
             MusicFreePlatforms.MIGU,
             MusicFreePlatforms.QISHUI -> text.split(SLASH)
@@ -63,21 +66,6 @@ internal object SongText {
             if (c.isLetterOrDigit()) sb.append(c.lowercaseChar())
         }
         return sb.toString()
-    }
-
-    private val TRAILING_BRACKET = Regex("""[\s\u3000\u00A0]*[（(\[【]([^（()）\[【\]】]*)[）)\]】][\s\u3000\u00A0]*$""")
-    private val CJK_TEXT = Regex("""[\u4e00-\u9fff]""")
-
-    fun stripTrailingChineseBrackets(raw: String): String {
-        var text = raw.trim()
-        while (true) {
-            val match = TRAILING_BRACKET.find(text) ?: break
-            if (!CJK_TEXT.containsMatchIn(match.groupValues[1])) break
-            val next = text.substring(0, match.range.first).trim()
-            if (next.isEmpty()) break
-            text = next
-        }
-        return text
     }
 
     fun sameTitle(left: String, right: String): Boolean {
