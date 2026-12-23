@@ -13,6 +13,7 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePlugin
 import moe.megurine.music.music.store.CoverOverrideStore
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal object SongText {
@@ -190,7 +191,6 @@ internal object CoverUrls {
 internal object CoverResolver {
     const val THUMB = 150
     const val DETAIL = 1200
-    const val DOWNLOAD = 1200
 
     private val QQ_SIZES = intArrayOf(150, 300, 500, 800, 1200)
 
@@ -328,10 +328,13 @@ internal object ShareApi {
 }
 
 internal object SourceArtist {
+    private const val OFFICIAL_SONG_PAGE_SIZE = 30
+
     private class Handle(val id: String, val mid: String, val name: String)
 
     private val handles = ConcurrentHashMap<String, Handle>()
     private val artistItems = ConcurrentHashMap<String, JSONObject>()
+    private val officialArtists = ConcurrentHashMap.newKeySet<String>()
 
     private fun platformOf(plugin: MusicFreePlugin): String =
         MusicFreePlatforms.normalize(plugin.name)
@@ -544,7 +547,7 @@ internal object SourceArtist {
         out.put(key, JSONObject().put(platform, inner))
     }
 
-    private suspend fun works(
+    private suspend fun pluginWorks(
         plugin: MusicFreePlugin,
         payload: JSONObject,
         page: Int,
@@ -557,6 +560,173 @@ internal object SourceArtist {
             list.optJSONObject(i)?.let { SourceApi.songFrom(it, plugin) }
         }.distinctBy { it.id }
         return songs to !root.optBoolean("isEnd", false)
+    }
+
+    private fun hasCompleteInfo(song: Song): Boolean =
+        song.name.isNotBlank() && song.name != "未知歌曲" &&
+            song.artists.isNotEmpty() &&
+            song.artists.none { it.isBlank() || it == "未知艺术家" } &&
+            song.album.isNotBlank() &&
+            song.cover.isNotBlank() &&
+            song.durationMs > 0L
+
+    private fun officialItem(
+        platform: String,
+        song: MetadataApi.ArtistSong,
+        artistId: String,
+        artistMid: String,
+    ): JSONObject {
+        val item = JSONObject()
+        item.put("id", "${platform}_${song.id}")
+        item.put("platform", platform)
+        item.put("title", song.title)
+        item.put("artist", song.artist)
+        item.put("album", song.album)
+        if (song.durationMs > 0L) item.put("duration", song.durationMs / 1000L)
+        if (song.cover.isNotBlank()) {
+            item.put("artwork", song.cover)
+            item.put("coverImg", song.cover)
+        }
+        if (song.albumId.isNotBlank()) item.put("albumId", song.albumId)
+        if (song.albumMid.isNotBlank()) {
+            item.put("albumMid", song.albumMid)
+            item.put("albumMID", song.albumMid)
+        }
+        if (artistId.isNotBlank()) item.put("artistId", artistId)
+        if (artistMid.isNotBlank()) {
+            item.put("singerMID", artistMid)
+            item.put("artistMid", artistMid)
+        }
+        val raw = song.raw
+        when (platform) {
+            MusicFreePlatforms.QQ -> {
+                item.put("songmid", song.id)
+                item.put("mid", song.id)
+                item.put(
+                    "_src",
+                    JSONObject().put("qq", JSONObject().put("mid", song.id).put("songmid", song.id)),
+                )
+                item.put("_srcOrder", JSONArray().put("qq"))
+            }
+            MusicFreePlatforms.NETEASE -> {
+                item.put("_src", JSONObject().put("netease", JSONObject().put("id", song.id)))
+                item.put("_srcOrder", JSONArray().put("netease"))
+            }
+            MusicFreePlatforms.KUWO -> {
+                val kuwo = JSONObject().put("rid", song.id)
+                raw?.let {
+                    val minfo = SourceApi.textOf(it, "N_MINFO")
+                    if (minfo.isNotBlank()) kuwo.put("N_MINFO", minfo)
+                }
+                item.put("_src", JSONObject().put("kuwo", kuwo))
+                item.put("_srcOrder", JSONArray().put("kuwo"))
+            }
+            MusicFreePlatforms.KUGOU -> {
+                val hash = song.id.uppercase()
+                val hash320 = raw?.let { SourceApi.textOf(it, "320hash") }.orEmpty().uppercase()
+                val hashSq = raw?.let { SourceApi.textOf(it, "sqhash") }.orEmpty().uppercase()
+                val hashHigh = raw?.let { SourceApi.textOf(it, "hash_high") }.orEmpty().uppercase()
+                val mvHash = raw?.let { SourceApi.textOf(it, "mvhash") }.orEmpty().uppercase()
+                val size128 = raw?.optLong("filesize", 0L) ?: 0L
+                val size320 = raw?.optLong("320filesize", 0L) ?: 0L
+                val sizeSq = raw?.optLong("sqfilesize", 0L) ?: 0L
+                val sizeHigh = raw?.optLong("filesize_high", 0L) ?: 0L
+                val mixSongId = raw?.let {
+                    SourceApi.textOf(it, "album_audio_id").ifBlank { SourceApi.textOf(it, "audio_id") }
+                }.orEmpty()
+                val kugou = JSONObject().put("hash", hash)
+                if (hash320.isNotBlank()) kugou.put("hash320", hash320)
+                if (hashSq.isNotBlank()) kugou.put("hashSq", hashSq)
+                if (mixSongId.isNotBlank()) kugou.put("mixsongid", mixSongId)
+                if (mvHash.isNotBlank()) kugou.put("mvHash", mvHash)
+                if (size128 > 0L) kugou.put("size128", size128)
+                if (size320 > 0L) kugou.put("size320", size320)
+                if (sizeSq > 0L) kugou.put("sizeSq", sizeSq)
+                kugou.put("alias", "")
+                item.put("_src", JSONObject().put("kugou", kugou))
+                item.put("_srcOrder", JSONArray().put("kugou"))
+                if (mvHash.isNotBlank()) {
+                    item.put("mvHash", mvHash)
+                    item.put("mv", mvHash)
+                }
+                val qualities = JSONObject()
+                if (size128 > 0L) {
+                    qualities.put("128k", JSONObject().put("size", size128).put("bitrate", 128).put("hash", hash))
+                }
+                if (hash320.isNotBlank() && size320 > 0L) {
+                    qualities.put("320k", JSONObject().put("size", size320).put("bitrate", 320).put("hash", hash320))
+                }
+                if (hashSq.isNotBlank() && sizeSq > 0L) {
+                    qualities.put("flac", JSONObject().put("size", sizeSq).put("hash", hashSq))
+                }
+                if (hashHigh.isNotBlank() && sizeHigh > 0L) {
+                    qualities.put("hires", JSONObject().put("size", sizeHigh).put("hash", hashHigh))
+                }
+                if (qualities.length() > 0) item.put("qualities", qualities)
+            }
+            MusicFreePlatforms.MIGU -> {
+                val migu = JSONObject().put("contentId", song.id)
+                raw?.let {
+                    val copyrightId = SourceApi.textOf(it, "copyrightId")
+                    if (copyrightId.isNotBlank()) migu.put("copyrightId", copyrightId)
+                    val lyricUrl = SourceApi.textOf(it, "lrcUrl", "lyricUrl")
+                    if (lyricUrl.isNotBlank()) migu.put("lyricUrl", lyricUrl)
+                    val mrcUrl = SourceApi.textOf(it, "mrcUrl")
+                    if (mrcUrl.isNotBlank()) migu.put("mrcUrl", mrcUrl)
+                }
+                item.put("_src", JSONObject().put("migu", migu))
+                item.put("_srcOrder", JSONArray().put("migu"))
+            }
+        }
+        return item
+    }
+
+    private suspend fun officialWorks(
+        plugin: MusicFreePlugin,
+        platform: String,
+        artistId: String,
+        artistMid: String,
+        artistName: String,
+        page: Int,
+    ): Pair<List<Song>, Boolean> {
+        val (items, more) = MetadataApi.artistSongs(
+            platform, artistId, artistMid, artistName, page, OFFICIAL_SONG_PAGE_SIZE,
+        )
+        if (items.isEmpty()) return emptyList<Song>() to false
+        val songs = items.mapNotNull { song ->
+            val item = officialItem(platform, song, artistId, artistMid)
+            SourceApi.songFrom(item, plugin)
+        }.distinctBy { it.id }
+        return songs to (more && songs.isNotEmpty())
+    }
+
+    private suspend fun works(
+        plugin: MusicFreePlugin,
+        payload: JSONObject,
+        page: Int,
+        type: String,
+    ): Pair<List<Song>, Boolean> {
+        val platform = platformOf(plugin)
+        if (type != "music" || !MetadataApi.supports(platform)) {
+            return pluginWorks(plugin, payload, page, type)
+        }
+        val artistId = SourceApi.textOf(payload, "artistId", "id").substringAfterLast("~").trim()
+        val artistMid = SourceApi.textOf(payload, "singerMID", "artistMid", "mid")
+            .substringAfterLast("~").trim()
+        val artistName = SourceApi.textOf(payload, "name", "title").trim()
+        val key = "${plugin.id}\u0001$platform\u0001${artistId.ifBlank { artistName.lowercase() }}"
+        if (key in officialArtists) {
+            val official = officialWorks(plugin, platform, artistId, artistMid, artistName, page)
+            return if (official.first.isEmpty()) emptyList<Song>() to false else official
+        }
+        val (songs, more) = pluginWorks(plugin, payload, page, type)
+        if (songs.isNotEmpty() && songs.all(::hasCompleteInfo)) return songs to more
+        val official = officialWorks(plugin, platform, artistId, artistMid, artistName, page)
+        if (official.first.isNotEmpty()) {
+            officialArtists.add(key)
+            return official
+        }
+        return songs to more
     }
 
     suspend fun songs(
@@ -650,6 +820,7 @@ internal object SourceArtist {
     fun clear() {
         handles.clear()
         artistItems.clear()
+        officialArtists.clear()
     }
 }
 

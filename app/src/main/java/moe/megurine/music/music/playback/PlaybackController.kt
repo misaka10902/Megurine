@@ -1162,7 +1162,6 @@ object PlaybackController {
                 song.source,
                 title = song.name,
                 artist = song.artistText,
-                album = song.album,
                 preferredPlugin = if (song.isMusicFree) queuePreferredPlugin else "",
             )
         }

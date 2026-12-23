@@ -218,10 +218,9 @@ object StreamApi {
         br: Int,
         title: String,
         artist: String,
-        album: String,
         force: Boolean = false,
         limit: Int = Int.MAX_VALUE,
-    ): String? = StreamResolver.resolveAutoStreamUrl(id, br, title, artist, album, force, limit)
+    ): String? = StreamResolver.resolveAutoStreamUrl(id, br, title, artist, force, limit)
 
     suspend fun resolveStreamUrl(
         id: String,
@@ -250,9 +249,8 @@ object StreamApi {
     suspend fun matchInEnabledSources(
         title: String,
         artist: String,
-        album: String = "",
         durationMs: Long = 0L,
-    ): Song? = SongMatcher.matchInEnabledSources(title, artist, album, durationMs)
+    ): Song? = SongMatcher.matchInEnabledSources(title, artist, durationMs)
 
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) =
         StreamResolver.setPreferredSource(song, pluginId, matched)
@@ -268,9 +266,8 @@ object StreamApi {
         source: String = NETEASE,
         title: String = "",
         artist: String = "",
-        album: String = "",
         preferredPlugin: String = "",
-    ): String = StreamResolver.streamEndpoint(id, br, source, title, artist, album, preferredPlugin)
+    ): String = StreamResolver.streamEndpoint(id, br, source, title, artist, preferredPlugin)
 
     fun cachedStreamUrl(id: String, br: Int, source: String): String? =
         StreamResolver.cachedStreamUrl(id, br, source)

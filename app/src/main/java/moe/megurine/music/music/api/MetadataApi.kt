@@ -47,9 +47,22 @@ internal object MetadataApi {
         val albumCount: Int,
     )
 
+    data class ArtistSong(
+        val id: String,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val albumId: String = "",
+        val albumMid: String = "",
+        val cover: String = "",
+        val durationMs: Long = 0L,
+        val raw: JSONObject? = null,
+    )
+
     private val miguDurations = ConcurrentHashMap<String, Map<String, Long>>()
 
     private val profiles = ConcurrentHashMap<String, ArtistProfile>()
+    private val artistSongsCache = ConcurrentHashMap<String, Pair<List<ArtistSong>, Boolean>>()
     private val qqCounts = ConcurrentHashMap<String, Int>()
     private val qqAlbumCounts = ConcurrentHashMap<String, Map<String, Int>>()
     private val albumSizeCache = ConcurrentHashMap<String, Map<String, Int>>()
@@ -536,6 +549,287 @@ internal object MetadataApi {
         .filter { it.isNotEmpty() }
         .joinToString("\n")
 
+    suspend fun artistSongs(
+        platform: String,
+        artistId: String,
+        artistMid: String = "",
+        artistName: String = "",
+        page: Int = 1,
+        limit: Int = 30,
+    ): Pair<List<ArtistSong>, Boolean> = withContext(Dispatchers.IO) {
+        if (!supports(platform)) return@withContext emptyList<ArtistSong>() to false
+        val pageIndex = page.coerceAtLeast(1)
+        val size = limit.coerceIn(1, 50)
+        var id = artistId.trim().substringAfterLast("~")
+        var mid = artistMid.trim().substringAfterLast("~")
+        val name = artistName.trim()
+        if (platform == MusicFreePlatforms.QQ && mid.isBlank() && name.isNotBlank()) {
+            val hits = searchArtists(platform, name, 8)
+            val hit = hits.firstOrNull { id.isNotBlank() && it.id == id }
+                ?: hits.firstOrNull { SongText.sameTitle(it.name, name) }
+                ?: hits.firstOrNull()
+            if (hit != null) {
+                mid = hit.mid
+                if (id.isBlank()) id = hit.id
+            }
+        }
+        if (platform != MusicFreePlatforms.QQ && id.isBlank() && name.isNotBlank()) {
+            val hits = searchArtists(platform, name, 8)
+            val hit = hits.firstOrNull { SongText.sameTitle(it.name, name) } ?: hits.firstOrNull()
+            if (hit != null) id = hit.id
+        }
+        if (platform == MusicFreePlatforms.QQ) {
+            if (mid.isBlank()) return@withContext emptyList<ArtistSong>() to false
+        } else if (id.isBlank()) {
+            return@withContext emptyList<ArtistSong>() to false
+        }
+        val key = "$platform\u0001$id\u0001$mid\u0001$pageIndex\u0001$size"
+        artistSongsCache[key]?.let { return@withContext it }
+        val result = once("artistSongs:$key") {
+            val pair = when (platform) {
+                MusicFreePlatforms.NETEASE -> neteaseArtistSongs(id, pageIndex, size)
+                MusicFreePlatforms.QQ -> qqArtistSongs(mid, pageIndex, size)
+                MusicFreePlatforms.KUGOU -> kugouArtistSongs(id, pageIndex, size, name)
+                MusicFreePlatforms.KUWO -> kuwoArtistSongs(id, pageIndex, size)
+                MusicFreePlatforms.MIGU -> miguArtistSongs(id, pageIndex, size)
+                else -> emptyList<ArtistSong>() to false
+            }
+            pair.takeIf { it.first.isNotEmpty() }
+        } ?: (emptyList<ArtistSong>() to false)
+        if (result.first.isNotEmpty()) {
+            if (artistSongsCache.size > MAX_CACHE) artistSongsCache.clear()
+            artistSongsCache[key] = result
+        }
+        result
+    }
+
+    private fun neteaseArtistSongs(id: String, page: Int, limit: Int): Pair<List<ArtistSong>, Boolean> {
+        val offset = (page - 1) * limit
+        val url = "https://music.163.com/api/v1/artist/songs?id=$id&limit=$limit&offset=$offset&order=hot"
+        val root = json(url, mapOf("Referer" to "https://music.163.com/"))
+            ?: return emptyList<ArtistSong>() to false
+        val arr = root.optJSONArray("songs") ?: return emptyList<ArtistSong>() to false
+        val songs = (0 until arr.length()).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            val songId = text(item, "id")
+            if (songId.isBlank()) return@mapNotNull null
+            val album = item.optJSONObject("album")
+            val artists = item.optJSONArray("artists")?.let { list ->
+                (0 until list.length()).mapNotNull { j ->
+                    val artist = list.optJSONObject(j) ?: return@mapNotNull null
+                    text(artist, "name").takeIf { it.isNotBlank() }
+                }
+            }.orEmpty()
+            ArtistSong(
+                id = songId,
+                title = text(item, "name"),
+                artist = artists.joinToString("&"),
+                album = album?.let { text(it, "name") }.orEmpty(),
+                albumId = album?.let { text(it, "id") }.orEmpty(),
+                cover = album?.let { text(it, "picUrl", "blurPicUrl") }.orEmpty(),
+                durationMs = item.optLong("duration", 0L),
+                raw = item,
+            )
+        }.distinctBy { it.id }
+        val hasMore = songs.isNotEmpty() && root.optBoolean("more", false)
+        return songs to hasMore
+    }
+
+    private fun qqArtistSongs(mid: String, page: Int, limit: Int): Pair<List<ArtistSong>, Boolean> {
+        val begin = (page - 1) * limit
+        val payload = JSONObject()
+            .put("comm", JSONObject().put("ct", 24).put("qq", "0"))
+            .put(
+                "req_0",
+                JSONObject()
+                    .put("module", "musichall.song_list_server")
+                    .put("method", "GetSingerSongList")
+                    .put(
+                        "param",
+                        JSONObject()
+                            .put("singerMid", mid)
+                            .put("begin", begin)
+                            .put("num", limit)
+                            .put("order", 1),
+                    ),
+            )
+        val root = json(
+            "https://u.y.qq.com/cgi-bin/musicu.fcg?format=json&data=" + Uri.encode(payload.toString()),
+            mapOf("Referer" to "https://y.qq.com/"),
+        ) ?: return emptyList<ArtistSong>() to false
+        val data = root.optJSONObject("req_0")?.optJSONObject("data")
+            ?: return emptyList<ArtistSong>() to false
+        val arr = data.optJSONArray("songList") ?: return emptyList<ArtistSong>() to false
+        val songs = (0 until arr.length()).mapNotNull { i ->
+            val info = arr.optJSONObject(i)?.optJSONObject("songInfo") ?: return@mapNotNull null
+            val songMid = text(info, "mid")
+            if (songMid.isBlank()) return@mapNotNull null
+            val album = info.optJSONObject("album")
+            val albumName = album?.let { text(it, "name", "title") }.orEmpty()
+            val albumMid = album?.let { text(it, "mid") }.orEmpty()
+            val albumId = album?.let { text(it, "id") }.orEmpty()
+            val artists = info.optJSONArray("singer")?.let { list ->
+                (0 until list.length()).mapNotNull { j ->
+                    val singer = list.optJSONObject(j) ?: return@mapNotNull null
+                    text(singer, "name").takeIf { it.isNotBlank() }
+                }
+            }.orEmpty()
+            val cover = if (albumMid.isBlank()) {
+                ""
+            } else {
+                "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000$albumMid.jpg"
+            }
+            ArtistSong(
+                id = songMid,
+                title = text(info, "name").ifBlank { text(info, "title") },
+                artist = artists.joinToString(", "),
+                album = albumName,
+                albumId = albumId,
+                albumMid = albumMid,
+                cover = cover,
+                durationMs = info.optLong("interval", 0L) * 1000L,
+                raw = info,
+            )
+        }.distinctBy { it.id }
+        val total = data.optInt("totalNum", 0)
+        val hasMore = songs.isNotEmpty() &&
+            if (total > 0) begin + songs.size < total else songs.size >= limit
+        return songs to hasMore
+    }
+
+    private fun kuwoArtistSongs(id: String, page: Int, limit: Int): Pair<List<ArtistSong>, Boolean> {
+        val url = "https://search.kuwo.cn/r.s?pn=${page - 1}&rn=$limit&artistid=$id&stype=artist2music" +
+            "&sortby=0&alflac=1&show_copyright_off=1&pcmp4=1&encoding=utf8&plat=pc" +
+            "&thost=search.kuwo.cn&vipver=MUSIC_9.1.1.2_BCS2&devid=38668888&newver=1&pcjson=1"
+        val root = json(url, mapOf("Referer" to "https://www.kuwo.cn/"))
+            ?: return emptyList<ArtistSong>() to false
+        val arr = root.optJSONArray("musiclist") ?: return emptyList<ArtistSong>() to false
+        val songs = (0 until arr.length()).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            val rid = text(item, "musicrid", "rid")
+            if (rid.isBlank()) return@mapNotNull null
+            val short = text(item, "web_albumpic_short")
+            val cover = if (short.isBlank()) {
+                ""
+            } else {
+                "https://img1.kuwo.cn/star/albumcover/800/" + short.substringAfter("/")
+            }
+            ArtistSong(
+                id = rid,
+                title = text(item, "name"),
+                artist = text(item, "artist"),
+                album = text(item, "album"),
+                albumId = text(item, "albumid"),
+                cover = cover,
+                durationMs = text(item, "duration").toLongOrNull()?.times(1000L) ?: 0L,
+                raw = item,
+            )
+        }.distinctBy { it.id }
+        val total = text(root, "total").toIntOrNull() ?: 0
+        val offset = (page - 1) * limit
+        val hasMore = songs.isNotEmpty() &&
+            if (total > 0) offset + songs.size < total else songs.size >= limit
+        return songs to hasMore
+    }
+
+    private suspend fun kugouArtistSongs(
+        id: String,
+        page: Int,
+        limit: Int,
+        artistName: String,
+    ): Pair<List<ArtistSong>, Boolean> {
+        val url = "http://mobilecdn.kugou.com/api/v3/singer/song?singerid=$id" +
+            "&page=$page&pagesize=$limit&plat=0&version=8000"
+        val root = json(url) ?: return emptyList<ArtistSong>() to false
+        val data = root.optJSONObject("data") ?: return emptyList<ArtistSong>() to false
+        val arr = data.optJSONArray("info") ?: return emptyList<ArtistSong>() to false
+        val songs = (0 until arr.length()).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            val hash = text(item, "hash").uppercase()
+            if (hash.isBlank()) return@mapNotNull null
+            val filename = text(item, "filename")
+            val cut = filename.indexOf(" - ")
+            val rawTitle = if (cut > 0) filename.substring(cut + 3).trim() else filename
+            val artist = if (cut > 0) filename.substring(0, cut).trim() else artistName
+            val trans = item.optJSONObject("trans_param")
+            val suffix = trans?.let { text(it, "songname_suffix") }.orEmpty()
+            val title = if (suffix.isNotBlank() && rawTitle.endsWith(suffix)) {
+                rawTitle.removeSuffix(suffix).trim()
+            } else {
+                rawTitle
+            }
+            val rawCover = trans?.let { text(it, "union_cover") }.orEmpty()
+            val cover = if (rawCover.isBlank()) "" else rawCover.replace("{size}", "800")
+            ArtistSong(
+                id = hash,
+                title = title,
+                artist = artist,
+                album = text(item, "album_name"),
+                albumId = text(item, "album_id"),
+                cover = cover,
+                durationMs = item.optLong("duration", 0L) * 1000L,
+                raw = item,
+            )
+        }.distinctBy { it.id }
+        val filled = songs.map { song ->
+            if (song.cover.isNotBlank() || song.albumId.isBlank()) {
+                song
+            } else {
+                val cover = albumCover(MusicFreePlatforms.KUGOU, song.albumId)
+                if (cover.isBlank()) song else song.copy(cover = cover)
+            }
+        }
+        val total = data.optInt("total", 0)
+        val offset = (page - 1) * limit
+        val hasMore = filled.isNotEmpty() &&
+            if (total > 0) offset + filled.size < total else filled.size >= limit
+        return filled to hasMore
+    }
+
+    private fun miguArtistSongs(id: String, page: Int, limit: Int): Pair<List<ArtistSong>, Boolean> {
+        val url = "https://app.c.nf.migu.cn/bmw/singer/song/v1.0?pageNo=$page&singerId=$id&type=1"
+        val root = json(url) ?: return emptyList<ArtistSong>() to false
+        val blocks = root.optJSONObject("data")?.optJSONArray("contents")
+            ?: return emptyList<ArtistSong>() to false
+        val out = ArrayList<ArtistSong>()
+        for (i in 0 until blocks.length()) {
+            val rows = blocks.optJSONObject(i)?.optJSONArray("contents") ?: continue
+            for (j in 0 until rows.length()) {
+                val entry = rows.optJSONObject(j) ?: continue
+                val song = entry.optJSONObject("songItem") ?: continue
+                val contentId = text(song, "contentId").ifBlank { text(entry, "resId") }
+                if (contentId.isBlank()) continue
+                val title = text(song, "songName").ifBlank { text(entry, "txt") }
+                val singers = song.optJSONArray("singerList")?.let { list ->
+                    (0 until list.length()).mapNotNull { k ->
+                        val singer = list.optJSONObject(k) ?: return@mapNotNull null
+                        text(singer, "name").takeIf { it.isNotBlank() }
+                    }
+                }.orEmpty()
+                val artist = singers.joinToString("/").ifBlank { text(entry, "txt2") }
+                val img = text(song, "img1", "img3", "img2").ifBlank { text(entry, "img") }
+                val cover = when {
+                    img.startsWith("http://", true) || img.startsWith("https://", true) -> img
+                    img.startsWith("//") -> "https:$img"
+                    img.startsWith("/") -> "https://d.musicapp.migu.cn$img"
+                    else -> ""
+                }
+                out += ArtistSong(
+                    id = contentId,
+                    title = title,
+                    artist = artist,
+                    album = text(song, "album").ifBlank { text(entry, "txt3") },
+                    albumId = text(song, "albumId"),
+                    cover = cover,
+                    durationMs = song.optLong("duration", 0L) * 1000L,
+                    raw = song,
+                )
+            }
+        }
+        val songs = out.distinctBy { it.id }
+        return songs to false
+    }
+
     private fun miguProfile(id: String): ArtistProfile? {
         val url = "https://app.c.nf.migu.cn/bmw/singer/info/v1.0?singerId=$id"
         val root = json(url) ?: return null
@@ -701,6 +995,7 @@ internal object MetadataApi {
 
     fun clear() {
         profiles.clear()
+        artistSongsCache.clear()
         hits.clear()
         qqCounts.clear()
         qqAlbumCounts.clear()

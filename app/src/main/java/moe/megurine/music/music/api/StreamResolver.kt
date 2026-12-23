@@ -131,12 +131,28 @@ internal object StreamResolver {
         misses.put("$pluginId@$title@$artist", true)
     }
 
+    private fun recordMatch(
+        songId: String,
+        br: Int,
+        source: String,
+        pluginId: String,
+        matched: Song,
+        media: MediaSource,
+        override: Boolean,
+    ) {
+        if (override) sourceOverrides[songId] = SourceOverride(pluginId, matched)
+        streamPlugins[songId] = pluginId
+        streamItemIds[songId] = matched.id
+        actualPlatforms[songId] = matched.platformKey.ifBlank { pluginId }
+        rememberResolved(songId, br, source, media)
+        StreamPlugins.setActivePlugin(pluginId)
+    }
+
     suspend fun resolveAutoStreamUrl(
         id: String,
         br: Int,
         title: String,
         artist: String,
-        album: String,
         force: Boolean = false,
         limit: Int = Int.MAX_VALUE,
     ): String? = withContext(Dispatchers.IO) {
@@ -163,11 +179,7 @@ internal object StreamResolver {
             val hit = pick(pluginId, title, artist, br, probe = probe) ?: continue
             val (media, song) = hit
             autoStates[key] = AutoState(order, cursor - 1)
-            streamPlugins[id] = pluginId
-            streamItemIds[id] = song.id
-            actualPlatforms[id] = song.platformKey.ifBlank { pluginId }
-            rememberResolved(id, br, StreamApi.AUTO_SOURCE, media)
-            StreamPlugins.setActivePlugin(pluginId)
+            recordMatch(id, br, StreamApi.AUTO_SOURCE, pluginId, song, media, override = false)
             return@withContext media.url
         }
         null
@@ -196,12 +208,7 @@ internal object StreamResolver {
             val hit = pick(preferred, title, artist, br)
             if (hit != null) {
                 val (media, matched) = hit
-                sourceOverrides[id] = SourceOverride(preferred, matched)
-                streamPlugins[id] = preferred
-                streamItemIds[id] = matched.id
-                actualPlatforms[id] = matched.platformKey.ifBlank { preferred }
-                rememberResolved(id, br, source, media)
-                StreamPlugins.setActivePlugin(preferred)
+                recordMatch(id, br, source, preferred, matched, media, override = true)
                 return@withContext media.url
             }
         }
@@ -224,7 +231,7 @@ internal object StreamResolver {
                 ?.let { return StreamInfo(it) }
             return null
         }
-        val url = resolveAutoStreamUrl(song.id, br, title, song.artistText, song.album, force)
+        val url = resolveAutoStreamUrl(song.id, br, title, song.artistText, force)
             ?: return null
         return StreamInfo(url)
     }
@@ -240,7 +247,7 @@ internal object StreamResolver {
         if (cachedStreamUrl(song.id, br, StreamApi.AUTO_SOURCE) == null) {
             val title = SongMatcher.switchTitle(song)
             runCatching {
-                resolveAutoStreamUrl(song.id, br, title, song.artistText, song.album, limit = 1)
+                resolveAutoStreamUrl(song.id, br, title, song.artistText, limit = 1)
             }.let {}
         }
     }
@@ -258,12 +265,7 @@ internal object StreamResolver {
         for (pluginId in chain) {
             val hit = pick(pluginId, title, song.artistText, br, song.durationMs, probe = true) ?: continue
             val (media, matched) = hit
-            sourceOverrides[song.id] = SourceOverride(pluginId, matched)
-            streamPlugins[song.id] = pluginId
-            streamItemIds[song.id] = matched.id
-            actualPlatforms[song.id] = matched.platformKey.ifBlank { pluginId }
-            rememberResolved(song.id, br, song.source, media)
-            StreamPlugins.setActivePlugin(pluginId)
+            recordMatch(song.id, br, song.source, pluginId, matched, media, override = true)
             return@withContext matched
         }
         null
@@ -325,7 +327,6 @@ internal object StreamResolver {
         source: String = StreamApi.NETEASE,
         title: String = "",
         artist: String = "",
-        album: String = "",
         preferredPlugin: String = "",
     ): String {
         val builder = Uri.Builder()
@@ -338,7 +339,6 @@ internal object StreamResolver {
             .appendQueryParameter("br", br.toString())
         if (title.isNotBlank()) builder.appendQueryParameter("title", title)
         if (artist.isNotBlank()) builder.appendQueryParameter("artist", artist)
-        if (album.isNotBlank()) builder.appendQueryParameter("album", album)
         if (source != StreamApi.AUTO_SOURCE && preferredPlugin.isNotBlank()) {
             builder.appendQueryParameter("sp", preferredPlugin)
         }

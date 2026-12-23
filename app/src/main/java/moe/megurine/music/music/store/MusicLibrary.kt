@@ -1071,9 +1071,6 @@ object MusicLibrary {
 
     fun isFavorite(songId: String): Boolean = _favorites.value.any { it.id == songId }
 
-    fun isFollowedArtist(name: String, pluginId: String): Boolean =
-        _followedArtists.value.any { it.name == name && it.pluginId == pluginId }
-
     fun toggleFollowedArtist(artist: FollowedArtist): Boolean {
         val current = _followedArtists.value
         val exists = current.any { it.name == artist.name && it.pluginId == artist.pluginId }
