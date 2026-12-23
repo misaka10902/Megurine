@@ -336,31 +336,27 @@ fun NetCover(
     }
     var image by remember(url, maxSize, pinned) { mutableStateOf(cachedInitial) }
     var retained by remember { mutableStateOf<ImageBitmap?>(null) }
-    var retainedUrl by remember { mutableStateOf<String?>(null) }
     val sourcePreview = remember(fallbackUrl) { fallbackUrl?.let(CoverLoader::cachedBest) }
     val cachedAlternative = remember(url, fadeIn) {
         if (!fadeIn) url?.let(CoverLoader::cachedBest) else null
     }
-    val fallback = sourcePreview ?: cachedAlternative ?: retained.takeIf { retainedUrl != null }
+    val fallback = sourcePreview ?: cachedAlternative ?: retained
     val visibleImage = image ?: fallback
     val activeState = rememberUpdatedState(active)
     LaunchedEffect(url, maxSize, pinned, active, sourcePreview, cachedAlternative) {
         if (!activeState.value) return@LaunchedEffect
         if (url == null) {
             retained = null
-            retainedUrl = null
             return@LaunchedEffect
         }
         val cached = CoverLoader.cached(url, maxSize, pinned)
         if (cached != null) {
             image = cached
             retained = cached
-            retainedUrl = url
             return@LaunchedEffect
         }
         if (retained == null) {
             retained = sourcePreview ?: cachedAlternative
-            retainedUrl = fallbackUrl ?: url
         }
         if (!pinned) delay(LIST_SETTLE_MS)
         if (!activeState.value) return@LaunchedEffect
@@ -372,12 +368,10 @@ fun NetCover(
             if (loaded != null) {
                 image = loaded
                 retained = loaded
-                retainedUrl = url
                 return@LaunchedEffect
             }
         }
         retained = null
-        retainedUrl = null
     }
 
     Box(

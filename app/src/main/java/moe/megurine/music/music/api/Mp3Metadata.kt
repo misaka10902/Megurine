@@ -130,37 +130,6 @@ fun buildTaggedAudio(src: File, dst: File, format: AudioFormat, meta: DownloadMe
     }
 }
 
-fun hasAudioTag(file: File): Boolean = when (probeAudio(file)) {
-    AudioFormat.MP3 -> sourceId3Length(file) > 0
-    AudioFormat.FLAC -> flacHasVorbisComment(file)
-    AudioFormat.OTHER -> true
-}
-
-private fun flacHasVorbisComment(file: File): Boolean = runCatching {
-    FileInputStream(file).use { input ->
-        val marker = ByteArray(4)
-        if (input.read(marker) != 4 || marker[0] != 'f'.code.toByte() ||
-            marker[1] != 'L'.code.toByte() || marker[2] != 'a'.code.toByte() ||
-            marker[3] != 'C'.code.toByte()
-        ) {
-            return@use true
-        }
-        var last = false
-        while (!last) {
-            val header = ByteArray(4)
-            if (input.read(header) != 4) return@use false
-            val type = header[0].toInt() and 0x7F
-            if (type == 4) return@use true
-            last = (header[0].toInt() and 0x80) != 0
-            val size = ((header[1].toInt() and 0xFF) shl 16) or
-                ((header[2].toInt() and 0xFF) shl 8) or
-                (header[3].toInt() and 0xFF)
-            if (!last) skipFully(input, size.toLong())
-        }
-        false
-    }
-}.getOrDefault(true)
-
 private fun writeMp3(src: File, dst: File, meta: DownloadMeta): Boolean {
     val skip = sourceId3Length(src).toLong()
     FileOutputStream(dst).use { out ->

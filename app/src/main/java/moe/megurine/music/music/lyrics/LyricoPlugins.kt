@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.api.HttpClient
+import moe.megurine.music.music.store.AppCache
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
@@ -145,8 +146,8 @@ object LyricoPlugins {
     }
 
     fun clear() {
-        deleteDir(root)
-        deleteDir(tempRoot)
+        AppCache.deleteDir(root)
+        AppCache.deleteDir(tempRoot)
         loaded = false
         _state.value = LyricoState()
         LyricoRuntime.reset()
@@ -157,7 +158,7 @@ object LyricoPlugins {
         _state.update { it.copy(busy = true, failed = false) }
         var success = false
         try {
-            deleteDir(tempRoot)
+            AppCache.deleteDir(tempRoot)
             if (!tempRoot.mkdirs()) return@withContext false
             val catalog = resolveCatalog() ?: return@withContext false
             var installed = 0
@@ -175,7 +176,7 @@ object LyricoPlugins {
                 .put("versionName", catalog.version.ifBlank { versionOf(tempRoot) })
                 .put("updatedAt", System.currentTimeMillis())
             File(tempRoot, META).writeText(meta.toString())
-            deleteDir(root)
+            AppCache.deleteDir(root)
             if (!tempRoot.renameTo(root)) return@withContext false
             loaded = false
             refresh()
@@ -184,7 +185,7 @@ object LyricoPlugins {
         } catch (_: Throwable) {
             false
         } finally {
-            deleteDir(tempRoot)
+            AppCache.deleteDir(tempRoot)
             _state.update { it.copy(busy = false, failed = !success) }
         }
     }
@@ -385,11 +386,5 @@ object LyricoPlugins {
             if (!runCatching { out.writeBytes(data) }.isSuccess) return false
         }
         return File(target, MANIFEST).isFile
-    }
-
-    private fun deleteDir(dir: File) {
-        runCatching {
-            if (dir.isDirectory) dir.deleteRecursively() else dir.delete()
-        }.let {}
     }
 }

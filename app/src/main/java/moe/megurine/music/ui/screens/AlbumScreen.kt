@@ -429,7 +429,6 @@ internal fun AlbumHeroCover(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(color = AppColors.Black.copy(alpha = 0.15f))
                 drawRect(
                     brush = Brush.verticalGradient(
                         colorStops = Array(HeroFeatherStops) { index ->

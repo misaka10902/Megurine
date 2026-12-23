@@ -349,9 +349,9 @@ object MusicFreePlatforms {
 
     fun label(raw: String?, fallback: String = ""): String {
         val key = normalize(raw)
-        if (key != OTHER) return LABELS[key] ?: key
+        if (key != OTHER) return LABELS.getValue(key)
         val text = raw?.trim().orEmpty()
-        if (text.equals(OTHER, ignoreCase = true)) return LABELS[OTHER] ?: fallback
+        if (text.equals(OTHER, ignoreCase = true)) return LABELS.getValue(OTHER)
         if (text.isNotEmpty() && text.length <= 12) return text
         return fallback
     }

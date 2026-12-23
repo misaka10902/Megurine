@@ -11,8 +11,6 @@ internal object SongMatcher {
 
     fun switchTitle(song: Song): String = SongText.stripTrailingChineseBrackets(song.name)
 
-    fun matchedName(song: Song): String = SongText.stripTrailingChineseBrackets(song.name)
-
     fun durationClose(left: Long, right: Long): Boolean =
         left <= 0L || right <= 0L || abs(left - right) <= MATCH_DURATION_TOLERANCE_MS
 
@@ -23,7 +21,7 @@ internal object SongMatcher {
         durationMs: Long,
     ): Song? {
         val normTitle = SongText.stripTrailingChineseBrackets(title)
-        val named = candidates.filter { SongText.sameTitle(matchedName(it), normTitle) }
+        val named = candidates.filter { SongText.sameTitle(switchTitle(it), normTitle) }
         if (named.isEmpty()) return null
         val artistHit = named.filter { SongText.shareArtist(it.artists, artists) }
         if (artistHit.isNotEmpty()) {
@@ -127,11 +125,10 @@ internal object SongMatcher {
                     baseName,
                 ) && hit.cover.isNotBlank()
             }
-            val matched = titled.firstOrNull { SongText.shareArtist(it.artists, song.artists) }
-                ?: titled.firstOrNull()
-                ?: continue
+            val artistMatched = titled.firstOrNull { SongText.shareArtist(it.artists, song.artists) }
+            val matched = artistMatched ?: titled.firstOrNull() ?: continue
             val candidate = StreamApi.CoverCandidate(matched, plugin)
-            if (SongText.shareArtist(matched.artists, song.artists)) {
+            if (artistMatched != null) {
                 preferred += candidate
             } else {
                 fallback += candidate
@@ -143,7 +140,6 @@ internal object SongMatcher {
     suspend fun matchInEnabledSources(
         title: String,
         artist: String,
-        album: String = "",
         durationMs: Long = 0L,
     ): Song? {
         MusicFreePluginStore.load()

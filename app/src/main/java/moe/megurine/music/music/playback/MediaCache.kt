@@ -349,9 +349,8 @@ object MediaCache {
 
             val title = uri.getQueryParameter("title").orEmpty()
             val artist = uri.getQueryParameter("artist").orEmpty()
-            val album = uri.getQueryParameter("album").orEmpty()
             val preferredPlugin = uri.getQueryParameter("sp").orEmpty()
-            val real = resolveBlocking(id, br, source, title, artist, album, preferredPlugin)
+            val real = resolveBlocking(id, br, source, title, artist, preferredPlugin)
             if (real.isNullOrBlank()) {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
@@ -359,7 +358,7 @@ object MediaCache {
                 openResolved(real)
             } catch (e: Exception) {
                 StreamApi.invalidateStreamUrl(id, br, source)
-                val fresh = resolveBlocking(id, br, source, title, artist, album, preferredPlugin)
+                val fresh = resolveBlocking(id, br, source, title, artist, preferredPlugin)
                 if (fresh.isNullOrBlank()) throw e
                 openResolved(fresh)
             }
@@ -466,14 +465,13 @@ object MediaCache {
         source: String = "",
         title: String = "",
         artist: String = "",
-        album: String = "",
         preferredPlugin: String = "",
     ): String? {
         StreamApi.cachedStreamUrl(id, br, source)?.let { return it }
         return runBlocking {
             runCatching {
                 if (source == StreamApi.AUTO_SOURCE) {
-                    StreamApi.resolveAutoStreamUrl(id, br, title, artist, album)
+                    StreamApi.resolveAutoStreamUrl(id, br, title, artist)
                 } else {
                     StreamApi.resolveStreamUrl(id, br, source, force = true, title, artist, preferredPlugin)
                 }
