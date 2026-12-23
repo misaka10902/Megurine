@@ -250,7 +250,9 @@ object StreamApi {
     suspend fun matchInEnabledSources(
         title: String,
         artist: String,
-    ): Song? = SongMatcher.matchInEnabledSources(title, artist)
+        album: String = "",
+        durationMs: Long = 0L,
+    ): Song? = SongMatcher.matchInEnabledSources(title, artist, album, durationMs)
 
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) =
         StreamResolver.setPreferredSource(song, pluginId, matched)
@@ -258,6 +260,7 @@ object StreamApi {
     fun adoptSourceMetadata(song: Song, matched: Song): Song = SongMatcher.adoptSourceMetadata(song, matched)
 
     fun preferFirstAutoSource(songId: String, br: Int) = StreamResolver.preferFirstAutoSource(songId, br)
+    fun preferEntrySources(songs: List<Song>) = StreamResolver.preferEntrySources(songs)
 
     fun streamEndpoint(
         id: String,

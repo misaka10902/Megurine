@@ -1,4 +1,5 @@
 package moe.megurine.music.music.api
+import android.icu.text.Transliterator
 import androidx.compose.runtime.mutableStateMapOf
 import java.net.URI
 import java.text.SimpleDateFormat
@@ -59,13 +60,71 @@ internal object SongText {
             .distinct()
     }
 
+    private val transliterator: Transliterator? = runCatching {
+        Transliterator.getInstance("Traditional-Simplified")
+    }.getOrNull()
+
+    private val JAPANESE = mapOf(
+        '沢' to '泽', '択' to '择', '訳' to '译', '駅' to '驿', '広' to '广', '拡' to '扩',
+        '鉱' to '矿', '辺' to '边', '変' to '变', '円' to '圆', '芸' to '艺', '児' to '儿',
+        '歳' to '岁', '桜' to '樱', '竜' to '龙', '黒' to '黑', '徳' to '德', '恵' to '惠',
+        '絵' to '绘', '穂' to '穗', '歩' to '步', '渉' to '涉', '焼' to '烧', '縁' to '缘',
+        '総' to '总', '蔵' to '藏', '臓' to '脏', '賛' to '赞', '摂' to '摄', '蛍' to '萤',
+        '仮' to '假', '価' to '价', '舗' to '铺', '穏' to '稳', '隠' to '隐', '楽' to '乐',
+        '薬' to '药', '様' to '样', '頼' to '赖', '瀬' to '濑', '渋' to '涩', '醸' to '酿',
+        '隣' to '邻', '塁' to '垒', '亜' to '亚', '悪' to '恶', '圧' to '压', '囲' to '围',
+        '稲' to '稻', '栄' to '荣', '営' to '营', '衛' to '卫', '駆' to '驱', '勲' to '勋',
+        '薫' to '薰', '掲' to '揭', '継' to '继', '慶' to '庆', '鶏' to '鸡', '撃' to '击',
+        '頚' to '颈', '県' to '县', '倹' to '俭', '剣' to '剑', '険' to '险', '圏' to '圈',
+        '検' to '检', '権' to '权', '顕' to '显', '験' to '验', '厳' to '严', '効' to '效',
+        '済' to '济', '砕' to '碎', '斎' to '斋', '剤' to '剂', '殺' to '杀', '雑' to '杂',
+        '桟' to '栈', '糸' to '丝', '歯' to '齿', '実' to '实', '釈' to '释', '収' to '收',
+        '従' to '从', '獣' to '兽', '縦' to '纵', '粛' to '肃', '処' to '处', '奨' to '奖',
+        '浄' to '净', '壌' to '壤', '譲' to '让', '醤' to '酱', '穣' to '穰', '錬' to '炼',
+        '顚' to '颠', '嚢' to '囊', '掴' to '掴', '栃' to '栃',
+    )
+
+    private val foldCache = ConcurrentHashMap<String, String>()
+
+    private fun normalizeHan(text: String): String {
+        if (text.isEmpty()) return text
+        foldCache[text]?.let { return it }
+        val base = transliterator?.let { engine ->
+            runCatching { synchronized(engine) { engine.transliterate(text) } }.getOrDefault(text)
+        } ?: text
+        val mapped = if (base.any { it in JAPANESE }) {
+            buildString(base.length) { for (ch in base) append(JAPANESE[ch] ?: ch) }
+        } else {
+            base
+        }
+        if (foldCache.size > 8192) foldCache.clear()
+        foldCache[text] = mapped
+        return mapped
+    }
+
     fun fold(raw: String): String {
-        val sb = StringBuilder(raw.length)
-        for (ch in raw) {
+        val normalized = normalizeHan(raw)
+        val sb = StringBuilder(normalized.length)
+        for (ch in normalized) {
             val c = if (ch.code in 0xFF01..0xFF5E) Char(ch.code - 0xFEE0) else ch
             if (c.isLetterOrDigit()) sb.append(c.lowercaseChar())
         }
         return sb.toString()
+    }
+
+    private val TRAILING_BRACKET = Regex("""[\s\u3000\u00A0]*[（(\[【]([^（()）\[【\]】]*)[）)\]】][\s\u3000\u00A0]*$""")
+    private val CJK_TEXT = Regex("""[\u4e00-\u9fff]""")
+
+    fun stripTrailingChineseBrackets(raw: String): String {
+        var text = raw.trim()
+        while (true) {
+            val match = TRAILING_BRACKET.find(text) ?: break
+            if (!CJK_TEXT.containsMatchIn(match.groupValues[1])) break
+            val next = text.substring(0, match.range.first).trim()
+            if (next.isEmpty()) break
+            text = next
+        }
+        return text
     }
 
     fun sameTitle(left: String, right: String): Boolean {

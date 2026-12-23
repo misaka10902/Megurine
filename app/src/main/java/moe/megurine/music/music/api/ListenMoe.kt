@@ -280,6 +280,8 @@ object ListenMoeController {
                 StreamApi.matchInEnabledSources(
                     target.title,
                     target.artist,
+                    target.album,
+                    target.durationMs,
                 )
             }.getOrNull()
         } ?: return null
