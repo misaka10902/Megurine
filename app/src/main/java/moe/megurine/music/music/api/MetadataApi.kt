@@ -679,18 +679,23 @@ internal object MetadataApi {
         out
     }
 
+    private fun shareNumericId(platform: String, id: String): String? =
+        id.trim()
+            .removePrefix("${platform}_")
+            .takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+
     fun shareLink(platform: String, id: String, mid: String = ""): String? = when (platform) {
         MusicFreePlatforms.NETEASE ->
-            id.takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
-                ?.let { "https://music.163.com/song?id=$it" }
-        MusicFreePlatforms.QQ ->
-            mid.takeIf { it.isNotBlank() }?.let { "https://y.qq.com/n/ryqq/songDetail/$it" }
+            shareNumericId(platform, id)?.let { "https://music.163.com/song?id=$it" }
+        MusicFreePlatforms.QQ -> {
+            val songMid = mid.trim().removePrefix("qq_").ifBlank { id.trim().removePrefix("qq_") }
+            songMid.takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) }
+                ?.let { "https://y.qq.com/n/ryqq/songDetail/$it" }
+        }
         MusicFreePlatforms.KUWO ->
-            id.takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
-                ?.let { "https://www.kuwo.cn/play_detail/$it" }
+            shareNumericId(platform, id)?.let { "https://www.kuwo.cn/play_detail/$it" }
         MusicFreePlatforms.QISHUI ->
-            id.takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
-                ?.let { "https://music.douyin.com/qishui/share/track?track_id=$it" }
+            shareNumericId(platform, id)?.let { "https://music.douyin.com/qishui/share/track?track_id=$it" }
         else -> null
     }
 
