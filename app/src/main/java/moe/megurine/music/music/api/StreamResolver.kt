@@ -104,12 +104,7 @@ internal object StreamResolver {
     ): Pair<MediaSource, Song>? {
         if (misses.contains("$pluginId@$title@$artist")) return null
         val target = SourceApi.enabled(pluginId) ?: return null
-        val song = SongMatcher.pickMatched(
-            candidates = SongMatcher.matchCandidates(target, title, artist),
-            title = title,
-            artists = SongText.splitArtists(artist),
-            durationMs = durationMs,
-        )
+        val song = SongMatcher.matchIn(target, title, artist, durationMs = durationMs)
         if (song == null) {
             rememberMiss(pluginId, title, artist)
             return null
