@@ -443,11 +443,12 @@ fun MegurineApp() {
     var showProfileLayoutSheet by remember { mutableStateOf(false) }
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
-    val selectionDock = rememberDockPresence(!selectionActive)
-    val dockFullyShown by remember(selectionDock) { derivedStateOf { selectionDock.value >= 0.999f } }
+    val dockHidden = selectionActive || searchExpanded
+    val dockPresenceState = rememberDockPresence(!dockHidden)
+    val dockFullyShown by remember(dockPresenceState) { derivedStateOf { dockPresenceState.value >= 0.999f } }
 
-    val dockBarVisible = route == null && !searchExpanded && !wideScreen
-    val homeDockActive = dockBarVisible && !selectionActive
+    val dockBarVisible = route == null && !wideScreen
+    val homeDockActive = dockBarVisible && !dockHidden
     val dockTracking = homeDockActive && !playerState.isExpanded
 
     val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
@@ -2075,13 +2076,12 @@ fun MegurineApp() {
                 (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockBarShrink
 
             AnimatedVisibility(
-                visible = !searchExpanded &&
-                    route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
+                visible = route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),
             ) {
-                if (selectionDock.visible) {
+                if (dockPresenceState.visible) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2094,7 +2094,7 @@ fun MegurineApp() {
                         MiniPlayer(
                             state = playerState,
                             backdrop = activeBackdrop,
-                            touchEnabled = !dockTransitioning && !selectionActive && dockFullyShown && !searchExpanded,
+                            touchEnabled = !dockTransitioning && !dockHidden && dockFullyShown,
                             onExpand = {
                                 if (playerState.track.hasSong) playerState.expand()
                             },
@@ -2115,7 +2115,7 @@ fun MegurineApp() {
                                             (BottomFloatingHeight + MiniPlayerToNavBarSpacing) * dockDrop
                                     },
                                 )
-                                .dockPresenceLayer { selectionDock.value },
+                                .dockPresenceLayer { dockPresenceState.value },
                         )
                     }
                 }
@@ -2133,7 +2133,7 @@ fun MegurineApp() {
                     exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeOut(tween(160)),
                 ) {
-                    if (selectionDock.visible) {
+                    if (dockPresenceState.visible) {
                         DockSlot(
                             selectedTab = selectedTab,
                             onTabSelected = selectTab,
@@ -2147,7 +2147,7 @@ fun MegurineApp() {
                             searchSize = dockSearchSize,
                             gap = dockGap,
                             navCollapsedWidth = dockNavCollapsedWidth,
-                            presence = { selectionDock.value },
+                            presence = { dockPresenceState.value },
                             offsetY = {
                                 val sheet = playerState.sheet
                                 val bounds = sheet.barBounds
