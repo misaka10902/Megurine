@@ -333,8 +333,7 @@ internal object RankingCache {
         sheetRawCache[id]?.let { SourceApi.rememberRaw(plugin, it) }
         val payload = playlistPayload(plugin, id)
         for (page in 1..pages) {
-            val root = runCatching { SourceApi.call(plugin, "getMusicSheetInfo", payload, page) }
-                .getOrNull() ?: break
+            val root = SourceApi.call(plugin, "getMusicSheetInfo", payload, page) ?: break
             val sheet = root.optJSONObject("sheetItem")
             if (name.isBlank()) name = sheet?.let { SourceApi.textOf(it, "title") }.orEmpty()
             if (cover.isBlank()) {

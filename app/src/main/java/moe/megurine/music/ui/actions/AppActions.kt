@@ -197,8 +197,6 @@ interface LibraryActions {
         descending: Boolean,
     ) = MusicLibrary.setLibrarySort(target, key, descending)
     fun setLiveLyric(enabled: Boolean) = MusicLibrary.setLiveLyric(enabled)
-    fun setLiveLyricNotification(enabled: Boolean) = MusicLibrary.setLiveLyricNotification(enabled)
-    fun setLiveLyricNotificationTranslation(enabled: Boolean) = MusicLibrary.setLiveLyricNotificationTranslation(enabled)
     fun setLyricCentered(centered: Boolean) = MusicLibrary.setLyricCentered(centered)
     fun setLyricFontSize(size: Float) = MusicLibrary.setLyricFontSize(size)
     fun setLyricFontWeight(weight: Int) = MusicLibrary.setLyricFontWeight(weight)

@@ -78,8 +78,6 @@ object MusicLibrary {
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
-    private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
-    private const val KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION = "live_lyric_notification_translation"
     private const val KEY_MODERN_STANDBY = "modern_standby"
     private const val KEY_XIAOMI_SUPER_ISLAND_ENABLED = "xiaomi_super_island_enabled"
     private const val KEY_XIAOMI_SUPER_ISLAND_MODE = "xiaomi_super_island_mode"
@@ -349,8 +347,6 @@ object MusicLibrary {
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
-        liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
-        liveLyricNotificationTranslation = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, false),
         modernStandby = prefs.getBoolean(KEY_MODERN_STANDBY, false),
         xiaomiSuperIslandEnabled = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, false),
         xiaomiSuperIslandMode = prefs.getInt(KEY_XIAOMI_SUPER_ISLAND_MODE, 0).coerceIn(0, 2),
@@ -598,17 +594,6 @@ object MusicLibrary {
     fun setLiveLyric(enabled: Boolean) {
         _settings.value = _settings.value.copy(liveLyric = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC, enabled).apply()
-    }
-
-    fun setLiveLyricNotification(enabled: Boolean) {
-        _settings.value = _settings.value.copy(liveLyricNotification = enabled)
-        prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION, enabled).apply()
-        PlaybackController.refreshLiveLyric()
-    }
-
-    fun setLiveLyricNotificationTranslation(enabled: Boolean) {
-        _settings.value = _settings.value.copy(liveLyricNotificationTranslation = enabled)
-        prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, enabled).apply()
     }
 
     fun setModernStandby(enabled: Boolean) {

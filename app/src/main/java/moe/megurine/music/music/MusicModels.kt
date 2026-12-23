@@ -213,8 +213,6 @@ data class MusicSettings(
     val allowPlayWithOthers: Boolean = false,
     val highPrecisionOutput: Boolean = false,
     val liveLyric: Boolean = false,
-    val liveLyricNotification: Boolean = false,
-    val liveLyricNotificationTranslation: Boolean = false,
     val modernStandby: Boolean = false,
     val xiaomiSuperIslandEnabled: Boolean = false,
     val xiaomiSuperIslandMode: Int = 0,

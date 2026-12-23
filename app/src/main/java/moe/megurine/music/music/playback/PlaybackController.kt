@@ -1063,7 +1063,7 @@ object PlaybackController {
         val settings = MusicLibrary.settings.value
 
         if (song.isLocal || song.isCloud) {
-            if (!settings.liveLyric && !settings.playBarLyrics && !settings.liveLyricNotification && !settings.xiaomiSuperIslandEnabled) {
+            if (!settings.liveLyric && !settings.playBarLyrics && !settings.xiaomiSuperIslandEnabled) {
                 publishTitle(song.name)
                 return
             }
@@ -1089,7 +1089,7 @@ object PlaybackController {
             return
         }
 
-        if (!settings.liveLyric && !settings.playBarLyrics && !settings.liveLyricNotification && !settings.xiaomiSuperIslandEnabled) {
+        if (!settings.liveLyric && !settings.playBarLyrics && !settings.xiaomiSuperIslandEnabled) {
             publishTitle(song.name)
             return
         }

@@ -84,6 +84,31 @@ internal object MetadataApi {
         return lock.withLock { block() }
     }
 
+    private fun <T> putCached(store: ConcurrentHashMap<String, T>, key: String, value: T) {
+        if (store.size > MAX_CACHE) store.clear()
+        store[key] = value
+    }
+
+    private suspend fun <T> cached(
+        store: ConcurrentHashMap<String, T>,
+        key: String,
+        empty: T,
+        lockPrefix: String = "",
+        block: suspend () -> T?,
+    ): T = store[key] ?: once(lockPrefix + key) { block() }?.also { putCached(store, key, it) } ?: empty
+
+    private suspend fun <T> cachedOrNull(
+        store: ConcurrentHashMap<String, T>,
+        key: String,
+        lockPrefix: String = "",
+        block: suspend () -> T?,
+    ): T? = store[key] ?: once(lockPrefix + key) { block() }?.also { putCached(store, key, it) }
+
+    private fun qqCover(prefix: String, mid: String): String =
+        if (mid.isBlank()) "" else "https://y.gtimg.cn/music/photo_new/T00${prefix}R1200x1200M000$mid.jpg"
+
+    fun qqAlbumCover(mid: String): String = qqCover("2", mid)
+
     suspend fun searchArtists(
         platform: String,
         keyword: String,
@@ -93,23 +118,16 @@ internal object MetadataApi {
         if (word.isBlank() || !supports(platform)) return@withContext emptyList()
         val cap = limit.coerceIn(1, 30)
         val key = "$platform\u0001$word\u0001$cap"
-        hits[key]?.let { return@withContext it }
-        val result = once(key) {
-            val list = when (platform) {
+        cached(hits, key, emptyList()) {
+            when (platform) {
                 MusicFreePlatforms.NETEASE -> neteaseArtists(word, cap)
                 MusicFreePlatforms.QQ -> qqArtists(word, cap)
                 MusicFreePlatforms.KUGOU -> kugouArtists(word, cap)
                 MusicFreePlatforms.KUWO -> kuwoArtists(word, cap)
                 MusicFreePlatforms.MIGU -> miguArtists(word, cap)
                 else -> emptyList()
-            }
-            list.takeIf { it.isNotEmpty() }
-        }.orEmpty()
-        if (result.isNotEmpty()) {
-            if (hits.size > MAX_CACHE) hits.clear()
-            hits[key] = result
+            }.takeIf { it.isNotEmpty() }
         }
-        result
     }
 
     private fun neteaseArtists(keyword: String, limit: Int): List<ArtistHit> {
@@ -151,7 +169,7 @@ internal object MetadataApi {
                 id = id,
                 mid = mid,
                 name = name,
-                avatar = if (mid.isBlank()) "" else "https://y.gtimg.cn/music/photo_new/T001R1200x1200M000$mid.jpg",
+                avatar = qqCover("1", mid),
             )
         }.take(limit)
     }
@@ -326,26 +344,23 @@ internal object MetadataApi {
         withContext(Dispatchers.IO) {
             val word = keyword.trim()
             if (word.isBlank()) return@withContext emptyMap()
-            qqAlbumCounts[word]?.let { return@withContext it }
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=" +
-                limit.coerceIn(1, 30) + "&w=" + Uri.encode(word) + "&t=8&format=json"
-            val root = json(url, mapOf("Referer" to "https://y.qq.com/")) ?: return@withContext emptyMap()
-            val arr = root.optJSONObject("data")
-                ?.optJSONObject("album")
-                ?.optJSONArray("list")
-                ?: return@withContext emptyMap()
-            val map = LinkedHashMap<String, Int>()
-            for (i in 0 until arr.length()) {
-                val item = arr.optJSONObject(i) ?: continue
-                val mid = text(item, "albumMID")
-                if (mid.isBlank()) continue
-                map[mid] = item.optInt("song_count", 0)
+            cached(qqAlbumCounts, word, emptyMap()) {
+                val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=" +
+                    limit.coerceIn(1, 30) + "&w=" + Uri.encode(word) + "&t=8&format=json"
+                val root = json(url, mapOf("Referer" to "https://y.qq.com/")) ?: return@cached null
+                val arr = root.optJSONObject("data")
+                    ?.optJSONObject("album")
+                    ?.optJSONArray("list")
+                    ?: return@cached null
+                val map = LinkedHashMap<String, Int>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val mid = text(item, "albumMID")
+                    if (mid.isBlank()) continue
+                    map[mid] = item.optInt("song_count", 0)
+                }
+                map.takeIf { it.isNotEmpty() }
             }
-            if (map.isNotEmpty()) {
-                if (qqAlbumCounts.size > MAX_CACHE) qqAlbumCounts.clear()
-                qqAlbumCounts[word] = map
-            }
-            map
         }
 
     suspend fun artistProfile(
@@ -356,8 +371,7 @@ internal object MetadataApi {
     ): ArtistProfile? = withContext(Dispatchers.IO) {
         if (!supports(platform) || id.isBlank()) return@withContext null
         val key = "$platform\u0001$id\u0001$mid\u0001${name.trim().lowercase()}"
-        profiles[key]?.let { return@withContext it }
-        val profile = once(key) {
+        cachedOrNull(profiles, key) {
             when (platform) {
                 MusicFreePlatforms.NETEASE -> neteaseProfile(id)
                 MusicFreePlatforms.QQ -> qqProfile(id, mid)
@@ -367,9 +381,6 @@ internal object MetadataApi {
                 else -> null
             }
         } ?: return@withContext null
-        if (profiles.size > MAX_CACHE) profiles.clear()
-        profiles[key] = profile
-        profile
     }
 
     private fun neteaseProfile(id: String): ArtistProfile? {
@@ -421,8 +432,7 @@ internal object MetadataApi {
             id = text(basic, "singer_id").ifBlank { id },
             mid = resolvedMid,
             name = text(basic, "name"),
-            avatar = if (resolvedMid.isBlank()) "" else
-                "https://y.gtimg.cn/music/photo_new/T001R1200x1200M000$resolvedMid.jpg",
+            avatar = qqCover("1", resolvedMid),
             brief = ex?.let { text(it, "desc") }.orEmpty(),
             songCount = qqSingerSongCount(resolvedMid),
             albumCount = qqSingerAlbumCount(resolvedMid),
@@ -485,28 +495,25 @@ internal object MetadataApi {
     suspend fun neteaseAlbumSizes(artistId: String, limit: Int = 50): Map<String, Int> =
         withContext(Dispatchers.IO) {
             if (artistId.isBlank()) return@withContext emptyMap()
-            albumSizeCache[artistId]?.let { return@withContext it }
-            val url = "https://music.163.com/api/artist/albums/$artistId?limit=" +
-                limit.coerceIn(1, 50) + "&offset=0"
-            val root = json(url, mapOf("Referer" to "https://music.163.com/"))
-                ?: return@withContext emptyMap()
-            val arr = root.optJSONArray("hotAlbums") ?: return@withContext emptyMap()
-            val map = LinkedHashMap<String, Int>()
-            for (i in 0 until arr.length()) {
-                val album = arr.optJSONObject(i) ?: continue
-                val id = text(album, "id")
-                if (id.isBlank()) continue
-                val size = album.optInt("size", 0)
-                if (size > 0) map[id] = size
+            cached(albumSizeCache, artistId, emptyMap()) {
+                val url = "https://music.163.com/api/artist/albums/$artistId?limit=" +
+                    limit.coerceIn(1, 50) + "&offset=0"
+                val root = json(url, mapOf("Referer" to "https://music.163.com/")) ?: return@cached null
+                val arr = root.optJSONArray("hotAlbums") ?: return@cached null
+                val map = LinkedHashMap<String, Int>()
+                for (i in 0 until arr.length()) {
+                    val album = arr.optJSONObject(i) ?: continue
+                    val id = text(album, "id")
+                    if (id.isBlank()) continue
+                    val size = album.optInt("size", 0)
+                    if (size > 0) map[id] = size
+                }
+                map.takeIf { it.isNotEmpty() }
             }
-            if (map.isNotEmpty()) {
-                if (albumSizeCache.size > MAX_CACHE) albumSizeCache.clear()
-                albumSizeCache[artistId] = map
-            }
-            map
         }
 
-    private fun kugouProfile(id: String): ArtistProfile? {        val params = sortedMapOf("singerid" to id, "plat" to "0", "version" to "8000")
+    private fun kugouProfile(id: String): ArtistProfile? {
+        val params = sortedMapOf("singerid" to id, "plat" to "0", "version" to "8000")
         val query = params.entries.joinToString("&") { "${it.key}=${it.value}" }
         val sign = md5(KG_SALT + query + KG_SALT)
         val url = "http://mobilecdn.kugou.com/api/v3/singer/info?$query&signature=$sign"
@@ -594,8 +601,7 @@ internal object MetadataApi {
         }
         if (if (needMid) mid.isBlank() else id.isBlank()) return@withContext noArtistSongs()
         val key = "$platform\u0001$id\u0001$mid\u0001$pageIndex\u0001$size"
-        artistSongsCache[key]?.let { return@withContext it }
-        val result = once("artistSongs:$key") {
+        cached(artistSongsCache, key, noArtistSongs(), "artistSongs:") {
             when (platform) {
                 MusicFreePlatforms.NETEASE -> neteaseArtistSongs(id, pageIndex, size)
                 MusicFreePlatforms.QQ -> qqArtistSongs(mid, pageIndex, size)
@@ -604,12 +610,7 @@ internal object MetadataApi {
                 MusicFreePlatforms.MIGU -> miguArtistSongs(id, pageIndex, size)
                 else -> noArtistSongs()
             }.takeIf { it.first.isNotEmpty() }
-        } ?: noArtistSongs()
-        if (result.first.isNotEmpty()) {
-            if (artistSongsCache.size > MAX_CACHE) artistSongsCache.clear()
-            artistSongsCache[key] = result
         }
-        result
     }
 
     private fun neteaseArtistSongs(id: String, page: Int, limit: Int): Pair<List<ArtistSong>, Boolean> {
@@ -664,8 +665,7 @@ internal object MetadataApi {
                 album = album?.let { text(it, "name", "title") }.orEmpty(),
                 albumId = album?.let { text(it, "id") }.orEmpty(),
                 albumMid = albumMid,
-                cover = if (albumMid.isEmpty()) "" else
-                    "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000$albumMid.jpg",
+                cover = qqAlbumCover(albumMid),
                 durationMs = info.optLong("interval", 0L) * 1000L, raw = info,
             )
         }.distinctBy { it.id }
@@ -830,20 +830,15 @@ internal object MetadataApi {
         withContext(Dispatchers.IO) {
             if (albumId.isBlank() || !supports(platform)) return@withContext ""
             val key = "$platform\u0001$albumId\u0001$albumMid"
-            covers[key]?.let { return@withContext it }
-            val cover = once("cover:$key") {
+            cachedOrNull(covers, key, "cover:") {
                 when (platform) {
                     MusicFreePlatforms.NETEASE -> neteaseAlbumCover(albumId)
-                    MusicFreePlatforms.QQ -> if (albumMid.isBlank()) "" else
-                        "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000$albumMid.jpg"
+                    MusicFreePlatforms.QQ -> qqAlbumCover(albumMid)
                     MusicFreePlatforms.KUGOU -> kugouAlbumCover(albumId)
                     MusicFreePlatforms.MIGU -> miguAlbumCover(albumId)
                     else -> ""
                 }?.takeIf { it.isNotBlank() }
-            } ?: return@withContext ""
-            if (covers.size > MAX_CACHE) covers.clear()
-            covers[key] = cover
-            cover
+            }.orEmpty()
         }
 
     private fun neteaseAlbumCover(albumId: String): String? {
@@ -892,23 +887,23 @@ internal object MetadataApi {
 
     suspend fun miguAlbumDurations(albumId: String): Map<String, Long> = withContext(Dispatchers.IO) {
         if (albumId.isBlank()) return@withContext emptyMap<String, Long>()
-        miguDurations[albumId]?.let { return@withContext it }
-        val out = HashMap<String, Long>()
-        for (page in 1..8) {
-            val url = "https://app.c.nf.migu.cn/MIGUM3.0/resource/album/song/v2.0" +
-                "?albumId=$albumId&pageNo=$page"
-            val data = json(url)?.optJSONObject("data") ?: break
-            val list = data.optJSONArray("songList") ?: break
-            for (i in 0 until list.length()) {
-                val item = list.optJSONObject(i) ?: continue
-                val id = text(item, "contentId").ifBlank { text(item, "songId") }
-                val seconds = parseMiguDuration(text(item, "duration", "length"))
-                if (id.isNotBlank() && seconds > 0L) out[id] = seconds * 1000L
+        cached(miguDurations, albumId, emptyMap()) {
+            val out = HashMap<String, Long>()
+            for (page in 1..8) {
+                val url = "https://app.c.nf.migu.cn/MIGUM3.0/resource/album/song/v2.0" +
+                    "?albumId=$albumId&pageNo=$page"
+                val data = json(url)?.optJSONObject("data") ?: break
+                val list = data.optJSONArray("songList") ?: break
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val id = text(item, "contentId").ifBlank { text(item, "songId") }
+                    val seconds = parseMiguDuration(text(item, "duration", "length"))
+                    if (id.isNotBlank() && seconds > 0L) out[id] = seconds * 1000L
+                }
+                if (!data.optBoolean("hasNext", false)) break
             }
-            if (!data.optBoolean("hasNext", false)) break
+            out.takeIf { it.isNotEmpty() }
         }
-        if (out.isNotEmpty() && miguDurations.size < MAX_CACHE) miguDurations[albumId] = out
-        out
     }
 
     private fun shareNumericId(platform: String, id: String): String? =
@@ -951,15 +946,7 @@ internal object MetadataApi {
         return runCatching { JSONObject(raw) }.getOrNull()
     }
 
-    private fun text(node: JSONObject, vararg keys: String): String {
-        for (key in keys) {
-            when (val value = node.opt(key)) {
-                is String -> if (value.isNotBlank()) return value
-                is Number -> return value.toString()
-            }
-        }
-        return ""
-    }
+    private fun text(node: JSONObject, vararg keys: String): String = SourceApi.textOf(node, *keys)
 
     private fun lenientArray(raw: String, key: String): List<String> {
         val keyAt = raw.indexOf("'$key':")

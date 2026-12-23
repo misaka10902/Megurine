@@ -1,9 +1,5 @@
 package moe.megurine.music.ui.screens
 import moe.megurine.music.ui.actions.LocalAppActions
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -22,10 +18,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.ShizukuPermissionHelper
 import moe.megurine.music.music.isXiaomi
@@ -42,18 +36,9 @@ fun LabSettingsScreen(
     backdrop: LayerBackdrop,
 ) {
     val appActions = LocalAppActions.current
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val settings by appActions.library.settings.collectAsStateWithLifecycle()
-
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            appActions.library.setLiveLyricNotification(true)
-        }
-    }
 
     val dropdownBackdrop = backdrop
 
@@ -62,46 +47,6 @@ fun LabSettingsScreen(
         onBack = onBack,
         backdrop = backdrop,
     ) {
-        SettingsSection {
-            SwitchPreference(
-                title = "实时通知歌词",
-                summary = "调用 Android 实时通知机制，在状态栏以实时通知/信息岛的方式显示歌词，此功能对 Android 16 及以上系统有效",
-                checked = settings.liveLyricNotification,
-                onCheckedChange = { enabled ->
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    if (!enabled) {
-                        appActions.library.setLiveLyricNotification(false)
-                        return@SwitchPreference
-                    }
-                    val granted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS,
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
-                        appActions.library.setLiveLyricNotification(true)
-                    } else {
-                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                },
-            )
-            AnimatedVisibility(
-                visible = settings.liveLyricNotification,
-                modifier = Modifier.fillMaxWidth(),
-                enter = fadeIn(tween(200)) + expandVertically(tween(240), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
-            ) {
-                SwitchPreference(
-                    title = "显示翻译",
-                    checked = settings.liveLyricNotificationTranslation,
-                    enabled = settings.showLyricsTranslation,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        appActions.library.setLiveLyricNotificationTranslation(it)
-                    },
-                )
-            }
-        }
-
         SettingsSection {
             SwitchPreference(
                 title = "Modern Standby",

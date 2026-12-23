@@ -25,7 +25,8 @@ internal object SourceApi {
 
     private fun keyOf(pluginId: String, songId: String) = "$pluginId\u0001$songId"
 
-    fun textOf(item: JSONObject, vararg keys: String): String {
+    fun textOf(item: JSONObject?, vararg keys: String): String {
+        if (item == null) return ""
         for (key in keys) {
             when (val value = item.opt(key)) {
                 is String -> if (value.isNotBlank()) return SongText.decode(value)
@@ -35,15 +36,27 @@ internal object SourceApi {
         return ""
     }
 
+    fun firstText(first: JSONObject?, second: JSONObject?, vararg keys: String): String =
+        textOf(first, *keys).ifBlank { textOf(second, *keys) }
+
+    fun copyInto(meta: JSONObject?, out: JSONObject): JSONObject {
+        val keys = meta?.names() ?: return out
+        for (i in 0 until keys.length()) {
+            val key = keys.optString(i)
+            if (key.isNotBlank()) out.put(key, meta.opt(key))
+        }
+        return out
+    }
+
     fun asObject(raw: String?): JSONObject? =
         raw?.takeIf { it.trimStart().startsWith("{") }
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     suspend fun call(plugin: MusicFreePlugin, method: String, vararg args: Any?): JSONObject? =
-        asObject(MusicFreeRuntime.call(plugin.id, method, *args))
+        asObject(runCatching { MusicFreeRuntime.call(plugin.id, method, *args) }.getOrNull())
 
     suspend fun callArray(plugin: MusicFreePlugin, method: String, vararg args: Any?): JSONArray? {
-        val raw = MusicFreeRuntime.call(plugin.id, method, *args) ?: return null
+        val raw = runCatching { MusicFreeRuntime.call(plugin.id, method, *args) }.getOrNull() ?: return null
         return raw.takeIf { it.trimStart().startsWith("[") }
             ?.let { runCatching { JSONArray(it) }.getOrNull() }
     }
@@ -202,4 +215,8 @@ internal object SourceApi {
 
     private fun normalizeTime(raw: Long): Long =
         if (raw in 1..9_999_999_999L) raw * 1000L else raw
+}
+
+internal fun JSONObject.putText(key: String, value: String) {
+    if (value.isNotBlank()) put(key, value)
 }

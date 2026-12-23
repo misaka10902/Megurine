@@ -60,10 +60,8 @@ internal object SongRecommender {
     ): List<Song> {
         for (plugin in plugins) {
             val platform = MusicFreePlatforms.normalize(plugin.name)
-            
-            
             val query = if (platform == MusicFreePlatforms.KUWO) keyword.raw else keyword.query
-            val songs = runCatching { SourceApi.songs(plugin, query, 1) }.getOrDefault(emptyList())
+            val songs = SourceApi.songs(plugin, query, 1)
             if (songs.isNotEmpty()) return songs
         }
         return emptyList()
