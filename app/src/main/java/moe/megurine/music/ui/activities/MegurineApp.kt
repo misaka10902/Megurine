@@ -417,9 +417,11 @@ fun MegurineApp() {
     var homeDockCollapsed by remember { mutableStateOf(false) }
 
     val miniPlayerShift by animateDpAsState(
-        targetValue = if (wideScreen || homeDockCollapsed) {
+        targetValue = if (wideScreen || homeDockCollapsed || route == null) {
             0.dp
-        } else if (route == null && !searchExpanded) 0.dp else MiniPlayerHeight + MiniPlayerToNavBarSpacing,
+        } else {
+            MiniPlayerHeight + MiniPlayerToNavBarSpacing
+        },
         animationSpec = tween(durationMillis = 380),
         label = "miniPlayerShift",
     )
@@ -2073,7 +2075,8 @@ fun MegurineApp() {
                 (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockBarShrink
 
             AnimatedVisibility(
-                visible = route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
+                visible = !searchExpanded &&
+                    route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),
@@ -2091,7 +2094,7 @@ fun MegurineApp() {
                         MiniPlayer(
                             state = playerState,
                             backdrop = activeBackdrop,
-                            touchEnabled = !dockTransitioning && !selectionActive && dockFullyShown,
+                            touchEnabled = !dockTransitioning && !selectionActive && dockFullyShown && !searchExpanded,
                             onExpand = {
                                 if (playerState.track.hasSong) playerState.expand()
                             },
