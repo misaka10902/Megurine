@@ -50,8 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -312,7 +315,23 @@ internal fun MiniPlayerBarContent(
                     )
                     close()
                 }
-                drawPath(path = fillPath, color = barProgressTint)
+                val capsule = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = 0f,
+                            right = size.width,
+                            bottom = size.height,
+                            topLeftCornerRadius = CornerRadius(radius),
+                            topRightCornerRadius = CornerRadius(radius),
+                            bottomRightCornerRadius = CornerRadius(radius),
+                            bottomLeftCornerRadius = CornerRadius(radius),
+                        )
+                    )
+                }
+                clipPath(capsule) {
+                    drawPath(path = fillPath, color = barProgressTint)
+                }
             }
             .then(
                 if (interactive && touchEnabled) {
