@@ -63,7 +63,6 @@ internal class MainAppState(
             is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.LabSettings -> target.copy(navId = ++routeSeq)
-            is MusicRoute.WidgetSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.ScanMusic -> target.copy(navId = ++routeSeq)
             is MusicRoute.CloudServerSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.AboutApp -> target.copy(navId = ++routeSeq)

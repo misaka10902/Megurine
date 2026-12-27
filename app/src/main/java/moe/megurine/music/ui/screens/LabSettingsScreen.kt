@@ -1,5 +1,9 @@
 package moe.megurine.music.ui.screens
-import moe.megurine.music.ui.actions.LocalAppActions
+
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -7,40 +11,102 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import moe.megurine.music.R
 import moe.megurine.music.music.ShizukuPermissionHelper
 import moe.megurine.music.music.isXiaomi
 import moe.megurine.music.music.superisland.SuperIslandLyricBridge
+import moe.megurine.music.ui.actions.LocalAppActions
 import moe.megurine.music.ui.basic.OverlayDropdownMenu
+import moe.megurine.music.widget.WidgetPinResult
+import moe.megurine.music.widget.WidgetStyle
+import moe.megurine.music.widget.requestPlaybackWidget
+import moe.megurine.music.widget.widgetAppDetailsIntent
+import moe.megurine.music.widget.xiaomiWidgetPermissionIntent
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val WidgetSizeOptions = listOf(
+    "2×1" to WidgetStyle.MINI,
+    "2×2" to WidgetStyle.COMPACT,
+    "4×2" to WidgetStyle.WIDE,
+)
 
 @Composable
 fun LabSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
-    onOpenWidgetSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     val appActions = LocalAppActions.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val settings by appActions.library.settings.collectAsStateWithLifecycle()
+
+    var pendingStyle by rememberSaveable { mutableStateOf<WidgetStyle?>(null) }
+    fun showRequestResult(result: WidgetPinResult) {
+        val message = when (result) {
+            WidgetPinResult.REQUESTED -> return
+            WidgetPinResult.SHORTCUT_PERMISSION_REQUIRED -> R.string.widget_shortcut_permission_required
+            WidgetPinResult.UNAVAILABLE -> R.string.widget_add_unavailable
+        }
+        Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
+    }
+    val permissionEditor = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val style = pendingStyle ?: return@rememberLauncherForActivityResult
+        pendingStyle = null
+        showRequestResult(requestPlaybackWidget(context, style))
+    }
+    fun addWidget(style: WidgetStyle) {
+        val result = requestPlaybackWidget(context, style)
+        if (result != WidgetPinResult.SHORTCUT_PERMISSION_REQUIRED) {
+            showRequestResult(result)
+            return
+        }
+        pendingStyle = style
+        for (intent in listOf(xiaomiWidgetPermissionIntent(context), widgetAppDetailsIntent(context))) {
+            try {
+                permissionEditor.launch(intent)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.widget_shortcut_permission_required),
+                    Toast.LENGTH_LONG,
+                ).show()
+                return
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
+            }
+        }
+        pendingStyle = null
+        showRequestResult(result)
+    }
 
     val dropdownBackdrop = backdrop
 
@@ -141,9 +207,40 @@ fun LabSettingsScreen(
             }
         }
         SettingsSection {
-            ArrowPreference(
+            BasicComponent(
                 title = "小部件",
-                onClick = onOpenWidgetSettings,
+                endActions = {
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for ((label, style) in WidgetSizeOptions) {
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    addWidget(style)
+                                },
+                                modifier = Modifier.height(30.dp),
+                                shape = RoundedCornerShape(percent = 50),
+                                color = MiuixTheme.colorScheme.primary,
+                                contentColor = MiuixTheme.colorScheme.onPrimary,
+                                shadowElevation = 0.dp,
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MiuixTheme.textStyles.body2,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
             )
         }
     }

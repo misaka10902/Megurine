@@ -60,6 +60,13 @@ internal object WidgetPlaceholder {
         return created
     }
 
+    fun emptyTextColors(context: Context): Pair<Int, Int> =
+        if (isDark(context)) {
+            AndroidColor.rgb(0xF5, 0xF5, 0xF5) to AndroidColor.rgb(0xB8, 0xB8, 0xB8)
+        } else {
+            AndroidColor.rgb(0x1C, 0x1C, 0x1E) to AndroidColor.rgb(0x5C, 0x5C, 0x5C)
+        }
+
     private fun isDark(context: Context): Boolean {
         val app = context.applicationContext
         val systemDark = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==

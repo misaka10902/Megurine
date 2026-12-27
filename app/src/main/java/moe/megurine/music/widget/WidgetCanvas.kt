@@ -52,8 +52,8 @@ internal object WidgetCanvas {
                 0f,
                 0f,
                 height.toFloat(),
-                intArrayOf(Color.TRANSPARENT, Color.argb(158, 0, 0, 0)),
-                floatArrayOf(0.45f, 1f),
+                intArrayOf(Color.TRANSPARENT, Color.argb(48, 0, 0, 0), Color.argb(196, 0, 0, 0)),
+                floatArrayOf(0.35f, 0.7f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }

@@ -13,9 +13,9 @@
     <string name="pause">暂停</string>
     <string name="previous_track">上一首</string>
     <string name="next_track">下一首</string>
-    <string name="settings_widgets_title">小部件</string>
-    <string name="widget_add_size">添加小米小部件（%1$d×%2$d）</string>
     <string name="widget_add_success">添加成功</string>
-    <string name="widget_shortcut_permission_required">请在系统设置中允许寻音创建桌面快捷方式</string>
+    <string name="widget_empty_title">来听歌吧</string>
+    <string name="widget_empty_artist">点击进入音乐</string>
+    <string name="widget_shortcut_permission_required">请先授予桌面快捷方式权限</string>
     <string name="widget_add_unavailable">无法添加小米小部件，请在桌面安卓小部件列表中添加</string>
 </resources>

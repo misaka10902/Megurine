@@ -242,13 +242,13 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     R.id.widget_title,
                     if (state.hasTrack) state.title?.takeIf(String::isNotBlank)
                         ?: context.getString(R.string.music_unknown_title)
-                    else context.getString(R.string.app_name),
+                    else context.getString(R.string.widget_empty_title),
                 )
                 setTextViewText(
                     R.id.widget_artist,
                     if (state.hasTrack) state.artist?.takeIf(String::isNotBlank)
                         ?: context.getString(R.string.music_unknown_artist)
-                    else context.getString(R.string.queue_empty),
+                    else context.getString(R.string.widget_empty_artist),
                 )
                 val widthPx = (width * density).roundToInt()
                 val heightPx = (height * density).roundToInt()
@@ -269,6 +269,10 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                             R.id.widget_mini_background,
                             WidgetPlaceholder.background(context, widthPx, heightPx),
                         )
+                        val (foreground, secondary) = WidgetPlaceholder.emptyTextColors(context)
+                        setColorInt(R.id.widget_title, "setTextColor", foreground, foreground)
+                        setColorInt(R.id.widget_artist, "setTextColor", secondary, secondary)
+                        setColorInt(R.id.widget_play_pause, "setColorFilter", foreground, foreground)
                     }
                     setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context, 38f))
                     setOnClickPendingIntent(R.id.widget_track, launch)
@@ -388,7 +392,6 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
             val background = palette?.let { it.first.background.toArgb() to it.second.background.toArgb() }
             val foreground = palette?.let { it.first.foreground.toArgb() to it.second.foreground.toArgb() }
             if (compact) {
-                setArtworkColor(R.id.widget_artwork_fade, "setColorFilter", background, android.R.color.black)
                 setArtworkColor(R.id.widget_title, "setTextColor", foreground, android.R.color.white)
                 setArtworkColor(R.id.widget_artist, "setTextColor", foreground, R.color.playback_widget_compact_fallback_artist)
                 setArtworkColor(R.id.widget_play_pause, "setColorFilter", foreground, android.R.color.white)

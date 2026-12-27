@@ -57,7 +57,6 @@ internal sealed interface MusicRoute : NavKey {
     data class DownloadSettings(override val navId: Long = 0L) : MusicRoute
     data class DataSettings(override val navId: Long = 0L) : MusicRoute
     data class LabSettings(override val navId: Long = 0L) : MusicRoute
-    data class WidgetSettings(override val navId: Long = 0L) : MusicRoute
     data class ScanMusic(override val navId: Long = 0L) : MusicRoute
     data class CloudServerSettings(override val navId: Long = 0L) : MusicRoute
     data class AboutApp(override val navId: Long = 0L) : MusicRoute

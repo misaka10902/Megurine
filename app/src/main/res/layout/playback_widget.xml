@@ -63,10 +63,10 @@
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-bold"
                     android:includeFontPadding="false"
-                    android:maxLines="2"
+                    android:maxLines="1"
                     android:text="@string/app_name"
                     android:textColor="@color/playback_widget_content"
-                    android:textSize="20sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -79,7 +79,7 @@
                     android:maxLines="1"
                     android:text="@string/queue_empty"
                     android:textColor="@color/playback_widget_secondary"
-                    android:textSize="14sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
         </FrameLayout>
 

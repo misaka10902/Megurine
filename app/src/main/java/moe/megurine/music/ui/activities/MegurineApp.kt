@@ -208,7 +208,6 @@ import moe.megurine.music.ui.screens.ScanMusicScreen
 import moe.megurine.music.ui.screens.SettingsScreen
 import moe.megurine.music.ui.screens.SourceSettingsScreen
 import moe.megurine.music.ui.screens.WallpaperScreen
-import moe.megurine.music.ui.screens.WidgetSettingsScreen
 import moe.megurine.music.ui.search.GlassSearchOverlay
 import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
@@ -1745,15 +1744,6 @@ fun MegurineApp() {
             entry<MusicRoute.LabSettings> {
                 NavPage { pageBackdrop ->
                     LabSettingsScreen(
-                        onBack = { popRoute() },
-                        backdrop = pageBackdrop,
-                        onOpenWidgetSettings = { pushRoute(MusicRoute.WidgetSettings()) },
-                    )
-                }
-            }
-            entry<MusicRoute.WidgetSettings> {
-                NavPage { pageBackdrop ->
-                    WidgetSettingsScreen(
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )
