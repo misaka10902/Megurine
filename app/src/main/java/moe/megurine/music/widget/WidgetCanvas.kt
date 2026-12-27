@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import moe.megurine.music.ui.theme.AppColors
 
@@ -20,7 +21,6 @@ private const val PlayRingAlpha = 0.4f
 
 internal object WidgetCanvas {
     private val rings = LruCache<Int, Bitmap>(4)
-    private val scrims = LruCache<String, Bitmap>(8)
     private val covers = LruCache<String, Bitmap>(8)
 
     fun playRing(context: Context, diameterDp: Float): Bitmap {
@@ -39,27 +39,38 @@ internal object WidgetCanvas {
         return bitmap
     }
 
-    fun semiTransparentScrim(context: Context, widthPx: Int, heightPx: Int): Bitmap {
-        val width = widthPx.coerceIn(32, 2048)
-        val height = heightPx.coerceIn(32, 2048)
-        val key = "$width:$height"
-        scrims.get(key)?.let { return it }
-        val bitmap = createBitmap(width, height)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f,
-                height * (2f / 3f),
-                0f,
-                height.toFloat(),
-                intArrayOf(Color.TRANSPARENT, Color.argb(176, 0, 0, 0)),
-                null,
-                Shader.TileMode.CLAMP,
-            )
+    fun overlayTextColors(artwork: Bitmap?): Pair<Int, Int>? {
+        if (artwork == null || artwork.width <= 0 || artwork.height <= 0) return null
+        val startY = artwork.height / 3
+        val stepX = (artwork.width / 32).coerceAtLeast(1)
+        val stepY = ((artwork.height - startY) / 16).coerceAtLeast(1)
+        var redTotal = 0.0
+        var greenTotal = 0.0
+        var blueTotal = 0.0
+        var count = 0
+        for (y in startY until artwork.height step stepY) {
+            for (x in 0 until artwork.width step stepX) {
+                val pixel = artwork.getPixel(x, y)
+                if (Color.alpha(pixel) < 128) continue
+                redTotal += Color.red(pixel) / 255.0
+                greenTotal += Color.green(pixel) / 255.0
+                blueTotal += Color.blue(pixel) / 255.0
+                count += 1
+            }
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        scrims.put(key, bitmap)
-        return bitmap
+        if (count == 0) return null
+        fun linearize(channel: Double): Double {
+            val value = channel.coerceIn(0.0, 1.0)
+            return if (value <= 0.03928) value / 12.92 else ((value + 0.055) / 1.055).pow(2.4)
+        }
+        val luminance = 0.2126 * linearize(redTotal / count) +
+            0.7152 * linearize(greenTotal / count) +
+            0.0722 * linearize(blueTotal / count)
+        return if (luminance > 0.19) {
+            Color.argb(255, 0x14, 0x14, 0x16) to Color.argb(200, 0x14, 0x14, 0x16)
+        } else {
+            Color.WHITE to Color.argb(200, 255, 255, 255)
+        }
     }
 
     fun coverTextColors(seed: ComposeColor): WidgetContainerColors {

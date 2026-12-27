@@ -10,8 +10,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -185,28 +182,10 @@ private fun resolvePlaybackOutput(context: Context): PlaybackOutputDevice {
     }
 }
 
-private fun hasBluetoothOutput(context: Context): Boolean {
-    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
-    val outputs = runCatching { audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrDefault(emptyArray())
-    return outputs.any { it.type.isBluetoothPlaybackType() }
-}
-
 @Composable
 internal fun rememberPlaybackOutputDevice(): PlaybackOutputDevice {
     val context = LocalContext.current
     var device by remember(context) { mutableStateOf(resolvePlaybackOutput(context)) }
-    val bluetoothPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { device = resolvePlaybackOutput(context) }
-    LaunchedEffect(context) {
-        if (hasBluetoothOutput(context) && ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.BLUETOOTH_CONNECT,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-    }
     DisposableEffect(context) {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         if (audioManager == null) {

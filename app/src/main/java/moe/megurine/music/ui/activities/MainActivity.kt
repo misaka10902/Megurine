@@ -14,6 +14,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +31,7 @@ import android.graphics.Color as AndroidColor
 
 private const val LaunchPrefs = "launch"
 private const val KeyNotificationRequested = "notification_requested"
+private const val KeyBluetoothRequested = "bluetooth_requested"
 
 private fun Context.shouldRequestNotificationPermission(): Boolean {
     val prefs = applicationContext.getSharedPreferences(LaunchPrefs, Context.MODE_PRIVATE)
@@ -41,6 +46,16 @@ private fun Context.shouldRequestNotificationPermission(): Boolean {
         val info = packageManager.getPackageInfo(packageName, 0)
         info.firstInstallTime == info.lastUpdateTime
     }.getOrDefault(false)
+}
+
+private fun Context.shouldRequestBluetoothPermission(): Boolean {
+    val prefs = applicationContext.getSharedPreferences(LaunchPrefs, Context.MODE_PRIVATE)
+    if (prefs.getBoolean(KeyBluetoothRequested, false)) return false
+    prefs.edit().putBoolean(KeyBluetoothRequested, true).apply()
+    return ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.BLUETOOTH_CONNECT,
+    ) != PackageManager.PERMISSION_GRANTED
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,12 +80,23 @@ class MainActivity : ComponentActivity() {
             MegurineTheme {
                 appActions = LocalAppActions.current
                 val context = LocalContext.current
+                var requestBluetooth by remember { mutableStateOf(false) }
                 val notifLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { requestBluetooth = true }
+                val bluetoothLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) { }
                 LaunchedEffect(Unit) {
                     if (context.shouldRequestNotificationPermission()) {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        requestBluetooth = true
+                    }
+                }
+                LaunchedEffect(requestBluetooth) {
+                    if (requestBluetooth && context.shouldRequestBluetoothPermission()) {
+                        bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
                     }
                 }
                 MegurineApp()
