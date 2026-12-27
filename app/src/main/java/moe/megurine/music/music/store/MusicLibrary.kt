@@ -56,6 +56,7 @@ object MusicLibrary {
     private const val KEY_LYRIC_TRANSLATION = "lyric_translation"
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
     private const val KEY_PLAY_BAR_LYRICS_TRANSLATION = "play_bar_lyrics_translation"
+    private const val KEY_PLAY_BAR_PROGRESS = "play_bar_progress"
     private const val KEY_ADVANCED_MATERIAL = "advanced_material"
     private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     private const val KEY_DYNAMIC_COLOR_SOURCE = "dynamic_color_source"
@@ -326,6 +327,7 @@ object MusicLibrary {
         showLyricsTranslation = prefs.getBoolean(KEY_LYRIC_TRANSLATION, true),
         playBarLyrics = prefs.getBoolean(KEY_PLAY_BAR_LYRICS, false),
         playBarLyricsTranslation = prefs.getBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, false),
+        playBarProgress = prefs.getBoolean(KEY_PLAY_BAR_PROGRESS, false),
         advancedMaterial = readAdvancedMaterial(),
         dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, false),
         dynamicColorSource = prefs.getString(KEY_DYNAMIC_COLOR_SOURCE, null)
@@ -813,6 +815,11 @@ object MusicLibrary {
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK
         _settings.value = _settings.value.copy(dynamicColorSource = normalized)
         prefs.edit().putString(KEY_DYNAMIC_COLOR_SOURCE, normalized).apply()
+    }
+
+    fun setPlayBarProgress(enabled: Boolean) {
+        _settings.value = _settings.value.copy(playBarProgress = enabled)
+        prefs.edit().putBoolean(KEY_PLAY_BAR_PROGRESS, enabled).apply()
     }
 
     fun setPredictiveBack(enabled: Boolean) {

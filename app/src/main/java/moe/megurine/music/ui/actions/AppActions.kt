@@ -205,6 +205,7 @@ interface LibraryActions {
     fun setNativePreviousSwitch(enabled: Boolean) = MusicLibrary.setNativePreviousSwitch(enabled)
     fun setPlayBarLyrics(enabled: Boolean) = MusicLibrary.setPlayBarLyrics(enabled)
     fun setPlayBarLyricsTranslation(enabled: Boolean) = MusicLibrary.setPlayBarLyricsTranslation(enabled)
+    fun setPlayBarProgress(enabled: Boolean) = MusicLibrary.setPlayBarProgress(enabled)
     fun setPlaybackSpeed(speed: Float) = MusicLibrary.setPlaybackSpeed(speed)
     fun setPlayerBackground(mode: String) = MusicLibrary.setPlayerBackground(mode)
     fun setPlaylistCover(id: String, cover: String) = MusicLibrary.setPlaylistCover(id, cover)

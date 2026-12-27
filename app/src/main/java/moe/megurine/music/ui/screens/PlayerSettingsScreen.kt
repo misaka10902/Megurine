@@ -246,6 +246,14 @@ fun PlayerSettingsScreen(
                         },
                     )
                     SwitchPreference(
+                        title = "播放栏显示播放进度",
+                        checked = settings.playBarProgress,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            appActions.library.setPlayBarProgress(it)
+                        },
+                    )
+                    SwitchPreference(
                         title = "预测性返回手势",
                         checked = settings.predictiveBack,
                         onCheckedChange = {

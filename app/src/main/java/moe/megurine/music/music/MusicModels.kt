@@ -192,6 +192,7 @@ data class MusicSettings(
 
     val playBarLyrics: Boolean = false,
     val playBarLyricsTranslation: Boolean = false,
+    val playBarProgress: Boolean = false,
     val advancedMaterial: Boolean = true,
 
     val dynamicColor: Boolean = false,

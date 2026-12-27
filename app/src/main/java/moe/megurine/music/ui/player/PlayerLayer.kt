@@ -205,7 +205,29 @@ fun PlayerLayer(
                                 ),
                                 enabled = advancedMaterial,
                             ),
-                    )
+                    ) {
+                        if (sheet.progress < PlayerSheetSpec.MiniContentEnd) {
+                            MiniPlayerBarContent(
+                                state = state,
+                                barHeight = barHeight,
+                                modifier = Modifier
+                                    .offset {
+                                        val rect = sheet.containerRect(sheet.progress.coerceIn(0f, 1f))
+                                        IntOffset((bar.left - rect.left).roundToInt(), 0)
+                                    }
+                                    .width(barWidth)
+                                    .height(barHeight)
+                                    .graphicsLayer {
+                                        val p = sheet.progress.coerceIn(0f, 1f)
+                                        alpha = 1f - easeOutCubic(p / PlayerSheetSpec.MiniContentEnd)
+                                    },
+                                coverAlpha = { if (artwork != null) 0f else 1f },
+                                interactive = false,
+                                onOpenQueue = onOpenQueue,
+                                queueExpand = queueExpand,
+                            )
+                        }
+                    }
                 }
 
                 Box(
@@ -261,27 +283,6 @@ fun PlayerLayer(
                         onMore = onMore,
                         onOpenSleepTimer = onOpenSleepTimer,
                         modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                if (sheet.progress < PlayerSheetSpec.MiniContentEnd) {
-                    MiniPlayerBarContent(
-                        state = state,
-                        barHeight = barHeight,
-                        modifier = Modifier
-                            .offset { IntOffset(bar.left.roundToInt(), bar.top.roundToInt()) }
-                            .width(barWidth)
-                            .height(barHeight)
-                            .graphicsLayer {
-                                val p = sheet.progress.coerceIn(0f, 1f)
-                                alpha = 1f - easeOutCubic(p / PlayerSheetSpec.MiniContentEnd)
-
-                                translationY = sheet.containerRect(p).top - bar.top
-                            },
-                        coverAlpha = { if (artwork != null) 0f else 1f },
-                        interactive = false,
-                        onOpenQueue = onOpenQueue,
-                        queueExpand = queueExpand,
                     )
                 }
 
