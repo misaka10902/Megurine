@@ -257,8 +257,7 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     )
                 }
                 val cover = coverForLayout(context, compact, height, source)
-                if (cover == null) setImageViewResource(R.id.widget_artwork, R.drawable.ic_album_placeholder)
-                else setImageViewBitmap(R.id.widget_artwork, cover)
+                setImageViewBitmap(R.id.widget_artwork, cover ?: WidgetPlaceholder.bitmap(context))
 
                 setOnClickPendingIntent(R.id.widget_track, launch)
                 setOnClickPendingIntent(if (compact) R.id.widget_track_labels else R.id.widget_artwork, launch)
