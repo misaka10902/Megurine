@@ -50,9 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -298,12 +297,22 @@ internal fun MiniPlayerBarContent(
                 val fraction = state.playback.progress.coerceIn(0f, 1f)
                 if (fraction <= 0f) return@drawBehind
                 val fillWidth = size.width * fraction
-                drawRoundRect(
-                    color = barProgressTint,
-                    topLeft = Offset.Zero,
-                    size = Size(fillWidth, size.height),
-                    cornerRadius = CornerRadius(size.height / 2f),
-                )
+                val radius = size.height / 2f
+                val centerX = fillWidth - radius
+                val fillPath = Path().apply {
+                    moveTo(centerX, 0f)
+                    lineTo(0f, 0f)
+                    lineTo(0f, size.height)
+                    lineTo(centerX, size.height)
+                    arcTo(
+                        rect = Rect(centerX - radius, 0f, centerX + radius, size.height),
+                        startAngleDegrees = 90f,
+                        sweepAngleDegrees = -180f,
+                        forceMoveTo = false,
+                    )
+                    close()
+                }
+                drawPath(path = fillPath, color = barProgressTint)
             }
             .then(
                 if (interactive && touchEnabled) {
