@@ -76,6 +76,7 @@ import moe.megurine.music.ui.components.GlassCapsule
 import moe.megurine.music.ui.components.floatingBarGlass
 import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
+import moe.megurine.music.ui.effects.rememberLoadingAlpha
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.isAppDarkTheme
@@ -231,6 +232,7 @@ internal fun MiniPlayerBarContent(
     val effectiveCircular = coverCircular && !immersiveCover
     val playBarLyricsEnabled = rememberSetting { it.playBarLyrics }
     val playBarProgressEnabled = rememberSetting { it.playBarProgress }
+    val barProgressAlpha = rememberLoadingAlpha(playBarProgressEnabled, label = "miniPlayerBarProgress")
     val barLyricsTranslationEnabled = rememberSetting { it.playBarLyricsTranslation }
     val barLyric by appActions.playback.playBarLyric.collectAsStateWithLifecycle()
     val barLyricTranslation by appActions.playback.playBarLyricTranslation.collectAsStateWithLifecycle()
@@ -298,7 +300,7 @@ internal fun MiniPlayerBarContent(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
-                if (!playBarProgressEnabled) return@drawBehind
+                if (barProgressAlpha <= 0f) return@drawBehind
                 val fraction = state.playback.progress.coerceIn(0f, 1f)
                 if (fraction <= 0f) return@drawBehind
                 val fillWidth = size.width * fraction
@@ -332,7 +334,10 @@ internal fun MiniPlayerBarContent(
                     )
                 }
                 clipPath(capsule) {
-                    drawPath(path = fillPath, color = barProgressTint)
+                    drawPath(
+                        path = fillPath,
+                        color = barProgressTint.copy(alpha = barProgressTint.alpha * barProgressAlpha),
+                    )
                 }
             }
             .then(
