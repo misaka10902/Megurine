@@ -28,12 +28,14 @@ import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
 fun LabSettingsScreen(
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
+    onOpenWidgetSettings: () -> Unit,
 ) {
     val appActions = LocalAppActions.current
     val haptic = LocalHapticFeedback.current
@@ -137,6 +139,12 @@ fun LabSettingsScreen(
                     )
                 }
             }
+        }
+        SettingsSection {
+            ArrowPreference(
+                title = "小部件",
+                onClick = onOpenWidgetSettings,
+            )
         }
     }
 }

@@ -49,6 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,6 +76,7 @@ import moe.megurine.music.ui.components.floatingBarShadow
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.utils.BottomFloatingHeight
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
+import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.rememberBottomDockInset
 import moe.megurine.music.ui.utils.rememberSetting
 import top.yukonga.miuix.kmp.basic.Text
@@ -279,9 +285,33 @@ internal fun MiniPlayerBarContent(
     fun slideExitPx(sizeWidth: Float): Float =
         (if (corridorWpx > 0f) corridorWpx else sizeWidth) + with(density) { 40.dp.toPx() }
 
+    val barProgressTint = if (isAppDarkTheme()) {
+        Color(0xFFB0B0B0).copy(alpha = 0.24f)
+    } else {
+        Color(0xFF7A7A7A).copy(alpha = 0.22f)
+    }
+
     Row(
         modifier = modifier
             .fillMaxSize()
+            .drawBehind {
+                val fraction = state.playback.progress.coerceIn(0f, 1f)
+                if (fraction <= 0f) return@drawBehind
+                val fillWidth = size.width * fraction
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0f to barProgressTint,
+                            0.94f to barProgressTint,
+                            1f to barProgressTint.copy(alpha = 0f),
+                        ),
+                        startX = 0f,
+                        endX = fillWidth,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(fillWidth, size.height),
+                )
+            }
             .then(
                 if (interactive && touchEnabled) {
                     Modifier.pointerInput(Unit) {

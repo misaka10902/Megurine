@@ -1,3 +1,19 @@
 <resources>
     <string name="app_name">寻音</string>
+    <string name="playback_widget_compact_name" translatable="false">寻音 2×2</string>
+    <string name="playback_widget_wide_name" translatable="false">寻音 4×2</string>
+    <string name="xiaomi_playback_widget_compact_name">播放控件（2×2）</string>
+    <string name="xiaomi_playback_widget_wide_name">播放控件（4×2）</string>
+    <string name="music_unknown_title">未知标题</string>
+    <string name="music_unknown_artist">未知艺术家</string>
+    <string name="queue_empty">队列为空</string>
+    <string name="play">播放</string>
+    <string name="pause">暂停</string>
+    <string name="previous_track">上一首</string>
+    <string name="next_track">下一首</string>
+    <string name="settings_widgets_title">小部件</string>
+    <string name="widget_add_size">添加小米小部件（%1$d×%2$d）</string>
+    <string name="widget_add_success">添加成功</string>
+    <string name="widget_shortcut_permission_required">请在系统设置中允许寻音创建桌面快捷方式</string>
+    <string name="widget_add_unavailable">无法添加小米小部件，请在桌面安卓小部件列表中添加</string>
 </resources>

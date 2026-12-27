@@ -1,11 +1,17 @@
 package moe.megurine.music.music.playback
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -40,6 +46,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -53,6 +60,7 @@ import moe.megurine.music.music.api.ListenMoeController
 import moe.megurine.music.music.store.MusicLibrary
 import moe.megurine.music.music.superisland.IslandShareNotificationProvider
 import moe.megurine.music.ui.activities.MainActivity
+import moe.megurine.music.widget.PlaybackWidgetProvider
 
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
@@ -60,6 +68,9 @@ class PlaybackService : MediaSessionService() {
     private var radioPlayer: RadioSessionPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var widgetBootstrapForeground = false
+    private var widgetStartId = 0
+    private var widgetCleanupJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -69,14 +80,7 @@ class PlaybackService : MediaSessionService() {
         val exo = createExo()
         player = exo
 
-        val openApp = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val openApp = openAppIntent()
 
         val initialRadioPlayer = RadioSessionPlayer(exo)
         radioPlayer = initialRadioPlayer
@@ -129,7 +133,100 @@ class PlaybackService : MediaSessionService() {
         }
 
         PlaybackController.attach(exo)
+        serviceScope.launch {
+            PlaybackController.state.collect { state ->
+                PlaybackWidgetProvider.publish(this@PlaybackService, state)
+            }
+        }
     }
+
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        },
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != WidgetPlaybackCommand.ACTION) return super.onStartCommand(intent, flags, startId)
+        val command = WidgetPlaybackCommand.take(intent) ?: run {
+            if (!widgetBootstrapForeground && !isPlaybackOngoing()) stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        if (!isPlaybackOngoing() && !widgetBootstrapForeground) {
+            try {
+                startWidgetForeground()
+            } catch (failure: RuntimeException) {
+                Log.w(TAG, "Could not promote widget playback to the foreground", failure)
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
+        }
+        widgetStartId = startId
+        handleWidgetCommand(command)
+        widgetCleanupJob?.cancel()
+        widgetCleanupJob = serviceScope.launch {
+            delay(700)
+            if (!widgetBootstrapForeground) return@launch
+            widgetBootstrapForeground = false
+            if (!isPlaybackOngoing() && player?.playWhenReady != true) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelfResult(widgetStartId)
+            }
+            triggerNotificationUpdate()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startWidgetForeground() {
+        val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(
+                channel,
+                getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID),
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+        val notification = NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(PlaybackController.currentSong()?.name ?: getString(R.string.app_name))
+            .setContentIntent(openAppIntent())
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
+        ServiceCompat.startForeground(
+            this,
+            DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+        )
+        widgetBootstrapForeground = true
+    }
+
+    private fun handleWidgetCommand(command: WidgetPlaybackCommand) {
+        when (command) {
+            WidgetPlaybackCommand.TOGGLE -> if (PlaybackController.state.value.isPlaying) {
+                PlaybackController.pause()
+            } else {
+                PlaybackController.play()
+            }
+            WidgetPlaybackCommand.PLAY -> PlaybackController.play()
+            WidgetPlaybackCommand.PAUSE -> PlaybackController.pause()
+            WidgetPlaybackCommand.PREVIOUS -> PlaybackController.previous()
+            WidgetPlaybackCommand.NEXT -> PlaybackController.next()
+        }
+    }
+
+    @UnstableApi
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> =
+        if (widgetBootstrapForeground && !startInForegroundRequired) Futures.immediateVoidFuture()
+        else super.onUpdateNotificationAsync(session, startInForegroundRequired)
 
     private fun floatOutputFor(settings: MusicSettings): Boolean =
         settings.highPrecisionOutput &&
@@ -355,6 +452,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlaybackWidgetProvider.publishPaused(this)
         serviceScope.cancel()
         ListenMoeController.onSessionInvalidate = null
         PlaybackController.detach()
@@ -369,6 +467,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val TAG = "PlaybackService"
         @Volatile private var instance: PlaybackService? = null
 
         fun refreshNotification() {
