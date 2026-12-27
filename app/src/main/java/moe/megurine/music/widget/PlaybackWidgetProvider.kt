@@ -231,7 +231,7 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
             val mini = variant.style == WidgetStyle.MINI
             val source = previewCover ?: liveArtwork.visible
             val useAndroidTint = variant.style == WidgetStyle.WIDE && !variant.xiaomi
-            val accent = if (mini || variant.xiaomi || useAndroidTint) colorForArtwork(source) else null
+            val accent = if (mini || compact || variant.xiaomi || useAndroidTint) colorForArtwork(source) else null
             val palette = if (variant.xiaomi && accent != null) {
                 containerColors ?: (widgetContainerColors(accent, dark = false) to
                     widgetContainerColors(accent, dark = true)).also { containerColors = it }
@@ -291,9 +291,18 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     if (compact) {
                         setImageViewBitmap(
                             R.id.widget_artwork_fade,
-                            WidgetCanvas.featheredScrim(context, widthPx, heightPx),
+                            WidgetCanvas.semiTransparentScrim(context, widthPx, heightPx),
                         )
                         setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context, 38f))
+                        val (foreground, secondary) = if (accent != null) {
+                            val colors = WidgetCanvas.coverTextColors(accent)
+                            colors.foreground.toArgb() to colors.foreground.copy(alpha = 0.78f).toArgb()
+                        } else {
+                            WidgetPlaceholder.emptyTextColors(context)
+                        }
+                        setColorInt(R.id.widget_title, "setTextColor", foreground, foreground)
+                        setColorInt(R.id.widget_artist, "setTextColor", secondary, secondary)
+                        setColorInt(R.id.widget_play_pause, "setColorFilter", foreground, foreground)
                     } else {
                         val artworkMargin = context.resources.getDimension(
                             R.dimen.playback_widget_wide_artwork_margin,
@@ -392,9 +401,7 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
             val background = palette?.let { it.first.background.toArgb() to it.second.background.toArgb() }
             val foreground = palette?.let { it.first.foreground.toArgb() to it.second.foreground.toArgb() }
             if (compact) {
-                setArtworkColor(R.id.widget_title, "setTextColor", foreground, android.R.color.white)
-                setArtworkColor(R.id.widget_artist, "setTextColor", foreground, R.color.playback_widget_compact_fallback_artist)
-                setArtworkColor(R.id.widget_play_pause, "setColorFilter", foreground, android.R.color.white)
+                setArtworkColor(R.id.widget_artwork_fade, "setColorFilter", background, android.R.color.black)
             } else {
                 setArtworkColor(R.id.widget_dynamic_background, "setBackgroundColor", background, android.R.color.transparent)
                 setArtworkColor(R.id.widget_title, "setTextColor", foreground, R.color.playback_widget_content)

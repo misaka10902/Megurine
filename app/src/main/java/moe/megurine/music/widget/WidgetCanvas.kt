@@ -39,7 +39,7 @@ internal object WidgetCanvas {
         return bitmap
     }
 
-    fun featheredScrim(context: Context, widthPx: Int, heightPx: Int): Bitmap {
+    fun semiTransparentScrim(context: Context, widthPx: Int, heightPx: Int): Bitmap {
         val width = widthPx.coerceIn(32, 2048)
         val height = heightPx.coerceIn(32, 2048)
         val key = "$width:$height"
@@ -49,11 +49,11 @@ internal object WidgetCanvas {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f,
-                0f,
+                height * (2f / 3f),
                 0f,
                 height.toFloat(),
-                intArrayOf(Color.TRANSPARENT, Color.argb(48, 0, 0, 0), Color.argb(196, 0, 0, 0)),
-                floatArrayOf(0.35f, 0.7f, 1f),
+                intArrayOf(Color.TRANSPARENT, Color.argb(176, 0, 0, 0)),
+                null,
                 Shader.TileMode.CLAMP,
             )
         }
