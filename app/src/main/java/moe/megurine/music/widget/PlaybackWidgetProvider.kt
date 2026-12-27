@@ -289,6 +289,10 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     val cover = coverForLayout(context, compact, height, source)
                     setImageViewBitmap(R.id.widget_artwork, cover ?: WidgetPlaceholder.bitmap(context))
                     if (compact) {
+                        setImageViewBitmap(
+                            R.id.widget_artwork_fade,
+                            WidgetCanvas.semiTransparentScrim(widthPx, heightPx),
+                        )
                         setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context, 38f))
                         val (foreground, secondary) = WidgetCanvas.overlayTextColors(cover)
                             ?: WidgetPlaceholder.emptyTextColors(context)

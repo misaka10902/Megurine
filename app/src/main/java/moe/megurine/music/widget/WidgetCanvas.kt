@@ -18,9 +18,11 @@ import kotlin.math.roundToInt
 import moe.megurine.music.ui.theme.AppColors
 
 private const val PlayRingAlpha = 0.4f
+private const val ScrimBottomAlpha = 176
 
 internal object WidgetCanvas {
     private val rings = LruCache<Int, Bitmap>(4)
+    private val scrims = LruCache<String, Bitmap>(8)
     private val covers = LruCache<String, Bitmap>(8)
 
     fun playRing(context: Context, diameterDp: Float): Bitmap {
@@ -39,9 +41,33 @@ internal object WidgetCanvas {
         return bitmap
     }
 
+    fun semiTransparentScrim(widthPx: Int, heightPx: Int): Bitmap {
+        val width = widthPx.coerceIn(32, 2048)
+        val height = heightPx.coerceIn(32, 2048)
+        val key = "$width:$height"
+        scrims.get(key)?.let { return it }
+        val bitmap = createBitmap(width, height)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                height * (2f / 3f),
+                0f,
+                height.toFloat(),
+                intArrayOf(Color.TRANSPARENT, Color.argb(ScrimBottomAlpha, 0, 0, 0)),
+                null,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        scrims.put(key, bitmap)
+        return bitmap
+    }
+
     fun overlayTextColors(artwork: Bitmap?): Pair<Int, Int>? {
         if (artwork == null || artwork.width <= 0 || artwork.height <= 0) return null
         val startY = artwork.height / 3
+        val span = (artwork.height - startY).toFloat()
         val stepX = (artwork.width / 32).coerceAtLeast(1)
         val stepY = ((artwork.height - startY) / 16).coerceAtLeast(1)
         var redTotal = 0.0
@@ -49,12 +75,13 @@ internal object WidgetCanvas {
         var blueTotal = 0.0
         var count = 0
         for (y in startY until artwork.height step stepY) {
+            val shade = 1f - (ScrimBottomAlpha / 255f) * ((y - startY) / span)
             for (x in 0 until artwork.width step stepX) {
                 val pixel = artwork.getPixel(x, y)
                 if (Color.alpha(pixel) < 128) continue
-                redTotal += Color.red(pixel) / 255.0
-                greenTotal += Color.green(pixel) / 255.0
-                blueTotal += Color.blue(pixel) / 255.0
+                redTotal += (Color.red(pixel) / 255.0) * shade
+                greenTotal += (Color.green(pixel) / 255.0) * shade
+                blueTotal += (Color.blue(pixel) / 255.0) * shade
                 count += 1
             }
         }
