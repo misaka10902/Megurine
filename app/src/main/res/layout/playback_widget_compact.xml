@@ -44,8 +44,8 @@
 
             <ImageView
                 android:id="@+id/widget_play_ring"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
                 android:importantForAccessibility="no"
@@ -53,8 +53,8 @@
 
             <ImageButton
                 android:id="@+id/widget_play_pause"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="37dp"
+                android:layout_height="37dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
                 android:background="@null"

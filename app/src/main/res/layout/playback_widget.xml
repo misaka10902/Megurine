@@ -54,7 +54,6 @@
                 android:layout_height="72dp"
                 android:layout_gravity="center_vertical"
                 android:gravity="center_vertical"
-                android:paddingStart="4dp"
                 android:orientation="vertical">
 
                 <TextView

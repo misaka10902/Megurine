@@ -19,6 +19,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import android.util.SizeF
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -180,10 +181,7 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
             val installed = PlaybackWidgetVariant.entries.map { variant ->
                 variant to manager.getAppWidgetIds(ComponentName(context, variant.provider))
             }
-            selectLiveArtwork(
-                context.applicationContext,
-                state.artworkUrl.takeIf { installed.any { (variant, ids) -> ids.isNotEmpty() && variant.style != WidgetStyle.MINI } },
-            )
+            selectLiveArtwork(context.applicationContext, state.artworkUrl.takeIf { installed.any { it.second.isNotEmpty() } })
             for ((variant, ids) in installed) render(context, manager, ids, variant, state)
         }
 
@@ -233,7 +231,7 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
             val mini = variant.style == WidgetStyle.MINI
             val source = previewCover ?: liveArtwork.visible
             val useAndroidTint = variant.style == WidgetStyle.WIDE && !variant.xiaomi
-            val accent = if (variant.xiaomi || useAndroidTint) colorForArtwork(source) else null
+            val accent = if (mini || variant.xiaomi || useAndroidTint) colorForArtwork(source) else null
             val palette = if (variant.xiaomi && accent != null) {
                 containerColors ?: (widgetContainerColors(accent, dark = false) to
                     widgetContainerColors(accent, dark = true)).also { containerColors = it }
@@ -252,16 +250,27 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                         ?: context.getString(R.string.music_unknown_artist)
                     else context.getString(R.string.queue_empty),
                 )
+                val widthPx = (width * density).roundToInt()
+                val heightPx = (height * density).roundToInt()
                 if (mini) {
-                    setImageViewBitmap(
-                        R.id.widget_mini_background,
-                        WidgetPlaceholder.background(
-                            context,
-                            (width * density).roundToInt(),
-                            (height * density).roundToInt(),
-                        ),
-                    )
-                    setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context))
+                    if (accent != null) {
+                        val colors = WidgetCanvas.coverTextColors(accent)
+                        val foreground = colors.foreground.toArgb()
+                        val secondary = colors.foreground.copy(alpha = 0.78f).toArgb()
+                        setImageViewBitmap(
+                            R.id.widget_mini_background,
+                            WidgetCanvas.coverBackground(context, widthPx, heightPx, accent),
+                        )
+                        setColorInt(R.id.widget_title, "setTextColor", foreground, foreground)
+                        setColorInt(R.id.widget_artist, "setTextColor", secondary, secondary)
+                        setColorInt(R.id.widget_play_pause, "setColorFilter", foreground, foreground)
+                    } else {
+                        setImageViewBitmap(
+                            R.id.widget_mini_background,
+                            WidgetPlaceholder.background(context, widthPx, heightPx),
+                        )
+                    }
+                    setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context, 38f))
                     setOnClickPendingIntent(R.id.widget_track, launch)
                 } else {
                     if (useAndroidTint) {
@@ -278,13 +287,17 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     if (compact) {
                         setImageViewBitmap(
                             R.id.widget_artwork_fade,
-                            WidgetCanvas.featheredScrim(
-                                context,
-                                (width * density).roundToInt(),
-                                (height * density).roundToInt(),
-                            ),
+                            WidgetCanvas.featheredScrim(context, widthPx, heightPx),
                         )
-                        setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context))
+                        setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context, 38f))
+                    } else {
+                        val artworkMargin = context.resources.getDimension(
+                            R.dimen.playback_widget_wide_artwork_margin,
+                        ) / density
+                        val controlsWidth = (width - artworkMargin - height).coerceAtLeast(0f)
+                        val inset = (controlsWidth / 6f - 12f).coerceAtLeast(0f)
+                        setViewLayoutMargin(R.id.widget_track, RemoteViews.MARGIN_START, inset, TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutMargin(R.id.widget_track, RemoteViews.MARGIN_END, inset, TypedValue.COMPLEX_UNIT_DIP)
                     }
                     setOnClickPendingIntent(R.id.widget_track, launch)
                     setOnClickPendingIntent(if (compact) R.id.widget_track_labels else R.id.widget_artwork, launch)
