@@ -1,7 +1,9 @@
 <resources>
     <string name="app_name">寻音</string>
+    <string name="playback_widget_mini_name" translatable="false">寻音 2×1</string>
     <string name="playback_widget_compact_name" translatable="false">寻音 2×2</string>
     <string name="playback_widget_wide_name" translatable="false">寻音 4×2</string>
+    <string name="xiaomi_playback_widget_mini_name">播放控件（2×1）</string>
     <string name="xiaomi_playback_widget_compact_name">播放控件（2×2）</string>
     <string name="xiaomi_playback_widget_wide_name">播放控件（4×2）</string>
     <string name="music_unknown_title">未知标题</string>

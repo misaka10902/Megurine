@@ -12,6 +12,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.util.LruCache
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -37,26 +38,43 @@ private const val PlaceholderIconFraction = 0.46f
 internal object WidgetPlaceholder {
     @Volatile private var light: Bitmap? = null
     @Volatile private var dark: Bitmap? = null
+    private val backgrounds = LruCache<String, Bitmap>(8)
 
     fun bitmap(context: Context): Bitmap {
-        val app = context.applicationContext
-        val systemDark = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
-        val isDark = resolveDarkTheme(app.themePreferences().savedThemeMode(), systemDark)
+        val isDark = isDark(context)
         val cached = if (isDark) dark else light
         if (cached != null) return cached
-        val created = render(isDark)
+        val created = render(isDark, PlaceholderEdgePx, PlaceholderEdgePx, withIcon = true)
         if (isDark) dark = created else light = created
         return created
     }
 
-    private fun render(dark: Boolean): Bitmap {
-        val size = PlaceholderEdgePx
-        val edge = size.toFloat()
-        val bitmap = createBitmap(size, size)
+    fun background(context: Context, widthPx: Int, heightPx: Int): Bitmap {
+        val width = widthPx.coerceIn(64, 1024)
+        val height = heightPx.coerceIn(64, 1024)
+        val isDark = isDark(context)
+        val key = "$isDark:$width:$height"
+        backgrounds.get(key)?.let { return it }
+        val created = render(isDark, width, height, withIcon = false)
+        backgrounds.put(key, created)
+        return created
+    }
+
+    private fun isDark(context: Context): Boolean {
+        val app = context.applicationContext
+        val systemDark = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        return resolveDarkTheme(app.themePreferences().savedThemeMode(), systemDark)
+    }
+
+    private fun render(dark: Boolean, width: Int, height: Int, withIcon: Boolean): Bitmap {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val m = minOf(w, h)
+        val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val base = if (dark) {
+        val baseColors = if (dark) {
             intArrayOf(
                 AppColors.PlaceholderDarkStart.toArgb(),
                 AppColors.PlaceholderDarkMiddle.toArgb(),
@@ -72,24 +90,24 @@ internal object WidgetPlaceholder {
         fill.shader = LinearGradient(
             0f,
             0f,
-            edge,
-            edge,
-            base,
+            w,
+            h,
+            baseColors,
             floatArrayOf(0f, 0.46f, 1f),
             Shader.TileMode.CLAMP,
         )
-        canvas.drawRect(0f, 0f, edge, edge, fill)
+        canvas.drawRect(0f, 0f, w, h, fill)
 
         fun glow(centerX: Float, centerY: Float, radius: Float, color: Int) {
             fill.shader = RadialGradient(
-                edge * centerX,
-                edge * centerY,
-                edge * radius,
+                w * centerX,
+                h * centerY,
+                m * radius,
                 intArrayOf(color, AndroidColor.TRANSPARENT),
                 null,
                 Shader.TileMode.CLAMP,
             )
-            canvas.drawRect(0f, 0f, edge, edge, fill)
+            canvas.drawRect(0f, 0f, w, h, fill)
         }
         val warm = if (dark) AppColors.PlaceholderWarmGlowDark else AppColors.PlaceholderWarmGlowLight
         val lavender = if (dark) AppColors.PlaceholderLavenderGlowDark else AppColors.PlaceholderLavenderGlowLight
@@ -100,17 +118,19 @@ internal object WidgetPlaceholder {
 
         val shineAlpha = if (dark) 0.08f else 0.3f
         fill.shader = LinearGradient(
-            edge * 0.18f,
+            w * 0.18f,
             0f,
-            edge * 0.72f,
-            edge * 0.62f,
-            android.graphics.Color.argb((shineAlpha * 255f).roundToInt(), 255, 255, 255),
+            w * 0.72f,
+            h * 0.62f,
+            AndroidColor.argb((shineAlpha * 255f).roundToInt(), 255, 255, 255),
             AndroidColor.TRANSPARENT,
             Shader.TileMode.CLAMP,
         )
-        canvas.drawRect(0f, 0f, edge, edge, fill)
+        canvas.drawRect(0f, 0f, w, h, fill)
 
-        val iconEdge = size * PlaceholderIconFraction
+        if (!withIcon) return bitmap
+
+        val iconEdge = width * PlaceholderIconFraction
         val iconPx = iconEdge.roundToInt().coerceAtLeast(1)
         val iconBitmap = createBitmap(iconPx, iconPx)
         val iconCanvas = Canvas(iconBitmap)
@@ -153,8 +173,9 @@ internal object WidgetPlaceholder {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         }
         iconCanvas.drawRect(0f, 0f, iconPx.toFloat(), iconPx.toFloat(), tintPaint)
-        val left = ((size - iconPx) / 2f)
-        canvas.drawBitmap(iconBitmap, left, left, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val left = ((width - iconPx) / 2f)
+        val top = ((height - iconPx) / 2f)
+        canvas.drawBitmap(iconBitmap, left, top, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         iconBitmap.recycle()
         return bitmap
     }

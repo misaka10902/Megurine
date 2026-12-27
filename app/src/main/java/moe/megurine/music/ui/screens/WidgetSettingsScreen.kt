@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import moe.megurine.music.R
 import moe.megurine.music.widget.WidgetPinResult
+import moe.megurine.music.widget.WidgetStyle
 import moe.megurine.music.widget.requestPlaybackWidget
 import moe.megurine.music.widget.widgetAppDetailsIntent
 import moe.megurine.music.widget.xiaomiWidgetPermissionIntent
@@ -25,7 +26,7 @@ fun WidgetSettingsScreen(
     backdrop: LayerBackdrop,
 ) {
     val context = LocalContext.current
-    var pendingCompact by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var pendingStyle by rememberSaveable { mutableStateOf<WidgetStyle?>(null) }
     fun showRequestResult(result: WidgetPinResult) {
         val message = when (result) {
             WidgetPinResult.REQUESTED -> return
@@ -35,17 +36,17 @@ fun WidgetSettingsScreen(
         Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
     }
     val permissionEditor = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val compact = pendingCompact ?: return@rememberLauncherForActivityResult
-        pendingCompact = null
-        showRequestResult(requestPlaybackWidget(context, compact))
+        val style = pendingStyle ?: return@rememberLauncherForActivityResult
+        pendingStyle = null
+        showRequestResult(requestPlaybackWidget(context, style))
     }
-    fun addWidget(compact: Boolean) {
-        val result = requestPlaybackWidget(context, compact)
+    fun addWidget(style: WidgetStyle) {
+        val result = requestPlaybackWidget(context, style)
         if (result != WidgetPinResult.SHORTCUT_PERMISSION_REQUIRED) {
             showRequestResult(result)
             return
         }
-        pendingCompact = compact
+        pendingStyle = style
         for (intent in listOf(xiaomiWidgetPermissionIntent(context), widgetAppDetailsIntent(context))) {
             try {
                 permissionEditor.launch(intent)
@@ -59,7 +60,7 @@ fun WidgetSettingsScreen(
             } catch (_: SecurityException) {
             }
         }
-        pendingCompact = null
+        pendingStyle = null
         showRequestResult(result)
     }
 
@@ -70,12 +71,16 @@ fun WidgetSettingsScreen(
     ) {
         SettingsSection {
             ArrowPreference(
+                title = stringResource(R.string.widget_add_size, 2, 1),
+                onClick = { addWidget(WidgetStyle.MINI) },
+            )
+            ArrowPreference(
                 title = stringResource(R.string.widget_add_size, 2, 2),
-                onClick = { addWidget(compact = true) },
+                onClick = { addWidget(WidgetStyle.COMPACT) },
             )
             ArrowPreference(
                 title = stringResource(R.string.widget_add_size, 4, 2),
-                onClick = { addWidget(compact = false) },
+                onClick = { addWidget(WidgetStyle.WIDE) },
             )
         }
     }

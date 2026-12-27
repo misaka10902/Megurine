@@ -180,7 +180,10 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
             val installed = PlaybackWidgetVariant.entries.map { variant ->
                 variant to manager.getAppWidgetIds(ComponentName(context, variant.provider))
             }
-            selectLiveArtwork(context.applicationContext, state.artworkUrl.takeIf { installed.any { it.second.isNotEmpty() } })
+            selectLiveArtwork(
+                context.applicationContext,
+                state.artworkUrl.takeIf { installed.any { (variant, ids) -> ids.isNotEmpty() && variant.style != WidgetStyle.MINI } },
+            )
             for ((variant, ids) in installed) render(context, manager, ids, variant, state)
         }
 
@@ -226,15 +229,17 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE,
             )
-            val compact = variant.layout == R.layout.playback_widget_compact
+            val compact = variant.style == WidgetStyle.COMPACT
+            val mini = variant.style == WidgetStyle.MINI
             val source = previewCover ?: liveArtwork.visible
-            val useAndroidTint = !compact && !variant.xiaomi
+            val useAndroidTint = variant.style == WidgetStyle.WIDE && !variant.xiaomi
             val accent = if (variant.xiaomi || useAndroidTint) colorForArtwork(source) else null
             val palette = if (variant.xiaomi && accent != null) {
                 containerColors ?: (widgetContainerColors(accent, dark = false) to
                     widgetContainerColors(accent, dark = true)).also { containerColors = it }
             } else null
             fun viewsForSize(width: Float, height: Float) = RemoteViews(context.packageName, variant.layout).apply {
+                val density = context.resources.displayMetrics.density
                 setTextViewText(
                     R.id.widget_title,
                     if (state.hasTrack) state.title?.takeIf(String::isNotBlank)
@@ -247,20 +252,43 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                         ?: context.getString(R.string.music_unknown_artist)
                     else context.getString(R.string.queue_empty),
                 )
-                if (useAndroidTint) {
-                    val tint = backdropTint(context, accent)
-                    setColorStateList(
-                        android.R.id.background,
-                        "setBackgroundTintList",
-                        tint?.first,
-                        tint?.second,
+                if (mini) {
+                    setImageViewBitmap(
+                        R.id.widget_mini_background,
+                        WidgetPlaceholder.background(
+                            context,
+                            (width * density).roundToInt(),
+                            (height * density).roundToInt(),
+                        ),
                     )
+                    setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context))
+                    setOnClickPendingIntent(R.id.widget_track, launch)
+                } else {
+                    if (useAndroidTint) {
+                        val tint = backdropTint(context, accent)
+                        setColorStateList(
+                            android.R.id.background,
+                            "setBackgroundTintList",
+                            tint?.first,
+                            tint?.second,
+                        )
+                    }
+                    val cover = coverForLayout(context, compact, height, source)
+                    setImageViewBitmap(R.id.widget_artwork, cover ?: WidgetPlaceholder.bitmap(context))
+                    if (compact) {
+                        setImageViewBitmap(
+                            R.id.widget_artwork_fade,
+                            WidgetCanvas.featheredScrim(
+                                context,
+                                (width * density).roundToInt(),
+                                (height * density).roundToInt(),
+                            ),
+                        )
+                        setImageViewBitmap(R.id.widget_play_ring, WidgetCanvas.playRing(context))
+                    }
+                    setOnClickPendingIntent(R.id.widget_track, launch)
+                    setOnClickPendingIntent(if (compact) R.id.widget_track_labels else R.id.widget_artwork, launch)
                 }
-                val cover = coverForLayout(context, compact, height, source)
-                setImageViewBitmap(R.id.widget_artwork, cover ?: WidgetPlaceholder.bitmap(context))
-
-                setOnClickPendingIntent(R.id.widget_track, launch)
-                setOnClickPendingIntent(if (compact) R.id.widget_track_labels else R.id.widget_artwork, launch)
                 setImageViewResource(
                     R.id.widget_play_pause,
                     if (state.playing) R.drawable.ic_widget_pause else R.drawable.ic_player_play,
@@ -275,11 +303,11 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
                     setOnClickPendingIntent(id, if (state.hasTrack) controlIntent(context, action) else null)
                 }
                 bindControl(R.id.widget_play_pause, ACTION_TOGGLE)
-                if (!compact) {
+                if (variant.style == WidgetStyle.WIDE) {
                     bindControl(R.id.widget_previous, ACTION_PREVIOUS)
                     bindControl(R.id.widget_next, ACTION_NEXT)
                 }
-                if (variant.xiaomi) applyArtworkPalette(compact, palette)
+                if (variant.xiaomi && !mini) applyArtworkPalette(compact, palette)
             }
             for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
@@ -413,8 +441,16 @@ open class PlaybackWidgetProvider : AppWidgetProvider() {
 
 private data class ArtworkGeometry(val width: Int, val height: Int)
 
+class MiniPlaybackWidgetProvider : PlaybackWidgetProvider() {
+    override val variant = PlaybackWidgetVariant.ANDROID_MINI
+}
+
 class CompactPlaybackWidgetProvider : PlaybackWidgetProvider() {
     override val variant = PlaybackWidgetVariant.ANDROID_COMPACT
+}
+
+class XiaomiMiniPlaybackWidgetProvider : PlaybackWidgetProvider() {
+    override val variant = PlaybackWidgetVariant.XIAOMI_MINI
 }
 
 class XiaomiCompactPlaybackWidgetProvider : PlaybackWidgetProvider() {
@@ -425,17 +461,22 @@ class XiaomiWidePlaybackWidgetProvider : PlaybackWidgetProvider() {
     override val variant = PlaybackWidgetVariant.XIAOMI_WIDE
 }
 
+internal enum class WidgetStyle { WIDE, COMPACT, MINI }
+
 internal enum class PlaybackWidgetVariant(
     val provider: Class<out PlaybackWidgetProvider>,
     val layout: Int,
     val minWidthDp: Float,
     val minHeightDp: Float,
+    val style: WidgetStyle,
     val xiaomi: Boolean = false,
 ) {
-    ANDROID_WIDE(PlaybackWidgetProvider::class.java, R.layout.playback_widget, 232f, 108f),
-    ANDROID_COMPACT(CompactPlaybackWidgetProvider::class.java, R.layout.playback_widget_compact, 108f, 100f),
-    XIAOMI_WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.playback_widget, 300f, 110f, xiaomi = true),
-    XIAOMI_COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.playback_widget_compact, 110f, 110f, xiaomi = true),
+    ANDROID_WIDE(PlaybackWidgetProvider::class.java, R.layout.playback_widget, 232f, 108f, WidgetStyle.WIDE),
+    ANDROID_COMPACT(CompactPlaybackWidgetProvider::class.java, R.layout.playback_widget_compact, 108f, 100f, WidgetStyle.COMPACT),
+    ANDROID_MINI(MiniPlaybackWidgetProvider::class.java, R.layout.playback_widget_mini, 108f, 52f, WidgetStyle.MINI),
+    XIAOMI_WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.playback_widget, 300f, 110f, WidgetStyle.WIDE, xiaomi = true),
+    XIAOMI_COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.playback_widget_compact, 110f, 110f, WidgetStyle.COMPACT, xiaomi = true),
+    XIAOMI_MINI(XiaomiMiniPlaybackWidgetProvider::class.java, R.layout.playback_widget_mini, 110f, 56f, WidgetStyle.MINI, xiaomi = true),
 }
 
 private data class WidgetState(

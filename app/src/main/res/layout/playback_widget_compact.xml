@@ -22,8 +22,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
-        android:scaleType="fitXY"
-        android:src="@drawable/playback_widget_artwork_fade" />
+        android:scaleType="fitXY" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -43,10 +42,19 @@
             android:layout_weight="1"
             android:paddingHorizontal="12dp">
 
+            <ImageView
+                android:id="@+id/widget_play_ring"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+
             <ImageButton
                 android:id="@+id/widget_play_pause"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
                 android:background="@null"
@@ -70,12 +78,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:fontFamily="sans-serif-medium"
+                    android:fontFamily="sans-serif-bold"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/app_name"
                     android:textColor="@android:color/white"
-                    android:textSize="12sp" />
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_artist"
@@ -86,7 +95,7 @@
                     android:maxLines="1"
                     android:text="@string/queue_empty"
                     android:textColor="@color/playback_widget_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
         </RelativeLayout>

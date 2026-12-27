@@ -31,8 +31,12 @@ private data class PendingXiaomiWidgetPin(val existingIds: IntArray, val expires
 
 private val pendingXiaomiWidgetPins = mutableMapOf<PlaybackWidgetVariant, PendingXiaomiWidgetPin>()
 
-internal fun requestPlaybackWidget(context: Context, compact: Boolean): WidgetPinResult {
-    val xiaomiVariant = if (compact) PlaybackWidgetVariant.XIAOMI_COMPACT else PlaybackWidgetVariant.XIAOMI_WIDE
+internal fun requestPlaybackWidget(context: Context, style: WidgetStyle): WidgetPinResult {
+    val xiaomiVariant = when (style) {
+        WidgetStyle.MINI -> PlaybackWidgetVariant.XIAOMI_MINI
+        WidgetStyle.COMPACT -> PlaybackWidgetVariant.XIAOMI_COMPACT
+        WidgetStyle.WIDE -> PlaybackWidgetVariant.XIAOMI_WIDE
+    }
     val provider = ComponentName(context, xiaomiVariant.provider)
     val install = Intent(XIAOMI_INSTALL_WIDGET).setClassName(XIAOMI_HOME, XIAOMI_INSTALL_WIDGET_RECEIVER)
         .putExtra("miui.intent.extra.provider_component_name", provider)
@@ -69,7 +73,11 @@ internal fun requestPlaybackWidget(context: Context, compact: Boolean): WidgetPi
                 }
             }
         } else {
-            val variant = if (compact) PlaybackWidgetVariant.ANDROID_COMPACT else PlaybackWidgetVariant.ANDROID_WIDE
+            val variant = when (style) {
+                WidgetStyle.MINI -> PlaybackWidgetVariant.ANDROID_MINI
+                WidgetStyle.COMPACT -> PlaybackWidgetVariant.ANDROID_COMPACT
+                WidgetStyle.WIDE -> PlaybackWidgetVariant.ANDROID_WIDE
+            }
             if (!manager.isRequestPinAppWidgetSupported) return WidgetPinResult.UNAVAILABLE
             val callback = PendingIntent.getBroadcast(
                 context,

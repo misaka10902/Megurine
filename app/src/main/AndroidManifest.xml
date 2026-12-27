@@ -140,6 +140,18 @@
         </service>
 
         <receiver
+            android:name=".widget.MiniPlaybackWidgetProvider"
+            android:exported="false"
+            android:label="@string/playback_widget_mini_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/playback_widget_mini_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.PlaybackWidgetProvider"
             android:exported="false"
             android:label="@string/playback_widget_wide_name">
@@ -161,6 +173,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/playback_widget_compact_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.XiaomiMiniPlaybackWidgetProvider"
+            android:exported="false"
+            android:label="@string/xiaomi_playback_widget_mini_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/xiaomi_playback_widget_mini_info" />
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiAutoScale" android:value="false" />
         </receiver>
 
         <receiver
