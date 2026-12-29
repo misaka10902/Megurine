@@ -5,10 +5,10 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -55,10 +55,8 @@ class NativeTextFieldHandle {
         val view = editText ?: return
         val generation = ++imeGeneration
         view.requestFocus()
-        moveCaretToEnd(view)
         view.post {
             if (generation != imeGeneration) return@post
-            moveCaretToEnd(view)
             val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(view, 0)
         }
@@ -74,12 +72,6 @@ class NativeTextFieldHandle {
             imm?.hideSoftInputFromWindow(view.windowToken, 0)
         }
     }
-
-    private fun moveCaretToEnd(view: EditText) {
-        (view as? CaretEditText)?.let { it.caretEndUntil = Long.MAX_VALUE }
-        val end = view.text?.length ?: 0
-        runCatching { view.setSelection(end) }.let {}
-    }
 }
 
 object SearchImeBridge {
@@ -89,28 +81,6 @@ object SearchImeBridge {
 
 @Composable
 fun rememberNativeTextFieldHandle(): NativeTextFieldHandle = remember { NativeTextFieldHandle() }
-
-private class CaretEditText(context: Context) : EditText(context) {
-    var caretEndUntil = 0L
-
-    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
-        super.onTextChanged(text, start, lengthBefore, lengthAfter)
-        val end = text?.length ?: 0
-        if (end == 0) {
-            scrollTo(0, 0)
-        } else if (selectionEnd == end) {
-            bringPointIntoView(end)
-        }
-    }
-
-    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
-        super.onSelectionChanged(selStart, selEnd)
-        val end = text?.length ?: 0
-        if (end > 0 && caretEndUntil > 0L && selStart == 0 && selEnd == 0) {
-            runCatching { setSelection(end) }.let {}
-        }
-    }
-}
 
 @Composable
 fun AutoFocusImeEffect(
@@ -186,7 +156,7 @@ fun NativeTextField(
     Box(modifier = modifier) {
     AndroidView(
         factory = { context ->
-            CaretEditText(context).apply {
+            EditText(context).apply {
                 handle?.editText = this
                 val density = resources.displayMetrics.density
                 background = if (bare) {
@@ -202,6 +172,7 @@ fun NativeTextField(
                 minHeight = if (bare) 0 else (54 * density).toInt()
                 isSingleLine = singleLine
                 this.maxLines = if (singleLine) 1 else maxLines
+                ellipsize = TextUtils.TruncateAt.END
                 gravity = if (singleLine) {
                     Gravity.CENTER_VERTICAL or Gravity.START
                 } else {
@@ -234,20 +205,6 @@ fun NativeTextField(
                         false
                     }
                 }
-                var focusedBeforeTouch = false
-                setOnTouchListener { view, event ->
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> {
-                            focusedBeforeTouch = view.isFocused
-                            caretEndUntil = 0L
-                        }
-                        MotionEvent.ACTION_UP -> if (!focusedBeforeTouch) {
-                            caretEndUntil = Long.MAX_VALUE
-                            view.post { setSelection(text.length) }
-                        }
-                    }
-                    false
-                }
                 setOnFocusChangeListener { _, focused ->
                     handle?.focusedFlag = focused
                     if (!bare) {
@@ -256,22 +213,10 @@ fun NativeTextField(
                             accentHolder[0],
                         )
                     }
-                    if (focused) {
-                        caretEndUntil = Long.MAX_VALUE
-                        post {
-                            setSelection(text.length)
-                            postDelayed({ setSelection(text.length) }, 80)
-                        }
-                    } else {
-                        caretEndUntil = 0L
-                    }
                     focusState.value?.invoke(focused)
                 }
                 if (autoFocus) {
-                    post {
-                        requestFocus()
-                        setSelection(text.length)
-                    }
+                    post { requestFocus() }
                 }
             }
         },
@@ -321,15 +266,9 @@ fun NativeTextField(
                 field.setSelection(field.text.length)
                 lastReported[0] = value
                 field.addTextChangedListener(watcher)
-                field.post {
-                    field.setSelection(field.text.length)
-                    field.caretEndUntil = Long.MAX_VALUE
-                }
             }
             if (autoFocus && !field.isFocused) {
                 field.requestFocus()
-                field.setSelection(field.text.length)
-                field.caretEndUntil = Long.MAX_VALUE
             }
         },
         modifier = Modifier.fillMaxWidth(),
