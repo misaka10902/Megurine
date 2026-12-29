@@ -80,6 +80,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.megurine.music.music.plugin.MusicFreePlugin
+import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.plugin.MusicFreeRuntime
 import moe.megurine.music.music.MusicSettings
@@ -174,15 +175,9 @@ fun SourceSettingsScreen(
                         fallbackName = pluginNameFromUrl(fileName),
                     )
                 }
-                if (handled && tally.installed > 0) {
-                    toast(
-                        if (tally.failed > 0) {
-                            "已导入 ${tally.installed} 个音源，${tally.failed} 个导入失败"
-                        } else {
-                            "已导入 ${tally.installed} 个音源"
-                        }
-                    )
-                    MusicFreeRuntime.reloadAll()
+                if (handled && (tally.installed > 0 || tally.filtered > 0)) {
+                    toast(importMessage(tally))
+                    if (tally.installed > 0) MusicFreeRuntime.reloadAll()
                 } else {
                     toast("未找到可用音源")
                 }
@@ -644,17 +639,11 @@ fun SourceSettingsScreen(
                                 tally.fail()
                             }
                         }
-                        if (tally.installed > 0) {
+                        if (tally.installed > 0 || tally.filtered > 0) {
                             showImport = false
-                            toast(
-                                if (tally.failed > 0) {
-                                    "已导入 ${tally.installed} 个音源，${tally.failed} 个导入失败"
-                                } else {
-                                    "已导入 ${tally.installed} 个音源"
-                                }
-                            )
+                            toast(importMessage(tally))
                             importing = false
-                            MusicFreeRuntime.reloadAll()
+                            if (tally.installed > 0) MusicFreeRuntime.reloadAll()
                         } else {
                             toast("未找到可用音源")
                         }
@@ -1046,6 +1035,8 @@ private class ImportTally {
         private set
     var failed = 0
         private set
+    var filtered = 0
+        private set
 
     fun pass() {
         installed++
@@ -1054,6 +1045,15 @@ private class ImportTally {
     fun fail() {
         failed++
     }
+
+    fun filter() {
+        filtered++
+    }
+}
+
+private fun importMessage(tally: ImportTally): String = buildString {
+    append("已添加${tally.installed}个音源，过滤了${tally.filtered}个音源")
+    if (tally.failed > 0) append("，${tally.failed}个音源添加失败")
 }
 
 private val PreferenceDisabledAlpha = 0.35f
@@ -1084,18 +1084,22 @@ private suspend fun parseAndInstallRepository(
     if (text.startsWith("{")) {
         val root = runCatching { org.json.JSONObject(text) }.getOrNull()
         if (root != null) {
-            val before = tally.installed + tally.failed
+            val before = tally.installed + tally.failed + tally.filtered
             val keys = listOf("plugins", "sites", "sources", "data")
             for (key in keys) {
                 val arr = root.optJSONArray(key) ?: continue
                 installFromArray(arr, tally)
             }
             root.optJSONObject("musicfree")?.optJSONArray("plugins")?.let { installFromArray(it, tally) }
-            if (tally.installed + tally.failed > before || root.has("plugins")) return true
+            if (tally.installed + tally.failed + tally.filtered > before || root.has("plugins")) return true
         }
     }
     val static = MusicFreeRuntime.parseMeta(text)
     val meta = if (static.name.isBlank()) MusicFreeRuntime.probeMeta(text) else static
+    if (!MusicFreePlatforms.isPrimary(meta?.name)) {
+        tally.filter()
+        return true
+    }
     val name = meta?.name?.trim().orEmpty()
         .ifBlank { fallbackName }
         .ifBlank { pluginNameFromUrl(srcUrl) }
@@ -1156,6 +1160,11 @@ private suspend fun installFromArray(arr: org.json.JSONArray, tally: ImportTally
             tally.fail()
             continue
         }
+        val hint = item.optString("name").ifBlank { item.optString("platform") }.trim()
+        if (hint.isNotEmpty() && !MusicFreePlatforms.isPrimary(hint)) {
+            tally.filter()
+            continue
+        }
         items += item
     }
     if (items.isEmpty()) return
@@ -1187,6 +1196,10 @@ private suspend fun installFromArray(arr: org.json.JSONArray, tally: ImportTally
             srcUrl = url,
             searchTypes = probed?.searchTypes.orEmpty(),
         )
+        if (displayName.isBlank() && !MusicFreePlatforms.isPrimary(meta.name)) {
+            tally.filter()
+            continue
+        }
         if (MusicFreePluginStore.install(id, code, url, displayName, meta) != null) {
             tally.pass()
         } else {
