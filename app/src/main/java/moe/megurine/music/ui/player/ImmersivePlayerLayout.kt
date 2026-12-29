@@ -319,43 +319,45 @@ internal fun ImmersivePlayerLayout(
         ) { page ->
             if (page == 0) {
                 val coverPageInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .offset(
-                            x = with(density) { coverLeftPx.toDp() },
-                            y = with(density) { coverTopPx.toDp() },
-                        )
-                        .requiredSize(coverSide)
-                        .then(
-                            if (state.coverActionsVisible) {
-                                Modifier.clickable(
-                                    interactionSource = coverPageInteraction,
-                                    indication = null,
-                                    onClick = { state.coverActionsVisible = false },
-                                )
-                            } else {
-                                Modifier.saveCoverOnLongPress(
-                                    url = track.coverUrl,
-                                    name = track.title,
-                                    onTap = coverTap,
-                                    onLongPress = if (canPickCover) {
-                                        { state.coverActionsVisible = true }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        ),
-                ) {
-                    if (canPickCover) {
-                        CoverActionOverlay(
-                            state = state,
-                            track = track,
-                            visible = state.coverActionsVisible,
-                            showScrim = false,
-                            showButtons = true,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .offset(
+                                x = with(density) { coverLeftPx.toDp() },
+                                y = with(density) { coverTopPx.toDp() },
+                            )
+                            .requiredSize(coverSide)
+                            .then(
+                                if (state.coverActionsVisible) {
+                                    Modifier.clickable(
+                                        interactionSource = coverPageInteraction,
+                                        indication = null,
+                                        onClick = { state.coverActionsVisible = false },
+                                    )
+                                } else {
+                                    Modifier.saveCoverOnLongPress(
+                                        url = track.coverUrl,
+                                        name = track.title,
+                                        onTap = coverTap,
+                                        onLongPress = if (canPickCover) {
+                                            { state.coverActionsVisible = true }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            ),
+                    ) {
+                        if (canPickCover) {
+                            CoverActionOverlay(
+                                state = state,
+                                track = track,
+                                visible = state.coverActionsVisible,
+                                showScrim = false,
+                                showButtons = true,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             } else {

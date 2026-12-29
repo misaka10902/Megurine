@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import android.content.res.Configuration
 import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -52,11 +56,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.music.api.CoverResolver
 import moe.megurine.music.music.store.CoverSize
 import moe.megurine.music.music.FavoriteAlbum
+import moe.megurine.music.music.store.LocalIsWideScreen
+import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.SongText
@@ -75,11 +82,14 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.LocalCardGlassStyle
 import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import moe.megurine.music.ui.effects.rememberLoadingAlpha
+import moe.megurine.music.ui.player.ImmersiveCoverFeather
 import moe.megurine.music.ui.player.ShuffleIcon
+import moe.megurine.music.ui.player.immersiveHorizontalFeatherBrush
 import moe.megurine.music.ui.player.smoothstep
 import moe.megurine.music.ui.theme.PopupPaletteOverride
 import moe.megurine.music.ui.theme.lerpColors
 import moe.megurine.music.ui.theme.miuixLocalColors
+import moe.megurine.music.ui.utils.displayCutoutPadding
 import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -129,6 +139,9 @@ fun AlbumScreen(
     var rawCover by remember(albumId, albumMid) { mutableStateOf("") }
     val favoriteAlbums by appActions.library.favoriteAlbums.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    val cutoutPadding = displayCutoutPadding()
+    val backgroundStart = LocalRailContentInset.current() + cutoutPadding.calculateStartPadding(LayoutDirection.Ltr)
+    val backgroundEnd = cutoutPadding.calculateEndPadding(LayoutDirection.Ltr)
 
     val contentFade = remember { ContentFadeState(emptyList<Unit>(), initialAlpha = 0f) }
     LaunchedEffect(loading) { if (!loading) contentFade.blink() }
@@ -281,21 +294,28 @@ fun AlbumScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(heroHeight)
-                            .graphicsLayer {
-                                val pull = pullOffset().coerceAtLeast(0f)
-                                val scale = 1f + pull / heroHeight.toPx()
-                                scaleX = scale
-                                scaleY = scale
-                                transformOrigin = TransformOrigin(0.5f, 0f)
-                                alpha = if (pull > 0.5f) 1f else 0f
-                            },
+                            .fillMaxSize()
+                            .padding(start = backgroundStart, end = backgroundEnd)
+                            .clipToBounds(),
                     ) {
-                        AlbumHeroCover(
-                            cover = cover,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(heroHeight)
+                                .graphicsLayer {
+                                    val pull = pullOffset().coerceAtLeast(0f)
+                                    val scale = 1f + pull / heroHeight.toPx()
+                                    scaleX = scale
+                                    scaleY = scale
+                                    transformOrigin = TransformOrigin(0.5f, 0f)
+                                    alpha = if (pull > 0.5f) 1f else 0f
+                                },
+                        ) {
+                            AlbumHeroCover(
+                                cover = cover,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             },
@@ -424,6 +444,8 @@ internal fun AlbumHeroCover(
     cover: String?,
     modifier: Modifier = Modifier,
 ) {
+    val featherSides = LocalIsWideScreen.current &&
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Box(
         modifier = modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -441,6 +463,12 @@ internal fun AlbumHeroCover(
                     ),
                     blendMode = BlendMode.DstIn,
                 )
+                if (featherSides) {
+                    drawRect(
+                        brush = immersiveHorizontalFeatherBrush(ImmersiveCoverFeather),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
             },
     ) {
         if (cover != null) {
