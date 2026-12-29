@@ -61,7 +61,7 @@ internal object SearchRepository {
             val name = SourceApi.textOf(item, "title", "name")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
             SourceAlbum.rememberItem(target.id, id, item)
-            val mid = SourceApi.textOf(item, "albumMID", "albumMid", "albummid")
+            val mid = SourceAlbum.midOf(item)
             StreamApi.SearchAlbum(
                 id = id,
                 name = name,
@@ -114,7 +114,7 @@ internal object SearchRepository {
             val name = SourceApi.textOf(item, "title", "name")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
             SourceAlbum.rememberItem(target.id, id, item)
-            val mid = SourceApi.textOf(item, "albumMID", "albumMid", "albummid")
+            val mid = SourceAlbum.midOf(item)
             StreamApi.SearchAlbum(
                 id = id,
                 name = name,

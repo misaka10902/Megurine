@@ -733,7 +733,7 @@ internal object SourceArtist {
         val albums = (0 until list.length()).mapNotNull { i ->
             val album = list.optJSONObject(i) ?: return@mapNotNull null
             val id = SourceApi.textOf(album, "id", "albumID")
-            val mid = SourceApi.textOf(album, "albumMID", "albumMid", "albummid")
+            val mid = SourceAlbum.midOf(album)
             val name = SourceApi.textOf(album, "title", "name")
             if (id.isBlank() || name.isBlank()) return@mapNotNull null
             val created = epochMillis(SourceApi.textOf(album, "createAt"))
@@ -787,11 +787,18 @@ internal object SourceAlbum {
             item.has("songmid") || item.has("songMid") || item.has("rid")
     }
 
+    fun midOf(item: JSONObject?): String {
+        val direct = SourceApi.textOf(item, "albumMID", "albumMid", "albummid")
+        if (direct.isNotBlank()) return direct
+        return SourceApi.textOf(item?.optJSONObject("_asrc")?.optJSONObject(MusicFreePlatforms.QQ), "mid")
+    }
+
     fun rememberItem(pluginId: String, albumId: String, item: JSONObject) {
         if (pluginId.isBlank() || albumId.isBlank()) return
         if (isSongLike(item)) return
         if (metas.size > 512) metas.clear()
-        metas["$pluginId\u0001$albumId"] = item
+        val key = albumId.substringAfterLast("~").trim().ifBlank { albumId.trim() }
+        metas["$pluginId\u0001$key"] = item
     }
 
     private fun cachedMeta(pluginId: String, albumId: String): JSONObject? =
@@ -827,17 +834,18 @@ internal object SourceAlbum {
         val rawId = albumId.substringAfterLast("~").ifBlank { mid }
         if (rawId.isBlank()) return
         val existing = out.optJSONObject("_asrc")
-        if (existing != null && existing.has(platform)) return
-        val inner = when (platform) {
-            MusicFreePlatforms.NETEASE -> JSONObject().put("id", rawId)
-            MusicFreePlatforms.KUGOU -> JSONObject().put("albumid", rawId)
-            MusicFreePlatforms.KUWO -> JSONObject().put("albumid", rawId)
-            MusicFreePlatforms.QQ -> JSONObject()
-                .put("mid", mid.ifBlank { rawId })
-                .put("albumID", rawId)
+        val target = existing ?: JSONObject()
+        val inner = target.optJSONObject(platform)?.let { JSONObject(it.toString()) } ?: JSONObject()
+        when (platform) {
+            MusicFreePlatforms.NETEASE -> inner.put("id", rawId)
+            MusicFreePlatforms.KUGOU -> inner.put("albumid", rawId)
+            MusicFreePlatforms.KUWO -> inner.put("albumid", rawId)
+            MusicFreePlatforms.QQ -> {
+                inner.put("albumID", rawId)
+                inner.put("mid", mid.ifBlank { rawId })
+            }
             else -> return
         }
-        val target = existing ?: JSONObject()
         target.put(platform, inner)
         out.put("_asrc", target)
     }
@@ -885,13 +893,17 @@ internal object SourceAlbum {
                     SongText.sameTitle(SourceApi.textOf(it, "title", "name"), name)
             }
             if (same.isEmpty()) continue
-            val pick = same.firstOrNull { hit ->
-                artists.isNotEmpty() &&
+            val pick = if (artists.isEmpty()) {
+                same.first()
+            } else {
+                same.firstOrNull { hit ->
                     SongText.shareArtist(
                         SongText.splitArtists(SourceApi.textOf(hit, "artist"), platform),
                         artists,
                     )
-            } ?: same.first()
+                }
+            }
+            if (pick == null) continue
             val id = SourceApi.textOf(pick, "id")
             if (id.isBlank()) continue
             rememberItem(plugin.id, id, pick)
@@ -930,7 +942,7 @@ internal object SourceAlbum {
         var mid = albumMid
         var meta = cachedMetaFor(target.id, id, mid)
         if (meta != null && mid.isBlank()) {
-            mid = SourceApi.textOf(meta, "albumMID", "albumMid", "albummid")
+            mid = midOf(meta)
         }
         val missingId = id.isBlank() && mid.isBlank()
         if (albumName.isNotBlank() &&
@@ -940,7 +952,7 @@ internal object SourceAlbum {
             if (found != null) {
                 if (meta == null) meta = found
                 val foundId = SourceApi.textOf(found, "id")
-                val foundMid = SourceApi.textOf(found, "albumMID", "albumMid", "albummid")
+                val foundMid = midOf(found)
                 if (missingId && foundId.isNotBlank()) {
                     id = foundId
                 }
