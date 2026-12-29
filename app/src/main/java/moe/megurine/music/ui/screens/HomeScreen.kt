@@ -162,6 +162,10 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(active, recommendSongs) {
+        if (active && recommendSongs.isEmpty()) refreshRecommend()
+    }
+
     LaunchedEffect(recommendSongs, active) {
         if (!active) return@LaunchedEffect
         recommendSongs.forEach { s ->

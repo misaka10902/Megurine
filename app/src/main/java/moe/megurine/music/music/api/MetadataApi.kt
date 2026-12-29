@@ -57,6 +57,7 @@ internal object MetadataApi {
         val cover: String = "",
         val durationMs: Long = 0L,
         val raw: JSONObject? = null,
+        val artists: List<String> = emptyList(),
     )
 
     private val miguDurations = ConcurrentHashMap<String, Map<String, Long>>()
@@ -622,9 +623,11 @@ internal object MetadataApi {
             val songId = text(raw, "id")
             if (songId.isBlank()) return@mapObjects null
             val album = raw.optJSONObject("album")
+            val names = artistNames(raw.optJSONArray("artists"))
             ArtistSong(
                 id = songId, title = text(raw, "name"),
-                artist = artistNames(raw.optJSONArray("artists")).joinToString("&"),
+                artist = names.joinToString("&"),
+                artists = names,
                 album = album?.let { text(it, "name") }.orEmpty(),
                 albumId = album?.let { text(it, "id") }.orEmpty(),
                 cover = album?.let { text(it, "picUrl", "blurPicUrl") }.orEmpty(),
@@ -659,9 +662,11 @@ internal object MetadataApi {
             if (songMid.isBlank()) return@mapObjects null
             val album = info.optJSONObject("album")
             val albumMid = album?.let { text(it, "mid") }.orEmpty()
+            val names = artistNames(info.optJSONArray("singer"))
             ArtistSong(
                 id = songMid, title = text(info, "name").ifBlank { text(info, "title") },
-                artist = artistNames(info.optJSONArray("singer")).joinToString(", "),
+                artist = names.joinToString(", "),
+                artists = names,
                 album = album?.let { text(it, "name", "title") }.orEmpty(),
                 albumId = album?.let { text(it, "id") }.orEmpty(),
                 albumMid = albumMid,
@@ -748,11 +753,12 @@ internal object MetadataApi {
                 val contentId = text(song, "contentId").ifBlank { text(entry, "resId") }
                 if (contentId.isBlank()) return@inner null
                 val img = text(song, "img1", "img3", "img2").ifBlank { text(entry, "img") }
+                val names = artistNames(song.optJSONArray("singerList"))
                 ArtistSong(
                     id = contentId,
                     title = text(song, "songName").ifBlank { text(entry, "txt") },
-                    artist = artistNames(song.optJSONArray("singerList")).joinToString("/")
-                        .ifBlank { text(entry, "txt2") },
+                    artist = names.joinToString("/").ifBlank { text(entry, "txt2") },
+                    artists = names,
                     album = text(song, "album").ifBlank { text(entry, "txt3") },
                     albumId = text(song, "albumId"),
                     cover = when {

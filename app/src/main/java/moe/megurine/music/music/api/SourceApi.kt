@@ -108,7 +108,8 @@ internal object SourceApi {
         if (id.isBlank()) return null
         val platform = MusicFreePlatforms.normalize(textOf(item, "platform").ifBlank { plugin.name })
         val artist = textOf(item, "artist")
-        val artists = SongText.splitArtists(artist, platform)
+        val (structured, structuredIds) = SongText.structuredArtistEntries(item)
+        val artists = structured.ifEmpty { SongText.splitArtists(artist, platform) }
         val artwork = textOf(item, "artwork", "coverImg")
         rememberItem(plugin, item)
         return Song(
@@ -121,10 +122,12 @@ internal object SourceApi {
             durationMs = durationOf(item),
             source = MusicFreeRuntime.sourceOf(plugin.id, platform),
             cover = CoverUrls.fromSource(artwork),
-            artistIds = listOfNotNull(
-                textOf(item, "artistId", "singerId", "singerMID", "artistMid")
-                    .takeIf { it.isNotBlank() },
-            ),
+            artistIds = structuredIds.ifEmpty {
+                listOfNotNull(
+                    textOf(item, "artistId", "singerId", "singerMID", "artistMid")
+                        .takeIf { it.isNotBlank() },
+                )
+            },
             popularity = textOf(item, "playCount").toIntOrNull() ?: 0,
             albumId = textOf(item, "albumId", "albumid", "albumID", "albumMID"),
             albumMid = textOf(item, "albumMid", "albummid", "albumMID"),

@@ -180,7 +180,10 @@ fun SourceSettingsScreen(
                 }
                 if (handled && (tally.installed > 0 || tally.filtered > 0)) {
                     toast(importMessage(tally))
-                    if (tally.installed > 0) MusicFreeRuntime.reloadAll()
+                    if (tally.installed > 0) {
+                        appActions.stream.invalidateAutoOrder()
+                        MusicFreeRuntime.reloadAll()
+                    }
                 } else {
                     toast("未找到可用音源")
                 }
@@ -450,6 +453,7 @@ fun SourceSettingsScreen(
                                                     displayName = plugin.name,
                                                     meta = meta,
                                                 )
+                                                appActions.stream.invalidateAutoOrder()
                                                 MusicFreeRuntime.reloadAll()
                                                 toast("更新成功")
                                             }
@@ -582,6 +586,7 @@ fun SourceSettingsScreen(
                 dismissDelete()
                 deleteAnchor = plugins.indexOfFirst { it.id == plugin.id }.coerceAtLeast(0)
                 MusicFreePluginStore.remove(plugin.id)
+                appActions.stream.invalidateAutoOrder()
                 toast("已删除")
                 scope.launch {
                     delay(600)
@@ -664,7 +669,10 @@ fun SourceSettingsScreen(
                             showImport = false
                             toast(importMessage(tally))
                             importing = false
-                            if (tally.installed > 0) MusicFreeRuntime.reloadAll()
+                            if (tally.installed > 0) {
+                                appActions.stream.invalidateAutoOrder()
+                                MusicFreeRuntime.reloadAll()
+                            }
                         } else {
                             toast("未找到可用音源")
                         }

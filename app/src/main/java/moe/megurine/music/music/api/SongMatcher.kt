@@ -96,8 +96,8 @@ internal object SongMatcher {
     }
 
     private fun splitArtists(song: Song): List<String> =
-        song.artists.flatMap { SongText.splitArtists(it) }
-            .ifEmpty { SongText.splitArtists(song.artistText) }
+        song.artists.flatMap { SongText.splitArtists(it, song.platformKey) }
+            .ifEmpty { SongText.splitArtists(song.artistText, song.platformKey) }
 
     suspend fun rematchSong(song: Song): Song? {
         if (!song.isMusicFree) return null

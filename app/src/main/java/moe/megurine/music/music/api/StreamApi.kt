@@ -8,6 +8,7 @@ import moe.megurine.music.music.lyrics.LyricResult
 import moe.megurine.music.music.lyrics.StreamLyricStore
 import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.MusicFreePlugin
+import moe.megurine.music.music.store.HomeRecommendStore
 
 object StreamApi {
     const val NETEASE = "netease"
@@ -286,7 +287,10 @@ object StreamApi {
     fun clearHttpCache() = StreamResolver.clearHttpCache()
 
     fun invalidateAutoOrder() {
+        SourceApi.clear()
         StreamResolver.resetAutoOrderState()
+        StreamResolver.clearRuntimeCaches()
+        HomeRecommendStore.clear()
         clearLyricCache()
         PlaybackController.refreshLiveLyric()
     }

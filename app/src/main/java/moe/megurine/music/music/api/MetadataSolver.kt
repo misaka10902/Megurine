@@ -38,7 +38,44 @@ internal object SongText {
 
     private val KUGOU_SEP = Regex("""[、,，]""")
 
-    private val QQ_SEP = Regex("""[/／;；]""")
+    private val QQ_SEP = Regex("""[;；]""")
+
+    private val STRUCTURED_ARTIST_KEYS = arrayOf("artists", "singer", "singerList")
+    private val STRUCTURED_NAME_KEYS = arrayOf("name", "singer", "artist", "title")
+    private val STRUCTURED_ID_KEYS = arrayOf("mid", "id", "artistId", "singerId")
+
+    fun structuredArtistEntries(item: JSONObject): Pair<List<String>, List<String>> {
+        for (key in STRUCTURED_ARTIST_KEYS) {
+            val array = item.optJSONArray(key) ?: continue
+            val names = ArrayList<String>()
+            val ids = ArrayList<String>()
+            for (i in 0 until array.length()) {
+                val element = array.opt(i)
+                val name = when (element) {
+                    is String -> decode(element).trim()
+                    is JSONObject -> decode(
+                        STRUCTURED_NAME_KEYS.firstNotNullOfOrNull { field ->
+                            element.optString(field).takeIf { it.isNotBlank() }
+                        }.orEmpty(),
+                    ).trim()
+                    else -> continue
+                }
+                if (name.isEmpty() || name == "未知艺术家" || name in names) continue
+                names += name
+                ids += if (element is JSONObject) {
+                    STRUCTURED_ID_KEYS.firstNotNullOfOrNull { field ->
+                        element.optString(field).takeIf { it.isNotBlank() }
+                    }.orEmpty()
+                } else {
+                    ""
+                }
+            }
+            if (names.isNotEmpty()) {
+                return names to if (ids.size == names.size && ids.all { it.isNotEmpty() }) ids else emptyList()
+            }
+        }
+        return emptyList<String>() to emptyList()
+    }
 
     fun splitArtists(raw: String, platform: String = ""): List<String> {
         val text = decode(raw).trim()
@@ -587,6 +624,11 @@ internal object SourceArtist {
             .put("platform", platform)
             .put("title", song.title)
             .put("artist", song.artist)
+            .apply {
+                if (song.artists.isNotEmpty()) {
+                    put("artists", JSONArray().also { arr -> song.artists.forEach(arr::put) })
+                }
+            }
             .put("album", song.album)
             .apply {
                 if (song.durationMs > 0L) put("duration", song.durationMs / 1000L)

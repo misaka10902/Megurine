@@ -169,19 +169,17 @@ internal fun songFromJson(o: JSONObject): Song {
     val rawArtists = if (artistsArr == null) emptyList() else
         (0 until artistsArr.length()).mapNotNull { artistsArr.optString(it).ifBlank { null } }
 
-    val artists = rawArtists.flatMap { SongText.splitArtists(it) }.distinct()
     val artistIdsArr = o.optJSONArray("artistIds")
     val rawIds = if (artistIdsArr == null) emptyList() else
         (0 until artistIdsArr.length()).mapNotNull { artistIdsArr.optString(it).ifBlank { null } }
 
-    val artistIds = if (artists.size == rawArtists.size) rawIds else emptyList()
     val source = o.optString("source", "netease").ifBlank { "netease" }
     val localUri = o.optString("localUri")
     val cover = o.optString("cover")
-    return Song(
+    val base = Song(
         id = o.optString("id"),
         name = o.optString("name"),
-        artists = artists,
+        artists = rawArtists,
         album = o.optString("album"),
         picId = o.optString("picId"),
         lyricId = o.optString("lyricId"),
@@ -192,7 +190,7 @@ internal fun songFromJson(o: JSONObject): Song {
         } else {
             cover
         },
-        artistIds = artistIds,
+        artistIds = emptyList(),
         popularity = o.optInt("popularity", 0),
         albumId = o.optString("albumId"),
         albumMid = o.optString("albumMid"),
@@ -207,4 +205,7 @@ internal fun songFromJson(o: JSONObject): Song {
         fileSizeBytes = o.optLong("fileSizeBytes", 0L),
         addedAtMs = o.optLong("addedAtMs", 0L),
     )
+    val artists = rawArtists.flatMap { SongText.splitArtists(it, base.platformKey) }.distinct()
+    val artistIds = if (artists.size == rawArtists.size) rawIds else emptyList()
+    return base.copy(artists = artists, artistIds = artistIds)
 }
