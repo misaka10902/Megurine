@@ -93,7 +93,7 @@ private fun CoverBlurLayer(
     palette: AlbumPalette?,
 ) {
     val soft = advancedMaterial && coverBitmap != null
-    var blurred by remember(coverBitmap) { mutableStateOf<ImageBitmap?>(null) }
+    var blurred by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(coverBitmap, soft) {
         blurred = if (!soft) {
             null
