@@ -86,6 +86,7 @@ data class ListenMoeState(
     val queue: List<ListenMoeSong> = emptyList(),
     val queues: Map<ListenMoeStation, List<ListenMoeSong>> = emptyMap(),
     val loading: Boolean = false,
+    val historyLoading: Set<ListenMoeStation> = emptySet(),
     val error: String? = null,
 ) {
     fun queueFor(station: ListenMoeStation): List<ListenMoeSong> = queues[station].orEmpty()
@@ -108,7 +109,10 @@ object ListenMoeController {
         sourceCache = null
     }
 
-    fun enter(station: ListenMoeStation = _state.value.station, autoPlay: Boolean = true) {
+    fun enter(
+        station: ListenMoeStation = if (_state.value.active) _state.value.station else preferredStation(),
+        autoPlay: Boolean = true,
+    ) {
         val current = _state.value
         MusicLibrary.saveRadioSession(station.key)
         if (current.active && current.station == station) {
@@ -142,6 +146,19 @@ object ListenMoeController {
         }
         enter(station, autoPlay = MusicLibrary.settings.value.autoResume)
         return true
+    }
+
+    private fun preferredStation(): ListenMoeStation {
+        val key = MusicLibrary.settings.value.radioStation
+        return ListenMoeStation.values().firstOrNull { it.key == key } ?: ListenMoeStation.JPOP
+    }
+
+    fun ensureStationQueue(station: ListenMoeStation) {
+        val state = _state.value
+        if (!state.active || state.station == station) return
+        if (!state.queues[station].isNullOrEmpty()) return
+        if (station in state.historyLoading) return
+        refreshPlayHistory(station)
     }
 
     fun ensureStationGateways() {
@@ -189,19 +206,26 @@ object ListenMoeController {
 
     private fun refreshPlayHistory(station: ListenMoeStation) {
         historyJobs[station]?.cancel()
+        _state.update { it.copy(historyLoading = it.historyLoading + station) }
         historyJobs[station] = historyScope.launch {
             val list = fetchPlayHistory(station)
-            if (list.isEmpty() || !_state.value.active) return@launch
+            if (!_state.value.active) return@launch
             _state.update { state ->
-                val existing = state.queues[station].orEmpty()
-                val merged = (existing + list).distinctBy { it.id }
-                if (merged.size == existing.size) {
-                    state
+                val pending = state.historyLoading - station
+                if (list.isEmpty()) {
+                    state.copy(historyLoading = pending)
                 } else {
-                    state.copy(
-                        queues = state.queues + (station to merged),
-                        queue = if (state.station == station) merged else state.queue,
-                    )
+                    val existing = state.queues[station].orEmpty()
+                    val merged = (existing + list).distinctBy { it.id }
+                    if (merged.size == existing.size) {
+                        state.copy(historyLoading = pending)
+                    } else {
+                        state.copy(
+                            queues = state.queues + (station to merged),
+                            queue = if (state.station == station) merged else state.queue,
+                            historyLoading = pending,
+                        )
+                    }
                 }
             }
         }

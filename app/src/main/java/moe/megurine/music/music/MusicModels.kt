@@ -223,6 +223,7 @@ data class MusicSettings(
 
     val fallbackSourceOnFailure: Boolean = true,
     val skipShortPreview: Boolean = false,
+    val radioStation: String = RADIO_STATION_JPOP,
     val playlistPreferenceEnabled: Boolean = false,
     val playlistPreferences: List<String> = emptyList(),
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,
@@ -262,6 +263,10 @@ data class MusicSettings(
         )
         val DYNAMIC_COLOR_SOURCE_LABELS = listOf("歌曲封面", "桌面壁纸")
         const val DEFAULT_BUFFER_WAIT_SECONDS = 15
+        const val RADIO_STATION_JPOP = "jpop"
+        const val RADIO_STATION_KPOP = "kpop"
+        val RADIO_STATIONS = listOf(RADIO_STATION_JPOP, RADIO_STATION_KPOP)
+        val RADIO_STATION_LABELS = listOf("日语流行歌曲", "韩语流行歌曲")
         const val LYRIC_FONT_WEIGHT_MIN = 100
         const val LYRIC_FONT_WEIGHT_MAX = 900
         const val LYRIC_FONT_WEIGHT_STEP = 100

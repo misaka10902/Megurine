@@ -91,6 +91,7 @@ object MusicLibrary {
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
     private const val KEY_SKIP_SHORT_PREVIEW = "skip_short_preview"
+    private const val KEY_RADIO_STATION = "radio_station_preference"
     private const val KEY_PLAYLIST_PREFERENCE_ENABLED = "playlist_preference_enabled"
     private const val KEY_PLAYLIST_PREFERENCES = "playlist_preferences"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
@@ -358,6 +359,9 @@ object MusicLibrary {
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
         skipShortPreview = prefs.getBoolean(KEY_SKIP_SHORT_PREVIEW, false),
+        radioStation = prefs.getString(KEY_RADIO_STATION, MusicSettings.RADIO_STATION_JPOP)
+            ?.takeIf { it in MusicSettings.RADIO_STATIONS }
+            ?: MusicSettings.RADIO_STATION_JPOP,
         playlistPreferenceEnabled = prefs.getBoolean(KEY_PLAYLIST_PREFERENCE_ENABLED, false),
         playlistPreferences = prefs.getString(KEY_PLAYLIST_PREFERENCES, null)
             ?.split('\n')
@@ -733,6 +737,13 @@ object MusicLibrary {
     fun setFallbackSourceOnFailure(enabled: Boolean) {
         _settings.value = _settings.value.copy(fallbackSourceOnFailure = enabled)
         prefs.edit().putBoolean(KEY_FALLBACK_SOURCE, enabled).apply()
+    }
+
+    fun setRadioStation(station: String) {
+        val v = station.takeIf { it in MusicSettings.RADIO_STATIONS }
+            ?: MusicSettings.RADIO_STATION_JPOP
+        _settings.value = _settings.value.copy(radioStation = v)
+        prefs.edit().putString(KEY_RADIO_STATION, v).apply()
     }
 
     fun setSkipShortPreview(enabled: Boolean) {

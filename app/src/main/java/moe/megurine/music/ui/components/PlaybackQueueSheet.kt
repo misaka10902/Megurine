@@ -232,8 +232,11 @@ fun PlaybackQueueSheet(
             delay(250L)
         }
     }
-    LaunchedEffect(visible, radioState.active) {
-        if (visible && radioState.active) ListenMoeController.ensureStationGateways()
+    LaunchedEffect(visible, radioState.active, radioState.station) {
+        if (visible && radioState.active) {
+            ListenMoeController.ensureStationGateways()
+            ListenMoeStation.values().forEach { ListenMoeController.ensureStationQueue(it) }
+        }
     }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { selectedTab = it }
@@ -621,7 +624,9 @@ private fun RadioQueuePage(
                 .height(maxHeight),
         ) {
             EmptyHint(
-                text = if (radioState.station == station && radioState.loading) {
+                text = if ((radioState.station == station && radioState.loading) ||
+                    station in radioState.historyLoading
+                ) {
                     "正在获取播放队列"
                 } else {
                     "队列还是空的"

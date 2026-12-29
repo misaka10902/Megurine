@@ -211,6 +211,7 @@ interface LibraryActions {
     fun setPlaylistPreferences(values: List<String>) = MusicLibrary.setPlaylistPreferences(values)
     fun setPredictiveBack(enabled: Boolean) = MusicLibrary.setPredictiveBack(enabled)
     fun setQuality(quality: AudioQuality) = MusicLibrary.setQuality(quality)
+    fun setRadioStation(station: String) = MusicLibrary.setRadioStation(station)
     fun setScanFolders(folders: List<String>) = MusicLibrary.setScanFolders(folders)
     fun setSearchPluginId(id: String) = MusicLibrary.setSearchPluginId(id)
     fun setShortAudioMinSeconds(seconds: Int) = MusicLibrary.setShortAudioMinSeconds(seconds)

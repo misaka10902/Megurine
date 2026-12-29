@@ -85,6 +85,7 @@ import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.plugin.MusicFreeRuntime
 import moe.megurine.music.music.MusicSettings
 import moe.megurine.music.ui.basic.AutoFocusImeEffect
+import moe.megurine.music.ui.basic.OverlayDropdownMenu
 import moe.megurine.music.ui.basic.DialogTextField
 import moe.megurine.music.ui.basic.rememberNativeTextFieldHandle
 import moe.megurine.music.ui.components.AppTooltipIconButton
@@ -109,6 +110,8 @@ import moe.megurine.music.ui.effects.miuix.glassSurfaceMaterial
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -546,6 +549,24 @@ fun SourceSettingsScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             appActions.library.setSkipShortPreview(it)
                         },
+                    )
+                    OverlayDropdownMenu(
+                        title = "电台模式偏好",
+                        entry = remember(settings.radioStation) {
+                            DropdownEntry(
+                                items = MusicSettings.RADIO_STATIONS.mapIndexed { index, key ->
+                                    DropdownItem(
+                                        text = MusicSettings.RADIO_STATION_LABELS[index],
+                                        selected = settings.radioStation == key,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            appActions.library.setRadioStation(key)
+                                        },
+                                    )
+                                },
+                            )
+                        },
+                        backdrop = popupBackdrop,
                     )
                 }
             }
