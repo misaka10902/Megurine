@@ -74,10 +74,6 @@ internal data class WordGlyph(
     val bottom: Float,
     val startTimeMs: Long,
     val endTimeMs: Long,
-    val wordStartMs: Long,
-    val wordEndMs: Long,
-    val charIndex: Int,
-    val charCount: Int,
     val scaleEnabled: Boolean,
     val pulseAmplitude: Float,
 )
@@ -216,13 +212,21 @@ internal fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>):
         }
         val startTime: Long
         val endTime: Long
+        val pulseStart: Long
+        val pulseEnd: Long
         if (word != null) {
             val duration = (word.endTimeMs - word.startTimeMs).coerceAtLeast(0L)
             startTime = word.startTimeMs + duration * charInWord / charCount
             endTime = word.startTimeMs + duration * (charInWord + 1) / charCount
+            val slotCount = word.text.length.coerceAtLeast(1)
+            val slotIndex = charInWord.coerceAtMost(slotCount - 1)
+            pulseStart = word.startTimeMs + duration * slotIndex / slotCount
+            pulseEnd = word.startTimeMs + duration * (slotIndex + 1) / slotCount
         } else {
             startTime = 0L
             endTime = 0L
+            pulseStart = 0L
+            pulseEnd = 0L
         }
         val wordDuration = if (word != null) {
             (word.endTimeMs - word.startTimeMs).coerceAtLeast(0L)
@@ -235,12 +239,8 @@ internal fun prepareWordLines(layout: TextLayoutResult, words: List<LyricWord>):
             right = right,
             top = lineTops[line],
             bottom = lineBottoms[line],
-            startTimeMs = startTime,
-            endTimeMs = endTime,
-            wordStartMs = word?.startTimeMs ?: 0L,
-            wordEndMs = word?.endTimeMs ?: 0L,
-            charIndex = charInWord,
-            charCount = charCount,
+            startTimeMs = pulseStart,
+            endTimeMs = pulseEnd,
             scaleEnabled = scaleEnabled,
             pulseAmplitude = if (scaleEnabled) 0.06f + 0.06f * lyricPulseIntensity(wordDuration) else 0f,
         )
@@ -384,7 +384,7 @@ internal fun DrawScope.drawWordReveal(
                     val reveal = lyricGlyphRevealProgress(glyph.left, glyph.right, fade)
                     val lift = lyricRevealFloatOffset(reveal) * effectScale * motionStrength
                     val glyphScale = if (glyph.scaleEnabled && glyph.pulseAmplitude > 0f &&
-                        reveal > 0f && reveal < 1f
+                        reveal > 0f
                     ) {
                         1f + glyph.pulseAmplitude * glyphPulse(positionMs, glyph)
                     } else {
@@ -442,16 +442,9 @@ internal fun inlineFadeBrush(
 }
 
 internal fun glyphPulse(positionMs: Float, glyph: WordGlyph): Float {
-    val duration = characterPulseDuration(glyph.wordEndMs - glyph.wordStartMs, glyph.charCount)
-    if (duration <= 0f) return if (positionMs >= glyph.wordStartMs) 1f else 0f
-    val start = characterPulseStart(
-        glyph.wordStartMs,
-        glyph.wordEndMs,
-        glyph.charIndex,
-        glyph.charCount,
-        duration,
-    )
-    val progress = ((positionMs - start) / duration).coerceIn(0f, 1f)
+    val duration = glyph.endTimeMs - glyph.startTimeMs
+    if (duration <= 0L) return 0f
+    val progress = ((positionMs - glyph.startTimeMs) / duration).coerceIn(0f, 1f)
     return sin(progress * Math.PI).toFloat().let { it * it }
 }
 
@@ -478,29 +471,6 @@ internal fun lyricGlyphRevealProgress(left: Float, right: Float, fade: LyricFade
 
 internal fun lyricRevealFloatOffset(progress: Float): Float =
     -LyricFloatMaxOffsetPx * (1f - cos(progress.coerceIn(0f, 1f) * Math.PI).toFloat()) / 2f
-
-internal fun characterPulseDuration(wordDurationMs: Long, characterCount: Int): Float {
-    val windowFraction = if (characterCount <= 10) 0.68f else 4f / (characterCount + 3)
-    return wordDurationMs.coerceAtLeast(0L) * windowFraction
-}
-
-internal fun characterPulseStart(
-    wordStartTimeMs: Long,
-    wordEndTimeMs: Long,
-    characterIndex: Int,
-    characterCount: Int,
-    duration: Float,
-): Float {
-    val boundedCharacterCount = characterCount.coerceAtLeast(1)
-    val characterRatio = if (boundedCharacterCount > 1) {
-        characterIndex.coerceIn(0, boundedCharacterCount - 1).toFloat() /
-            (boundedCharacterCount - 1)
-    } else {
-        0.5f
-    }
-    val latestStartTimeMs = wordEndTimeMs - duration
-    return wordStartTimeMs + (latestStartTimeMs - wordStartTimeMs) * characterRatio
-}
 
 internal fun lyricPulseIntensity(durationMs: Long): Float {
     val durationRatio = ((durationMs - 1_000L) / 2_000f).coerceIn(0f, 1f)
