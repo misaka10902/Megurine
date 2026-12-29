@@ -578,7 +578,7 @@ fun PlaybackQueueSheet(
     )
 }
 
-internal suspend fun switchRadioToOnline(
+private suspend fun switchRadioToOnline(
     context: Context,
     item: ListenMoeSong,
     currentSongId: String?,
@@ -681,7 +681,7 @@ private val QueueListVerticalPadding = 4.dp
 private val QueueListBottomPadding
     @Composable get() = navigationBarsBottomPadding() + 12.dp
 
-internal enum class QueueMoveAction { Up, Down }
+private enum class QueueMoveAction { Up, Down }
 
 private fun queueSlotKeys(ids: List<String>): List<String> {
     val seen = HashMap<String, Int>(ids.size.coerceAtMost(64))
@@ -694,7 +694,7 @@ private fun queueSlotKeys(ids: List<String>): List<String> {
 }
 
 @Composable
-internal fun QueueRow(
+private fun QueueRow(
     song: Song,
     modifier: Modifier = Modifier,
     isCurrent: Boolean,

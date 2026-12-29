@@ -149,30 +149,26 @@ internal fun TabletImmersivePlayerLayout(
                     .weight(1f)
                     .fillMaxHeight(),
             ) {
-                if (model.radioMode) {
-                    RadioQueuePane(modifier = Modifier.fillMaxSize())
-                } else {
-                    val paneHeight = maxHeight
-                    PlayerLyricLayer(
-                        state = state,
-                        spec = LyricLayerSpec(
-                            lines = model.lyrics,
-                            currentIndex = model.lyricIndex,
-                            loading = model.lyricsLoading,
-                            showTranslation = settings.showLyricsTranslation,
-                            centered = settings.lyricCentered,
-                            lyricInset = 0.dp,
-                            viewport = LyricViewportSpec(
-                                frameHeight = paneHeight,
-                                topInset = 0.dp,
-                                bottomInset = 0.dp,
-                                centerOffset = 0.dp,
-                            ),
+                val paneHeight = maxHeight
+                PlayerLyricLayer(
+                    state = state,
+                    spec = LyricLayerSpec(
+                        lines = model.lyrics,
+                        currentIndex = model.lyricIndex,
+                        loading = model.lyricsLoading,
+                        showTranslation = settings.showLyricsTranslation,
+                        centered = settings.lyricCentered,
+                        lyricInset = 0.dp,
+                        viewport = LyricViewportSpec(
+                            frameHeight = paneHeight,
+                            topInset = 0.dp,
+                            bottomInset = 0.dp,
+                            centerOffset = 0.dp,
                         ),
-                        onDismiss = null,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                    ),
+                    onDismiss = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
 
