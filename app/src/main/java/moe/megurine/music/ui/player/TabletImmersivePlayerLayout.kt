@@ -1,4 +1,10 @@
 package moe.megurine.music.ui.player
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -40,6 +46,7 @@ internal fun TabletImmersivePlayerLayout(
     val state = model.state
     val track = model.track
     val settings = model.settings
+    val radioMode = model.radioMode
     val trackChangeDirection = model.trackChangeDirection
     val layoutDirection = LocalLayoutDirection.current
     val safePadding = safeWindowPaddingValues()
@@ -60,6 +67,16 @@ internal fun TabletImmersivePlayerLayout(
         val columnGap = 32.dp
         val paneWidth = ((screenWidth - startPad - endPad - columnGap) / 2f).coerceAtLeast(0.dp)
         val controlWidth = paneWidth * 0.8f
+        val contentWidth = (screenWidth - startPad - endPad).coerceAtLeast(0.dp)
+        val radioShift = animateDpAsState(
+            targetValue = if (radioMode) {
+                ((contentWidth - controlWidth) / 2f).coerceAtLeast(0.dp)
+            } else {
+                0.dp
+            },
+            animationSpec = tween(RadioSwitchMs, easing = FastOutSlowInEasing),
+            label = "radioShift",
+        )
         val controlAxisX = with(density) { (startPad + controlWidth / 2f).toPx() }
         val coverMaxWidthPx = minOf(
             with(density) { (startPad + paneWidth).toPx() },
@@ -85,7 +102,10 @@ internal fun TabletImmersivePlayerLayout(
             modifier = Modifier
                 .offset(x = coverLeft)
                 .requiredSize(coverSide)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    translationX = radioShift.value.toPx()
+                }
                 .drawWithContent {
                     drawContent()
                     drawRect(
@@ -150,31 +170,42 @@ internal fun TabletImmersivePlayerLayout(
                     .fillMaxHeight(),
             ) {
                 val paneHeight = maxHeight
-                PlayerLyricLayer(
-                    state = state,
-                    spec = LyricLayerSpec(
-                        lines = model.lyrics,
-                        currentIndex = model.lyricIndex,
-                        loading = model.lyricsLoading,
-                        showTranslation = settings.showLyricsTranslation,
-                        centered = settings.lyricCentered,
-                        lyricInset = 0.dp,
-                        viewport = LyricViewportSpec(
-                            frameHeight = paneHeight,
-                            topInset = 0.dp,
-                            bottomInset = 0.dp,
-                            centerOffset = 0.dp,
-                        ),
-                    ),
-                    onDismiss = null,
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !radioMode,
+                    enter = fadeIn(tween(RadioSwitchMs, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(
+                            tween(RadioSwitchMs, easing = FastOutSlowInEasing),
+                        ) { it / 12 },
+                    exit = fadeOut(tween(RadioSwitchExitMs, easing = FastOutSlowInEasing)),
                     modifier = Modifier.fillMaxSize(),
-                )
+                ) {
+                    PlayerLyricLayer(
+                        state = state,
+                        spec = LyricLayerSpec(
+                            lines = model.lyrics,
+                            currentIndex = model.lyricIndex,
+                            loading = model.lyricsLoading,
+                            showTranslation = settings.showLyricsTranslation,
+                            centered = settings.lyricCentered,
+                            lyricInset = 0.dp,
+                            viewport = LyricViewportSpec(
+                                frameHeight = paneHeight,
+                                topInset = 0.dp,
+                                bottomInset = 0.dp,
+                                centerOffset = 0.dp,
+                            ),
+                        ),
+                        onDismiss = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                .graphicsLayer { translationX = radioShift.value.toPx() }
                 .padding(start = startPad, bottom = navBottom + 8.dp)
                 .width(controlWidth),
         ) {

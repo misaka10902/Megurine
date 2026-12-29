@@ -1,4 +1,10 @@
 package moe.megurine.music.ui.player
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,6 +42,7 @@ internal fun TabletPlayerLayout(
     val state = model.state
     val track = model.track
     val settings = model.settings
+    val radioMode = model.radioMode
     val trackChangeDirection = model.trackChangeDirection
     val layoutDirection = LocalLayoutDirection.current
     val safePadding = safeWindowPaddingValues()
@@ -51,8 +58,9 @@ internal fun TabletPlayerLayout(
     val coverOffset = (
         stageGap + progressLead + PlayerProgressTouchHeight / 2 + ProgressShift
         ) / 2
+    val paneGap = 32.dp
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(
@@ -61,120 +69,142 @@ internal fun TabletPlayerLayout(
                 top = statusTop,
                 bottom = navBottom,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.Center,
+        val contentWidth = maxWidth
+        val radioShift = animateDpAsState(
+            targetValue = if (radioMode) (contentWidth + paneGap) / 4f else 0.dp,
+            animationSpec = tween(RadioSwitchMs, easing = FastOutSlowInEasing),
+            label = "radioShift",
+        )
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val infoWidth = maxWidth * 0.8f
-            val coverSide = minOf(
-                (infoWidth - PlayerSpacing.ProgressSideInset * 2).coerceAtLeast(0.dp),
-                (maxHeight - 240.dp).coerceAtLeast(120.dp),
-            )
-
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .width(infoWidth)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .graphicsLayer { translationX = radioShift.value.toPx() },
+                contentAlignment = Alignment.Center,
             ) {
-                val titleAlpha by playerChromeAlpha(model.chromeVisible)
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer { alpha = titleAlpha }
-                        .onSizeChanged { titleHeightPx = it.height },
-                ) {
-                    PlayerTitle(
-                        track = track,
-                        revealHeader = model.reveal.header,
-                        centered = settings.titleCentered,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 14.dp),
-                        sheet = state.sheet,
-                        direction = trackChangeDirection,
-                    )
-                }
+                val infoWidth = maxWidth * 0.8f
+                val coverSide = minOf(
+                    (infoWidth - PlayerSpacing.ProgressSideInset * 2).coerceAtLeast(0.dp),
+                    (maxHeight - 240.dp).coerceAtLeast(120.dp),
+                )
 
-                Box(
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+                        .width(infoWidth)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    PlayerCoverLayer(
+                    val titleAlpha by playerChromeAlpha(model.chromeVisible)
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer { alpha = titleAlpha }
+                            .onSizeChanged { titleHeightPx = it.height },
+                    ) {
+                        PlayerTitle(
+                            track = track,
+                            revealHeader = model.reveal.header,
+                            centered = settings.titleCentered,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                            sheet = state.sheet,
+                            direction = trackChangeDirection,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PlayerCoverLayer(
+                            state = state,
+                            track = track,
+                            spec = CoverLayerSpec(
+                                circular = model.circular,
+                                pageCorner = model.pageCorner,
+                                coverFraction = 1f,
+                                coverScale = model.coverScale,
+                                contentInset = 0.dp,
+                                alignment = Alignment.Center,
+                                offsetY = coverOffset,
+                                flipEnabled = model.coverFlipEnabled,
+                                flipDirection = model.coverFlipDirection,
+                                shadow = true,
+                            ),
+                            onTap = null,
+                            modifier = Modifier.size(coverSide),
+                        )
+                    }
+
+                    Spacer(Modifier.height(stageGap))
+
+                    PlayerTransport(
                         state = state,
                         track = track,
-                        spec = CoverLayerSpec(
-                            circular = model.circular,
-                            pageCorner = model.pageCorner,
-                            coverFraction = 1f,
-                            coverScale = model.coverScale,
-                            contentInset = 0.dp,
-                            alignment = Alignment.Center,
-                            offsetY = coverOffset,
-                            flipEnabled = model.coverFlipEnabled,
-                            flipDirection = model.coverFlipDirection,
-                            shadow = true,
-                        ),
-                        onTap = null,
-                        modifier = Modifier.size(coverSide),
+                        actions = actions,
+                        modifier = Modifier.fillMaxWidth(),
+                        scale = transportScale,
+                        chromeVisible = model.chromeVisible,
+                        radioMode = radioMode,
+                        fetchingOnline = model.fetchingOnline,
+                        lyricSlide = 1f,
+                        lyricsActionsPersistent = true,
+                        sheet = state.sheet,
                     )
                 }
-
-                Spacer(Modifier.height(stageGap))
-
-                PlayerTransport(
-                    state = state,
-                    track = track,
-                    actions = actions,
-                    modifier = Modifier.fillMaxWidth(),
-                    scale = transportScale,
-                    chromeVisible = model.chromeVisible,
-                    radioMode = model.radioMode,
-                    fetchingOnline = model.fetchingOnline,
-                    lyricSlide = 1f,
-                    lyricsActionsPersistent = true,
-                    sheet = state.sheet,
-                )
             }
-        }
 
-        Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(paneGap))
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        ) {
-            val paneHeight = maxHeight
-            val titleHeight = with(density) { titleHeightPx.toDp() }
-            val functionRowHeight = 44.dp * transportScale
-            val lyricTopInset = titleHeight
-            val lyricBottomInset = functionRowHeight
-            val lyricCenterOffset = (lyricTopInset - lyricBottomInset) / 2
-            PlayerLyricLayer(
-                state = state,
-                spec = LyricLayerSpec(
-                    lines = model.lyrics,
-                    currentIndex = model.lyricIndex,
-                    loading = model.lyricsLoading,
-                    showTranslation = settings.showLyricsTranslation,
-                    centered = settings.lyricCentered,
-                    lyricInset = 0.dp,
-                    viewport = LyricViewportSpec(
-                        frameHeight = paneHeight,
-                        topInset = lyricTopInset,
-                        bottomInset = lyricBottomInset,
-                        centerOffset = lyricCenterOffset,
-                    ),
-                ),
-                onDismiss = null,
-                modifier = Modifier.fillMaxSize(),
-            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            ) {
+                val paneHeight = maxHeight
+                val titleHeight = with(density) { titleHeightPx.toDp() }
+                val functionRowHeight = 44.dp * transportScale
+                val lyricTopInset = titleHeight
+                val lyricBottomInset = functionRowHeight
+                val lyricCenterOffset = (lyricTopInset - lyricBottomInset) / 2
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !radioMode,
+                    enter = fadeIn(tween(RadioSwitchMs, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(
+                            tween(RadioSwitchMs, easing = FastOutSlowInEasing),
+                        ) { it / 12 },
+                    exit = fadeOut(tween(RadioSwitchExitMs, easing = FastOutSlowInEasing)),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    PlayerLyricLayer(
+                        state = state,
+                        spec = LyricLayerSpec(
+                            lines = model.lyrics,
+                            currentIndex = model.lyricIndex,
+                            loading = model.lyricsLoading,
+                            showTranslation = settings.showLyricsTranslation,
+                            centered = settings.lyricCentered,
+                            lyricInset = 0.dp,
+                            viewport = LyricViewportSpec(
+                                frameHeight = paneHeight,
+                                topInset = lyricTopInset,
+                                bottomInset = lyricBottomInset,
+                                centerOffset = lyricCenterOffset,
+                            ),
+                        ),
+                        onDismiss = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }
