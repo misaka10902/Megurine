@@ -4,7 +4,7 @@
   <img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150">
 </picture>
 
-![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc06-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
+![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?labelColor=555&logo=android) ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-purple?labelColor=555&logo=kotlin) ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc07-blue?labelColor=555) ![Media3](https://img.shields.io/badge/Media3-1.11.0-4F6BED?style=flat) ![OkHttp](https://img.shields.io/badge/OkHttp-3.14.9-brightgreen?labelColor=555)
 
 如果您有幸看到了本项目，**希望您可以点一下⭐Star**，这是开发者更新的最大动力！
 
@@ -74,7 +74,6 @@
 - **音乐锁屏适配**<br>待小米官方支持该功能后适配
 
 ## NOT TODO
-- **接入洛雪（LX Music）音源**：[洛雪音乐](https://github.com/lyswhut/lx-music-mobile)开发者有言道：“为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标”。换言之，私以为洛雪音乐开发者并不愿意看到有应用以降低洛雪音乐的使用门槛为目的而开发，如果本项目适配洛雪音源，就是在和开发者的意志背道而驰；此外，洛雪音源目前只支持搜索歌曲，在可玩性上不如 MusicFree。基于上述原因，本应用目前仅支持 MusicFree 音源，不考虑接入洛雪音源，基于目前互联网环境之现状，此决定也能**从根本上过滤某些负面影响**。
 - **账号登录功能**：开发者无此需求，基于此功能可实现的一些进阶功能恐无法实现，在此致歉。
 - **液态玻璃适配**：开发者当下不喜欢任何液态玻璃UI，且液态玻璃会带来大量性能负担，为应用带来一系列优化问题。
 - **更全面的本地歌曲支持**：虽然本项目是基于“用本地音乐的思维做在线音乐”的理念开发的，也对本地歌曲进行了部分支持，但本项目并无意与市面上更多专业的本地音乐播放器进行竞争，并且支持高解析度音频、元数据编辑等功能会带来大量的冗余，这与本项目轻量化的目标冲突。本应用提供了多款专业的本地音乐播放器供您跳转，欢迎使用。
@@ -93,7 +92,7 @@
 - 小米超级岛支持下拉展开小窗/上滑小窗恢复岛形态
 - 超级小爱输入法适配圆角界面
 - 后台优化策略
-- 更换主题图标
+- 更换主题图标、大图标
 - Xiaomi Pro 系列（17之后）在背屏可控制歌曲播放
 - Xiaomi Flip 设备可在外屏使用本应用
 
@@ -123,7 +122,7 @@ app/build/outputs/apk/release/app-release.apk
 ### 本项目
 - [MusicFree](https://github.com/maotoumao/MusicFree) - 音源服务提供
 - [LISTEN.moe](https://listen.moe/) - 电台模式服务提供
-- [Melox](https://github.com/Inefy-03/Melox) - 播放界面、首页卡片、歌曲列表、高精度输出、沉浸封面、横屏界面适配等 UI/UX 设计方案参考
+- [Melox](https://github.com/Inefy-03/Melox) - 播放界面、首页卡片、歌曲列表、高精度输出、沉浸封面、横屏界面适配、小米小部件等 UI/UX 设计方案参考
 - [Halycon](https://github.com/Kifranei/Halcyon/) - 辉光进度条、专辑页、超级岛歌词等 UI/UX 设计方案参考
 - [Lyrico](https://github.com/Replica0110/Lyrico-Plugins) - 歌词插件服务支持
 - [bdFun](https://github.com/QxTeak/bdFun) - 专辑库设计参考
