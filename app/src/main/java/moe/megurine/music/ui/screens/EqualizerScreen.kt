@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
 import moe.megurine.music.ui.actions.LocalAppActions
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -48,7 +46,6 @@ import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import moe.megurine.music.ui.theme.AppColors
 
 private val BandLabels = listOf("141", "234", "469", "844", "1.3k", "2.2k", "3.7k", "5.8k", "9k", "13.8k")
@@ -96,25 +93,22 @@ fun EqualizerScreen(
                         )
                     },
                 ) {
-                    CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                        GlassScrollableTabRow(
-                            tabs = MusicSettings.EQUALIZER_PRESET_TABS,
-                            selectedIndex = settings.equalizerPreset,
-                            onSelect = { index ->
-                                if (index != settings.equalizerPreset) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    appActions.library.selectEqualizerPreset(index)
-                                }
-                            },
-                            backdrop = if (advancedMaterial) backdrop else null,
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp)
-                                .overScrollHorizontal(),
-                            colors = GlassTabRowDefaults.primaryColors(),
-                        )
-                    }
+                    GlassScrollableTabRow(
+                        tabs = MusicSettings.EQUALIZER_PRESET_TABS,
+                        selectedIndex = settings.equalizerPreset,
+                        onSelect = { index ->
+                            if (index != settings.equalizerPreset) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                appActions.library.selectEqualizerPreset(index)
+                            }
+                        },
+                        backdrop = if (advancedMaterial) backdrop else null,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        colors = GlassTabRowDefaults.primaryColors(),
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
