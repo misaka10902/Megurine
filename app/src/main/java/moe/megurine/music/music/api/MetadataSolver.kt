@@ -38,6 +38,8 @@ internal object SongText {
 
     private val KUGOU_SEP = Regex("""[、,，]""")
 
+    private val QQ_SEP = Regex("""[/／;；]""")
+
     fun splitArtists(raw: String, platform: String = ""): List<String> {
         val text = decode(raw).trim()
         if (text.isEmpty()) return emptyList()
@@ -46,13 +48,17 @@ internal object SongText {
                 .split(NETEASE_AMP)
                 .flatMap { it.split(NETEASE_AMP_WIDE) }
                 .flatMap { it.split(COMMA_SPACE) }
-            MusicFreePlatforms.QQ -> text.split(COMMA_SPACE)
+            MusicFreePlatforms.QQ -> text
+                .split(COMMA_SPACE)
+                .flatMap { it.split(QQ_SEP) }
             MusicFreePlatforms.KUWO -> text
                 .split(NETEASE_AMP)
                 .flatMap { it.split(NETEASE_AMP_WIDE) }
                 .flatMap { it.split(COMMA_SPACE) }
             MusicFreePlatforms.KUGOU -> text.split(KUGOU_SEP)
-            MusicFreePlatforms.MIGU,
+            MusicFreePlatforms.MIGU -> text
+                .split(SLASH)
+                .flatMap { it.split(COMMA_SPACE) }
             MusicFreePlatforms.QISHUI -> text.split(SLASH)
             "" -> text.split(LEGACY)
             else -> text.split(SLASH)
