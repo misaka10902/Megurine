@@ -58,7 +58,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -319,11 +318,9 @@ internal fun MiniPlayerBarContent(
     fun slideExitPx(sizeWidth: Float): Float =
         (if (corridorWpx > 0f) corridorWpx else sizeWidth) + with(density) { 40.dp.toPx() }
 
-    val barProgressTint = if (isAppDarkTheme()) {
-        Color(0xFFB0B0B0).copy(alpha = 0.24f)
-    } else {
-        Color(0xFF7A7A7A).copy(alpha = 0.22f)
-    }
+    val barProgressTint = MiuixTheme.colorScheme.primary.copy(
+        alpha = if (isAppDarkTheme()) 0.24f else 0.22f,
+    )
 
     Box(
         modifier = modifier
