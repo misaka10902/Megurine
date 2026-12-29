@@ -150,31 +150,39 @@ internal fun TabletPlayerLayout(
                 .weight(1f)
                 .fillMaxHeight(),
         ) {
-            val paneHeight = maxHeight
             val titleHeight = with(density) { titleHeightPx.toDp() }
             val functionRowHeight = 44.dp * transportScale
-            val lyricTopInset = titleHeight
-            val lyricBottomInset = functionRowHeight
-            val lyricCenterOffset = (lyricTopInset - lyricBottomInset) / 2
-            PlayerLyricLayer(
-                state = state,
-                spec = LyricLayerSpec(
-                    lines = model.lyrics,
-                    currentIndex = model.lyricIndex,
-                    loading = model.lyricsLoading,
-                    showTranslation = settings.showLyricsTranslation,
-                    centered = settings.lyricCentered,
-                    lyricInset = 0.dp,
-                    viewport = LyricViewportSpec(
-                        frameHeight = paneHeight,
-                        topInset = lyricTopInset,
-                        bottomInset = lyricBottomInset,
-                        centerOffset = lyricCenterOffset,
+            if (model.radioMode) {
+                RadioQueuePane(
+                    modifier = Modifier.fillMaxSize(),
+                    topInset = titleHeight,
+                    bottomInset = functionRowHeight,
+                )
+            } else {
+                val paneHeight = maxHeight
+                val lyricTopInset = titleHeight
+                val lyricBottomInset = functionRowHeight
+                val lyricCenterOffset = (lyricTopInset - lyricBottomInset) / 2
+                PlayerLyricLayer(
+                    state = state,
+                    spec = LyricLayerSpec(
+                        lines = model.lyrics,
+                        currentIndex = model.lyricIndex,
+                        loading = model.lyricsLoading,
+                        showTranslation = settings.showLyricsTranslation,
+                        centered = settings.lyricCentered,
+                        lyricInset = 0.dp,
+                        viewport = LyricViewportSpec(
+                            frameHeight = paneHeight,
+                            topInset = lyricTopInset,
+                            bottomInset = lyricBottomInset,
+                            centerOffset = lyricCenterOffset,
+                        ),
                     ),
-                ),
-                onDismiss = null,
-                modifier = Modifier.fillMaxSize(),
-            )
+                    onDismiss = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }
