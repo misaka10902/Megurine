@@ -477,6 +477,7 @@ fun LibraryScreen(
                                 })
                                 .nestedScroll(resolvedScrollBehavior.nestedScrollConnection)
                                 .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                            overscrollEffect = null,
                             contentPadding = PaddingValues(
                                 top = topInset,
 

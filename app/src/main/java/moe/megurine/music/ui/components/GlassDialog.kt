@@ -57,7 +57,7 @@ fun GlassDialog(
         largeScreen = largeScreen,
         cornerRadius = cornerRadius,
         dimColor = dimColor,
-        motion = DialogMotion.Default,
+        motion = DialogMotion.Glass,
         surface = glassDialogSurface(backdrop, material, stroke, containerColor),
         content = content,
     )

@@ -544,6 +544,7 @@ internal fun DetailPage(
 
                                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                                        overscrollEffect = null,
                                         contentPadding = PaddingValues(
                                             bottom = secondaryBottomInset(),
                                         ),
@@ -593,6 +594,7 @@ internal fun DetailPage(
                                 .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior.state.overscrollOffset = offset })
                                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                                 .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                            overscrollEffect = null,
                             contentPadding = PaddingValues(
                                 top = if (bleedHeader) 0.dp else topBarHeightDp,
                                 bottom = secondaryBottomInset(),

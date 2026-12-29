@@ -1,6 +1,5 @@
 package moe.megurine.music.ui.basic
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -17,13 +16,13 @@ fun OverlayDropdownMenu(
     startAction: @Composable (() -> Unit)? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    OverlayDropdownMenu(
-        entries = remember(entry) { listOf(entry) },
+    GlassDropdownPreference(
+        entry = entry,
         title = title,
-        modifier = modifier,
-        summary = summary,
-        enabled = enabled,
         backdrop = backdrop,
+        modifier = modifier,
+        enabled = enabled,
+        summary = summary,
         startAction = startAction,
         onExpandedChange = onExpandedChange,
     )
@@ -40,20 +39,15 @@ fun OverlayDropdownMenu(
     startAction: @Composable (() -> Unit)? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    val items = remember(entries) { entries.filter { it.enabled }.flatMap { it.items } }
-    val labels = remember(items) { items.map { it.text } }
-    val selectedIndex = remember(items) { items.indexOfFirst { it.selected } }
-
     GlassDropdownPreference(
-        onSelectedIndexChange = { index -> items.getOrNull(index)?.onClick?.invoke() },
-        items = labels,
-        selectedIndex = selectedIndex,
+        entries = entries,
         title = title,
         backdrop = backdrop,
         modifier = modifier,
         enabled = enabled,
         summary = summary,
         startAction = startAction,
+        collapseOnSelection = true,
         onExpandedChange = onExpandedChange,
     )
 }

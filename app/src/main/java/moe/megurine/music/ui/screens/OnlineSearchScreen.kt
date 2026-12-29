@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +69,7 @@ import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 
 @Composable
 fun ColumnScope.OnlineSearchScreen(
@@ -545,20 +548,22 @@ fun ColumnScope.OnlineSearchScreen(
                                 )
                                 .globalTabRowWidth(false)
                         }
-                        GlassScrollableTabRow(
-                            tabs = sourcePlugins.map { it.displayName },
-                            selectedIndex = selectedSource,
-                            onSelect = { index ->
-                                val plugin = sourcePlugins.getOrNull(index)
-                                if (plugin != null && plugin.id != activeSearchPluginId) {
-                                    appActions.library.setSearchPluginId(plugin.id)
-                                }
-                            },
-                            backdrop = null,
-                            contentPadding = sourceRowContentPadding,
-                            modifier = sourceRowModifier,
-                            colors = GlassTabRowDefaults.primaryColors(),
-                        )
+                        CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                            GlassScrollableTabRow(
+                                tabs = sourcePlugins.map { it.displayName },
+                                selectedIndex = selectedSource,
+                                onSelect = { index ->
+                                    val plugin = sourcePlugins.getOrNull(index)
+                                    if (plugin != null && plugin.id != activeSearchPluginId) {
+                                        appActions.library.setSearchPluginId(plugin.id)
+                                    }
+                                },
+                                backdrop = null,
+                                contentPadding = sourceRowContentPadding,
+                                modifier = sourceRowModifier.overScrollHorizontal(),
+                                colors = GlassTabRowDefaults.primaryColors(),
+                            )
+                        }
                     }
                 }
             }

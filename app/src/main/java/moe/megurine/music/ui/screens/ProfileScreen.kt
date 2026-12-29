@@ -205,7 +205,7 @@ fun ProfileScreen(
                             Modifier.nestedScroll(it.nestedScrollConnection)
                         } ?: Modifier,
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
                     .padding(
                         top = topInset + 4.dp,
                         bottom = ProfilePlayBarReserve + 24.dp,
@@ -339,6 +339,7 @@ fun ProfileScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .overScrollHorizontal(),
+                                overscrollEffect = null,
                                 contentPadding = PaddingValues(start = cardStart, end = cardEnd),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -536,6 +537,7 @@ fun FollowedArtistsScreen(
                         })
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                    overscrollEffect = null,
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,

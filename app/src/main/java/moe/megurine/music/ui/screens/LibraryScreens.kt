@@ -223,6 +223,7 @@ fun PlaylistScreen(
                 scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) }
                     ?: Modifier
             ),
+        overscrollEffect = null,
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,

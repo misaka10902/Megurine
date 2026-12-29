@@ -369,6 +369,7 @@ fun ArtistScreen(
                                 },
                             )
                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                        overscrollEffect = null,
                         contentPadding = PaddingValues(
                             start = GlassTopAppBarDefaults.HorizontalPadding,
                             end = GlassTopAppBarDefaults.HorizontalPadding,
@@ -421,6 +422,7 @@ fun ArtistScreen(
                                 },
                             )
                             .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                        overscrollEffect = null,
                         contentPadding = PaddingValues(
                             top = topBarHeight + ArtistHeaderGap,
                             bottom = navigationBarsBottomPadding() + ArtistBottomReserve,

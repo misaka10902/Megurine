@@ -62,7 +62,11 @@ fun displayCutoutPadding(): PaddingValues = WindowInsets.displayCutout.asPadding
 
 @Composable
 fun navigationBarsBottomPadding(): Dp =
-    WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+    WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Bottom)
+        .asPaddingValues()
+        .calculateBottomPadding()
 
 @Composable
 fun safeWindowPaddingValues(): PaddingValues = safeWindowInsets().asPaddingValues()

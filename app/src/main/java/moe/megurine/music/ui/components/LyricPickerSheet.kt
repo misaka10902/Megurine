@@ -2,6 +2,7 @@ package moe.megurine.music.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
@@ -60,6 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.NotesFill
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import moe.megurine.music.ui.utils.navigationBarsBottomPadding
 
 private val PickerRowStart = 20.dp
@@ -226,16 +229,19 @@ private fun PickerTabRow(
     backdrop: Backdrop?,
     onSelect: (Int) -> Unit,
 ) {
-    GlassScrollableTabRow(
-        tabs = labels,
-        selectedIndex = selectedIndex.coerceIn(0, labels.lastIndex),
-        onSelect = onSelect,
-        backdrop = backdrop,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-    )
+    CompositionLocalProvider(LocalOverscrollFactory provides null) {
+        GlassScrollableTabRow(
+            tabs = labels,
+            selectedIndex = selectedIndex.coerceIn(0, labels.lastIndex),
+            onSelect = onSelect,
+            backdrop = backdrop,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .overScrollHorizontal(),
+        )
+    }
 }
 
 @Composable

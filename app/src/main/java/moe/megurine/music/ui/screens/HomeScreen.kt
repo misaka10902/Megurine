@@ -225,6 +225,7 @@ fun HomeScreen(
                     }
                 }
                 .overScrollHorizontal(),
+            overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = cardPad + contentStartInset,
                 end = cardPad + contentEndInset,
@@ -291,6 +292,7 @@ fun HomeScreen(
                         .then(if (pinContent) Modifier.cancelRefreshPush(fullHeightPx) else Modifier)
                         .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
                         .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                    overscrollEffect = null,
                     contentPadding = PaddingValues(
                         start = contentStartInset,
                         end = contentEndInset,
@@ -383,6 +385,7 @@ fun HomeScreen(
                     .then(if (pinContent) Modifier.cancelRefreshPush(fullHeightPx) else Modifier)
                     .overScrollVertical(onOffsetChanged = { offset -> scrollBehavior?.state?.overscrollOffset = offset })
                     .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                overscrollEffect = null,
                 contentPadding = PaddingValues(
                     start = contentStartInset,
                     end = contentEndInset,

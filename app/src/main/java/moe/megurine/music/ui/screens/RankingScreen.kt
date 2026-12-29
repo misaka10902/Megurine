@@ -128,6 +128,7 @@ fun RankingScreen(
                     })
                     .then(scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier)
                     .scrollEndHaptic(hapticFeedbackType = HapticFeedbackType.TextHandleMove),
+                overscrollEffect = null,
                 contentPadding = contentPadding,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

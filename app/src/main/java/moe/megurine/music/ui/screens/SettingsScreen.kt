@@ -102,6 +102,7 @@ fun SettingsScreen(
             .then(
                 scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
             ),
+        overscrollEffect = null,
         contentPadding = PaddingValues(
             start = 12.dp,
             end = 12.dp,
