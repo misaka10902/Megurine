@@ -14,7 +14,6 @@ import moe.megurine.music.music.superisland.SuperIslandNotifier
 class MegurineApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        CrashLog.install(this)
         instance = this
         MusicLibrary.init(this)
 
