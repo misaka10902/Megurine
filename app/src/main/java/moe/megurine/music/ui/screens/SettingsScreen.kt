@@ -54,13 +54,13 @@ import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.PrivacyLab
 import top.yukonga.miuix.kmp.icon.symbol.SoundVibration
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
-import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.ArrowUp
 import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -157,7 +157,7 @@ fun SettingsScreen(
                         )
                     },
                     backdrop = dropdownBackdrop,
-                    startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.HomeScreen) },
+                    startAction = { SettingsBadge(SettingsBadgeYellow, MiuixIcons.Symbol.HomeFill) },
                 )
                 ArrowPreference(
                     title = "更换壁纸",
@@ -218,7 +218,7 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = "检查更新",
-                    startAction = { SettingsBadge(SettingsBadgePurple, MiuixIcons.Symbol.SystemUpdate) },
+                    startAction = { SettingsBadge(SettingsBadgePurple, MiuixIcons.Symbol.ArrowUp) },
                     onClick = onOpenCheckUpdate,
                 )
             }

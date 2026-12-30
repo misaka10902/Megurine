@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import moe.megurine.music.ui.theme.AppColors
 
@@ -31,7 +31,7 @@ fun MusicCoverPlaceholder(
 ) {
     val dark = isAppDarkTheme()
     val shape = remember(corner) { RoundedCornerShape(corner) }
-    val icon = remember { MiuixIcons.Symbol.Music2.toImageVector() }
+    val icon = remember { MiuixIcons.Symbol.MusicNote.toImageVector() }
     val baseColors = if (dark) {
         arrayOf(
             0f to AppColors.PlaceholderDarkStart,

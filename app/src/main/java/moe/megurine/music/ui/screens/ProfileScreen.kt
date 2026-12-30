@@ -79,7 +79,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircleFill
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.MyServices
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -329,7 +329,7 @@ fun ProfileScreen(
                                 colors = cardColors,
                             ) {
                                 CardInfoSection(
-                                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                                    icon = MiuixIcons.Symbol.ContactsCircleFill.toImageVector(),
                                     title = "还没有关注歌手",
                                     subtitle = "你喜欢的歌手将显示在这里",
                                 )
@@ -523,7 +523,7 @@ fun FollowedArtistsScreen(
         body = { topInset, scrollBehavior ->
             if (artists.isEmpty()) {
                 EmptyState(
-                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                    icon = MiuixIcons.Symbol.ContactsCircleFill.toImageVector(),
                     text = "暂无关注歌手",
                     modifier = Modifier.fillMaxSize(),
                 )

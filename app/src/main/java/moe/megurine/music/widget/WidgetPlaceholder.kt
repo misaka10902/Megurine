@@ -29,7 +29,7 @@ import moe.megurine.music.ui.utils.resolveDarkTheme
 import moe.megurine.music.ui.utils.savedThemeMode
 import moe.megurine.music.ui.utils.themePreferences
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private const val PlaceholderEdgePx = 320
@@ -142,7 +142,7 @@ internal object WidgetPlaceholder {
         val iconBitmap = createBitmap(iconPx, iconPx)
         val iconCanvas = Canvas(iconBitmap)
         val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        drawImageVector(iconCanvas, MiuixIcons.Symbol.Music2.toImageVector(), iconPx.toFloat(), iconPaint)
+        drawImageVector(iconCanvas, MiuixIcons.Symbol.MusicNote.toImageVector(), iconPx.toFloat(), iconPaint)
         val iconAlpha = if (dark) 0.72f else 0.64f
         val iconColors = if (dark) {
             intArrayOf(

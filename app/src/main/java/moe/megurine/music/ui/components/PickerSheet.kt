@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -105,7 +105,7 @@ internal fun PickerSheet(
         bodyScrollState = scrollState,
         startAction = {
             TopBarGlassAction(
-                imageVector = MiuixIcons.Symbol.Close1.toTopBarVector(),
+                imageVector = MiuixIcons.Symbol.Close.toTopBarVector(),
                 description = "关闭",
                 onClick = onDismiss,
                 modifier = Modifier.padding(start = 12.dp),

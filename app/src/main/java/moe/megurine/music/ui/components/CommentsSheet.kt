@@ -31,7 +31,7 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.icon.symbol.MessagesFill
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -70,7 +70,7 @@ fun CommentsSheet(
         page = 2
         endReached = result.endReached || comments.size >= MAX_COMMENTS
         loading = false
-        state.submit(comments, MiuixIcons.Symbol.Messages.toImageVector(), "没有评论")
+        state.submit(comments, MiuixIcons.Symbol.MessagesFill.toImageVector(), "没有评论")
         scrollState.scrollTo(0)
     }
 

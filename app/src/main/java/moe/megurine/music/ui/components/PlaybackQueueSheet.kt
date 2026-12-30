@@ -80,14 +80,14 @@ import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AntiTracking
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Redo
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Undo
-import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.ClockFill
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -317,7 +317,7 @@ fun PlaybackQueueSheet(
 
         title = "播放队列",
         startAction = {
-            TopBarGlassAction(imageVector = MiuixIcons.Symbol.Close1.toTopBarVector(),
+            TopBarGlassAction(imageVector = MiuixIcons.Symbol.Close.toTopBarVector(),
                 description = "关闭",
                 onClick = onDismiss,
                 modifier = Modifier.padding(start = 12.dp),
@@ -504,7 +504,7 @@ fun PlaybackQueueSheet(
                         ) {
                             EmptyHint(
                                 text = "没有历史记录",
-                                icon = MiuixIcons.Symbol.WorldClock.toImageVector(),
+                                icon = MiuixIcons.Symbol.ClockFill.toImageVector(),
                                 centered = true,
                             )
                         }
@@ -529,7 +529,7 @@ fun PlaybackQueueSheet(
                                     modifier = queueItemAnimationModifier()
                                         .settlingAppear(settleRemovals),
                                     isCurrent = false,
-                                    removeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+                                    removeIcon = MiuixIcons.Symbol.Close.toImageVector(),
                                     removeDescription = "从历史记录中删除",
                                     enqueueAction = {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -708,7 +708,7 @@ private fun QueueRow(
     onRemove: () -> Unit,
     onMove: () -> Unit = {},
     showRemove: Boolean = true,
-    removeIcon: ImageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+    removeIcon: ImageVector = MiuixIcons.Symbol.Close.toImageVector(),
     removeDescription: String = "从播放列表移除",
     onSwitchOnline: (() -> Unit)? = null,
     switchingOnline: Boolean = false,

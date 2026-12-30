@@ -94,7 +94,7 @@ import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Item
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -378,7 +378,7 @@ fun PlaylistDetailScreen(
         overlay = {
             if (shownSongs.isEmpty()) {
                 EmptyStateOverlay(
-                    icon = MiuixIcons.Symbol.Music2.toImageVector(),
+                    icon = MiuixIcons.Symbol.MusicNote.toImageVector(),
                     text = "歌单还没有歌曲",
                 )
             }

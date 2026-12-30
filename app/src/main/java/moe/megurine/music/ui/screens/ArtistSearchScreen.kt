@@ -43,7 +43,7 @@ import moe.megurine.music.ui.search.SearchTabRowGap
 import moe.megurine.music.ui.search.SearchTabRowLayer
 import moe.megurine.music.ui.search.rememberSearchLayout
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.Album
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import moe.megurine.music.music.api.StreamApi.SearchAlbum
 
@@ -257,7 +257,7 @@ fun ColumnScope.ArtistSearchScreen(
                                             text = "没有找到相关专辑",
                                             modifier = emptyModifier,
                                             centered = true,
-                                            icon = MiuixIcons.Symbol.Album2.toImageVector(),
+                                            icon = MiuixIcons.Symbol.Album.toImageVector(),
                                         )
                                     } else {
                                         LazyColumn(

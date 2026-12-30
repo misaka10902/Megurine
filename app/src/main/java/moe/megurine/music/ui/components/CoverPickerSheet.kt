@@ -39,7 +39,7 @@ import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.music.Song
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.music.api.StreamApi.CoverCandidate
@@ -67,7 +67,7 @@ fun CoverPickerSheet(
             runCatching { appActions.stream.findCoverCandidates(target) }.getOrDefault(emptyList())
         }
         candidates = found
-        state.submit(found, MiuixIcons.Symbol.Music2.toImageVector(), "没有可选封面")
+        state.submit(found, MiuixIcons.Symbol.MusicNote.toImageVector(), "没有可选封面")
         found.forEach { candidate ->
             val raw = candidate.song.cover
             val chosen = appActions.stream.coverUrl(candidate.song, CoverSize.LARGE.request).ifBlank { raw }

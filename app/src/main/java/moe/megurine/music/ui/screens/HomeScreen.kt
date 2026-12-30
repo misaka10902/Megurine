@@ -76,7 +76,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Album1
+import top.yukonga.miuix.kmp.icon.symbol.SmartAlbum
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -194,7 +194,7 @@ fun HomeScreen(
             colors = cardColors,
         ) {
             CardInfoSection(
-                icon = MiuixIcons.Symbol.Album1.toImageVector(),
+                icon = MiuixIcons.Symbol.SmartAlbum.toImageVector(),
                 title = "还没有推荐歌曲",
                 subtitle = "多听几首歌，我们会为你生成专属推荐",
 

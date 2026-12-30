@@ -113,7 +113,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -349,7 +349,7 @@ internal fun DetailPage(
             selectingContent = {
                 TopBarSlotGlassButton(onClick = { (onExitMultiSelect ?: onBack)() }) {
                     TopBarIcon(
-                        symbol = MiuixIcons.Symbol.Close1,
+                        symbol = MiuixIcons.Symbol.Close,
                         contentDescription = "退出多选",
                         tint = MiuixTheme.colorScheme.onSurface,
                     )

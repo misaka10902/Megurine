@@ -11,7 +11,7 @@ import moe.megurine.music.ui.effects.miuix.cardGlassColors
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.Album
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 @Composable
@@ -33,7 +33,7 @@ internal fun AlbumLibrary(
             colors = colors,
         ) {
             CardInfoSection(
-                icon = MiuixIcons.Symbol.Album2.toImageVector(),
+                icon = MiuixIcons.Symbol.Album.toImageVector(),
                 title = "专辑库为空",
                 subtitle = "为喜爱的专辑点亮红心吧",
             )

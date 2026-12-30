@@ -54,7 +54,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -78,7 +78,7 @@ fun HiddenSongsScreen(
         backdrop = backdrop,
         entries = songs,
         key = { it.id },
-        emptyIcon = MiuixIcons.Symbol.Music2.toImageVector(),
+        emptyIcon = MiuixIcons.Symbol.MusicNote.toImageVector(),
         emptyText = "没有隐藏的歌曲",
         onRestore = { HiddenLibrary.unhideSong(it.id) },
     ) { song, rowModifier, columns, onLongPress ->

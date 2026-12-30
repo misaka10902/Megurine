@@ -121,7 +121,7 @@ export JAVA_HOME="/c/Users/misaka10902/tools/jdk/jdk-21.0.13.1+2"
 env -u CODEBUDDY_MCP_CONFIG ./gradlew :app:assembleRelease -PappVersionCode=<VC> -PappVersionName=<VN> --console=plain
 ```
 
-- 直接使用 Maven Central 上的 Miuix `0.9.5-rc07`，不再需要本地副本的 `-PmiuixLocalBuild` / `-Prc=07` 参数。
+- 直接使用 Maven Central 上的 Miuix `0.9.5-rc08`，不再需要本地副本的 `-PmiuixLocalBuild` / `-Prc=07` 参数。
 - SDK 位于 `tools/sdk`（platform 37.2 / build-tools 37.0.0）；签名使用 `signing/megurine-release.jks`（仅 V2 签名，别名 `hyper`）。签名口令属敏感信息，只从本机既有配置读取，不写入任何文档、提交或日志。
 - 推送命令（需要 `dangerouslyDisableSandbox=true` 并显式指定代理）：
 

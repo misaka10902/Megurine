@@ -227,7 +227,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.NotInterested
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -1101,7 +1101,7 @@ fun MegurineApp() {
                             exitSelection()
                         }) {
                             TopBarIcon(
-                                symbol = MiuixIcons.Symbol.Close1,
+                                symbol = MiuixIcons.Symbol.Close,
                                 contentDescription = "取消多选",
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )

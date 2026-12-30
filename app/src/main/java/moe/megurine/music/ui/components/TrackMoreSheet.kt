@@ -71,18 +71,18 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
-import top.yukonga.miuix.kmp.icon.symbol.Album2
-import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Album
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircleFill
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Hide
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.NewWindow
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
-import top.yukonga.miuix.kmp.icon.symbol.Reply
+import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.MediaSession
 import top.yukonga.miuix.kmp.icon.symbol.Stopwatch
@@ -200,14 +200,14 @@ fun TrackMoreSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TrackInfoTile(
-                        icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                        icon = MiuixIcons.Symbol.ContactsCircleFill.toImageVector(),
                         label = "艺术家",
                         value = target.artistText,
                         modifier = Modifier.weight(1f),
                         onLongClick = { copyToClipboard("歌手名称", target.artistText) },
                     ) { onDismiss(); onOpenArtist(target) }
                     TrackInfoTile(
-                        icon = MiuixIcons.Symbol.Album2.toImageVector(),
+                        icon = MiuixIcons.Symbol.Album.toImageVector(),
                         label = "专辑",
                         value = target.albumText,
                         modifier = Modifier.weight(1f),
@@ -317,11 +317,11 @@ fun TrackMoreSheet(
                 }
 
                 if (!target.isCloud && !target.isLocal) {
-                    MenuEntry(MiuixIcons.Symbol.Music1.toImageVector(), "切换音源") {
+                    MenuEntry(MiuixIcons.Symbol.Music.toImageVector(), "切换音源") {
                         onDismiss()
                         onOpenSourceSwitch(target)
                     }
-                    MenuEntry(MiuixIcons.Symbol.Reply.toImageVector(), "查看评论") {
+                    MenuEntry(MiuixIcons.Symbol.Messages.toImageVector(), "查看评论") {
                         onDismiss()
                         onOpenComments(target)
                     }

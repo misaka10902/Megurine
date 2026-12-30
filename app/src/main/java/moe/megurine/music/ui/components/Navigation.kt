@@ -37,9 +37,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.ContactsFill
 import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
-import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreen
+import top.yukonga.miuix.kmp.icon.symbol.MultiSplitScreenFill
 import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -52,7 +52,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -225,8 +225,8 @@ internal fun BottomNavigation(
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector().scaledBottomBarIcon(),
             MiuixIcons.Symbol.InsuranceFinance.toImageVector().scaledBottomBarIcon(),
-            MiuixIcons.Symbol.MultiSplitScreen.toImageVector().scaledBottomBarIcon(),
-            MiuixIcons.Symbol.AccountsSync.toImageVector().scaledBottomBarIcon(),
+            MiuixIcons.Symbol.MultiSplitScreenFill.toImageVector().scaledBottomBarIcon(),
+            MiuixIcons.Symbol.ContactsFill.toImageVector().scaledBottomBarIcon(),
         )
     }
     val allItems = remember(tabIcons) {
@@ -370,9 +370,9 @@ internal fun NavigationRail(
         listOf(
             MiuixIcons.Symbol.Recording.toImageVector() to "首页",
             MiuixIcons.Symbol.InsuranceFinance.toImageVector() to "榜单",
-            MiuixIcons.Symbol.MultiSplitScreen.toImageVector() to "曲库",
-            MiuixIcons.Symbol.AccountsSync.toImageVector() to "我的",
-            MiuixIcons.Symbol.AppSettings.toImageVector() to "设置",
+            MiuixIcons.Symbol.MultiSplitScreenFill.toImageVector() to "曲库",
+            MiuixIcons.Symbol.ContactsFill.toImageVector() to "我的",
+            MiuixIcons.Symbol.SettingsFill.toImageVector() to "设置",
             MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Medium) to "搜索",
         )
     }

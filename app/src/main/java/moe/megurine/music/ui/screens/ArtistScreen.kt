@@ -102,11 +102,11 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Album2
+import top.yukonga.miuix.kmp.icon.symbol.Album
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -468,9 +468,9 @@ fun ArtistScreen(
                 if (empty) {
                     EmptyStateOverlay(
                         icon = if (page == 1) {
-                            MiuixIcons.Symbol.Album2.toImageVector()
+                            MiuixIcons.Symbol.Album.toImageVector()
                         } else {
-                            MiuixIcons.Symbol.Music2.toImageVector()
+                            MiuixIcons.Symbol.MusicNote.toImageVector()
                         },
                         text = if (page == 1) "没有专辑" else "暂无歌曲",
                         modifier = Modifier

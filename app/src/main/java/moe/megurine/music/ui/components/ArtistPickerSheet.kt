@@ -36,7 +36,7 @@ import moe.megurine.music.music.store.CoverLoader
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircleFill
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -130,7 +130,7 @@ private fun ArtistPickerAvatar(url: String) {
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            imageVector = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+            imageVector = MiuixIcons.Symbol.ContactsCircleFill.toImageVector(),
             contentDescription = null,
             modifier = Modifier.size(23.dp),
             colorFilter = ColorFilter.tint(scheme.onSurface.copy(alpha = 0.92f)),

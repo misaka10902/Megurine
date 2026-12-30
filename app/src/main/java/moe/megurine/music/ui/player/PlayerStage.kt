@@ -79,7 +79,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AfterSalesPolicy
-import top.yukonga.miuix.kmp.icon.symbol.DeletedApps
+import top.yukonga.miuix.kmp.icon.symbol.DeleteFill
 import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
@@ -616,7 +616,7 @@ internal fun CoverActionOverlay(
                                 state.coverActionsVisible = false
                             }
                         },
-                        icon = MiuixIcons.Symbol.DeletedApps.toImageVector(SymbolWeights.Demibold),
+                        icon = MiuixIcons.Symbol.DeleteFill.toImageVector(SymbolWeights.Demibold),
                         description = "还原封面",
                         tint = scheme.onSurface,
                     )

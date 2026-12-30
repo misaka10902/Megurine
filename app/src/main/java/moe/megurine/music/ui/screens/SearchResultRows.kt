@@ -61,10 +61,10 @@ import moe.megurine.music.ui.utils.songColumns
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Album2
-import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Album
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircleFill
 import top.yukonga.miuix.kmp.icon.symbol.Item
-import top.yukonga.miuix.kmp.icon.symbol.Music2
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -135,7 +135,7 @@ internal fun SearchResults(
                     text = if (sourceMissing) "请先选择音源" else "没有找到相关歌手",
                     modifier = emptyModifier,
                     centered = true,
-                    icon = MiuixIcons.Symbol.ContactsCircle.toImageVector(),
+                    icon = MiuixIcons.Symbol.ContactsCircleFill.toImageVector(),
                 )
             } else {
                 LazyColumn(
@@ -158,7 +158,7 @@ internal fun SearchResults(
                     text = if (sourceMissing) "请先选择音源" else "没有找到相关专辑",
                     modifier = emptyModifier,
                     centered = true,
-                    icon = MiuixIcons.Symbol.Album2.toImageVector(),
+                    icon = MiuixIcons.Symbol.Album.toImageVector(),
                 )
             } else {
                 LazyColumn(
@@ -232,7 +232,7 @@ internal fun SongResultList(
             text = emptyText,
             modifier = emptyModifier,
             centered = true,
-            icon = MiuixIcons.Symbol.Music2.toImageVector(),
+            icon = MiuixIcons.Symbol.MusicNote.toImageVector(),
         )
     } else {
         LazyColumn(
