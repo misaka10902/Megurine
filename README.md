@@ -141,4 +141,4 @@ Hyperify Project 致力于为小米澎湃OS内不符合设计规范的部分第�
 
 有关 Hyperify Project 的更多信息，请静待后续更新。
 
-作为 Hyperify Project 的首个项目，本项目将投入更多精力维护，欢迎通过 [Issues](https://github.com/misaka10902/Megurine/issues) 反馈问题或提交 [Pull Request](https://github.com/misaka10902/Megurine/pulls)。
+作为 Hyperify Project 的首个项目，本项目将投入更多精力维护，欢迎通过 [Issues](https://github.com/misaka10902/Megurine/issues) 反馈问题。
